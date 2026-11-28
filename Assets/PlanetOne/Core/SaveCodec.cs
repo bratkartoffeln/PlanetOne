@@ -46,6 +46,7 @@ namespace PlanetOne.Core
                     if(state!=null && state.Version==11) MigrateConstructionVehicles(state);
                     if(state!=null && state.Version==12) state.Version=13;
                     if(state!=null && state.Version==13) MigrateAtmosphere(state);
+                    if(state!=null && state.TimeScale==4)state.TimeScale=Definitions.MaximumGameSpeed;
                     if(state!=null&&state.Planets!=null)foreach(var planet in state.Planets)if(planet.Trails==null)planet.Trails=new List<GroundTrailState>();
                     Validate(state);
                     return state;
@@ -66,7 +67,7 @@ namespace PlanetOne.Core
             Require(state.Tick >= 0 && state.NextEntityId > 0 && state.NextCommand > 0, "Ungültige Zeit oder Kennungen.");
             Require(Finite(state.Accumulator) && state.Accumulator >= 0 && state.Accumulator < Definitions.TickSeconds + 0.000001,
                 "Ungültiger Simulationsrest.");
-            Require(Finite(state.TimeScale) && state.TimeScale > 0 && state.TimeScale <= 16, "Ungültiges Spieltempo.");
+            Require(state.TimeScale>=Definitions.MinimumGameSpeed && state.TimeScale<=Definitions.MaximumGameSpeed, "Ungültiges Spieltempo.");
             Require(state.Planets != null && state.Planets.Count > 0 && state.Planets.Count <= 32, "Ungültige Weltliste.");
             Require(state.PendingCommands != null && state.ProcessedCommandIds != null, "Befehlszustand fehlt.");
             Require(state.Factions != null && state.Factions.Count > 0 && state.Factions.Count <= 64 &&

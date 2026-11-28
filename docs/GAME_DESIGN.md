@@ -351,6 +351,8 @@ Der Stationsspeicher fasst 24 Waren. Bei fehlendem Platz wartet der nächste Zyk
 
 ### LOG-019 · Heimatfahrzeuge und Depotreserve
 
+Pro Gebäude ist jeweils ein Wareneingang und ein Warenausgang gleichzeitig unterwegs. Weitere reservierte Aufträge warten. Nach dem Entladen kann derselbe Transporter vor Ort eine reservierte Folgeladung aufnehmen und zu einem anderen Empfänger bringen. Ohne passenden Folgeauftrag fährt er zu seiner Heimatgarage zurück.
+
 Jedes fertiggestellte Gebäude besitzt einen eigenen Transporter. Das Kontrollzentrum stellt zusätzlich drei Reservefahrzeuge, ein Lager ein weiteres. Zuerst fährt der Transporter des Versenders. Ist er gebunden, kann der Empfänger die Ware abholen. Sind beide beschäftigt, hilft eine erreichbare Depotreserve. Abholfahrt, Verladung, Lieferung und Rückkehr brauchen tatsächlich Zeit. Material bleibt bis zum Ende der Verladung in der Quelle reserviert. Der Fuhrpark einschließlich Fahrzeugkennungen und Heimatstandorten wird mitgespeichert. Bis zu zwei Fahrzeuge des Kontrollzentrums dürfen gleichzeitig Bauaufträge übernehmen.
 
 Beim Rückbau wechseln die Fahrzeuge des Gebäudes in ein erreichbares eigenes Depot. Ein Transporter, der dort sein Rückbaumaterial ablädt, beendet seine Fahrt. Auf Baustellen bleibt das Modell beim Warenumschlag sichtbar. F3 blendet Typ- und Ladehinweise auf der Oberfläche ein oder aus.

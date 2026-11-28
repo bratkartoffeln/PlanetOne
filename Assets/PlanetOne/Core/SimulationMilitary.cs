@@ -569,13 +569,29 @@ namespace PlanetOne.Core
             { b.Inventory[0]--; b.Inventory[3]--; p.ConsumedTotals[0]++; p.ConsumedTotals[3]++; b.Ammunition += Definitions.AmmoPerPart; }
             var weapon = Definitions.GetTower(b.Kind);
             if (b.Ammunition == 0) { b.Status = "Munition fehlt; Nahrung und Bauteile anliefern"; return; }
-            if (b.FireCooldown > 0) return;
             long target = FindWeaponTarget(p, BuildingOwner(p,b), b.X, b.Y, weapon.Range, weapon.Indirect, weapon.AntiAir);
             if (target == 0) return;
-            b.Ammunition--; b.FireCooldown = weapon.Interval;
             var enemy = p.Units.Find(u => u.Id == target);
+            if(!AimTower(b,HexGrid.ToWorld(b.X,b.Y),HexGrid.ToWorld(enemy.X,enemy.Y)) || b.FireCooldown>0)return;
+            b.Ammunition--; b.FireCooldown = weapon.Interval;
             RecordCombatShot(UnitShotKind(weapon.AttackKind), p.Id, b.Id, b.X, b.Y, p.Id, enemy.Id, enemy.X, enemy.Y);
             HurtUnit(p, enemy, weapon.Damage, weapon.AttackKind);
+        }
+
+        private bool AimTower(BuildingState tower,SimPoint from,SimPoint to)
+        {
+            long completedTick=State.Tick+1;
+            if(tower.LastTraverseTick==completedTick)return false;
+            tower.LastTraverseTick=completedTick;
+            tower.PreviousTurretYaw=tower.TurretYaw;
+            double dx=to.X-from.X,dz=to.Y-from.Y;
+            if(dx*dx+dz*dz<1e-12)return true;
+            double bearing=Math.Atan2(dx,dz)*180/Math.PI;
+            double delta=(bearing-tower.TurretYaw+540)%360-180;
+            double maxStep=Definitions.TowerTraverseDegreesPerSecond*Definitions.TickSeconds;
+            tower.TurretYaw=(tower.TurretYaw+Math.Max(-maxStep,Math.Min(maxStep,delta))+360)%360;
+            if(Math.Abs(delta)<=maxStep)return true;
+            tower.Status="Richtet Geschütz aus";return false;
         }
 
         private void Supply(PlanetState p, UnitState u)

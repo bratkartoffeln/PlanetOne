@@ -32,6 +32,7 @@ namespace PlanetOne.Core
                 Require(Finite(b.Health) && b.Health >= 0 && b.Health <= Definitions.BuildingHealth(b.Kind) &&
                     b.Destroyed == (b.Health == 0) && (!b.Destroyed || b.Deconstructing), "Ungültiger Gebäudeschaden.");
                 Require(b.Ammunition >= 0 && b.Ammunition <= Definitions.TowerAmmoCapacity &&
+                    b.TurretYaw>=0 && b.TurretYaw<360 &&
                     Finite(b.FireCooldown) && b.FireCooldown >= 0 && Finite(b.RecruitProgress) && b.RecruitProgress >= 0,
                     "Ungültige Militärproduktion.");
                 Require(b.RecruitKind == -1 || (Enum.IsDefined(typeof(UnitKind), b.RecruitKind) &&

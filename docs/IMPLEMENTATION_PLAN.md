@@ -140,7 +140,7 @@ Ein Auftrag nennt normalerweise ein Paket. Codex erledigt dessen notwendigen Umf
 
 ### P02 Zeit, Identitäten und Szenariozustand
 
-- **Status:** Abgeschlossen in 1.0.1. Fraktionen, stabile IDs, gemeinsame Zeit, Pause sowie 1×/2×/4× sind geprüft; beide Kolonien laufen unabhängig von der sichtbaren Ansicht. **Abhängigkeit:** P01 abgeschlossen.
+- **Status:** Abgeschlossen in 1.0.1. Fraktionen, stabile IDs, gemeinsame Zeit und Pause sind geprüft. Seit 1.0.26 ist das Tempo zwischen 0,25× und 2× einstellbar. Beide Kolonien laufen unabhängig von der sichtbaren Ansicht. **Abhängigkeit:** P01 abgeschlossen.
 - **Module:** Simulation, Weltzustand, Szenariodaten.
 - **Umfang:** Stabile Entitätskennungen, Fraktionen, gemeinsame Simulationszeit, kontrollierter Zufallsstart und feste Simulationsschritte. Pause und vorgesehene Spielgeschwindigkeiten wirken auf alle Schauplätze. Darstellung liest den Zustand; sie ist nicht Eigentümer der Spielzeit.
 - **Nicht enthalten:** Produktionsketten, Kämpfe oder eine plattformübergreifend garantierte bitgenaue Simulation.
@@ -468,3 +468,9 @@ SURFACE-012 und TEST-046: Alle vier Bodengeschütze stehen auf einem erhöhten D
 ### Version 1.0.25 · Niedrigere Turmsockel
 
 Die Drehachse der vier Bodengeschütze liegt auf 0,52 Welteinheiten über der Modellbasis. Im Mauerring von TEST-046 ergab die Prüfung im Windows-Player bei allen vier Türmen 0,10 Welteinheiten Abstand zwischen Drehteller und Maueranschluss. Auch der höchste Punkt der angrenzenden Mauern blieb beim Rundumschwenk frei.
+
+### Version 1.0.26 · Spieltempo, Zielausrichtung und Anschlussfahrten
+
+P02, P07 und LOG-019 folgen D-065 und D-066. Das Spielmenü steuert die gemeinsame Simulationsuhr. Der Turmwinkel wird gespeichert und bestimmt den ersten möglichen Schuss. Bei Warenfahrten werden Versand und Empfang je Gebäude getrennt belegt. Eine Anschlussfahrt übernimmt einen bereits reservierten Auftrag und behält die Heimatgarage. Linieninfanterie und Panzerabwehrtrupps erscheinen auf dem Gelände in halber Größe. Die Kernprüfungen prüfen unter anderem gleiche Simulationsdauer bei 0,25×, 0,5× und 2× sowie die Fortsetzung nach dem Laden mitten im Schwenk und während eines Folgeauftrags.
+
+Kaserne und Fahrzeugwerk zeigen eine Materialknappheit erst dann an, wenn der freie Vorrat im Gebäude, zugesagte Lieferungen und erreichbarer freier Nachschub zusammen den Bedarf unterschreiten. Bestellte Einheiten zeigen während der Anlieferung den entsprechenden Status. Auf unabhängigen Kopien derselben laufenden Prüfpartie wurden über den regulären Rekrutierungsbefehl ein Kampfpanzer, eine Linieninfanterie und ein Panzerabwehrtrupp fertiggestellt.

@@ -35,6 +35,7 @@ namespace PlanetOne.Core
     public static partial class Definitions
     {
         public const double TickSeconds = 0.05;
+        public const double MinimumGameSpeed=.25, DefaultGameSpeed=.5, MaximumGameSpeed=2;
         public const int ResourceCount = (int)ResourceKind.Hydrogen + 1;
         public const int CourierCapacity = 8;
         public const int CouriersPerColony = 4;

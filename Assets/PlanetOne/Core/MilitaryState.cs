@@ -88,6 +88,7 @@ namespace PlanetOne.Core
     {
         public const int AmmoPerPart = 8;
         public const int TowerAmmoCapacity = 24;
+        public const double TowerTraverseDegreesPerSecond=90;
         public const double RepairPerPart = 16;
         public const double RationSeconds = 30;
         public const double CoverDamageFactor = 0.6;

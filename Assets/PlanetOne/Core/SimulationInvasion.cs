@@ -225,7 +225,8 @@ namespace PlanetOne.Core
             s.Status=(s.TransportPhase==TransportPhase.Descending?"Abstieg ":"Aufstieg ")+(int)(100*s.ActionProgress/Definitions.TransitionSeconds)+"%";
             foreach(var b in p.Buildings)
             {
-                if(ProtectedShip(BuildingOwner(p,b),s) || b.Kind!=BuildingKind.FlakTower || !b.Operational || b.Destroyed || !AtWar(s.OwnerId,BuildingOwner(p,b)) || b.FireCooldown>0 || b.Ammunition<=0 || HexGrid.Distance(s.LandingX,s.LandingY,b.X,b.Y)>Definitions.GetTower(b.Kind).Range) continue;
+                if(ProtectedShip(BuildingOwner(p,b),s) || b.Kind!=BuildingKind.FlakTower || !b.Operational || b.Destroyed || !AtWar(s.OwnerId,BuildingOwner(p,b)) || b.Ammunition<=0 || HexGrid.Distance(s.LandingX,s.LandingY,b.X,b.Y)>Definitions.GetTower(b.Kind).Range) continue;
+                if(!AimTower(b,HexGrid.ToWorld(b.X,b.Y),HexGrid.ToWorld(s.LandingX,s.LandingY)) || b.FireCooldown>0)continue;
                 b.Ammunition--; b.FireCooldown=Definitions.GetTower(b.Kind).Interval; RecordShotAtTransport(p,b.Id,b.X,b.Y,CombatVisualKind.Flak,s); HurtShip(s,Definitions.GetTower(b.Kind).Damage);
             }
             foreach(var u in p.Units)
@@ -259,9 +260,13 @@ namespace PlanetOne.Core
                 if(b.Kind!=BuildingKind.OrbitalBattery || !b.Operational || b.Destroyed) continue;
                 b.FireCooldown=Math.Max(0,b.FireCooldown-Definitions.TickSeconds);
                 if(b.Ammunition==0 && b.Inventory[3]-b.ReservedOutgoing[3]>0) { b.Inventory[3]--; p.ConsumedTotals[3]++; b.Ammunition=Definitions.AmmoPerPart; }
-                if(b.FireCooldown>0 || b.Ammunition==0) continue;
+                if(b.Ammunition==0) continue;
                 foreach(var s in State.Ships) if(IsShipVisible(BuildingOwner(p,b),s) && AtWar(BuildingOwner(p,b),s.OwnerId) && Distance(s.X,s.Y,GetOrbitPosition(p.Id))<=Definitions.OrbitalRadius)
-                { b.Ammunition--; b.FireCooldown=2; RecordCombatShot(CombatVisualKind.Orbital,p.Id,b.Id,b.X,b.Y,0,s.Id,s.X,s.Y); HurtShip(s,24); break; }
+                {
+                    if(AimTower(b,GetOrbitPosition(p.Id),new SimPoint(s.X,s.Y)) && b.FireCooldown<=0)
+                    { b.Ammunition--; b.FireCooldown=2; RecordCombatShot(CombatVisualKind.Orbital,p.Id,b.Id,b.X,b.Y,0,s.Id,s.X,s.Y); HurtShip(s,24); }
+                    break;
+                }
             }
         }
         private void TickBombard(ShipState s)

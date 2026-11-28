@@ -129,9 +129,10 @@ namespace PlanetOne.Core
                 { State.Paused = command.BoolValue; Report(command, true, "PauseChanged", State.Paused ? "Simulation pausiert." : "Simulation läuft."); }
                 else
                 {
-                    if (command.IntValue != 1 && command.IntValue != 2 && command.IntValue != 4)
-                    { Report(command, false, "InvalidValue", "Spieltempo muss 1, 2 oder 4 sein."); return false; }
-                    State.TimeScale = command.IntValue; Report(command, true, "SpeedChanged", "Spieltempo: " + command.IntValue + "×.");
+                    double speed=command.Speed??command.IntValue;
+                    if (!(speed>=Definitions.MinimumGameSpeed && speed<=Definitions.MaximumGameSpeed))
+                    { Report(command, false, "InvalidValue", "Spieltempo muss zwischen 0,25× und 2× liegen."); return false; }
+                    State.TimeScale=speed;Report(command,true,"SpeedChanged","Spieltempo: "+speed.ToString("0.##")+"×.");
                 }
                 return true;
             }

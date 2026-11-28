@@ -82,6 +82,7 @@ namespace PlanetOne.Core
         [DataMember] public BuildingKind Building;
         [DataMember] public long TargetId;
         [DataMember] public int IntValue;
+        [DataMember(EmitDefaultValue=false)] public double? Speed;
         [DataMember] public bool BoolValue;
         [DataMember] public long ActorId;
         [DataMember] public long DestinationId;
@@ -117,7 +118,7 @@ namespace PlanetOne.Core
         [DataMember] public long NextEntityId = 100;
         [DataMember] public long NextCommand = 1;
         [DataMember] public bool Paused;
-        [DataMember] public double TimeScale = 1;
+        [DataMember] public double TimeScale = Definitions.DefaultGameSpeed;
         [DataMember] public double Accumulator;
         [DataMember] public int PlayerFactionId = 1;
         [DataMember] public long NextEventId = 1;
@@ -218,6 +219,9 @@ namespace PlanetOne.Core
         [DataMember] public bool Operational;
         [DataMember] public int Ammunition;
         [DataMember] public double FireCooldown;
+        [DataMember(EmitDefaultValue=false)] public double TurretYaw;
+        public double PreviousTurretYaw;
+        public long LastTraverseTick;
         [DataMember] public int RecruitKind = -1;
         [DataMember(EmitDefaultValue=false)] public List<UnitKind> RecruitQueue;
         [DataMember] public bool RecruitPaid;
