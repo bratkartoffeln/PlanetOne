@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace PlanetOne.Runtime
 {
-    public enum WorldPointerAction { Default, Move, Attack, Blocked, Context }
+    public enum WorldPointerAction { Default, Move, Attack, Blocked, Context, Repair, WorkshopService }
 
     public sealed partial class PrototypeController
     {
@@ -85,6 +85,20 @@ namespace PlanetOne.Runtime
             if(control)return WorldPointerAction.Context;
             var actors=openPlanetId==0?selectedShips:selectedUnits;if(actors.Count==0)return WorldPointerAction.Default;
             var target=PointerTargetAtScreen(point);
+            if(openPlanetId!=0 && target.Id!=0)
+            {
+                var planet=simulation.FindPlanet(openPlanetId);
+                var building=target.Building?planet.Buildings.Find(b=>b.Id==target.Id):null;
+                var vehicle=target.Building?null:planet.Units.Find(u=>u.Id==target.Id);
+                bool damaged=building!=null ? building.Built && !building.Deconstructing && building.Health<Definitions.BuildingHealth(building.Kind)
+                    : vehicle!=null && vehicle.Layer==TargetLayer.Ground && Definitions.Producer(vehicle.Kind)==BuildingKind.VehicleFactory &&
+                      vehicle.Health<Definitions.Get(vehicle.Kind).Health;
+                if(damaged && (target.Owner==PlayerFactionId || simulation.HasAccess(PlayerFactionId,target.Owner,planet.Id,AccessRight.Repair)) &&
+                    actors.TrueForAll(id=>planet.Units.Exists(u=>u.Id==id && !u.Destroyed && u.Kind==UnitKind.MobileWorkshop)) &&
+                    actors.Exists(id=>id!=target.Id))return WorldPointerAction.Repair;
+                if(building!=null && building.Kind==BuildingKind.Workshop &&
+                    planet.Units.Exists(u=>actors.Contains(u.Id) && simulation.CanUseWorkshop(planet,u,building)))return WorldPointerAction.WorkshopService;
+            }
             if(target.Id!=0&&target.Owner!=PlayerFactionId)
             {
                 if(!simulation.AtWar(PlayerFactionId,target.Owner))return WorldPointerAction.Blocked;
@@ -113,6 +127,19 @@ namespace PlanetOne.Runtime
                 return moved;
             }
             var target=PointerTargetAtScreen(point);bool accepted=false;
+            if(action==WorldPointerAction.Repair || action==WorldPointerAction.WorkshopService)
+            {
+                var planet=simulation.FindPlanet(openPlanetId);
+                var station=planet.Buildings.Find(b=>b.Id==target.Id);
+                foreach(var unit in planet.Units)
+                {
+                    if(!selectedUnits.Contains(unit.Id) || unit.Id==target.Id)continue;
+                    if(action==WorldPointerAction.WorkshopService && !simulation.CanUseWorkshop(planet,unit,station))continue;
+                    var order=action==WorldPointerAction.Repair?CommandKind.RepairTarget:CommandKind.WorkshopService;
+                    accepted=RequestUnitOrder(unit.Id,order,0,0,target.Id)||accepted;
+                }
+                return accepted;
+            }
             if(openPlanetId==0)
             {
                 foreach(long id in selectedShips)
@@ -152,6 +179,8 @@ namespace PlanetOne.Runtime
             if(action==WorldPointerAction.Default)return;
             var center=new Vector2(point.x/scale,(Screen.height-point.y)/scale);float r=10/scale;
             Color color=action==WorldPointerAction.Attack?Danger:action==WorldPointerAction.Blocked?Amber:Cyan;
+            if(action==WorldPointerAction.Repair || action==WorldPointerAction.WorkshopService)
+            { DrawWrenchSymbol(center,color,1.35f/scale); return; }
             if(action==WorldPointerAction.Context)
             {
                 for(int i=0;i<3;i++)Fill(new Rect(center.x-r,center.y-r+i*6/scale,r*2,2/scale),color);

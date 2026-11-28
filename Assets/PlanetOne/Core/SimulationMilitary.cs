@@ -256,6 +256,7 @@ namespace PlanetOne.Core
                 case CommandKind.AttackTarget: order = UnitOrder.Attack; break;
                 case CommandKind.AttackPosition: order = UnitOrder.Bombard; break;
                 case CommandKind.ResupplyUnit: order = UnitOrder.Resupply; break;
+                case CommandKind.WorkshopService: order = UnitOrder.WorkshopService; break;
                 case CommandKind.RepairTarget: order = UnitOrder.Repair; break;
                 default: Report(c, false, "InvalidCommand", "Unbekannter Militärbefehl."); return;
             }
@@ -290,12 +291,20 @@ namespace PlanetOne.Core
                 { Report(c, false, "EngineerRequired", "Pioniere reparieren eigene Ziele, Werkstätten andere Fahrzeuge und Gebäude."); return; }
                 var targetCell = HexGrid.CellAt(tx, ty); x = targetCell.X; y = targetCell.Y;
             }
+            if (order == UnitOrder.WorkshopService)
+            {
+                var station = p.Buildings.Find(b => b.Id == c.TargetId);
+                if (!CanUseWorkshop(p,u,station))
+                { Report(c,false,"WorkshopRequired","Ein beschädigtes Fahrzeug und eine zugängliche Werkstatt werden benötigt."); return; }
+                var entry = WorkshopApproach(p,u,station);
+                x = entry.X; y = entry.Y;
+            }
             if (order != UnitOrder.Hold && !Inside(p, x, y))
             { Report(c, false, "InvalidPosition", "Ziel liegt außerhalb der Oberfläche."); return; }
             if(u.Traffic!=null&&u.Traffic.Yielding){u.Traffic.Yielding=false;u.Traffic.YieldForId=0;u.Traffic.Progress=0;}
             bool holdStand=order==UnitOrder.Hold && u.InfantrySlot>0;
             if(!holdStand)u.InfantrySlot=0;
-            u.ActiveRepairTarget = 0; u.Path.Clear(); u.PathDistance = 0; u.Order = order; u.TargetId = c.TargetId;
+            ResetRepair(u); u.Path.Clear(); u.PathDistance = 0; u.Order = order; u.TargetId = c.TargetId;
             var currentCell=HexGrid.CellAt(u.X,u.Y);u.RecenterToCell=HexGrid.Distance(u.X,u.Y,currentCell.X,currentCell.Y)>.000001;
             if (order == UnitOrder.Move) { var slot = InfantryDestination(p,u,x,y) ?? FormationDestination(p,u,x,y); x = slot.X; y = slot.Y; }
             if(holdStand){x=currentCell.X;y=currentCell.Y;u.RecenterToCell=false;}
@@ -371,13 +380,15 @@ namespace PlanetOne.Core
             b.Status = "Rekrutierung " + (int)(100 * b.RecruitProgress / d.Seconds) + " %";
             if (b.RecruitProgress + 0.000001 < d.Seconds) return;
 
-            for (int i = 0; i < 6; i++)
+            // The east-facing gate serves the three cells in front of the apron.
+            foreach (int direction in DepartureDirections)
             {
-                var neighbor = HexGrid.Neighbor(b.X, b.Y, i); int x = neighbor.X, y = neighbor.Y;
+                var neighbor = HallApproach(p,b,direction); int x = neighbor.X, y = neighbor.Y;
                 if (!GroundCellAvailable(p,p.OwnerId,kind,x,y)) continue;
                 int spareParts = kind == UnitKind.MobileWorkshop ? Definitions.WorkshopStarterParts : 0;
                 p.ConsumedTotals[(int)ResourceKind.Parts] -= spareParts;
                 p.Units.Add(new UnitState { Id = State.NextEntityId++, OwnerId = p.OwnerId, Kind = kind,
+                    DepartureBuilding = b.Id, DepartureTick = State.Tick,
                     X = x, Y = y, Health = d.Health, Parts = spareParts, Ammunition = d.Ammo, Food = d.Food, GoalX = x, GoalY = y });
                 AdvanceRecruitment(b);
                 Emit(p.OwnerId, p.Id, b.Id, "UnitProduced", d.Name + " einsatzbereit."); return;
@@ -385,13 +396,106 @@ namespace PlanetOne.Core
             b.Status = "Ausgang durch Einheiten oder Gebäude blockiert";
         }
 
-        private void TickUnit(PlanetState p, UnitState u)
+        private static readonly int[] DepartureDirections = { 0, 1, 5 };
+
+        private static GridCell HallApproach(PlanetState p,BuildingState hall,int direction)
+        {
+            return HexGrid.Neighbor(hall.X,hall.Y,hall.X==p.Width-1?(direction+3)%6:direction);
+        }
+
+        private GridCell WorkshopApproach(PlanetState p,UnitState vehicle,BuildingState station)
+        {
+            var fallback = HallApproach(p,station,0);
+            foreach (int direction in DepartureDirections)
+            {
+                var cell = HallApproach(p,station,direction);
+                if (GroundCellAvailable(p,vehicle.OwnerId,vehicle.Kind,cell.X,cell.Y,vehicle.Id) &&
+                    !p.Units.Exists(u=>u.Id!=vehicle.Id && !u.Destroyed && u.Order==UnitOrder.WorkshopService &&
+                        u.TargetId==station.Id && u.GoalX==cell.X && u.GoalY==cell.Y)) return cell;
+            }
+            return fallback;
+        }
+
+        private static void ResetRepair(UnitState u)
         {
             u.ActiveRepairTarget = 0;
-            if(TickGroundYield(p,UnitAgent(u)))return;
-            if(u.RecenterToCell&&!CenterGroundUnit(p,u))return;
+            u.RepairProgress = 0;
+        }
+
+        public bool CanUseWorkshop(PlanetState p, UnitState u, BuildingState station)
+        {
+            if (u.Destroyed || u.Layer != TargetLayer.Ground || Definitions.Producer(u.Kind) != BuildingKind.VehicleFactory ||
+                u.Health >= Definitions.Get(u.Kind).Health || station == null || station.Kind != BuildingKind.Workshop ||
+                !station.Built || station.Destroyed || station.Deconstructing) return false;
+            int owner = BuildingOwner(p,station);
+            return owner == u.OwnerId || HasAccess(u.OwnerId,owner,p.Id,AccessRight.Repair);
+        }
+
+        private void TickWorkshopService(PlanetState p, UnitState u)
+        {
+            var station = p.Buildings.Find(b => b.Id == u.TargetId);
+            if (!CanUseWorkshop(p,u,station))
+            { u.Order = UnitOrder.Hold; ResetRepair(u); return; }
+            if (u.ServiceBay == 0)
+            {
+                if (p.Units.Exists(v => !v.Destroyed && v.ServiceBay == station.Id))
+                { u.Status = "Wartet auf freien Reparaturplatz"; return; }
+                if (u.Path.Count==0 && !GroundCellAvailable(p,u.OwnerId,u.Kind,u.GoalX,u.GoalY,u.Id))
+                {
+                    var entry=WorkshopApproach(p,u,station);
+                    u.GoalX=entry.X; u.GoalY=entry.Y;
+                }
+                if (HexGrid.Distance(u.X,u.Y,u.GoalX,u.GoalY) > .00001)
+                { MoveGround(p,u,false); return; }
+                u.ServiceBay = station.Id;
+                u.Path.Clear(); u.PathDistance = 0;
+            }
+            if (u.DockProgress < 1)
+            {
+                u.DockProgress = Math.Min(1,u.DockProgress + Definitions.TickSeconds / Definitions.DockSeconds);
+                u.Status = "Fährt in die Werkstatt"; return;
+            }
+            int parts = (int)ResourceKind.Parts;
+            if (!station.Operational || station.Inventory[parts] <= station.ReservedOutgoing[parts])
+            { ResetRepair(u); u.Status = station.Operational ? "Werkstatt wartet auf freie Bauteile" : "Werkstatt außer Betrieb"; return; }
+            if (!RepairInterval(u,u.Id)) return;
+            station.Inventory[parts]--;
+            p.ConsumedTotals[parts]++;
+            double max = Definitions.Get(u.Kind).Health;
+            u.Health = Math.Min(max,u.Health + Definitions.RepairPerPart);
+            if (u.Health >= max) { ResetRepair(u); u.Order = UnitOrder.Hold; }
+        }
+
+        private static bool RepairInterval(UnitState worker,long target)
+        {
+            if (worker.ActiveRepairTarget != target) worker.RepairProgress = 0;
+            worker.ActiveRepairTarget = target;
+            worker.Status = "Repariert";
+            worker.RepairProgress += Definitions.TickSeconds;
+            if (worker.RepairProgress + .000001 < Definitions.WorkshopRepairSeconds) return false;
+            worker.RepairProgress = 0;
+            return true;
+        }
+
+        private void TickUnit(PlanetState p, UnitState u)
+        {
+            if (u.DepartureBuilding != 0)
+            {
+                if ((State.Tick-u.DepartureTick)*Definitions.TickSeconds < Definitions.DepartureSeconds)
+                { u.Status = "Verlässt Produktionsgebäude"; return; }
+                u.DepartureBuilding = 0; u.DepartureTick = 0;
+            }
+            if (u.ServiceBay != 0 && (u.Order != UnitOrder.WorkshopService || u.TargetId != u.ServiceBay))
+            {
+                u.DockProgress = Math.Max(0,u.DockProgress - Definitions.TickSeconds / Definitions.DockSeconds);
+                if (u.DockProgress <= 0) u.ServiceBay = 0;
+                u.Status = "Verlässt die Werkstatt"; return;
+            }
+            if(TickGroundYield(p,UnitAgent(u))) { ResetRepair(u); return; }
+            if(u.RecenterToCell&&!CenterGroundUnit(p,u)){ResetRepair(u);return;}
             var d = Definitions.Get(u.Kind);
             if(EvacuatingUnit(p,u)){if(u.Order==UnitOrder.Move||u.Order==UnitOrder.Retreat)MoveGround(p,u,false);return;}
+            if (u.Order == UnitOrder.WorkshopService) { TickWorkshopService(p,u); return; }
             if (u.Order == UnitOrder.Attack)
             {
                 double x, y; int owner; TargetLayer layer;
@@ -421,11 +525,12 @@ namespace PlanetOne.Core
             {
                 double x, y; int owner; TargetLayer layer;
                 if (!Target(p, u.TargetId, out x, out y, out owner, out layer) || (owner != u.OwnerId && !HasAccess(u.OwnerId,owner,p.Id,u.Order==UnitOrder.Resupply?AccessRight.Supply:AccessRight.Repair)))
-                { u.Order = UnitOrder.Hold; return; }
+                { ResetRepair(u); u.Order = UnitOrder.Hold; return; }
                 var goal = HexGrid.CellAt(x, y); u.GoalX = goal.X; u.GoalY = goal.Y;
                 var workTarget=p.Units.Find(v=>v.Id==u.TargetId&&!v.Destroyed);
                 double workRange=workTarget==null?1.1:Math.Max(1.1,GroundUnitRadius(u.Kind)+GroundUnitRadius(workTarget.Kind)+.15);
-                if (HexGrid.Distance(u.X, u.Y, x, y) > workRange) { MoveGround(p, u, true); return; }
+                if (u.Kind == UnitKind.MobileWorkshop && u.Order == UnitOrder.Repair) workRange = Definitions.WorkshopRadius + .000001;
+                if (HexGrid.Distance(u.X, u.Y, x, y) > workRange) { ResetRepair(u); MoveGround(p, u, true); return; }
                 if (u.Order == UnitOrder.Resupply) Supply(p, u); else Repair(p, u, u.TargetId);
                 return;
             }
@@ -441,11 +546,12 @@ namespace PlanetOne.Core
                 foreach (var other in p.Units)
                 {
                     if (other == u || other.Destroyed || other.OwnerId != u.OwnerId || other.Layer != TargetLayer.Ground ||
-                        Definitions.Producer(other.Kind) == BuildingKind.Barracks || HexGrid.Distance(u.X,u.Y,other.X,other.Y) > Definitions.WorkshopRadius) continue;
+                        Definitions.Producer(other.Kind) == BuildingKind.Barracks || HexGrid.Distance(u.X,u.Y,other.X,other.Y) > Definitions.WorkshopRadius + .000001) continue;
                     double condition = other.Health / Definitions.Get(other.Kind).Health;
+                    if (condition < 1 && other.Id == u.ActiveRepairTarget) { repair = other; break; }
                     if (condition < worst || (repair != null && condition == worst && other.Id < repair.Id)) { repair = other; worst = condition; }
                 }
-                if (repair != null) Repair(p,u,repair.Id); else u.Status = "Werkstatt in Bereitschaft";
+                if (repair != null) Repair(p,u,repair.Id); else { ResetRepair(u); u.Status = "Werkstatt in Bereitschaft"; }
                 return;
             }
             long target = FindWeaponTarget(p, u.OwnerId, u.X, u.Y, d.Range, d.Indirect, d.AntiAir);
@@ -623,14 +729,21 @@ namespace PlanetOne.Core
             var building = p.Buildings.Find(b => b.Id == targetId && !b.Destroyed);
             double maximum = target != null ? Definitions.Get(target.Kind).Health : building != null ? Definitions.BuildingHealth(building.Kind) : 0;
             double health = target != null ? target.Health : building != null ? building.Health : 0;
-            if (health >= maximum) { u.Order = UnitOrder.Hold; return; }
-            if (u.Parts == 0) { u.Status = "Reparatur benötigt mitgeführte Bauteile"; return; }
-            u.ActiveRepairTarget = targetId;
-            if (u.Cooldown > 0) return;
+            if (health >= maximum) { ResetRepair(u); u.Order = UnitOrder.Hold; return; }
+            if (u.Parts == 0) { ResetRepair(u); u.Status = "Reparatur benötigt mitgeführte Bauteile"; return; }
+            if (u.Kind == UnitKind.MobileWorkshop)
+            {
+                if (!RepairInterval(u,targetId)) return;
+            }
+            else
+            {
+                u.ActiveRepairTarget = targetId;
+                if (u.Cooldown > 0) return;
+            }
             health = Math.Min(maximum, health + Definitions.RepairPerPart);
             if (target != null) target.Health = health; else building.Health = health;
             u.Parts--; p.ConsumedTotals[3]++; u.Cooldown = Definitions.SupplyTransferSeconds; u.Status = "Repariert";
-            if (health >= maximum || u.Parts == 0) u.ActiveRepairTarget = 0;
+            if (health >= maximum || u.Parts == 0) ResetRepair(u);
             if (health >= maximum) u.Order = UnitOrder.Hold;
         }
 

@@ -291,6 +291,7 @@ namespace PlanetOne.Core
         {
             // Working machinery is a stationary worksite, never a cooperative passing vehicle.
             if(blocker.Shipment!=null&&blocker.Shipment.Phase==ShipmentPhase.Building)return false;
+            if(blocker.Unit!=null && (blocker.Unit.ServiceBay!=0 || blocker.Unit.DepartureBuilding!=0))return false;
             if(blocker.Owner!=requester.Owner||depth>planet.Units.Count+planet.Shipments.Count||!visited.Add(blocker.Id))return false;
             // An already parked helper may still obstruct a turning route. Move it onward legally
             // instead of waiting forever for the requester to pass through its occupied position.

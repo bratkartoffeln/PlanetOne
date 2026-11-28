@@ -199,6 +199,12 @@ namespace PlanetOne.Runtime
                 {
                     var engineers=Array.FindAll(actors,id=>p.Units.Exists(u=>u.Id==id && Definitions.CanRepair(u.Kind)));
                     if(engineers.Length>0)AddAction(list,"repair-here","Dieses Gebäude reparieren",HudIcon.Build,()=>{foreach(long id in engineers)RequestUnitOrder(id,CommandKind.RepairTarget,b.X,b.Y,b.Id);},"Mit Pionieren oder mobiler Werkstatt",b.Health>=Definitions.BuildingHealth(b.Kind)?"Gebäude ist unbeschädigt":null);
+                    if(b.Kind==BuildingKind.Workshop)
+                    {
+                        var damaged=p.Units.FindAll(u=>Array.IndexOf(actors,u.Id)>=0 && simulation.CanUseWorkshop(p,u,b));
+                        if(damaged.Count>0)AddAction(list,"workshop-service","In der Werkstatt reparieren",HudIcon.Build,
+                            ()=>{foreach(var u in damaged)RequestUnitOrder(u.Id,CommandKind.WorkshopService,b.X,b.Y,b.Id);},"Fahrzeuge zum Reparaturplatz schicken");
+                    }
                     if(actors.Length>0 && b.Kind==BuildingKind.MilitaryDepot)AddAction(list,"resupply-here","Hier Nachschub holen",HudIcon.Supply,()=>{foreach(long id in actors)RequestUnitOrder(id,CommandKind.ResupplyUnit,b.X,b.Y,b.Id);},"Für ausgewählte Bodeneinheiten");
                     if(b.Kind==BuildingKind.Spaceport){AddAction(list,"production","Schiffe bauen",HudIcon.Fleet,()=>{chosenPort=b.Id;fleetTask=2;OpenPresentationSection(3);},"Bauaufträge an diesem Raumhafen");AddAction(list,"supply","Fracht und Versorgung",HudIcon.Supply,()=>{chosenPort=b.Id;OpenPresentationSection(5);});}
                     else if(b.Kind==BuildingKind.Laboratory)AddAction(list,"production","Forschung öffnen",HudIcon.Research,()=>OpenPresentationSection(4));

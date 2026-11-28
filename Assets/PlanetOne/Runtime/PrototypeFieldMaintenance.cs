@@ -63,10 +63,14 @@ namespace PlanetOne.Runtime
             var screen=sceneCamera.WorldToScreenPoint(new Vector3(bounds.center.x,bounds.max.y+.22f,bounds.center.z));
             if(screen.z<=0 || !IsWorldPoint(screen))return;
             var at=new Vector2(screen.x,Screen.height-screen.y)/scale;
-            var joint=at+new Vector2(2,-2);
-            DrawMapLine(at+new Vector2(-6,6),joint,color,3);
-            DrawMapLine(joint,joint+new Vector2(0,-5),color,3);
-            DrawMapLine(joint,joint+new Vector2(5,0),color,3);
+            DrawWrenchSymbol(at,color,1);
+        }
+        private void DrawWrenchSymbol(Vector2 at,Color color,float size)
+        {
+            var joint=at+new Vector2(2,-2)*size;
+            DrawMapLine(at+new Vector2(-6,6)*size,joint,color,3*size);
+            DrawMapLine(joint,joint+new Vector2(0,-5)*size,color,3*size);
+            DrawMapLine(joint,joint+new Vector2(5,0)*size,color,3*size);
         }
     }
     internal sealed class FieldWear:MonoBehaviour

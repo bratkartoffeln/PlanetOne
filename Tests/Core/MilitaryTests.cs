@@ -7,6 +7,7 @@ internal static class MilitaryTests
     internal static void Register(Action<string, Action> run)
     {
         run("Workshop repairs local machinery using finite parts and damage limits mobility and output", FieldMaintenance);
+        run("Workshop bay receives a vehicle and consumes real parts over time", WorkshopBay);
         run("Tanks fire from a moving column without losing their destination", MovingFire);
         run("Gate traffic uses only the opposing pair aligned with its aperture", GateAperture);
         run("Three infantry share distinct stands and a fourth takes a neighbouring cell", InfantryStands);
@@ -58,12 +59,21 @@ internal static class MilitaryTests
         var tank=Unit(s,UnitKind.Tank,1,8,7);var soldier=Unit(s,UnitKind.Infantry,1,7,8);
         var far=Unit(s,UnitKind.Tank,1,14,8);soldier.Health=far.Health=tank.Health=10;shop.Parts=2;
         int consumed=p.ConsumedTotals[3];s.Step();
-        Check(tank.Health==26 && shop.ActiveRepairTarget==tank.Id,"Nearby repair did not start");
+        Check(tank.Health==10 && shop.Parts==2 && shop.ActiveRepairTarget==tank.Id,"Nearby repair did not start");
         s.Step(90);Check(tank.Health==42 && shop.Parts==0 && shop.ActiveRepairTarget==0 && p.ConsumedTotals[3]==consumed+2,"Parts or repair marker incorrect");
         Check(soldier.Health==10 && far.Health==10,"Repaired ineligible target");
         var building=Building(s,BuildingKind.Workshop,7,6);building.Health=150;shop.Parts=1;
         Command(s,shop,CommandKind.RepairTarget,target:building.Id);s.Step(30);
         Check(building.Health==160 && shop.ActiveRepairTarget==0 && shop.Parts==0,"Building repair did not finish cleanly");
+        var next=Unit(s,UnitKind.Tank,1,6,7);next.Health=157;tank.Health=150;shop.Parts=4;
+        far.X=9;far.Y=7;
+        s.Step(30);
+        Check(tank.Health==166 && next.Health==157,"Initial target changed during repair");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        s.Step(30);resumed.Step(30);
+        Check(tank.Health==180 && next.Health==157 && SaveCodec.ToJson(s.State)==SaveCodec.ToJson(resumed.State),"Workshop switched too early or lost its saved target");
+        s.Step(60);
+        Check(next.Health==180 && far.Health==10 && shop.Parts==0,"Second neighbour or one-cell radius incorrect");
         double lastSpeed=10,lastOutput=2;
         foreach(double fraction in new[]{1,.75,.5,.25})
         {
@@ -71,6 +81,30 @@ internal static class MilitaryTests
             Check(Definitions.GroundSpeed(tank)<lastSpeed && Definitions.ProductionRate(building)<lastOutput,"Damage tier missing");
             lastSpeed=Definitions.GroundSpeed(tank);lastOutput=Definitions.ProductionRate(building);
         }
+    }
+    private static void WorkshopBay()
+    {
+        var s=GameSimulation.CreateDefault();var p=s.FindPlanet(1);
+        var station=Building(s,BuildingKind.Workshop,7,5);station.Inventory[3]=2;
+        var tank=Unit(s,UnitKind.Tank,1,10,5);tank.Health=155;
+        var second=Unit(s,UnitKind.Tank,1,10,7);second.Health=170;
+        var soldier=Unit(s,UnitKind.Infantry,1,8,7);soldier.Health=10;
+        Command(s,soldier,CommandKind.WorkshopService,target:station.Id);
+        Check(Result(s)=="WorkshopRequired","Infantry accepted into vehicle bay");
+        Command(s,tank,CommandKind.WorkshopService,target:station.Id);
+        for(int i=0;i<400 && tank.ActiveRepairTarget==0;i++)s.Step();
+        Check(tank.ActiveRepairTarget==tank.Id && tank.DockProgress==1 && tank.Health==155,"Vehicle failed to reach powered bay: "+tank.Status+" / "+station.Status);
+        Command(s,second,CommandKind.WorkshopService,target:station.Id);
+        Check(second.ServiceBay==0 && (second.GoalX!=tank.GoalX || second.GoalY!=tank.GoalY),"Second visitor was assigned the occupied berth");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        s.Step(28);resumed.Step(28);
+        Check(tank.Health==171 && station.Inventory[3]==1,"First timed repair did not spend exactly one part");
+        s.Step(58);resumed.Step(58);
+        Check(tank.Health==180 && tank.ServiceBay==0 && tank.Order==UnitOrder.Hold && SaveCodec.ToJson(s.State)==SaveCodec.ToJson(resumed.State),
+            "Vehicle failed to leave repaired, or loading duplicated bay work");
+        station.Inventory[3]++;
+        s.Step(400);
+        Check(second.Health==180 && second.ServiceBay==0,"Queued vehicle never used the released bay: "+second.Status);
     }
     private static void MovingFire()
     {

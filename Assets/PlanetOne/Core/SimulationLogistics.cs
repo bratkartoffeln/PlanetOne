@@ -16,6 +16,11 @@ namespace PlanetOne.Core
                 if (BuildingOwner(p,target)!=p.OwnerId || !target.Built || !target.Enabled || target.Deconstructing) continue;
                 var definition = Definitions.Get(target.Kind);
                 PlanSpaceInputs(p, target);
+                if (target.Kind == BuildingKind.Workshop)
+                {
+                    int needed = WorkshopPartsNeeded(p,target);
+                    if (needed > 0) PlanInput(p,target,(int)ResourceKind.Parts,needed + target.ReservedOutgoing[(int)ResourceKind.Parts]);
+                }
                 if(target.Kind==BuildingKind.JumpGate && !State.GateProjects.Exists(g=>g.BuildingId==target.Id&&g.Complete)) for(int r=0;r<Definitions.ResourceCount;r++) if(Definitions.GateComponents[r]>0)PlanInput(p,target,r,Definitions.GateComponents[r]);
                 if (target.RecruitKind >= 0)
                 {
@@ -39,6 +44,8 @@ namespace PlanetOne.Core
                 {
                     if (!source.Deconstructing && definition.Outputs[r] == 0) continue;
                     int amount = Math.Min(Definitions.CourierCapacity, source.Inventory[r] - source.ReservedOutgoing[r]);
+                    if (source.Kind == BuildingKind.Workshop && r == (int)ResourceKind.Parts && !source.Deconstructing)
+                        amount = Math.Min(amount,FreeSupplyStock(p,p.OwnerId,source,r));
                     bool lastGasBatch=source.Kind==BuildingKind.GasExtractor && p.AtmosphericHydrogen==0 && !source.CycleActive;
                     if (amount < (source.Deconstructing || lastGasBatch ? 1 : 4)) continue;
                     foreach (var target in p.Buildings)
@@ -68,12 +75,23 @@ namespace PlanetOne.Core
             }
         }
 
+        private static int WorkshopPartsNeeded(PlanetState p, BuildingState station)
+        {
+            int parts = 0;
+            foreach (var u in p.Units)
+                if (!u.Destroyed && u.Order == UnitOrder.WorkshopService && u.TargetId == station.Id)
+                    parts += (int)Math.Ceiling((Definitions.Get(u.Kind).Health-u.Health)/Definitions.RepairPerPart);
+            return Math.Min(parts,Definitions.CourierCapacity);
+        }
+
         public static int FreeSupplyStock(PlanetState planet, int owner, BuildingState source, int resource)
         {
             if (source.Destroyed || BuildingOwner(planet,source) != owner || (!source.Built && !source.Deconstructing)) return 0;
             if (!source.Deconstructing && !IsStorage(source) && source.Kind != BuildingKind.Spaceport &&
                 Definitions.Get(source.Kind).Outputs[resource] == 0) return 0;
-            return Math.Max(0, source.Inventory[resource] - source.ReservedOutgoing[resource]);
+            int retained = source.Kind == BuildingKind.Workshop && !source.Deconstructing && resource == (int)ResourceKind.Parts
+                ? WorkshopPartsNeeded(planet,source) : 0;
+            return Math.Max(0, source.Inventory[resource] - source.ReservedOutgoing[resource] - retained);
         }
 
         public static int FreeBuildingStock(PlanetState planet, int owner, int resource, BuildingState site = null)

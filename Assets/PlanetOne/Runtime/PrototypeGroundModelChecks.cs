@@ -50,6 +50,7 @@ namespace PlanetOne.Runtime
         }
         private IEnumerator RunGroundModelRadiusChecks()
         {
+            var exits=RunProductionDoorChecks();while(exits.MoveNext())yield return exits.Current;
             var activity=RunModelActivityChecks();while(activity.MoveNext())yield return activity.Current;
             controller.StartPlanetEnvironmentFixture();controller.SetSimulationPaused(true);
             var report=new List<string>();
@@ -110,6 +111,67 @@ namespace PlanetOne.Runtime
                 foreach(var model in models)Destroy(model.gameObject);yield return null;
             }
             File.WriteAllLines(Path.Combine(outputDirectory,"ground-traffic-model-radii.txt"),report.ToArray());
+        }
+
+        private IEnumerator RunProductionDoorChecks()
+        {
+            controller.StartMilitaryFixture();controller.SetSimulationPaused(true);controller.CloseContextPanel();
+            var sim=controller.Simulation;var planet=sim.FindPlanet(1);
+            var tank=planet.Units.Find(u=>u.OwnerId==1 && u.Kind==UnitKind.Tank);
+            PlaceDirectOrderUnit(tank,19,16);tank.Health-=30;
+            var sites=new BuildingState[2];var shutters=new RollingDoor[2];
+            var closed=new float[2];var launched=new long[2];var crossing=new bool[2];
+            for(int i=0;i<2;i++)
+            {
+                var kind=i==0?BuildingKind.Barracks:BuildingKind.VehicleFactory;
+                var site=new BuildingState{Id=sim.State.NextEntityId++,PlanetId=1,Built=true,Kind=kind,
+                    X=16+i*3,Y=18,Health=Definitions.BuildingHealth(kind),Priority=2};
+                planet.Buildings.Add(site);sites[i]=site;
+            }
+            controller.SetSurfaceFocus(new Vector3(18,0,18*(float)HexGrid.RowHeight));
+            yield return null;yield return null;
+            foreach(var unit in planet.Units)unit.Ammunition=0;
+            var surface=controller.UnitView(tank.Id).parent;
+            for(int i=0;i<2;i++)
+            {
+                var site=sites[i];
+                shutters[i]=Array.Find(surface.GetComponentsInChildren<RollingDoor>(),d=>d.name=="Hallentor" &&
+                    Mathf.Abs(d.transform.position.x-site.X)<.45f && Mathf.Abs(d.transform.position.z-site.Y*(float)HexGrid.RowHeight)<.45f);
+                Require(shutters[i]!=null,"Production portal exists on "+site.Kind);
+                closed[i]=shutters[i].transform.localScale.y;
+                // Paid fixtures run through the normal final production tick and exit reservation.
+                var kind=i==0?UnitKind.Infantry:UnitKind.MobileWorkshop;
+                site.RecruitKind=(int)kind;site.RecruitPaid=true;site.RecruitProgress=Definitions.Get(kind).Seconds;
+            }
+            controller.SetSimulationSpeed(1);controller.SetSimulationPaused(false);
+            float deadline=Time.realtimeSinceStartup+7;
+            while(Time.realtimeSinceStartup<deadline)
+            {
+                yield return null;
+                for(int i=0;i<2;i++)
+                {
+                    var site=sites[i];var unit=planet.Units.Find(u=>u.DepartureBuilding==site.Id);
+                    if(unit==null || controller.UnitView(unit.Id)==null)continue;
+                    launched[i]=unit.Id;
+                    float dx=controller.UnitView(unit.Id).position.x-site.X;
+                    if(dx>.12f && dx<.72f && shutters[i].transform.localScale.y<closed[i]*.25f)crossing[i]=true;
+                }
+                if(crossing[0] && crossing[1] && shutters[0].transform.localScale.y>closed[0]*.97f &&
+                    shutters[1].transform.localScale.y>closed[1]*.97f)break;
+            }
+            for(int i=0;i<2;i++)Require(crossing[i] && shutters[i].transform.localScale.y>closed[i]*.97f,
+                "Paid "+sites[i].Kind+" unit crossed its open portal before closure: "+sites[i].Status);
+            controller.SetSimulationPaused(true);controller.SelectUnit(launched[1]);controller.CloseContextPanel();
+            controller.SetSurfaceFocus(controller.UnitView(tank.Id).position);yield return null;
+            Vector2 point=controller.UnitSelectionScreenRect(tank.Id,false).center;
+            Require(controller.PointerActionAtScreen(point)==WorldPointerAction.Repair && controller.IssueDefaultOrderAtScreen(point),
+                "Mobile workshop right-click repairs the damaged tank");
+            sites[1].Health-=10;
+            var buildingPoint=controller.SurfaceScreenPoint(sites[1].X,sites[1].Y);
+            Require(controller.PointerActionAtScreen(buildingPoint)==WorldPointerAction.Repair && controller.IssueDefaultOrderAtScreen(buildingPoint),
+                "Damaged factory offers a direct building repair");
+            controller.SelectUnit(launched[0],true);controller.CloseContextPanel();
+            Require(controller.PointerActionAtScreen(point)==WorldPointerAction.Move,"Mixed selection keeps the movement pointer");
         }
 
         private IEnumerator RunModelActivityChecks()

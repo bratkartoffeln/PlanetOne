@@ -9,6 +9,11 @@ namespace PlanetOne.Runtime
         private void BuildColonyModel(Transform root,BuildingKind kind)
         {
             if(!IsFortification(kind))MakeHex("Fundament",root,new Vector3(0,.025f,0),new Vector3(.91f,.05f,.91f),Steel);
+            if(kind==BuildingKind.VehicleFactory || kind==BuildingKind.Barracks || kind==BuildingKind.Workshop)
+            {
+                root=ColonyGroup(root,"Hallenzufahrt",Vector3.zero);
+                root.localRotation=Quaternion.Euler(0,90,0);
+            }
             switch(kind)
             {
                 case BuildingKind.Headquarters:ColonyHeadquarters(root);break;
@@ -139,8 +144,11 @@ namespace PlanetOne.Runtime
         }
         private void ColonyWorkshop(Transform root)
         {
-            ColonyHall(root,new Vector3(-.11f,.2f,0),new Vector3(.45f,.3f,.67f),Industrial);
-            LoadingDoor(root,new Vector3(-.11f,.16f,.348f),.28f,.22f,1);
+            ColonyHall(root,new Vector3(-.07f,.2f,-.22f),new Vector3(.53f,.33f,.17f),Industrial);
+            Part(root,"Werkstattdach",new Vector3(-.07f,.41f,.08f),new Vector3(.57f,.06f,.56f),Hull);
+            for(int side=-1;side<=1;side+=2)
+                Part(root,"Hallenwand",new Vector3(-.07f+side*.25f,.21f,.08f),new Vector3(.05f,.33f,.51f),Industrial);
+            ProductionDoor(root,new Vector3(-.07f,.20f,.348f),.43f,.32f);
             for(int i=0;i<3;i++)ColonyCrate(root,new Vector3(.29f,.11f,-.23f+i*.2f),new Vector3(.16f,.14f,.14f),Industrial);
             Rod(root,"Werkstattkran",new Vector3(.25f,.05f,-.26f),new Vector3(.25f,.59f,-.26f),.035f,Industrial);
             Rod(root,"Werkstattkran",new Vector3(.25f,.59f,-.26f),new Vector3(-.14f,.59f,-.26f),.035f,Industrial);
@@ -181,7 +189,9 @@ namespace PlanetOne.Runtime
         }
         private void ColonyBarracks(Transform root)
         {
-            for(int side=-1;side<=1;side+=2)ColonyHall(root,new Vector3(side*.23f,.14f,0),new Vector3(.25f,.2f,.66f),new Color(.35f,.4f,.34f));
+            for(int side=-1;side<=1;side+=2)ColonyHall(root,new Vector3(side*(AtmosphereSurface?.35f:.23f),.14f,0),new Vector3(AtmosphereSurface?.14f:.25f,.2f,.66f),new Color(.35f,.4f,.34f));
+            ProductionDoor(root,new Vector3(0,AtmosphereSurface?.23f:.13f,.21f),AtmosphereSurface?.52f:.24f,AtmosphereSurface?.35f:.17f);
+            Part(root,"Wachstubendach",new Vector3(0,AtmosphereSurface?.45f:.24f,.06f),new Vector3(AtmosphereSurface?.56f:.32f,.045f,.36f),Hull);
             Part(root,"Exerzierplatz",new Vector3(0,.055f,.06f),new Vector3(.14f,.012f,.58f),Steel);
             Rod(root,"Flaggenmast",new Vector3(0,.06f,-.3f),new Vector3(0,.63f,-.3f),.018f,Hull);
             var flag=ColonyGroup(root,"Standarte",new Vector3(0,.61f,-.3f));
@@ -189,11 +199,13 @@ namespace PlanetOne.Runtime
         }
         private void ColonyVehicleFactory(Transform root)
         {
-            ColonyHall(root,new Vector3(0,.25f,-.05f),new Vector3(.76f,.4f,.57f),Industrial);
-            LoadingDoor(root,new Vector3(0,.22f,.262f),.52f,.31f,1);
+            ColonyHall(root,new Vector3(0,.25f,-.27f),new Vector3(.76f,.4f,.14f),Industrial);
+            for(int side=-1;side<=1;side+=2)
+                ColonyHall(root,new Vector3(side*.34f,.25f,0),new Vector3(.095f,.4f,.51f),Industrial);
+            ProductionDoor(root,new Vector3(0,.245f,.262f),.54f,.39f);
             Part(root,"Ausfahrrampe",new Vector3(0,.07f,.33f),new Vector3(.54f,.04f,.2f),Steel);
             for(int i=-1;i<=1;i+=2)Part(root,"Fahrbahnmarkierung",new Vector3(i*.18f,.097f,.33f),new Vector3(.025f,.008f,.18f),Industrial);
-            Part(root,"Hallendach",new Vector3(0,.47f,-.05f),new Vector3(.60f,.055f,.43f),Trim);
+            Part(root,"Hallendach",new Vector3(0,.47f,-.05f),new Vector3(.78f,.055f,.61f),Trim);
             for(int side=-1;side<=1;side+=2)
             {
                 ArmourPanel(root,"Portalpfeiler",new Vector3(side*.30f,.21f,.245f),new Vector3(.11f,.36f,.12f),Hull);
