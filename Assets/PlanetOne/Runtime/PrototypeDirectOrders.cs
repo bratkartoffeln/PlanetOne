@@ -38,44 +38,49 @@ namespace PlanetOne.Runtime
             if(geometry==null)geometry=view.gameObject.AddComponent<UnitSelectionGeometry>();
             return geometry.Intersect(ray,ref nearest);
         }
+        private PointerTarget PickSpaceShip(Vector2 point)
+        {
+            var ray=sceneCamera.ScreenPointToRay(point);
+            var exact=new PointerTarget();var nearby=new PointerTarget();
+            float depth=float.MaxValue,best=float.MaxValue;
+            foreach(var s in simulation.State.Ships)
+            {
+                if(!visibleShipIds.Contains(s.Id) || !shipViews.TryGetValue(s.Id,out var view) || !view.gameObject.activeInHierarchy)continue;
+                var bounds=UnitSelectionScreenRect(s.Id,true);
+                if(bounds.width==0 || !bounds.Contains(point))continue;
+                if(PickModel(view,ray,ref depth))exact=new PointerTarget{Id=s.Id,Owner=s.OwnerId};
+                float distance=(bounds.center-point).sqrMagnitude;
+                if(distance<best){best=distance;nearby=new PointerTarget{Id=s.Id,Owner=s.OwnerId};}
+            }
+            return exact.Id!=0?exact:nearby;
+        }
         private PointerTarget PointerTargetAtScreen(Vector2 point)
         {
-            var target=new PointerTarget();float nearest=float.MaxValue;
-            if(openPlanetId==0)
+            if(openPlanetId==0)return PickSpaceShip(point);
+            var target=new PointerTarget();
+            var planet=simulation.FindPlanet(openPlanetId);
+            var ray=sceneCamera.ScreenPointToRay(point);
+            float depth=reliefCollider!=null && reliefCollider.Raycast(ray,out var ground,300)?ground.distance+.025f:300f;
+            foreach(var u in planet.Units)
+                if(!u.Destroyed && unitViews.TryGetValue(u.Id,out var view) && view.gameObject.activeInHierarchy &&
+                    PickModel(view,ray,ref depth))
+                    target=new PointerTarget{Id=u.Id,Owner=u.OwnerId};
+            foreach(var b in planet.Buildings)
+                if(!b.Destroyed && buildingViews.TryGetValue(b.Id,out var view) && view.gameObject.activeInHierarchy &&
+                    simulation.CanSeeEntity(planet,PlayerFactionId,b.Id) && PickModel(view,ray,ref depth))
+                    target=new PointerTarget{Id=b.Id,Owner=GameSimulation.BuildingOwner(planet,b),Building=true};
+            if(target.Id==0)
             {
-                foreach(var ship in simulation.State.Ships)
-                {
-                    if(!simulation.IsShipVisible(PlayerFactionId,ship))continue;
-                    var rect=UnitSelectionScreenRect(ship.Id,true);float distance=Vector2.Distance(rect.center,point);
-                    if(rect.width>0&&rect.Contains(point)&&distance<nearest){nearest=distance;target.Id=ship.Id;target.Owner=ship.OwnerId;}
-                }
-            }
-            else
-            {
-                var planet=simulation.FindPlanet(openPlanetId);
-                var ray=sceneCamera.ScreenPointToRay(point);
-                float depth=reliefCollider!=null && reliefCollider.Raycast(ray,out var ground,300)?ground.distance+.025f:300f;
+                var cell=SurfaceCellAtScreen(point);
                 foreach(var u in planet.Units)
-                    if(!u.Destroyed && unitViews.TryGetValue(u.Id,out var view) && view.gameObject.activeInHierarchy &&
-                        PickModel(view,ray,ref depth))
-                        target=new PointerTarget{Id=u.Id,Owner=u.OwnerId};
-                foreach(var b in planet.Buildings)
-                    if(!b.Destroyed && buildingViews.TryGetValue(b.Id,out var view) && view.gameObject.activeInHierarchy &&
-                        simulation.CanSeeEntity(planet,PlayerFactionId,b.Id) && PickModel(view,ray,ref depth))
-                        target=new PointerTarget{Id=b.Id,Owner=GameSimulation.BuildingOwner(planet,b),Building=true};
-                if(target.Id==0)
                 {
-                    var cell=SurfaceCellAtScreen(point);
-                    foreach(var u in planet.Units)
-                    {
-                        if(u.Destroyed || !unitViews.TryGetValue(u.Id,out var view) || !view.gameObject.activeInHierarchy)continue;
-                        var at=HexGrid.FromWorld(view.position.x,view.position.z);
-                        if(at.X==cell.X && at.Y==cell.Y){target=new PointerTarget{Id=u.Id,Owner=u.OwnerId};return target;}
-                    }
-                    var b=BuildingAt(planet,cell.X,cell.Y);
-                    if(b!=null && !b.Destroyed && simulation.CanSeeEntity(planet,PlayerFactionId,b.Id))
-                        target=new PointerTarget{Id=b.Id,Owner=GameSimulation.BuildingOwner(planet,b),Building=true};
+                    if(u.Destroyed || !unitViews.TryGetValue(u.Id,out var view) || !view.gameObject.activeInHierarchy)continue;
+                    var at=HexGrid.FromWorld(view.position.x,view.position.z);
+                    if(at.X==cell.X && at.Y==cell.Y){target=new PointerTarget{Id=u.Id,Owner=u.OwnerId};return target;}
                 }
+                var b=BuildingAt(planet,cell.X,cell.Y);
+                if(b!=null && !b.Destroyed && simulation.CanSeeEntity(planet,PlayerFactionId,b.Id))
+                    target=new PointerTarget{Id=b.Id,Owner=GameSimulation.BuildingOwner(planet,b),Building=true};
             }
             return target;
         }

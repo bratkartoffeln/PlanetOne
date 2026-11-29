@@ -164,14 +164,14 @@ namespace PlanetOne.Runtime
             if(panelTexture!=null)Destroy(panelTexture);if(buttonTexture!=null)Destroy(buttonTexture);if(hoverTexture!=null)Destroy(hoverTexture);
         }
 
-        private bool showTerrainLabels;
+        private bool showTerrainLabels,showShipNames;
         public bool HandleShortcut(KeyCode key)
         {
             if(viewFlightActive){if(key==KeyCode.Escape){FinishViewFlight();return true;}return false;}
             if(IsCommandMenuOpen){if(key==KeyCode.Escape){CloseCommandMenu();return true;}return false;}
             if (key==KeyCode.Escape) { if(settingsOpen)CloseSettings(); else if(HandleSessionEscape()){} else if(placement.HasValue || placingRoad || removingRoad || planningSupply || militaryTargetMode.HasValue || spaceMoveTargetMode) {CancelPlacement();militaryTargetMode=null;spaceMoveTargetMode=false;} else if(panelOpen){panelOpen=false;contextOpen=true;} else if(SelectionCardVisible)contextOpen=false; else ShowSessionPage(SessionPage.Home); selectionStart=null; shipSelectionStart=null; return true; }
             if(settingsOpen || menuOpen)return false;
-            if(key==KeyCode.F3 && openPlanetId!=0){showTerrainLabels=!showTerrainLabels;return true;}
+            if(key==KeyCode.F3){if(openPlanetId==0)showShipNames=!showShipNames;else showTerrainLabels=!showTerrainLabels;return true;}
             if(key==KeyCode.L && openPlanetId!=0){ToggleSupplyOverlay();return true;}
             if(key==KeyCode.Space){TogglePause();return true;}
             if(key==KeyCode.F5)return SaveGame();
@@ -230,20 +230,7 @@ namespace PlanetOne.Runtime
             }
             if (openPlanetId == 0)
             {
-                if (HandleSpacePointer()) return;
-                if (!Input.GetMouseButtonDown(0)) return;
-                int chosen = 0;
-                float nearest = float.MaxValue;
-                foreach (var pair in planetViews)
-                {
-                    if (!simulation.IsPlanetKnown(PlayerFactionId, pair.Key)) continue;
-                    Vector3 screen = sceneCamera.WorldToScreenPoint(pair.Value.position);
-                    float distance = Vector2.Distance(new Vector2(screen.x, screen.y), Input.mousePosition);
-                    if (distance < Mathf.Max(24,PlanetScreenRadius(pair.Key)+8) && distance < nearest) { nearest = distance; chosen = pair.Key; }
-                }
-                if (chosen != 0)
-                {SelectPlanet(chosen);if(lastClickedPlanet==chosen && Time.unscaledTime-lastPlanetClick<0.35f)OpenSelectedPlanet();lastClickedPlanet=chosen;lastPlanetClick=Time.unscaledTime;}
-                else SelectStarAtScreen(Input.mousePosition);
+                if(spaceMoveTargetMode && Input.GetMouseButtonDown(0))RequestShipMoveAtScreen(Input.mousePosition);
                 return;
             }
 
@@ -559,7 +546,7 @@ namespace PlanetOne.Runtime
         private void OnGUI()
         {
             if (simulation == null) return;
-            if(!settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount) { HandleSelectionEvents(); HandleSpaceEvents(); }
+            if(!settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount) { HandleSelectionEvents(); HandleSpaceEvents(Event.current); }
             EnsureStyles();
             float scale = UiScale;
             Matrix4x4 original = GUI.matrix;
@@ -576,6 +563,7 @@ namespace PlanetOne.Runtime
             if (openPlanetId == 0) { DrawPlanetNameplates(scale); DrawShipLabels(scale); DrawAsteroidLabels(scale); }
             else { DrawBuildingLabels(scale); DrawMilitaryLabels(scale); }
             DrawUnitSelectionFrames(scale);
+            if(openPlanetId==0 && shipSelectionStart.HasValue)DrawShipMarquee(scale);
             DrawOrderArrows(scale);
             DrawSupplyNetwork(scale);
             DrawPresentationTop(width);
