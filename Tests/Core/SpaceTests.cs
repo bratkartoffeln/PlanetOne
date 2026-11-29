@@ -36,7 +36,7 @@ internal static class SpaceTests
         a.Inventory[2] = 100; a.Supply.ExportReserve[2] = 20; s.Step(); return s;
     }
     private static ShipState Ship(GameSimulation s, ShipKind kind = ShipKind.Freighter)
-    { var pt = s.GetOrbitPosition(1); var d = Definitions.Ships[(int)kind]; var ship = new ShipState { Id = s.State.NextEntityId++, OwnerId = 1, Kind = kind, X = pt.X, Y = pt.Y, Crew = d.Crew, Cargo = (int[])d.ColonyCargo.Clone() }; s.State.Ships.Add(ship); return ship; }
+    { SimPoint pt; Check(s.TrySpaceSpawn(kind,1,s.GetOrbitPosition(1),out pt),"No free test berth"); var d = Definitions.Ships[(int)kind]; var ship = new ShipState { Id = s.State.NextEntityId++, OwnerId = 1, Kind = kind, X = pt.X, Y = pt.Y, Crew = d.Crew, Cargo = (int[])d.ColonyCargo.Clone() }; s.State.Ships.Add(ship); return ship; }
     private static void Construction()
     {
         var s = GameSimulation.CreateDefault(); s.State.Factions[0].Research.Completed.Add(Technology.Transport);
@@ -139,8 +139,8 @@ internal static class SpaceTests
     private static void Graph()
     {
         Definitions.ValidateTechnologies(Definitions.Technologies);
-        bool rejected=false; try { Definitions.ValidateTechnologies(new[] { new TechnologyDefinition(Technology.Transport,"cycle",1,new int[6],Technology.Transport) }); } catch(ArgumentException) { rejected=true; } Check(rejected,"Cycle accepted");
-        rejected=false; try { Definitions.ValidateTechnologies(new[] { new TechnologyDefinition(Technology.Transport,"missing",1,new int[6],Technology.Electronics) }); } catch(ArgumentException) { rejected=true; } Check(rejected,"Missing node accepted");
+        bool rejected=false; try { Definitions.ValidateTechnologies(new[] { new TechnologyDefinition(Technology.Transport,"cycle",1,new int[Definitions.ResourceCount],Technology.Transport) }); } catch(ArgumentException) { rejected=true; } Check(rejected,"Cycle accepted");
+        rejected=false; try { Definitions.ValidateTechnologies(new[] { new TechnologyDefinition(Technology.Transport,"missing",1,new int[Definitions.ResourceCount],Technology.Electronics) }); } catch(ArgumentException) { rejected=true; } Check(rejected,"Missing node accepted");
     }
     private static void Persistence()
     {

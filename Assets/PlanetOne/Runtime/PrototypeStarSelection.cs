@@ -32,7 +32,7 @@ namespace PlanetOne.Runtime
             GUILayout.Label("Temperatur     ca. "+StellarReference.EffectiveTemperatureKelvin.ToString("N0")+" K",smallStyle);
             GUILayout.Label("Leuchtkraft     "+StellarReference.LuminositySolar.ToString("0.0")+" Sonnenleuchtkräfte",smallStyle);
             GUILayout.Space(12);GUILayout.Label("Zentrum des Sternsystems. Sein Licht versorgt die Welten; Abstand und Atmosphäre bestimmen deren Klima.",mutedStyle);
-            GUILayout.Label("Nicht besiedelbar",smallStyle);
+            GUILayout.Label("In der Korona verursacht Strahlung fortlaufend Hüllenschaden. Der Autopilot hält beim Vorbeiflug Abstand.",smallStyle);
             if(GUILayout.Button("Ansicht auf Stern zentrieren",buttonStyle))SetSpaceFocus(Vector3.zero);
         }
     }
