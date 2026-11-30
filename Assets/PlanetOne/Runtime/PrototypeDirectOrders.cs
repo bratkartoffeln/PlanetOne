@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace PlanetOne.Runtime
 {
-    public enum WorldPointerAction { Default, Move, Attack, Blocked, Context }
+    public enum WorldPointerAction { Default, Move, Attack, Blocked, Context, Repair, WorkshopService }
 
     public sealed partial class PrototypeController
     {
@@ -32,33 +32,55 @@ namespace PlanetOne.Runtime
             var center=(min+max)*.5f;var size=Vector2.Max(max-min+Vector2.one*12,Vector2.one*28);
             return new Rect(center-size*.5f,size);
         }
+        private static bool PickModel(Transform view,Ray ray,ref float nearest)
+        {
+            var geometry=view.GetComponent<UnitSelectionGeometry>();
+            if(geometry==null)geometry=view.gameObject.AddComponent<UnitSelectionGeometry>();
+            return geometry.Intersect(ray,ref nearest);
+        }
+        private PointerTarget PickSpaceShip(Vector2 point)
+        {
+            var ray=sceneCamera.ScreenPointToRay(point);
+            var exact=new PointerTarget();var nearby=new PointerTarget();
+            float depth=float.MaxValue,best=float.MaxValue;
+            foreach(var s in simulation.State.Ships)
+            {
+                if(!visibleShipIds.Contains(s.Id) || !shipViews.TryGetValue(s.Id,out var view) || !view.gameObject.activeInHierarchy)continue;
+                var bounds=UnitSelectionScreenRect(s.Id,true);
+                if(bounds.width==0 || !bounds.Contains(point))continue;
+                if(PickModel(view,ray,ref depth))exact=new PointerTarget{Id=s.Id,Owner=s.OwnerId};
+                float distance=(bounds.center-point).sqrMagnitude;
+                if(distance<best){best=distance;nearby=new PointerTarget{Id=s.Id,Owner=s.OwnerId};}
+            }
+            return exact.Id!=0?exact:nearby;
+        }
         private PointerTarget PointerTargetAtScreen(Vector2 point)
         {
-            var target=new PointerTarget();float nearest=float.MaxValue;
-            if(openPlanetId==0)
+            if(openPlanetId==0)return PickSpaceShip(point);
+            var target=new PointerTarget();
+            var planet=simulation.FindPlanet(openPlanetId);
+            var ray=sceneCamera.ScreenPointToRay(point);
+            float depth=reliefCollider!=null && reliefCollider.Raycast(ray,out var ground,300)?ground.distance+.025f:300f;
+            foreach(var u in planet.Units)
+                if(!u.Destroyed && unitViews.TryGetValue(u.Id,out var view) && view.gameObject.activeInHierarchy &&
+                    PickModel(view,ray,ref depth))
+                    target=new PointerTarget{Id=u.Id,Owner=u.OwnerId};
+            foreach(var b in planet.Buildings)
+                if(!b.Destroyed && buildingViews.TryGetValue(b.Id,out var view) && view.gameObject.activeInHierarchy &&
+                    simulation.CanSeeEntity(planet,PlayerFactionId,b.Id) && PickModel(view,ray,ref depth))
+                    target=new PointerTarget{Id=b.Id,Owner=GameSimulation.BuildingOwner(planet,b),Building=true};
+            if(target.Id==0)
             {
-                foreach(var ship in simulation.State.Ships)
+                var cell=SurfaceCellAtScreen(point);
+                foreach(var u in planet.Units)
                 {
-                    if(!simulation.IsShipVisible(PlayerFactionId,ship))continue;
-                    var rect=UnitSelectionScreenRect(ship.Id,true);float distance=Vector2.Distance(rect.center,point);
-                    if(rect.width>0&&rect.Contains(point)&&distance<nearest){nearest=distance;target.Id=ship.Id;target.Owner=ship.OwnerId;}
+                    if(u.Destroyed || !unitViews.TryGetValue(u.Id,out var view) || !view.gameObject.activeInHierarchy)continue;
+                    var at=HexGrid.FromWorld(view.position.x,view.position.z);
+                    if(at.X==cell.X && at.Y==cell.Y){target=new PointerTarget{Id=u.Id,Owner=u.OwnerId};return target;}
                 }
-            }
-            else
-            {
-                var planet=simulation.FindPlanet(openPlanetId);
-                foreach(var unit in planet.Units)
-                {
-                    if(unit.Destroyed||!simulation.CanSeeEntity(planet,PlayerFactionId,unit.Id))continue;
-                    var rect=UnitSelectionScreenRect(unit.Id,false);float distance=Vector2.Distance(rect.center,point);
-                    if(rect.width>0&&rect.Contains(point)&&distance<nearest){nearest=distance;target.Id=unit.Id;target.Owner=unit.OwnerId;}
-                }
-                if(target.Id==0)
-                {
-                    var cell=SurfaceCellAtScreen(point);var building=BuildingAt(planet,cell.X,cell.Y);
-                    if(building!=null&&!building.Destroyed&&simulation.CanSeeEntity(planet,PlayerFactionId,building.Id))
-                    {target.Id=building.Id;target.Owner=GameSimulation.BuildingOwner(planet,building);target.Building=true;}
-                }
+                var b=BuildingAt(planet,cell.X,cell.Y);
+                if(b!=null && !b.Destroyed && simulation.CanSeeEntity(planet,PlayerFactionId,b.Id))
+                    target=new PointerTarget{Id=b.Id,Owner=GameSimulation.BuildingOwner(planet,b),Building=true};
             }
             return target;
         }
@@ -68,6 +90,20 @@ namespace PlanetOne.Runtime
             if(control)return WorldPointerAction.Context;
             var actors=openPlanetId==0?selectedShips:selectedUnits;if(actors.Count==0)return WorldPointerAction.Default;
             var target=PointerTargetAtScreen(point);
+            if(openPlanetId!=0 && target.Id!=0)
+            {
+                var planet=simulation.FindPlanet(openPlanetId);
+                var building=target.Building?planet.Buildings.Find(b=>b.Id==target.Id):null;
+                var vehicle=target.Building?null:planet.Units.Find(u=>u.Id==target.Id);
+                bool damaged=building!=null ? building.Built && !building.Deconstructing && building.Health<Definitions.BuildingHealth(building.Kind)
+                    : vehicle!=null && vehicle.Layer==TargetLayer.Ground && Definitions.Producer(vehicle.Kind)==BuildingKind.VehicleFactory &&
+                      vehicle.Health<Definitions.Get(vehicle.Kind).Health;
+                if(damaged && (target.Owner==PlayerFactionId || simulation.HasAccess(PlayerFactionId,target.Owner,planet.Id,AccessRight.Repair)) &&
+                    actors.TrueForAll(id=>planet.Units.Exists(u=>u.Id==id && !u.Destroyed && u.Kind==UnitKind.MobileWorkshop)) &&
+                    actors.Exists(id=>id!=target.Id))return WorldPointerAction.Repair;
+                if(building!=null && building.Kind==BuildingKind.Workshop &&
+                    planet.Units.Exists(u=>actors.Contains(u.Id) && simulation.CanUseWorkshop(planet,u,building)))return WorldPointerAction.WorkshopService;
+            }
             if(target.Id!=0&&target.Owner!=PlayerFactionId)
             {
                 if(!simulation.AtWar(PlayerFactionId,target.Owner))return WorldPointerAction.Blocked;
@@ -96,6 +132,19 @@ namespace PlanetOne.Runtime
                 return moved;
             }
             var target=PointerTargetAtScreen(point);bool accepted=false;
+            if(action==WorldPointerAction.Repair || action==WorldPointerAction.WorkshopService)
+            {
+                var planet=simulation.FindPlanet(openPlanetId);
+                var station=planet.Buildings.Find(b=>b.Id==target.Id);
+                foreach(var unit in planet.Units)
+                {
+                    if(!selectedUnits.Contains(unit.Id) || unit.Id==target.Id)continue;
+                    if(action==WorldPointerAction.WorkshopService && !simulation.CanUseWorkshop(planet,unit,station))continue;
+                    var order=action==WorldPointerAction.Repair?CommandKind.RepairTarget:CommandKind.WorkshopService;
+                    accepted=RequestUnitOrder(unit.Id,order,0,0,target.Id)||accepted;
+                }
+                return accepted;
+            }
             if(openPlanetId==0)
             {
                 foreach(long id in selectedShips)
@@ -135,6 +184,8 @@ namespace PlanetOne.Runtime
             if(action==WorldPointerAction.Default)return;
             var center=new Vector2(point.x/scale,(Screen.height-point.y)/scale);float r=10/scale;
             Color color=action==WorldPointerAction.Attack?Danger:action==WorldPointerAction.Blocked?Amber:Cyan;
+            if(action==WorldPointerAction.Repair || action==WorldPointerAction.WorkshopService)
+            { DrawWrenchSymbol(center,color,1.35f/scale); return; }
             if(action==WorldPointerAction.Context)
             {
                 for(int i=0;i<3;i++)Fill(new Rect(center.x-r,center.y-r+i*6/scale,r*2,2/scale),color);
@@ -156,14 +207,28 @@ namespace PlanetOne.Runtime
     }
     public sealed class UnitSelectionGeometry:MonoBehaviour
     {
-        private Renderer[] parts;
-        private void Awake(){parts=GetComponentsInChildren<Renderer>();}
+        private MeshRenderer[] parts;
+        private void Awake(){parts=GetComponentsInChildren<MeshRenderer>(true);}
+        internal bool Intersect(Ray ray,ref float nearest)
+        {
+            bool found=false;
+            foreach(var part in parts)
+            {
+                if(part==null || !part.enabled || !part.gameObject.activeInHierarchy || !part.bounds.IntersectRay(ray,out float distance) || distance>nearest)continue;
+                var t=part.transform;
+                var local=new Ray(t.InverseTransformPoint(ray.origin),t.worldToLocalMatrix.MultiplyVector(ray.direction).normalized);
+                if(!part.localBounds.IntersectRay(local,out float localDistance))continue;
+                distance=Vector3.Dot(t.TransformPoint(local.GetPoint(localDistance))-ray.origin,ray.direction);
+                if(distance>=0 && distance<nearest){nearest=distance;found=true;}
+            }
+            return found;
+        }
         internal bool TryBounds(out Bounds bounds)
         {
             bounds=new Bounds();bool found=false;
             foreach(var part in parts)
             {
-                if(part==null||part is LineRenderer||!part.enabled||!part.gameObject.activeInHierarchy)continue;
+                if(part==null||!part.enabled||!part.gameObject.activeInHierarchy)continue;
                 if(!found){bounds=part.bounds;found=true;}else bounds.Encapsulate(part.bounds);
             }
             return found;

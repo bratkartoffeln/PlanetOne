@@ -20,6 +20,7 @@ namespace PlanetOne.Runtime
         private SessionPage sessionPage;
         private Vector2 sessionScroll;
         private GUIStyle sessionCardStyle;
+        private Texture2D gameIcon;
         private string selectedSaveSlot;
         private bool hasSession, settingsReturnToMenu;
         private string sessionError, seedInput="", pendingTitle, pendingDetail;
@@ -33,6 +34,7 @@ namespace PlanetOne.Runtime
 
         private void InitializeSessions()
         {
+            gameIcon = Resources.Load<Texture2D>("PlanetOneIcon");
             saveSlots=new SaveSlots(Application.persistentDataPath);
             hasSession=PrototypeSmokeRunner.IsRequested;
             if(!hasSession)ShowSessionPage(SessionPage.Home);
@@ -165,6 +167,10 @@ namespace PlanetOne.Runtime
         private void DrawSessionMenu(float width)
         {
             GUILayout.BeginHorizontal();
+            float iconSize = UiRowHeight(48);
+            Rect iconRect = GUILayoutUtility.GetRect(iconSize, iconSize, GUILayout.ExpandWidth(false));
+            GUI.DrawTexture(iconRect, gameIcon, ScaleMode.ScaleToFit);
+            GUILayout.Space(10);
             GUILayout.BeginVertical();
             GUILayout.Label("PLANETONE",titleStyle);
             GUILayout.Label(hasSession?"SPIELMENÜ · PARTIE PAUSIERT":"EINZELSPIELER · DEIN WEG ZU DEN STERNEN",smallStyle);
@@ -244,6 +250,8 @@ namespace PlanetOne.Runtime
             if(pendingTitle.Contains("Testszenario"))return "Prüfkarte öffnen";
             return "Partie beginnen";
         }
+        private string GameSpeedCaption => simulation.State.TimeScale.ToString("0.##",CultureInfo.GetCultureInfo("de-DE"))+"×";
+
         private void DrawSessionHome()
         {
             BeginSessionCard();
@@ -251,7 +259,15 @@ namespace PlanetOne.Runtime
             GUILayout.Space(10);
             if(hasSession)
             {
-                GUILayout.Label("Wirtschaft, Flotten und Forschung warten auf deine nächsten Befehle.",bodyStyle);GUILayout.Space(16);
+                GUILayout.Label("Spielgeschwindigkeit   "+GameSpeedCaption,bodyStyle);
+                float speed=GUILayout.HorizontalSlider((float)simulation.State.TimeScale,(float)Definitions.MinimumGameSpeed,(float)Definitions.MaximumGameSpeed);
+                if(speed!=(float)simulation.State.TimeScale)
+                {
+                    double next=Mathf.Round(speed*4)/4f;
+                    if(next!=simulation.State.TimeScale)SetSimulationSpeed(next);
+                }
+                GUILayout.BeginHorizontal();GUILayout.Label("0,25×",smallStyle);GUILayout.FlexibleSpace();GUILayout.Label("2×",smallStyle);GUILayout.EndHorizontal();
+                GUILayout.Space(12);
                 if(SessionButton("Partie fortsetzen",HudIcon.Play,true))CloseSessionMenu();
                 GUILayout.Space(10);
                 GUILayout.BeginHorizontal();

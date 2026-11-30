@@ -36,6 +36,9 @@ namespace PlanetOne.Runtime
             controller.RequestNewSession(1,"2026");controller.ResolveSessionConfirmation(true);
             Require(SaveCodec.ToJson(controller.Simulation.State)==SaveCodec.ToJson(GameSimulation.CreateDiplomacyScenario(2026).State),"Diplomatic scenario uses its actual deterministic start");
             controller.RequestNewSession(0,"8026");controller.ResolveSessionConfirmation(true);
+            long speedTick=controller.Simulation.State.Tick;
+            Require(controller.Simulation.State.TimeScale==.5 && controller.SetSimulationSpeed(.25) &&
+                controller.Simulation.State.TimeScale==.25 && controller.Simulation.State.Tick==speedTick,"New sessions start at half speed and accept quarter speed while the menu is open");
             controller.SetSimulationPaused(true);reference=SaveCodec.ToJson(controller.Simulation.State);
             for(int page=0;page<4;page++)
             {controller.OpenGuideDestination(page);Require(SaveCodec.ToJson(controller.Simulation.State)==reference,"Guide navigation issues no simulation commands: "+page);controller.ShowSessionPage(SessionPage.Guide);}
