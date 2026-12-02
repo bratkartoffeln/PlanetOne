@@ -36,6 +36,9 @@ namespace PlanetOne.Runtime
             controller.RequestNewSession(1,"2026");controller.ResolveSessionConfirmation(true);
             Require(SaveCodec.ToJson(controller.Simulation.State)==SaveCodec.ToJson(GameSimulation.CreateDiplomacyScenario(2026).State),"Diplomatic scenario uses its actual deterministic start");
             controller.RequestNewSession(0,"8026");controller.ResolveSessionConfirmation(true);
+            long speedTick=controller.Simulation.State.Tick;
+            Require(controller.Simulation.State.TimeScale==.5 && controller.SetSimulationSpeed(.25) &&
+                controller.Simulation.State.TimeScale==.25 && controller.Simulation.State.Tick==speedTick,"New sessions start at half speed and accept quarter speed while the menu is open");
             controller.SetSimulationPaused(true);reference=SaveCodec.ToJson(controller.Simulation.State);
             for(int page=0;page<4;page++)
             {controller.OpenGuideDestination(page);Require(SaveCodec.ToJson(controller.Simulation.State)==reference,"Guide navigation issues no simulation commands: "+page);controller.ShowSessionPage(SessionPage.Guide);}
@@ -106,6 +109,24 @@ namespace PlanetOne.Runtime
             Require(controller.OpenPlanetId==0 && !controller.StarSelected && controller.Simulation.FindPlanet(controller.SelectedPlanetId)!=null &&
                 SaveCodec.ToJson(controller.Simulation.State)==SaveCodec.ToJson(GameSimulation.CreateReferenceScenario(9188).State),
                 "Starting a new reference game after star selection selects a valid world without dereferencing the star sentinel");
+            controller.RequestNewSession(3,"123");controller.ResolveSessionConfirmation(true);
+            controller.SetSimulationPaused(true);controller.OpenJumpConnection();
+            var home=controller.Simulation;var vessel=home.State.Ships[0];
+            Require(home.OtherSystem!=null && controller.SelectShip(vessel.Id),"Jump scenario starts with a selectable local freighter");
+            controller.OpenJumpConnection();yield return null;
+            yield return Capture("m12-departure.png");Require(captureFailure==null,"Departure panel rendered");
+            Require(controller.RequestSpaceOrder(CommandKind.JumpSystem,vessel.Id,value:(int)ResourceKind.Metal,amount:12),"Fleet controls submit a loaded jump");
+            controller.SetSimulationPaused(false);home.Step(20);controller.SetSimulationPaused(true);
+            controller.ViewLinkedSystem();yield return null;
+            Require(controller.RenderedShipCount==0 && home.State.JumpFlights.Count==1,"Destination map keeps the travelling ship off its sensor display");
+            yield return Capture("m12-transit.png");Require(captureFailure==null,"Transit manifest rendered");
+            Require(controller.SaveSessionSlot("slot-8",true) && controller.LoadSessionSlot("slot-8") &&
+                controller.Simulation.State.JumpFlights.Count==1,"Saving from Vesper preserves both systems and the flight");
+            home=controller.Simulation;controller.SetSimulationPaused(false);home.Step(GameSimulation.JumpTravelTicks-20);
+            controller.SetSimulationPaused(true);controller.ViewLinkedSystem();yield return null;
+            Require(controller.ActiveSlotId=="slot-8" && controller.RenderedShipCount==1 &&
+                controller.Simulation.State.Ships[0].Cargo[(int)ResourceKind.Metal]==12,"Arrival is visible with its original cargo and active slot");
+            yield return Capture("m12-arrival.png");Require(captureFailure==null,"Arrival panel rendered");
             controller.ConfigureSmokeSavePath(Path.Combine(outputDirectory,"smoke-save.json"));
         }
     }

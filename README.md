@@ -1,4 +1,18 @@
-# PlanetOne
+# <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
+
+**M12 · Sprungverbindung Helia–Vesper.** Unter **Neue Partie → Sprungverbindung Helia–Vesper** starten zwei eigene Außenposten und ein Frachter am Hafen von Aster. In der Starthilfe führt **Zur Sprungverbindung Helia–Vesper** direkt zum Flottenmenü. Wähle den Frachter und **12 Metall verladen und springen**. Über **Vesper ansehen** kannst du die Ankunft auf Lumen verfolgen. Der Flug dauert zwölf Simulationssekunden. Anschließend löscht der Frachter seine Ladung am eigenen Hafen. [Spielregeln und Rückflug](docs/GAME_DESIGN.md#space-013--sprungverbindung)
+
+**Raumflug in 1.0.28.** Linkes Ziehen wählt eine Schiffsgruppe, Umschalt ergänzt sie. F3 blendet die Schiffsnamen ein. Grüne Flug- und rote Angriffspfeile zeigen den vorausberechneten Kurs. Schiffe beschleunigen, bremsen und umfliegen die strahlende Sonnenkorona. Im orangefarbenen Nahorbit halten abgestellte Schiffe ihre Position zum jeweiligen Himmelskörper.
+
+**Spieltempo in 1.0.26.** Neue Partien starten mit halber Geschwindigkeit. Unter **Spielmenü → Übersicht → Spielgeschwindigkeit** lässt sich das Tempo in Viertelschritten zwischen 0,25× und 2× einstellen. Der Spielstand merkt sich den Wert. Geschütztürme schwenken vor dem Schuss zum Ziel. Fußtruppen sind auf der Oberfläche halb so groß wie zuvor. Gebäude können gleichzeitig Ware empfangen und versenden. Ein Transporter kann nach dem Entladen direkt eine neue Ladung zum nächsten Gebäude bringen.
+
+**Bodenoperationen in 1.0.23.** Im Fahrzeugwerk lässt sich eine mobile Werkstatt bauen. Im Stand repariert sie beschädigte Fahrzeuge in ihrer Nähe. Panzer können während der Fahrt feuern und hinterlassen kurzlebige Kettenspuren. Die Gebäudeansicht zeigt, wie viele eigene Transporter im Haus oder unterwegs sind. **F3** schaltet auf der Oberfläche Einheitennamen und Ladehinweise ein und aus. [Spielregeln zu Fuhrpark und Gefechtsschäden](docs/GAME_DESIGN.md#log-019--heimatfahrzeuge-und-depotreserve)
+
+**Verkehr und Animationen in 1.0.22.** Transporter verlassen dieselbe Ausfahrt im Abstand von 0,30 Simulationssekunden. Kettenfahrzeuge folgen der Längs- und Querneigung des Bodens. Fußtruppen setzen ihre Füße abwechselnd auf, Ladetüren und Durchfahrtstore reagieren auf Verkehr. Kleine Betriebsleuchten blinken, die Kasernenfahne bewegt sich im Wind. Beobachtete Schüsse, Explosionen und aktive Schiffstriebwerke zeigen Partikel. [Prüfszenario](docs/ACCEPTANCE_TESTS.md#test-045--fahrzeuge-figuren-und-betriebsanimationen)
+
+**Modelle in 1.0.21.** Das Fahrzeugwerk hat ein oranges Montageportal, Frachter tragen einzeln verzurrte Container und Aufklärer haben gepfeilte Flügel. Die Baumenüs zeigen dieselben texturierten 3D-Modelle wie die Spielwelt. [Vorher-nachher-Vergleich aus dem Windows-Player](docs/MODELLE_1_0_21.png)
+
+**M11 · Wasserstoff auf Gasriesen.** Im Szenario „Gegen einen Computer“ kannst du Zephyr mit einem Kolonieschiff besiedeln. Öffne dort **Bauen → Industrie → Gasförderer**. Für 16 Metall und 4 Bauteile entsteht eine schwebende Station. Drohnen liefern den gewonnenen Wasserstoff an Lager und Raumhafen. Der Zielbestand am Hafen ist einstellbar. Für einen schnellen Einstieg zeigt die Prüfkarte „Planetentypen und Luftfracht“ Zephyr mit einer bestehenden Kolonie. [Spielregeln](docs/GAME_DESIGN.md#eco-009--atmosphärische-rohstoffgewinnung)
 
 Die [Roadmap ab M10](docs/IMPLEMENTATION_PLAN.md#roadmap-ab-m10) führt von der Kolonielogistik über Gasförderung und weitere Sternsysteme bis zu Kampagnen und Plattformabnahme. M10 prüft, dass eine Kolonie über frei befahrbares Gelände bauen, produzieren und eine vollständige Referenzpartie bestreiten kann.
 
