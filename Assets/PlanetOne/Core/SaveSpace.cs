@@ -8,7 +8,7 @@ namespace PlanetOne.Core
         private static void MigrateSpace(GameState state)
         {
             state.Ships = new List<ShipState>(); state.Routes = new List<TradeRoute>();
-            state.SpaceSightings = new List<SpaceSighting>(); state.SpaceLostTotals = new int[6]; state.SpaceTestFixture = false;
+            state.SpaceSightings = new List<SpaceSighting>(); state.SpaceLostTotals = new int[Definitions.ResourceCount]; state.SpaceTestFixture = false;
             foreach (var f in state.Factions) f.Research = new ResearchState();
             foreach (var p in state.Planets)
             {
@@ -41,10 +41,11 @@ namespace PlanetOne.Core
                 buildings.Add(b.Id, b);
                 Require(b.ShipBuildKind >= -1 && b.ShipBuildKind < Definitions.Ships.Length && Finite(b.ShipBuildProgress) && b.ShipBuildProgress >= 0, "Ungültiger Schiffsbau.");
                 Require(b.ShipBuildKind < 0 ? !b.ShipBuildPaid && b.ShipBuildProgress == 0 : b.Kind == BuildingKind.Spaceport && b.Built && !b.Deconstructing, "Schiffsbau ohne Raumhafen.");
+                ValidateShipQueue(b.ShipQueue,b.ShipBuildKind,0,(int)ShipKind.OrbitalYard);
                 if (b.ShipBuildKind >= 0) Require(b.ShipBuildProgress <= Definitions.Ships[b.ShipBuildKind].Seconds && (b.ShipBuildProgress == 0 || b.ShipBuildPaid), "Ungültiger bezahlter Baufortschritt.");
                 Require(b.Supply != null, "Versorgungsregeln fehlen."); Goods(b.Supply.Minimum); Goods(b.Supply.Target); Goods(b.Supply.ExportReserve); Goods(b.Supply.Priority);
-                Require(b.Supply.Replenishing != null && b.Supply.Replenishing.Length == 6, "Nachfüllzustand fehlt.");
-                for (int r = 0; r < 6; r++) Require(b.Supply.Minimum[r] <= b.Supply.Target[r] && b.Supply.Target[r] <= 200 && b.Supply.ExportReserve[r] <= 200 && b.Supply.Priority[r] <= 2, "Ungültige Versorgungsregel.");
+                Require(b.Supply.Replenishing != null && b.Supply.Replenishing.Length == Definitions.ResourceCount, "Nachfüllzustand fehlt.");
+                for (int r = 0; r < Definitions.ResourceCount; r++) Require(b.Supply.Minimum[r] <= b.Supply.Target[r] && b.Supply.Target[r] <= 200 && b.Supply.ExportReserve[r] <= 200 && b.Supply.Priority[r] <= 2, "Ungültige Versorgungsregel.");
             }
             foreach (var f in state.Factions)
             {
@@ -61,9 +62,13 @@ namespace PlanetOne.Core
                 }
             }
             var ships = new Dictionary<long, ShipState>();
-            foreach (var ship in state.Ships)
+            foreach (var ship in state.ShipsIncludingTransit())
             {
                 Require(ship != null && ship.Id > 0 && entities.Add(ship.Id) && factions.Contains(ship.OwnerId) && Enum.IsDefined(typeof(ShipKind), ship.Kind) && Enum.IsDefined(typeof(ShipOrder), ship.Order), "Ungültige Schiffskennung.");
+                double speed=Definitions.Ships[(int)ship.Kind].Speed;
+                Require(Finite(ship.VelocityX) && Finite(ship.VelocityY) && ship.VelocityX*ship.VelocityX+ship.VelocityY*ship.VelocityY<=speed*speed+.00001 &&
+                    Finite(ship.StationOffsetX) && Finite(ship.StationOffsetY) && (ship.StationPlanetId==0 || state.Planets.Exists(p=>p.Id==ship.StationPlanetId)),
+                    "Ungültiger Flugimpuls oder Orbitalbezug.");
                 Require(Finite(ship.X) && Finite(ship.Y) && Math.Abs(ship.X) <= 10000 && Math.Abs(ship.Y) <= 10000 && ship.Crew >= 0, "Ungültiger Schiffsstandort."); Goods(ship.Cargo);
                 Require(Finite(ship.GoalX) && Finite(ship.GoalY) && Math.Abs(ship.GoalX) <= 200 && Math.Abs(ship.GoalY) <= 200 && ship.Crew <= Definitions.Ships[(int)ship.Kind].Crew, "Ungültiges Flugziel oder Besatzung.");
                 Require(Finite(ship.TrafficAnchorX) && Finite(ship.TrafficAnchorY) && Finite(ship.TrafficOffsetX) && Finite(ship.TrafficOffsetY) &&

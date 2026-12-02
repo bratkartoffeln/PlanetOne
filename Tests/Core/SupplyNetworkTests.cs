@@ -5,6 +5,8 @@ internal static class SupplyNetworkTests
 {
     internal static void Register(Action<string,Action> run)
     {
+        run("Building couriers, depot reserves and salvage return to persistent homes",HomeFleet);
+        run("Recruitment counts local, inbound and reachable free supplies exactly once",RecruitmentSupply);
         run("Free logistics builds a roadless site through real paid deliveries",Build);
         run("Terrain barriers reject construction without reserving unreachable goods",Reject);
         run("Actual transport wear saves exactly and fades without changing goods",Persistence);
@@ -37,6 +39,62 @@ internal static class SupplyNetworkTests
         s.Enqueue(new SimCommand{Id=s.NextCommandId(),PlanetId=1,Kind=CommandKind.PlaceBuilding,Building=BuildingKind.SolarPlant,X=14,Y=10});s.Step();
         Check(p.Buildings.Count==1&&p.Shipments.Count==0&&p.Deliveries.Count==0&&p.Trails.Count==0,"Rejected construction created traffic or traces");
         Check(p.Buildings[0].Inventory[2]==100&&p.Buildings[0].Inventory[3]==40&&Array.TrueForAll(p.Buildings[0].ReservedOutgoing,x=>x==0),"Unreachable construction consumed or reserved stock");
+    }
+    private static void HomeFleet()
+    {
+        var s=Fixture();var p=s.FindPlanet(1);var hq=p.Buildings[0];
+        var warehouse=new BuildingState{Id=s.State.NextEntityId++,PlanetId=p.Id,Kind=BuildingKind.Warehouse,X=13,Y=8,Built=true};
+        p.Buildings.Add(warehouse);s.Step();
+        Check(hq.Couriers.Count==4 && warehouse.Couriers.Count==2,"Expected dedicated and reserve vehicles");
+        for(int i=0;i<3;i++)
+        {
+            hq.ReservedOutgoing[2]+=2;warehouse.ReservedIncoming[2]+=2;
+            p.Deliveries.Add(new DeliveryOrder{Id=s.State.NextEntityId++,SourceId=hq.Id,TargetId=warehouse.Id,Resource=ResourceKind.Metal,Amount=2});
+        }
+        s.Step();
+        Check(p.Shipments.Count==1 && p.Shipments[0].CourierId==hq.Couriers[0] && p.Deliveries.Count==2,"Only one dispatch per source and receiving building");
+        var third=new BuildingState{Id=s.State.NextEntityId++,PlanetId=p.Id,Kind=BuildingKind.Warehouse,X=11,Y=9,Built=true};
+        p.Buildings.Add(third);
+        var first=p.Shipments[0];
+        for(int i=0;i<400 && first.Phase!=ShipmentPhase.Unloading;i++)s.Step();
+        Check(first.Phase==ShipmentPhase.Unloading,"Courier never reached first dock");
+        warehouse.Inventory[3]=3;warehouse.ReservedOutgoing[3]=3;third.ReservedIncoming[3]=3;
+        p.Deliveries.Add(new DeliveryOrder{Id=s.State.NextEntityId++,SourceId=warehouse.Id,TargetId=third.Id,Resource=ResourceKind.Parts,Amount=3});
+        for(int i=0;i<100 && first.TargetId!=third.Id;i++)s.Step();
+        Check(first.TargetId==third.Id && first.SourceId==warehouse.Id && first.HomeId==hq.Id && first.Phase==ShipmentPhase.Loading && !first.ApproachingSource,"Arriving courier did not take the onward job at the dock");
+        SaveCodec.Validate(s.State);int metal=hq.Inventory[2]+warehouse.Inventory[2];var vehicle=warehouse.Couriers[0];
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        bool bothDirections=false;
+        for(int i=0;i<2000 && (p.Shipments.Count>0 || p.Deliveries.Count>0);i++)
+        {
+            s.Step();resumed.Step();
+            int incoming=p.Shipments.FindAll(t=>t.Amount>0 && t.TargetId==warehouse.Id).Count;
+            int outgoing=p.Shipments.FindAll(t=>t.Amount>0 && t.SourceId==warehouse.Id).Count;
+            Check(incoming<=1 && outgoing<=1,"Two cargo orders occupied the same direction");
+            bothDirections|=incoming==1 && outgoing==1;
+        }
+        Check(bothDirections && SaveCodec.ToJson(s.State)==SaveCodec.ToJson(resumed.State),"Opposite directions or saved follow-on trip did not complete identically");
+        Check(third.Inventory[3]==3 && third.ReservedIncoming[3]==0 && warehouse.ReservedOutgoing[3]==0 && warehouse.Inventory[2]==6,"Follow-on load or queued deliveries lost cargo");
+        Check(p.Shipments.Count==0 && hq.Inventory[2]+warehouse.Inventory[2]==metal,"Transfer failed to dock or changed stocks");
+        s.Enqueue(new SimCommand{Id=s.NextCommandId(),PlanetId=1,Kind=CommandKind.DemolishBuilding,TargetId=warehouse.Id});
+        s.Step();
+        Check(hq.Couriers.Contains(vehicle) && p.Shipments.Exists(t=>t.CourierId==vehicle && t.HomeId==hq.Id),"Demolished garage lost or teleported its vehicle");
+        for(int i=0;i<1000 && p.Buildings.Contains(warehouse);i++)
+        {s.Step();Check(!p.Shipments.Exists(t=>t.Phase==ShipmentPhase.Returning && GameSimulation.CourierDestination(t)==warehouse.Id),"Empty return to removed garage");}
+        Check(!p.Buildings.Contains(warehouse) && hq.Couriers.Count==6,"Salvage did not finish with transferred fleet");
+        SaveCodec.Validate(s.State);
+    }
+    private static void RecruitmentSupply()
+    {
+        var sim=Fixture();var p=sim.FindPlanet(1);var depot=p.Buildings[0];
+        var factory=new BuildingState{Id=sim.State.NextEntityId++,PlanetId=p.Id,Kind=BuildingKind.VehicleFactory,X=14,Y=8,Built=true};
+        p.Buildings.Add(factory);
+        int parts=(int)ResourceKind.Parts;
+        depot.Inventory[parts]=19;depot.ReservedOutgoing[parts]=7;
+        factory.Inventory[parts]=2;factory.ReservedIncoming[parts]=4;
+        Check(GameSimulation.RecruitmentSupply(p,factory)[parts]==18,"Reachable supplies or reservations double counted");
+        LogisticsBarrier.Column(p,12);
+        Check(GameSimulation.RecruitmentSupply(p,factory)[parts]==6,"Unreachable free stock shown as available");
     }
     private static void Persistence()
     {

@@ -326,7 +326,7 @@ Die folgenden Abgrenzungen verhindern, dass ein Umsetzungspaket unbemerkt weiter
 
 **SURFACE-011:** Je ein Panzer kann auf zwei benachbarten Waben stehen. Bewegte Einheiten nutzen eine freie Umfahrung, bevor sie stehende eigene Einheiten zum Platzmachen veranlassen. Aktive Baufahrzeuge bleiben während der Arbeit unbeweglich; andere Einheiten umfahren die Arbeitsstelle oder warten. Abschluss und Abbruch erlauben erst wieder die reguläre Rückfahrt.
 
-**GUI-022:** Aus Mausbefehlen entstehen transparente bogenförmige Zielpfeile, grün für Bewegung und rot für Angriff. Sie folgen dem bewegten Akteur und sichtbaren Zielen, verschwinden bei Ankunft bzw. tatsächlichem Angriff und werden bei Befehlsersatz entfernt. Sie markieren den Auftrag, keine ballistische Berechnung des Waffenfluges und keine garantierte direkte Fahrstrecke.
+**GUI-022:** Auf der Oberfläche entstehen aus Mausbefehlen transparente bogenförmige Zielpfeile, grün für Bewegung und rot für Angriff. Im Weltraum zeigen diese Farben die vorausberechnete Flugbahn der ausgewählten Schiffe. Ein Angriffskurs endet beim Erreichen der Waffenreichweite. Sie folgen dem bewegten Akteur und sichtbaren Zielen, verschwinden bei Ankunft bzw. tatsächlichem Angriff und werden bei Befehlsersatz entfernt. Sie markieren den Auftrag, keine ballistische Berechnung des Waffenfluges und keine garantierte direkte Fahrstrecke.
 
 ## LOG-016 Versorgungsnetz und sichtbarer Warenfluss
 
@@ -335,6 +335,50 @@ LOG-015 wird in der Darstellung durch ein Versorgungsnetz ersetzt: keine dauerha
 ### LOG-017 / GUI-023 / SURFACE-012 – aktuelle Ergänzung
 
 Transportverbindungen erscheinen als schmale, gerundete Straßenmarkierungen. Endpunktplanung und optionale Logistikansicht bleiben erhalten. Angriffsbefehle führen zur erreichbaren Schussposition und anschließend zum Beschuss. Zielbögen sind transparenter und nur bei ausgewählten Akteuren sichtbar. Mauern und Tore verbinden benachbarte Waben zu schmalen zusammenhängenden Befestigungen, einschließlich Ecken und umlaufender Anlagen (D-049–051, TEST-042).
+Bei Bodenbefehlen nach SURFACE-012 fahren Einheiten freie Strecken direkt. Vor einem Richtungswechsel folgen sie innerhalb der Wegpunktwabe einem Bogen mit tangentialem Ein- und Auslauf. Jede Kette hinterlässt Abdrücke entlang ihres eigenen Wegs. Energiebalken folgen der interpolierten Modellposition. Bei den vier in Mauern integrierbaren Geschütztürmen trägt ein fester Schaft den Drehkranz über der Mauerkrone.
+
 ### LOG-018 – Freie Wege und Nutzungsspuren
 
 Auf festem Boden können Kuriere und Baufahrzeuge ohne Straßenausbau zwischen erreichbaren Gebäuden fahren. Wiederholte Fahrten verstärken sichtbare Spuren entlang der tatsächlich befahrenen Wabenkanten. Ungenutzte Spuren verblassen. Eine Spur reserviert kein Feld und gewährt keine Bau- oder Lieferberechtigung. Auf Gasplaneten nutzt die Kolonie Luftlogistik. Diese Regel ersetzt die Straßenplanung aus LOG-017. Lagerzugriff und Baukosten richten sich weiterhin nach tatsächlich verfügbaren und erreichbaren Gütern.
+
+Eine Gebäudeausfahrt gibt den nächsten Transporter 0,30 Simulationssekunden nach der letzten tatsächlichen Ausfahrt frei. Das gilt auch bei der Rückfahrt nach dem Entladen. Das Zeitfenster wird mit dem Gebäude gespeichert. Ausfahrten an anderen Gebäuden arbeiten unabhängig. Unterwegs bleibt der Abstand zwischen Kurieren eine Darstellungsaufgabe.
+
+## ECO-009 · Atmosphärische Rohstoffgewinnung
+
+Jede Gasriesenkolonie teilt sich einen beim Erzeugen des Systems bestimmten Fördervorrat von 1600 bis 2400 Einheiten Wasserstoff. Ein Gasförderer kostet 16 Metall und 4 Bauteile und benötigt im Betrieb 3 Energie sowie 2 Arbeitskräfte. Bei voller Produktivität liefert ein sechssekündiger Zyklus 2 Einheiten. Beim Start werden sie dem Gasband entnommen und zwei Plätze im Stationsspeicher reserviert. Erst mit Abschluss wird die Charge verfügbar. Rückbau gibt eine unfertige Charge ins Gasband zurück.
+
+Der Stationsspeicher fasst 24 Waren. Bei fehlendem Platz wartet der nächste Zyklus. Reguläre Frachtdrohnen bedienen erreichbare Lager und den konfigurierten Bedarf des Raumhafens. Ein Raumhafen auf einem Gasriesen fordert zunächst 8 Wasserstoff an. Hafenbestand, Exportreserve, Schiffsladung und Handelslieferungen folgen den gemeinsamen Warenregeln.
+
+### LOG-019 · Heimatfahrzeuge und Depotreserve
+
+Pro Gebäude ist jeweils ein Wareneingang und ein Warenausgang gleichzeitig unterwegs. Weitere reservierte Aufträge warten. Nach dem Entladen kann derselbe Transporter vor Ort eine reservierte Folgeladung aufnehmen und zu einem anderen Empfänger bringen. Ohne passenden Folgeauftrag fährt er zu seiner Heimatgarage zurück.
+
+Jedes fertiggestellte Gebäude besitzt einen eigenen Transporter. Das Kontrollzentrum stellt zusätzlich drei Reservefahrzeuge, ein Lager ein weiteres. Zuerst fährt der Transporter des Versenders. Ist er gebunden, kann der Empfänger die Ware abholen. Sind beide beschäftigt, hilft eine erreichbare Depotreserve. Abholfahrt, Verladung, Lieferung und Rückkehr brauchen tatsächlich Zeit. Material bleibt bis zum Ende der Verladung in der Quelle reserviert. Der Fuhrpark einschließlich Fahrzeugkennungen und Heimatstandorten wird mitgespeichert. Bis zu zwei Fahrzeuge des Kontrollzentrums dürfen gleichzeitig Bauaufträge übernehmen.
+
+Beim Rückbau wechseln die Fahrzeuge des Gebäudes in ein erreichbares eigenes Depot. Ein Transporter, der dort sein Rückbaumaterial ablädt, beendet seine Fahrt. Auf Baustellen bleibt das Modell beim Warenumschlag sichtbar. F3 blendet Typ- und Ladehinweise auf der Oberfläche ein oder aus.
+
+### Bodenverteidigung und Instandsetzung
+
+Eine Toröffnung verbindet zwei gegenüberliegende Hexkanten. Benachbarte eigene Mauern, Tore und Türme bestimmen die Ausrichtung. Geschütztürme schließen an die Mauer an und behalten ihren unabhängigen Geschützaufsatz. Eigene Fußtruppen können beim Bewegen zu einer Wabe drei getrennte Standplätze belegen. Weitere Gruppenmitglieder suchen ein Nachbarfeld.
+
+Panzer bekämpfen auch während eines Marschbefehls sichtbare Gegner in Reichweite. Nach dem Gefecht schwenkt ihr Turm während der Fahrt nach vorn. Bei höchstens 75, 50 und 25 Prozent Struktur sinken Bewegungstempo beziehungsweise Produktionsgeschwindigkeit auf 90, 75 und 55 Prozent. Fußtruppen zeigen einen Verband und einen zunehmend asymmetrischen Gang. Fahrzeuge und Gebäude zeigen je nach Zustand Blechschäden, Funken, Rauch und Feuer.
+
+Die unbewaffnete mobile Werkstatt kostet 10 Metall, 8 Bauteile, 2 Nahrung und bindet 2 Bewohner. Vier der bezahlten Bauteile gehen als Ersatzteile an Bord. Im Stand übernimmt sie das anteilig am stärksten beschädigte eigene Fahrzeug in höchstens einem Feldabstand und repariert es zu Ende. Danach übernimmt sie das nächste erreichbare Fahrzeug. Pro 1,5 Simulationssekunden setzt sie ein Bauteil für bis zu 16 Strukturpunkte ein. Das Militärdepot füllt ihren Vorrat auf maximal acht Teile. Bei einer Auswahl ausschließlich mobiler Werkstätten zeigt der Mauszeiger über einem reparierbaren Fahrzeug oder Gebäude einen Schraubenschlüssel. Rechtsklick erteilt den Auftrag. Ein blinkender Schraubenschlüssel markiert die laufende Arbeit.
+
+Ein beschädigtes Fahrzeug kann per Rechtsklick auf eine stationäre Werkstatt fahren. Die Halle bedient jeweils ein Fahrzeug. Für jede Reparaturetappe verbraucht sie ein freies Bauteil aus ihrem Inventar. Weitere Fahrzeuge warten, bis der Reparaturplatz frei wird. Bei einer beschädigten Werkstatt bietet Strg + Rechtsklick die Wahl zwischen Gebäudereparatur und Fahrzeugservice.
+
+**Ergänzung SPACE-012.** Der kursgeregelte Flug speichert den zweidimensionalen Geschwindigkeitsvektor. Triebwerke beschleunigen, lenken und bremsen mit begrenztem Schub. Stern, Planeten und Monde ziehen fliegende Schiffe mit einer für die Spielskala abgeschwächten Gravitation an. Im orange markierten Nahorbit halten abgestellte Schiffe ihre relative Position zum Planeten oder Mond. Der Autopilot führt einen Anflug am Stern vorbei. In der Korona nimmt die Hülle mit der Simulationszeit Schaden, zur Sternmitte hin stärker. Die Flugvorschau verwendet bekannte Körper und die beobachtete Bewegung sichtbarer Schiffe. Kursänderungen anderer Schiffe können die Prognose ändern.
+
+**Beschriftung und Auswahl.** Linkes Ziehen rahmt Schiffe ein. Umschalt ergänzt die Auswahl. F3 schaltet die anfangs ausgeblendeten Schiffsnamen im System um. Eingeblendete Namen folgen dem gerenderten Modell mit halbtransparentem Hintergrund.
+
+### SPACE-013 · Sprungverbindung
+
+Im Expeditionsszenario verbindet ein Korridor Aster im Helia-System mit Lumen im Vesper-System. Der Startwert bestimmt Bahnen, Gelände und mögliche Asteroidengürtel. Beide Kolonien wirtschaften auch dann weiter, wenn das andere System angezeigt wird. Eine manuelle Pause gilt für die gesamte Partie.
+
+Im Flottenmenü kann ein eigenes mobiles Schiff am Sprunghafen mit vorhandener Ladung oder mit zusätzlich gewählter Hafenware springen. Für den Abflug müssen beide eigenen Tore betriebsfähig sein. Zuladung braucht einen aktiven Hafen mit freiem Bestand und genügend Platz an Bord. Aktive Transport-, Routen- oder Abbauaufträge müssen vorher enden. Bei bestätigtem Abflug gehen die Waren vom Hafen auf dasselbe Schiff über. Während der Reise zeigt das Manifest Fracht und Restzeit. Das Schiff kann in dieser Zeit in keinem System gesehen, beschossen oder neu beauftragt werden.
+
+Nach 240 Simulationsticks erscheint das Schiff im ersten freien Ankunftsplatz am Ziel. Bei belegtem Zielorbit wartet es mit seiner gesamten Ladung im Transit. Ein Frachter entlädt über den regulären Hafenbetrieb. Der Rückweg benutzt dieselbe Verbindung. Jeder Speicherplatz enthält beide Systeme und alle laufenden Sprünge. Nach dem Laden öffnet sich die Karte von Helia.
+
+### Schiffbau in Raumhafen und Orbitalwerft
+
+Bis zu 20 Aufträge je Standort laufen in Bestellreihenfolge. Beim Start verbraucht der Bau tatsächlich angeliefertes Material und Besatzung. Ein Rechtsklick entfernt zuerst eine wartende Bestellung desselben Typs. Ein bereits bezahlter aktiver Bau lässt sich stornieren, wenn die Einsatzmaterialien wieder in das örtliche Lager passen. Das Spiel speichert die Warteschlangen mit dem laufenden Auftrag. Rot markierte Kosten berücksichtigen am Hafen verfügbares Material, angekündigte Lieferungen und erreichbaren freien Nachschub. Die Orbitalwerft zählt zusätzlich ihre eigene Ladung.

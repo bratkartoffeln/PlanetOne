@@ -14,6 +14,7 @@ namespace PlanetOne.Core
         [DataMember] public TransportPhase TransportPhase;
         [DataMember] public int LandingX, LandingY;
         [DataMember] public int ProductionKind = -1;
+        [DataMember(EmitDefaultValue=false)] public List<ShipKind> ShipQueue;
         [DataMember] public double ProductionProgress;
         [DataMember] public bool ProductionPaid;
         [DataMember] public List<UnitState> Troops = new List<UnitState>();

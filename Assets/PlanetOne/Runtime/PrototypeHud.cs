@@ -10,10 +10,11 @@ namespace PlanetOne.Runtime
         private bool panelOpen,spaceMoveTargetMode,suppressShipSelectionUntilUp;
         private GUIStyle centerStyle,treeStyle;
         private readonly Dictionary<string,Texture2D> objectPortraits=new Dictionary<string,Texture2D>();
-        private static readonly string[] SectionNames={"Übersicht","Bauen","Bodentruppen","Flotte","Forschung","Versorgung","Diplomatie"};
+        private static readonly string[] SectionNames={"Übersicht","Bauen","Bodentruppen","Flotte","Forschung","Versorgung","Diplomatie","Schiffbau"};
         private static readonly string[] BuildTabNames={"Basis","Industrie","Militär"};
         private static readonly int[] SidebarSections={1,3,4,6};
         private static readonly string[] SidebarTabNames={SectionNames[1],SectionNames[3],SectionNames[4],SectionNames[6]};
+        private static readonly string[] SpaceTabNames={"Schiffbau","Flotte","Forschung","Diplomatie"};
         private GUIStyle tabLabel;
         private float[] tabWidths=Array.Empty<float>();
 
@@ -97,35 +98,37 @@ namespace PlanetOne.Runtime
             DrawPanel(new Rect(0,0,width,TopHeight));
             float control=UiRowHeight(),top=(TopHeight-control)/2;
             string place=openPlanetId==0?"Sonnensystem":simulation.FindPlanet(openPlanetId).Name;
+            if(openPlanetId==0 && simulation.OtherSystem!=null) place=simulation.SystemName+"-System";
             if(openPlanetId!=0 && HudButton(new Rect(8,top,38,control),"",HudIcon.Back))BeginViewFlight(0);
             float locationX=openPlanetId==0?8:50;
             float locationWidth=Mathf.Clamp(locationX+bodyStyle.CalcSize(new GUIContent(place)).x+50,190,width*.24f);
             if(HudButton(new Rect(locationX,top,locationWidth-locationX,control),place,HudIcon.Planet))OpenPresentationSection(0);
-            int[] stock=new int[6];int power=0;
+            int[] stock=new int[Definitions.ResourceCount];int power=0;
             foreach(var planet in simulation.State.Planets)
             {
                 if(planet.OwnerId!=PlayerFactionId || openPlanetId!=0 && planet.Id!=openPlanetId)continue;
                 power+=planet.EnergyProduced-planet.EnergyUsed;
-                foreach(var building in planet.Buildings)for(int r=0;r<6;r++)stock[r]+=GameSimulation.FreeSupplyStock(planet,PlayerFactionId,building,r);
+                foreach(var building in planet.Buildings)for(int r=0;r<Definitions.ResourceCount;r++)stock[r]+=GameSimulation.FreeSupplyStock(planet,PlayerFactionId,building,r);
             }
-            string[] names={"Energie","Metall","Bauteile","Nahrung","Kristalle"};
-            string[] values={(power>0?"+":"")+power,stock[2].ToString(),stock[3].ToString(),stock[0].ToString(),stock[4].ToString()};
-            HudIcon[] icons={HudIcon.Energy,HudIcon.Metal,HudIcon.Parts,HudIcon.Food,HudIcon.Crystal};
-            string pauseCaption=simulation.State.Paused?"Weiter":"Pause",speedCaption=simulation.State.TimeScale+"×";
+            string[] names={"Energie","Metall","Bauteile","Nahrung","Kristalle","Wasserstoff"};
+            string[] values={(power>0?"+":"")+power,stock[2].ToString(),stock[3].ToString(),stock[0].ToString(),stock[4].ToString(),stock[(int)ResourceKind.Hydrogen].ToString()};
+            HudIcon[] icons={HudIcon.Energy,HudIcon.Metal,HudIcon.Parts,HudIcon.Food,HudIcon.Crystal,HudIcon.Hydrogen};
+            int count=AtmosphereSurface || stock[(int)ResourceKind.Hydrogen]>0?names.Length:names.Length-1;
+            string pauseCaption=simulation.State.Paused?"Weiter":"Pause",speedCaption=GameSpeedCaption;
             float pauseWidth=Mathf.Max(108,bodyStyle.CalcSize(new GUIContent(pauseCaption)).x+50);
             float speedWidth=Mathf.Max(48,buttonStyle.CalcSize(new GUIContent(speedCaption)).x+12);
             float right=width-(pauseWidth+speedWidth+40+40+18)-8;
-            var labels=new string[5];var cells=new float[5];float needed=0,available=right-locationWidth-22;
-            for(int i=0;i<5;i++){labels[i]=names[i]+" "+values[i];cells[i]=bodyStyle.CalcSize(new GUIContent(labels[i])).x+44;needed+=cells[i];}
+            var labels=new string[count];var cells=new float[count];float needed=0,available=right-locationWidth-22;
+            for(int i=0;i<count;i++){labels[i]=names[i]+" "+values[i];cells[i]=bodyStyle.CalcSize(new GUIContent(labels[i])).x+44;needed+=cells[i];}
             // Keep the selected font size; the symbol identifies any resource whose long name cannot fit.
             while(needed>available)
             {
                 int best=-1;float saving=0;
-                for(int i=0;i<5;i++)if(labels[i]!=values[i]){float delta=cells[i]-(bodyStyle.CalcSize(new GUIContent(values[i])).x+44);if(delta>saving){best=i;saving=delta;}}
+                for(int i=0;i<count;i++)if(labels[i]!=values[i]){float delta=cells[i]-(bodyStyle.CalcSize(new GUIContent(values[i])).x+44);if(delta>saving){best=i;saving=delta;}}
                 if(best<0)break;labels[best]=values[best];cells[best]-=saving;needed-=saving;
             }
-            float extra=Mathf.Max(0,(available-needed)/5),resourceX=locationWidth+12;
-            for(int i=0;i<5;i++)
+            float extra=Mathf.Max(0,(available-needed)/count),resourceX=locationWidth+12;
+            for(int i=0;i<count;i++)
             {
                 float x=resourceX,cell=cells[i]+extra;Color old=GUI.color;GUI.color=i==0?Amber:i==4?Cyan:Ink;
                 GUI.DrawTexture(new Rect(x,TopHeight/2-12,24,24),HudSymbol(icons[i]));GUI.color=old;
@@ -133,7 +136,8 @@ namespace PlanetOne.Runtime
             }
             if(HudButton(new Rect(right,top,pauseWidth,control),pauseCaption,simulation.State.Paused?HudIcon.Play:HudIcon.Pause,simulation.State.Paused))TogglePause();
             float speedX=right+pauseWidth+6;
-            if(Button(new Rect(speedX,top,speedWidth,control),speedCaption,false))SetSimulationSpeed(simulation.State.TimeScale==1?2:1);
+            if(Button(new Rect(speedX,top,speedWidth,control),speedCaption,false))
+                SetSimulationSpeed(simulation.State.TimeScale<.5?.5:simulation.State.TimeScale<1?1:simulation.State.TimeScale<2?2:.25);
             if(HudButton(new Rect(speedX+speedWidth+6,top,40,control),"",HudIcon.Settings))SetSettingsVisible(true);
             if(HudButton(new Rect(speedX+speedWidth+52,top,40,control),"",HudIcon.Menu))SetMenuVisible(true);
         }
@@ -151,8 +155,8 @@ namespace PlanetOne.Runtime
                 ((!panelOpen && fixedBar) || (panelOpen && presentationSection==1 && !showingDetails && !showingMilitary && !showingDiplomacy && !showingSpacePanel));
             if(fixedBar)
             {
-                int selected=buildPanel?0:panelOpen && !showingDetails?Array.IndexOf(SidebarSections,presentationSection):-1;
-                int next=DrawSidebarTabs(area,ref top,selected,SidebarTabNames);
+                int selected=presentationSection==ShipbuildingSection && panelOpen?0:buildPanel?0:panelOpen && !showingDetails?Array.IndexOf(SidebarSections,presentationSection):-1;
+                int next=DrawSidebarTabs(area,ref top,selected,openPlanetId==0?SpaceTabNames:SidebarTabNames);
                 if(next!=selected){OpenPresentationSection(SidebarSections[next]);GUIUtility.ExitGUI();}
             }
             if(buildPanel)
@@ -192,6 +196,7 @@ namespace PlanetOne.Runtime
                 }
                 return;
             }
+            if(presentationSection==ShipbuildingSection){DrawShipbuilding();return;}
             if(showingDiplomacy){DrawDiplomacyPanel();return;}
             if(showingSpacePanel && panelOpen){DrawSpacePanel();return;}
             if(openPlanetId==0)
@@ -241,6 +246,7 @@ namespace PlanetOne.Runtime
             GUILayout.BeginArea(new Rect(16,TopHeight+22,NavigationWidth-32,height-TopHeight-BottomHeight-44));
             navigationScroll=GUILayout.BeginScrollView(navigationScroll,false,false);
             if(GUILayout.Button("← Sonnensystem",treeStyle,GUILayout.MinHeight(UiRowHeight(30))))BeginViewFlight(0);
+            if(openPlanetId==0 && WorkspaceButton("Schiffbau",panelOpen && presentationSection==ShipbuildingSection))OpenPresentationSection(ShipbuildingSection);
             GUILayout.Space(12);GUILayout.Label("KOLONIEN",headingStyle);
             foreach(var p in simulation.State.Planets)
             {
@@ -270,7 +276,7 @@ namespace PlanetOne.Runtime
             if(CurrentLayout==InterfaceLayout.OpenSpace)
             {
                 float w=Mathf.Min(width-60,760+(TextScale-1)*160);var dock=new Rect((width-w)/2,y+8,w,BottomHeight-20);DrawPanel(dock);
-                int[] sections={1,3,4,6};HudIcon[] icons={HudIcon.Build,HudIcon.Fleet,HudIcon.Research,HudIcon.Diplomacy};float cell=(dock.width-24)/4;
+                int[] sections={openPlanetId==0?ShipbuildingSection:1,3,4,6};HudIcon[] icons={HudIcon.Build,HudIcon.Fleet,HudIcon.Research,HudIcon.Diplomacy};float cell=(dock.width-24)/4;
                 for(int i=0;i<4;i++)if(HudButton(new Rect(dock.x+12+i*cell,dock.y+9,cell-6,dock.height-18),SectionNames[sections[i]],icons[i],panelOpen && presentationSection==sections[i],null,true))OpenPresentationSection(sections[i]);
             }
             else if(CurrentLayout==InterfaceLayout.OrbitalBridge)
@@ -387,7 +393,7 @@ namespace PlanetOne.Runtime
             var root=new GameObject("Objektporträt").transform;root.position=Vector3.one*2500;var cameraObject=new GameObject("Porträtkamera");var camera=cameraObject.AddComponent<Camera>();var rt=RenderTexture.GetTemporary(192,128,24);var previous=RenderTexture.active;
             var portraitMaterials=new List<Material>();
             try
-            {create(root);foreach(var renderer in root.GetComponentsInChildren<Renderer>())if(renderer.sharedMaterial.shader.name=="PlanetOne/CelestialSurface"){var material=new Material(renderer.sharedMaterial);material.SetVector("_SunDirection",new Vector4(1,1,2,0));renderer.sharedMaterial=material;portraitMaterials.Add(material);}foreach(var t in root.GetComponentsInChildren<Transform>())t.gameObject.layer=30;camera.enabled=false;camera.cullingMask=1<<30;camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.clear;camera.orthographic=true;camera.orthographicSize=size;camera.aspect=1.5f;camera.nearClipPlane=0.1f;camera.farClipPlane=15;camera.transform.position=root.position+(catalogue?CatalogueCameraOffset(UnitPortraitYaw):new Vector3(2,2.4f,3));camera.transform.LookAt(root.position+Vector3.up*(catalogue?.24f:.1f));if(catalogue)FrameCatalogueModel(camera,root);camera.targetTexture=rt;camera.Render();RenderTexture.active=rt;image=new Texture2D(192,128,TextureFormat.RGBA32,false);image.ReadPixels(new Rect(0,0,192,128),0,0);image.Apply();objectPortraits[key]=image;return image;}
+            {create(root);foreach(var renderer in root.GetComponentsInChildren<Renderer>())if(renderer.sharedMaterial.shader.name=="PlanetOne/CelestialSurface"){var material=new Material(renderer.sharedMaterial);material.SetVector("_SunDirection",new Vector4(1,1,2,0));renderer.sharedMaterial=material;portraitMaterials.Add(material);}foreach(var t in root.GetComponentsInChildren<Transform>())t.gameObject.layer=30;camera.enabled=false;camera.cullingMask=1<<30;camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=Color.clear;camera.orthographic=true;camera.orthographicSize=size;camera.aspect=1.5f;camera.nearClipPlane=0.1f;camera.farClipPlane=15;camera.transform.position=root.position+(catalogue?CatalogueCameraOffset(UnitPortraitYaw):new Vector3(2,2.4f,3));camera.transform.LookAt(root.position+Vector3.up*(catalogue?.24f:.1f));if(catalogue)FrameCatalogueModel(camera,root);camera.targetTexture=rt;if(catalogue)RenderCatalogue(camera);else camera.Render();RenderTexture.active=rt;image=new Texture2D(192,128,TextureFormat.RGBA32,false);image.ReadPixels(new Rect(0,0,192,128),0,0);image.Apply();objectPortraits[key]=image;return image;}
             finally{RenderTexture.active=previous;camera.targetTexture=null;RenderTexture.ReleaseTemporary(rt);root.gameObject.SetActive(false);Destroy(root.gameObject);Destroy(cameraObject);foreach(var material in portraitMaterials)Destroy(material);}
         }
     }
