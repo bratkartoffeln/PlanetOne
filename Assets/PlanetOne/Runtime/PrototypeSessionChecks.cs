@@ -109,6 +109,24 @@ namespace PlanetOne.Runtime
             Require(controller.OpenPlanetId==0 && !controller.StarSelected && controller.Simulation.FindPlanet(controller.SelectedPlanetId)!=null &&
                 SaveCodec.ToJson(controller.Simulation.State)==SaveCodec.ToJson(GameSimulation.CreateReferenceScenario(9188).State),
                 "Starting a new reference game after star selection selects a valid world without dereferencing the star sentinel");
+            controller.RequestNewSession(3,"123");controller.ResolveSessionConfirmation(true);
+            controller.SetSimulationPaused(true);controller.OpenJumpConnection();
+            var home=controller.Simulation;var vessel=home.State.Ships[0];
+            Require(home.OtherSystem!=null && controller.SelectShip(vessel.Id),"Jump scenario starts with a selectable local freighter");
+            controller.OpenJumpConnection();yield return null;
+            yield return Capture("m12-departure.png");Require(captureFailure==null,"Departure panel rendered");
+            Require(controller.RequestSpaceOrder(CommandKind.JumpSystem,vessel.Id,value:(int)ResourceKind.Metal,amount:12),"Fleet controls submit a loaded jump");
+            controller.SetSimulationPaused(false);home.Step(20);controller.SetSimulationPaused(true);
+            controller.ViewLinkedSystem();yield return null;
+            Require(controller.RenderedShipCount==0 && home.State.JumpFlights.Count==1,"Destination map keeps the travelling ship off its sensor display");
+            yield return Capture("m12-transit.png");Require(captureFailure==null,"Transit manifest rendered");
+            Require(controller.SaveSessionSlot("slot-8",true) && controller.LoadSessionSlot("slot-8") &&
+                controller.Simulation.State.JumpFlights.Count==1,"Saving from Vesper preserves both systems and the flight");
+            home=controller.Simulation;controller.SetSimulationPaused(false);home.Step(GameSimulation.JumpTravelTicks-20);
+            controller.SetSimulationPaused(true);controller.ViewLinkedSystem();yield return null;
+            Require(controller.ActiveSlotId=="slot-8" && controller.RenderedShipCount==1 &&
+                controller.Simulation.State.Ships[0].Cargo[(int)ResourceKind.Metal]==12,"Arrival is visible with its original cargo and active slot");
+            yield return Capture("m12-arrival.png");Require(captureFailure==null,"Arrival panel rendered");
             controller.ConfigureSmokeSavePath(Path.Combine(outputDirectory,"smoke-save.json"));
         }
     }

@@ -11,9 +11,11 @@ namespace PlanetOne.Core
 
         public GameSimulation(GameState state)
         {
+            state = state?.SnapshotRoot ?? state;
             Definitions.ValidateTechnologies(Definitions.Technologies);
             SaveCodec.Validate(state);
             State = state;
+            if (state.LinkedSystem != null) OtherSystem = new GameSimulation(state.LinkedSystem, this);
         }
 
         public static GameSimulation CreateDefault(int seed = 12345)
@@ -36,13 +38,13 @@ namespace PlanetOne.Core
         }
 
         private static PlanetState CreatePlanet(GameState state, int id, string name, int parent,
-            int owner, double radius, double phase)
+            int owner, double radius, double phase, PlanetKind? kind = null)
         {
             var p = new PlanetState { Id = id, Name = name, ParentId = parent, OwnerId = owner, Width = 40, Height = 32,
                 OrbitRadius = radius, OrbitPeriodSeconds = OrbitalMotion.Period(radius, parent >= 0), OrbitPhase = phase,
                 OrbitEccentricity = parent >= 0 ? 0.04 : id == 1 ? 0.06 : id == 2 ? 0.09 : 0.12,
                 OrbitPeriapsis = parent >= 0 ? 0.3 : (id - 1) * 0.55,
-                Kind = PlanetEnvironment.InitialKind(id,parent) };
+                Kind = kind ?? PlanetEnvironment.InitialKind(id,parent) };
             p.Terrain = new int[p.Width * p.Height];
             p.AtmosphericHydrogen=PlanetEnvironment.InitialHydrogen(state.Seed,p);
             p.OreRemaining = new int[p.Terrain.Length];
@@ -109,15 +111,22 @@ namespace PlanetOne.Core
             return p;
         }
 
-        public long NextCommandId() { return State.NextCommand++; }
+        public long NextCommandId()
+        {
+            var id=State.NextCommand++;
+            if(OtherSystem!=null) OtherSystem.State.NextCommand=State.NextCommand;
+            return id;
+        }
 
         public bool Enqueue(SimCommand command)
         {
             if (command == null || command.Id <= 0) return Reject("Ungültiger Befehl.");
             if (State.ProcessedCommandIds.Contains(command.Id) ||
-                State.PendingCommands.Exists(c => c.Id == command.Id))
+                State.PendingCommands.Exists(c => c.Id == command.Id) ||
+                OtherSystem!=null && (OtherSystem.State.ProcessedCommandIds.Contains(command.Id) || OtherSystem.State.PendingCommands.Exists(c=>c.Id==command.Id)))
             { Report(command, false, "DuplicateCommand", "Befehl bereits erteilt."); return false; }
             State.NextCommand = Math.Max(State.NextCommand, command.Id + 1);
+            if(OtherSystem!=null) OtherSystem.State.NextCommand=State.NextCommand;
             if (!State.Factions.Exists(f => f.Id == command.IssuerId))
             { Report(command, false, "UnknownFaction", "Unbekannte Fraktion."); State.ProcessedCommandIds.Add(command.Id); return false; }
             if (command.Kind == CommandKind.SetPaused || command.Kind == CommandKind.SetTimeScale)
@@ -134,6 +143,11 @@ namespace PlanetOne.Core
                     { Report(command, false, "InvalidValue", "Spieltempo muss zwischen 0,25× und 2× liegen."); return false; }
                     State.TimeScale=speed;Report(command,true,"SpeedChanged","Spieltempo: "+speed.ToString("0.##")+"×.");
                 }
+                if (OtherSystem != null)
+                {
+                    OtherSystem.State.Paused = State.Paused;
+                    OtherSystem.State.TimeScale = State.TimeScale;
+                }
                 return true;
             }
             // Copy the intent. The presentation cannot change an already queued command afterwards.
@@ -146,6 +160,7 @@ namespace PlanetOne.Core
 
         public void Advance(double realSeconds)
         {
+            if (homeSystem != null) { homeSystem.Advance(realSeconds); return; }
             if (double.IsNaN(realSeconds) || double.IsInfinity(realSeconds) || realSeconds < 0)
                 throw new ArgumentOutOfRangeException("realSeconds");
             if (State.Paused) return;
@@ -155,16 +170,29 @@ namespace PlanetOne.Core
                 State.Accumulator = Math.Max(0, State.Accumulator - Definitions.TickSeconds);
                 TickOnce();
             }
+            if (OtherSystem != null) OtherSystem.State.Accumulator = State.Accumulator;
         }
 
         public void Step(int ticks = 1)
         {
+            if (homeSystem != null) { homeSystem.Step(ticks); return; }
             if (ticks < 0) throw new ArgumentOutOfRangeException("ticks");
             if (State.Paused) return;
             for (int i = 0; i < ticks; i++) TickOnce();
         }
 
         private void TickOnce()
+        {
+            TickLocalSystem();
+            if (OtherSystem == null) return;
+            OtherSystem.State.NextEntityId = State.NextEntityId;
+            OtherSystem.TickLocalSystem();
+            State.NextEntityId = OtherSystem.State.NextEntityId;
+            ArriveJumpFlights();
+            OtherSystem.ArriveJumpFlights();
+        }
+
+        private void TickLocalSystem()
         {
             long measuredStart=Metrics==null?0:System.Diagnostics.Stopwatch.GetTimestamp(),mark=measuredStart;
             foreach (var command in new List<SimCommand>(State.PendingCommands))
@@ -283,6 +311,9 @@ namespace PlanetOne.Core
             if (!State.Factions.Exists(f => f.Id == command.IssuerId))
             { Report(command, false, "UnknownFaction", "Unbekannte Fraktion."); return; }
             if (!FactionActive(command.IssuerId)) { Report(command,false,"FactionInactive","Ausgeschiedene Fraktion kann keine Aufträge erteilen."); return; }
+            if (command.Kind == CommandKind.JumpSystem) { ApplyJump(command); return; }
+            if (OtherSystem != null && command.Kind == CommandKind.Surrender)
+            { Report(command,false,"NoOpponent","Die Expedition hat keinen Kriegsgegner."); return; }
             if(command.Kind==CommandKind.ConnectSupply){ApplySupplyConnection(command);return;}
             if(command.Kind==CommandKind.CancelRecruitUnit || command.Kind==CommandKind.WorkshopService)
             {

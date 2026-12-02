@@ -19,7 +19,7 @@ namespace PlanetOne.Core
                 Require((b.OwnerId==-1 || b.OwnerId==0 || factions.Contains(b.OwnerId)) && (b.CapturingFaction==0 || factions.Contains(b.CapturingFaction)) && Finite(b.CaptureProgress) && b.CaptureProgress>=0 && b.CaptureProgress<=Definitions.CaptureSeconds,"Ungültige Besetzung.");
                 Require(b.RestoreWorkerId>=0 && Finite(b.RestoreProgress) && b.RestoreProgress>=0 && b.RestoreProgress<Definitions.BeachheadSeconds && (b.RestoreWorkerId==0?b.RestoreProgress==0:b.Destroyed && b.Kind==BuildingKind.Headquarters && p.Units.Exists(u=>u.Id==b.RestoreWorkerId && u.Kind==UnitKind.Engineer)),"Ungültige Verwaltungsreparatur.");
             }
-            foreach(var s in state.Ships)
+            foreach(var s in state.ShipsIncludingTransit())
             {
                 var d=Definitions.SpaceWeapons[(int)s.Kind];
                 Require(Finite(s.Health) && s.Health>=0 && s.Health<=d.Health && s.Destroyed==(s.Health==0) && s.Ammunition>=0 && s.Ammunition<=d.Ammo && Finite(s.Cooldown) && s.Cooldown>=0 && Finite(s.ActionProgress) && s.ActionProgress>=0,"Ungültiger Schiffskampfzustand.");

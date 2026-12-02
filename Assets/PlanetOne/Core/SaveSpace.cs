@@ -61,7 +61,7 @@ namespace PlanetOne.Core
                 }
             }
             var ships = new Dictionary<long, ShipState>();
-            foreach (var ship in state.Ships)
+            foreach (var ship in state.ShipsIncludingTransit())
             {
                 Require(ship != null && ship.Id > 0 && entities.Add(ship.Id) && factions.Contains(ship.OwnerId) && Enum.IsDefined(typeof(ShipKind), ship.Kind) && Enum.IsDefined(typeof(ShipOrder), ship.Order), "Ungültige Schiffskennung.");
                 double speed=Definitions.Ships[(int)ship.Kind].Speed;

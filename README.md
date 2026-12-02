@@ -1,5 +1,7 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**M12 · Sprungverbindung Helia–Vesper.** Unter **Neue Partie → Sprungverbindung Helia–Vesper** starten zwei eigene Außenposten und ein Frachter am Hafen von Aster. In der Starthilfe führt **Zur Sprungverbindung Helia–Vesper** direkt zum Flottenmenü. Wähle den Frachter und **12 Metall verladen und springen**. Über **Vesper ansehen** kannst du die Ankunft auf Lumen verfolgen. Der Flug dauert zwölf Simulationssekunden. Anschließend löscht der Frachter seine Ladung am eigenen Hafen. [Spielregeln und Rückflug](docs/GAME_DESIGN.md#space-013--sprungverbindung)
+
 **Raumflug in 1.0.28.** Linkes Ziehen wählt eine Schiffsgruppe, Umschalt ergänzt sie. F3 blendet die Schiffsnamen ein. Grüne Flug- und rote Angriffspfeile zeigen den vorausberechneten Kurs. Schiffe beschleunigen, bremsen und umfliegen die strahlende Sonnenkorona. Im orangefarbenen Nahorbit halten abgestellte Schiffe ihre Position zum jeweiligen Himmelskörper.
 
 **Spieltempo in 1.0.26.** Neue Partien starten mit halber Geschwindigkeit. Unter **Spielmenü → Übersicht → Spielgeschwindigkeit** lässt sich das Tempo in Viertelschritten zwischen 0,25× und 2× einstellen. Der Spielstand merkt sich den Wert. Geschütztürme schwenken vor dem Schuss zum Ziel. Fußtruppen sind auf der Oberfläche halb so groß wie zuvor. Gebäude können gleichzeitig Ware empfangen und versenden. Ein Transporter kann nach dem Entladen direkt eine neue Ladung zum nächsten Gebäude bringen.
