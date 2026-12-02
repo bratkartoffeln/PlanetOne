@@ -10,7 +10,7 @@ namespace PlanetOne.Core
     public enum CommandKind { PlaceBuilding, PlaceRoad, RemoveRoad, CancelConstruction, DemolishBuilding,
         SetBuildingEnabled, SetBuildingPriority, SetPaused, SetTimeScale,
         RecruitUnit, MoveUnit, AttackTarget, HoldPosition, RetreatUnit, AttackPosition, ResupplyUnit, RepairTarget, BuildShip, FlyShip, GuardPlanet, EscortShip, Colonize, StartResearch, SetSupplyPolicy, AssignFreight, CancelFreight, SetAutoSupply, SetTradeRoute, MoveShipPosition,
-        AttackShip, RetreatShip, RepairShip, BuildWarship, LoadTroop, UnloadTroop, LandTransport, LaunchTransport, LoadShipSupplies, EstablishBeachhead, CaptureBuilding, OrbitalBombard, RestoreHeadquarters, ProposeTreaty, AcceptTreaty, RejectTreaty, WithdrawTreaty, TerminateTreaty, BreachTreaty, DeclareWar, DispatchTrade, PledgeShip, StartJointOperation, CancelJointOperation, ActivateGate, Surrender, MineAsteroid, ConnectSupply, CancelRecruitUnit, WorkshopService, JumpSystem }
+        AttackShip, RetreatShip, RepairShip, BuildWarship, LoadTroop, UnloadTroop, LandTransport, LaunchTransport, LoadShipSupplies, EstablishBeachhead, CaptureBuilding, OrbitalBombard, RestoreHeadquarters, ProposeTreaty, AcceptTreaty, RejectTreaty, WithdrawTreaty, TerminateTreaty, BreachTreaty, DeclareWar, DispatchTrade, PledgeShip, StartJointOperation, CancelJointOperation, ActivateGate, Surrender, MineAsteroid, ConnectSupply, CancelRecruitUnit, WorkshopService, JumpSystem, CancelShipBuild }
     public enum ShipmentPhase { Loading, InTransit, Unloading, Returning, Recovering,
         BuilderOutbound, Building, BuilderReturning }
     public enum RelationKind { Peace, War }
@@ -227,6 +227,7 @@ namespace PlanetOne.Core
         [DataMember] public bool RecruitPaid;
         [DataMember] public double RecruitProgress;
         [DataMember] public int ShipBuildKind = -1;
+        [DataMember(EmitDefaultValue=false)] public List<ShipKind> ShipQueue;
         [DataMember] public bool ShipBuildPaid;
         [DataMember] public double ShipBuildProgress;
         [DataMember] public SupplyPolicy Supply = new SupplyPolicy();

@@ -10,10 +10,11 @@ namespace PlanetOne.Runtime
         private bool panelOpen,spaceMoveTargetMode,suppressShipSelectionUntilUp;
         private GUIStyle centerStyle,treeStyle;
         private readonly Dictionary<string,Texture2D> objectPortraits=new Dictionary<string,Texture2D>();
-        private static readonly string[] SectionNames={"Übersicht","Bauen","Bodentruppen","Flotte","Forschung","Versorgung","Diplomatie"};
+        private static readonly string[] SectionNames={"Übersicht","Bauen","Bodentruppen","Flotte","Forschung","Versorgung","Diplomatie","Schiffbau"};
         private static readonly string[] BuildTabNames={"Basis","Industrie","Militär"};
         private static readonly int[] SidebarSections={1,3,4,6};
         private static readonly string[] SidebarTabNames={SectionNames[1],SectionNames[3],SectionNames[4],SectionNames[6]};
+        private static readonly string[] SpaceTabNames={"Schiffbau","Flotte","Forschung","Diplomatie"};
         private GUIStyle tabLabel;
         private float[] tabWidths=Array.Empty<float>();
 
@@ -154,8 +155,8 @@ namespace PlanetOne.Runtime
                 ((!panelOpen && fixedBar) || (panelOpen && presentationSection==1 && !showingDetails && !showingMilitary && !showingDiplomacy && !showingSpacePanel));
             if(fixedBar)
             {
-                int selected=buildPanel?0:panelOpen && !showingDetails?Array.IndexOf(SidebarSections,presentationSection):-1;
-                int next=DrawSidebarTabs(area,ref top,selected,SidebarTabNames);
+                int selected=presentationSection==ShipbuildingSection && panelOpen?0:buildPanel?0:panelOpen && !showingDetails?Array.IndexOf(SidebarSections,presentationSection):-1;
+                int next=DrawSidebarTabs(area,ref top,selected,openPlanetId==0?SpaceTabNames:SidebarTabNames);
                 if(next!=selected){OpenPresentationSection(SidebarSections[next]);GUIUtility.ExitGUI();}
             }
             if(buildPanel)
@@ -195,6 +196,7 @@ namespace PlanetOne.Runtime
                 }
                 return;
             }
+            if(presentationSection==ShipbuildingSection){DrawShipbuilding();return;}
             if(showingDiplomacy){DrawDiplomacyPanel();return;}
             if(showingSpacePanel && panelOpen){DrawSpacePanel();return;}
             if(openPlanetId==0)
@@ -244,6 +246,7 @@ namespace PlanetOne.Runtime
             GUILayout.BeginArea(new Rect(16,TopHeight+22,NavigationWidth-32,height-TopHeight-BottomHeight-44));
             navigationScroll=GUILayout.BeginScrollView(navigationScroll,false,false);
             if(GUILayout.Button("← Sonnensystem",treeStyle,GUILayout.MinHeight(UiRowHeight(30))))BeginViewFlight(0);
+            if(openPlanetId==0 && WorkspaceButton("Schiffbau",panelOpen && presentationSection==ShipbuildingSection))OpenPresentationSection(ShipbuildingSection);
             GUILayout.Space(12);GUILayout.Label("KOLONIEN",headingStyle);
             foreach(var p in simulation.State.Planets)
             {
@@ -273,7 +276,7 @@ namespace PlanetOne.Runtime
             if(CurrentLayout==InterfaceLayout.OpenSpace)
             {
                 float w=Mathf.Min(width-60,760+(TextScale-1)*160);var dock=new Rect((width-w)/2,y+8,w,BottomHeight-20);DrawPanel(dock);
-                int[] sections={1,3,4,6};HudIcon[] icons={HudIcon.Build,HudIcon.Fleet,HudIcon.Research,HudIcon.Diplomacy};float cell=(dock.width-24)/4;
+                int[] sections={openPlanetId==0?ShipbuildingSection:1,3,4,6};HudIcon[] icons={HudIcon.Build,HudIcon.Fleet,HudIcon.Research,HudIcon.Diplomacy};float cell=(dock.width-24)/4;
                 for(int i=0;i<4;i++)if(HudButton(new Rect(dock.x+12+i*cell,dock.y+9,cell-6,dock.height-18),SectionNames[sections[i]],icons[i],panelOpen && presentationSection==sections[i],null,true))OpenPresentationSection(sections[i]);
             }
             else if(CurrentLayout==InterfaceLayout.OrbitalBridge)

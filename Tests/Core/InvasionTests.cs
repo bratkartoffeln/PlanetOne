@@ -7,6 +7,7 @@ internal static class InvasionTests
     internal static void Register(Action<string,Action> run)
     {
         run("M5 yard transfers actual port goods and produces one paid warship", Yard);
+        run("Shipbuilding queues preserve order, limit, ownership and paid cancellation", ShipQueues);
         run("M5 space weapons obey peace visibility ammunition and actual cargo loss", Combat);
         run("M5 escort protects transport and retreat does not erase damage", Escort);
         run("M5 ship repair consumes yard parts and time", Repair);
@@ -38,6 +39,32 @@ internal static class InvasionTests
         s.Step(1800);Check(s.State.Ships.Count==2,"Paid ship not produced");
         Check(p.ConsumedTotals[2]>=20 && p.ConsumedTotals[3]>=8 && yard.ProductionKind==-1,"Cost or completion wrong");SaveCodec.Validate(s.State);
     }
+    private static void ShipQueues()
+    {
+        var s=World();var p=s.FindPlanet(1);
+        var port=InvasionFixture.AddBuilding(s,1,BuildingKind.Spaceport,9,5);
+        var yard=InvasionFixture.AddShip(s,1,1,ShipKind.OrbitalYard);
+        int scout=(int)ShipKind.Scout, corvette=(int)ShipKind.Corvette;
+        var cost=Definitions.Ships[scout].Cost;
+        yard.Cargo=(int[])cost.Clone();
+        int people=p.Population;
+        Check(Cmd(s,CommandKind.BuildWarship,yard.Id,value:scout) && yard.ProductionPaid,"Scout not paid");
+        Check(Cmd(s,CommandKind.BuildWarship,yard.Id,value:corvette) && Cmd(s,CommandKind.BuildWarship,yard.Id,value:scout),"Could not queue mixed ships");
+        Check(Cmd(s,CommandKind.CancelShipBuild,yard.Id,value:scout) && yard.ProductionPaid && yard.ShipQueue.Count==1,"Removed active instead of waiting scout");
+        Check(Cmd(s,CommandKind.CancelShipBuild,yard.Id,value:scout) && yard.ProductionKind==corvette && !yard.ProductionPaid &&
+            p.Population==people && yard.Cargo[(int)ResourceKind.Metal]==cost[(int)ResourceKind.Metal],"Paid cancellation or promotion invalid");
+        for(int i=0;i<GameSimulation.ShipBuildLimit;i++)Check(Cmd(s,CommandKind.BuildShip,target:port.Id),"Port refused legal queue entry");
+        Check(!Cmd(s,CommandKind.BuildShip,target:port.Id),"Accepted 21st order");
+        var other=InvasionFixture.AddBuilding(s,2,BuildingKind.Spaceport,9,5);
+        Check(!Cmd(s,CommandKind.CancelShipBuild,target:other.Id),"Foreign port accepted cancellation");
+        var loaded=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        var restored=loaded.FindBuilding(port.Id);
+        Check(restored.ShipQueue.Count==19 && Cmd(loaded,CommandKind.CancelShipBuild,target:port.Id) && restored.ShipQueue.Count==18,"Lost queued order on restore");
+        port.Inventory=(int[])Definitions.Ships[(int)ShipKind.Freighter].Cost.Clone();
+        s.Step(600);
+        Check(s.State.Ships.Exists(v=>v.Kind==ShipKind.Freighter) && port.ShipQueue.Count<19,"Completion failed to advance port queue");
+    }
+
     private static void Combat()
     {
         var s=World();var a=InvasionFixture.AddShip(s,1,1,ShipKind.Corvette);var b=InvasionFixture.AddShip(s,1,2,ShipKind.Freighter);b.Order=ShipOrder.Hold;b.Cargo[2]=20;

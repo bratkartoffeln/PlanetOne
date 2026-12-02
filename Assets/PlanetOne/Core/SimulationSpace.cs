@@ -39,14 +39,6 @@ namespace PlanetOne.Core
                 else if (research.Active >= 0 && research.Active != c.IntValue) error = "Laufende Forschung zuerst abschließen.";
                 if (error == null) { research.Active = c.IntValue; research.LaboratoryId = b.Id; research.Status = "Material wird angeliefert"; }
             }
-            else if (c.Kind == CommandKind.BuildShip)
-            {
-                if (!PortOwned(b, c.IssuerId) || b.ShipBuildKind >= 0) error = "Freier eigener Raumhafen benötigt.";
-                else if (!Enum.IsDefined(typeof(ShipKind), c.IntValue)) error = "Unbekannter Schiffstyp.";
-                else if (c.IntValue > (int)ShipKind.OrbitalYard) error = "Militärschiffe benötigen eine Orbitalwerft.";
-                else if (!HasTechnology(c.IssuerId, Definitions.Ships[c.IntValue].Required)) error = "Schiffstechnologie fehlt.";
-                else { b.ShipBuildKind = c.IntValue; b.ShipBuildPaid = false; b.ShipBuildProgress = 0; }
-            }
             else if (c.Kind == CommandKind.SetSupplyPolicy)
             {
                 if (!PortOwned(b, c.IssuerId)) error = "Eigener Raumhafen benötigt.";
@@ -160,7 +152,7 @@ namespace PlanetOne.Core
                 {b.ShipBuildProgress=d.Seconds;b.Status="Schiff fertig; wartet auf freien Ausflug";continue;}
                 State.Ships.Add(new ShipState { Id = State.NextEntityId++, OwnerId = p.OwnerId, Kind = (ShipKind)b.ShipBuildKind, X = pos.X, Y = pos.Y, Crew = d.Crew, Cargo = (int[])d.ColonyCargo.Clone(), TargetPlanetId = p.Id, Order = ShipOrder.Guard, Health = Definitions.SpaceWeapons[b.ShipBuildKind].Health });
                 for (int r = 0; r < Definitions.ResourceCount; r++) p.ConsumedTotals[r] -= d.ColonyCargo[r];
-                b.ShipBuildKind = -1; b.ShipBuildPaid = false; b.ShipBuildProgress = 0; b.Status = "Schiff fertiggestellt";
+                b.ShipBuildKind = NextShipBuild(b.ShipQueue); b.ShipBuildPaid = false; b.ShipBuildProgress = 0; b.Status = "Schiff fertiggestellt";
             }
             foreach (var f in State.Factions)
             {
@@ -311,7 +303,7 @@ namespace PlanetOne.Core
             ship.Destroyed = true; ship.Crew = 0; ship.AutoSupply = false; ship.Status = "Zerstört";
             ship.Health = 0; ship.Order = ShipOrder.Hold;
             foreach (var troop in ship.Troops) { troop.Destroyed = true; troop.Health = 0; State.SpaceLostTotals[3] += troop.Parts; troop.Parts = 0; }
-            ship.ProductionKind = -1; ship.ProductionPaid = false; ship.ProductionProgress = 0;
+            ship.ShipQueue=null; ship.ProductionKind = -1; ship.ProductionPaid = false; ship.ProductionProgress = 0;
             foreach (var route in State.Routes) if (route.ShipId == ship.Id) route.Enabled = false;
         }
         private void CancelPortWork(PlanetState p, BuildingState b)
@@ -322,7 +314,7 @@ namespace PlanetOne.Core
                 var d = Definitions.Ships[b.ShipBuildKind];
                 if (!b.Destroyed) { for (int r = 0; r < Definitions.ResourceCount; r++) { b.Inventory[r] += d.Cost[r]; p.ConsumedTotals[r] -= d.Cost[r]; } p.Population += d.Crew; }
             }
-            b.ShipBuildKind = -1; b.ShipBuildPaid = false; b.ShipBuildProgress = 0;
+            b.ShipQueue=null; b.ShipBuildKind = -1; b.ShipBuildPaid = false; b.ShipBuildProgress = 0;
         }
         public bool IsPlanetVisible(int faction, int planetId)
         { var p = FindPlanet(planetId); if (SharesSensors(faction,p.OwnerId)) return true; var point = GetOrbitPosition(planetId); return SpacePointVisible(faction, point); }

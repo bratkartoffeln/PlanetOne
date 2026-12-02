@@ -478,3 +478,7 @@ Kaserne und Fahrzeugwerk zeigen eine Materialknappheit erst dann an, wenn der fr
 P06/P07 und D-067 ergänzen TEST-046 um die animierte Ausgabe von Rekruten, den Werkstattzeiger und die zeitgebundene Reparatur am Fahrzeug oder in der Werkstatthalle. Die stationäre Reparatur bindet einen Hallenplatz und verwendet freie Bauteile aus dem örtlichen Bestand. In 1.0.27 bestanden alle 235 Prüfungen mit `tools/Test-Core.ps1`. Der Windows-Build aus `tools/Unity.ps1 -Action Build` bestand `tools/Test-Presentation.ps1 -PolishOnly` auf dem isolierten Desktop, einschließlich beider Produktionsausgänge und des direkten Reparaturbefehls für Fahrzeuge und Gebäude.
 
 P08/P11 und D-068 ergänzen den Raumflug um Trägheit, Gravitation, Koronaschaden und planetenrelative Haltepositionen. TEST-038 umfasst die Raumauswahl und den Vergleich der Prognose mit dem geflogenen Kurs. In 1.0.28 bestanden alle 240 Prüfungen mit `tools/Test-Core.ps1`. Der Windows-Player aus `tools/Unity.ps1 -Action Build` bestand `tools/Test-Presentation.ps1 -InteractionOnly` auf einem separaten Desktop. Die Aufnahmen `space-selection-rectangle.png` und `space-flight-preview.png` zeigen Auswahl und vorausberechneten Anflug.
+
+### Version 1.0.31 · Schiffbaumenü
+
+P08/P11 erhalten den direkten Schiffbau nach D-071 und TEST-048. Der lokale Nachweis umfasst die Core-Prüfung der Schiffbauaufträge und den isolierten Windows-Playerlauf mit `tools/Test-Presentation.ps1 -BuildSidebarOnly`.

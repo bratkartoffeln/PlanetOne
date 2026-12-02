@@ -288,6 +288,16 @@ namespace PlanetOne.Runtime
         private BuildingState displayedProducer;
         private long displayedSupplyTick;
         private int[] displayedSupply;
+        private int[] ProductionSupply(PlanetState planet,BuildingState b)
+        {
+            if(displayedProducer!=b || displayedSupplyTick!=simulation.State.Tick)
+            {
+                displayedProducer=b;displayedSupplyTick=simulation.State.Tick;
+                displayedSupply=GameSimulation.RecruitmentSupply(planet,b);
+            }
+            return displayedSupply;
+        }
+
         private void DrawRecruitment(BuildingState b)
         {
             if (Definitions.IsTower(b.Kind)) GUILayout.Label("Munition: " + b.Ammunition + " / " + Definitions.TowerAmmoCapacity +
@@ -297,11 +307,7 @@ namespace PlanetOne.Runtime
             GUILayout.Label(Definitions.Get(b.Kind).Name.ToUpperInvariant(),headingStyle);
             var planet=simulation.FindPlanet(b.PlanetId);
             int used=GameSimulation.RecruitmentCount(planet,b.Kind,PlayerFactionId);
-            if(displayedProducer!=b || displayedSupplyTick!=simulation.State.Tick)
-            {
-                displayedProducer=b;displayedSupplyTick=simulation.State.Tick;
-                displayedSupply=GameSimulation.RecruitmentSupply(planet,b);
-            }
+            var supply=ProductionSupply(planet,b);
             bool full=used>=Definitions.PlanetRecruitmentLimit;
             GUILayout.Label((b.Kind==BuildingKind.Barracks?"Fußtruppen":"Fahrzeuge")+" · "+used+" / "+Definitions.PlanetRecruitmentLimit+" Aufträge auf diesem Planeten"+(full?" · voll":""),smallStyle);
             if(b.RecruitKind<0)GUILayout.Label("Warteschlange leer · Einheit zum Bestellen anklicken",smallStyle);
@@ -318,7 +324,7 @@ namespace PlanetOne.Runtime
                 bool awaitingDelivery=false;
                 if(!active || !b.RecruitPaid)for(int r=0;r<cost.Length;r++)
                 {
-                    missing[r]=Math.Max(0,cost[r]-displayedSupply[r]);
+                    missing[r]=Math.Max(0,cost[r]-supply[r]);
                     if(cost[r]>b.Inventory[r]-b.ReservedOutgoing[r])awaitingDelivery=true;
                 }
                 float progress=active?Mathf.Clamp01((float)(b.RecruitProgress/def.Seconds)):0;

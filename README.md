@@ -1,5 +1,7 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**Schiffbau in 1.0.31.** Im Sonnensystem öffnet **Schiffbau** direkt den Produktionskatalog. **Raumhafen** zeigt zivile Schiffe und die baubare Orbitalwerft. **Orbitalwerft** zeigt die Militärschiffe. Ein Klick auf eine eigene Werft im Orbit öffnet ihren Katalog. Linksklick auf eine Schiffskachel bestellt, Rechtsklick entfernt einen Auftrag dieses Typs. Das Modell, die Kostensymbole und der Fortschritt stehen auf der Kachel. Beim Überfahren erscheinen Mengen, Fehlbestand und Bauzustand.
+
 **M12 · Sprungverbindung Helia–Vesper.** Unter **Neue Partie → Sprungverbindung Helia–Vesper** starten zwei eigene Außenposten und ein Frachter am Hafen von Aster. In der Starthilfe führt **Zur Sprungverbindung Helia–Vesper** direkt zum Flottenmenü. Wähle den Frachter und **12 Metall verladen und springen**. Über **Vesper ansehen** kannst du die Ankunft auf Lumen verfolgen. Der Flug dauert zwölf Simulationssekunden. Anschließend löscht der Frachter seine Ladung am eigenen Hafen. [Spielregeln und Rückflug](docs/GAME_DESIGN.md#space-013--sprungverbindung)
 
 **Raumflug in 1.0.28.** Linkes Ziehen wählt eine Schiffsgruppe, Umschalt ergänzt sie. F3 blendet die Schiffsnamen ein. Grüne Flug- und rote Angriffspfeile zeigen den vorausberechneten Kurs. Schiffe beschleunigen, bremsen und umfliegen die strahlende Sonnenkorona. Im orangefarbenen Nahorbit halten abgestellte Schiffe ihre Position zum jeweiligen Himmelskörper.
