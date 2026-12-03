@@ -51,6 +51,11 @@ namespace PlanetOne.Runtime
                 "Unloading at a construction site moves the real cargo model while the courier stays visible");
             controller.SetSurfaceFocus(unloading.position);
             Camera.main.orthographicSize=1.6f;controller.CaptureWorld(System.IO.Path.Combine(outputDirectory,"construction-delivery.png"));
+            for(int i=0;i<100 && cargo.Phase!=ShipmentPhase.Returning;i++)AdvanceSeconds(Definitions.TickSeconds);
+            Require(cargo.Phase==ShipmentPhase.Returning && GameSimulation.CourierDestination(cargo)==cargo.HomeId,"Empty courier returns to its parking depot after construction delivery");
+            AdvanceSeconds(.35);yield return null;yield return null;
+            Require(controller.CourierView(cargo.Id)!=null && !crate.gameObject.activeSelf,"Empty return has no container");
+            yield return Capture("depot-return.png");
             for(int i=0;i<120 && !site.Built;i++)AdvanceSeconds(1);
             Require(site.Built && !p.Roads[ty*p.Width+tx],"Delivered materials and a builder finish the site without road construction");
             controller.SetView(0);

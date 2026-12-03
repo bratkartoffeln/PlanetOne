@@ -9,7 +9,9 @@ namespace PlanetOne.Runtime
         private sealed class RocketView
         {
             public CargoRocket Flight;
-            public Transform Body, Flame, LoadingArm;
+            public Transform Group, Body, Flame, LoadingArm;
+            public ParticleSystem Atmosphere;
+            public ParticleSystem.Particle[] Puffs;
             public ParticleSystem Exhaust;
             public float Emission;
             public Transform[] Boxes;
@@ -23,9 +25,12 @@ namespace PlanetOne.Runtime
         private static readonly Color[] crateColors={new Color(.49f,.65f,.29f),new Color(.65f,.43f,.27f),
             new Color(.56f,.67f,.72f),new Color(.96f,.55f,.15f),new Color(.62f,.36f,.81f),new Color(.17f,.69f,.70f),new Color(.54f,.75f,.91f)};
 
+        private CargoRocket followedLaunch;
+        private Vector3 launchCameraOffset;
         private RocketView BuildRocket(Transform parent,CargoRocket flight)
         {
-            var body=ColonyGroup(parent,"Transportrakete",Vector3.zero);
+            var group=ColonyGroup(parent,"Warenflug",Vector3.zero);
+            var body=ColonyGroup(group,"Transportrakete",Vector3.zero);
             var hull=HullPart(body,new Vector3(0,.35f,0),new Vector3(.21f,.21f,.62f),Hull);
             hull.localRotation=Quaternion.Euler(-90,0,0);
             Part(body,"Frachtring",new Vector3(0,.30f,0),new Vector3(.28f,.045f,.28f),Trim,PrimitiveType.Cylinder);
@@ -55,7 +60,13 @@ namespace PlanetOne.Runtime
                     boxes.Add(box);
                 }
             }
-            return new RocketView{Flight=flight,Body=body,Flame=flame,Exhaust=ModelParticles(body,"Triebwerksabgas",32),Boxes=boxes.ToArray(),Mounts=mounts.ToArray()};
+            var exhaust=ModelParticles(body,"Triebwerksabgas",32);
+            var atmosphere=ModelParticles(group,"Startwolke und Kondensstreifen",160);
+            var main=atmosphere.main;main.simulationSpace=ParticleSystemSimulationSpace.World;
+            var size=atmosphere.sizeOverLifetime;size.enabled=false;
+            atmosphere.GetComponent<ParticleSystemRenderer>().sharedMaterial=SmokeBlendMaterial();
+            return new RocketView{Flight=flight,Group=group,Body=body,Flame=flame,Exhaust=exhaust,Atmosphere=atmosphere,
+                Puffs=new ParticleSystem.Particle[160],Boxes=boxes.ToArray(),Mounts=mounts.ToArray()};
         }
 
         private Vector3 DockPosition(PlanetState planet,BuildingState port)
@@ -123,6 +134,7 @@ namespace PlanetOne.Runtime
         private void UpdateCargoRockets()
         {
             UpdateCargoDocks();
+            bool tracking=false;
             retiredRockets.Clear();retiredRockets.AddRange(rocketViews.Keys);
             foreach(var ship in simulation.State.Ships)
             {
@@ -137,18 +149,17 @@ namespace PlanetOne.Runtime
                     !simulation.IsShipVisible(PlayerFactionId,ship) || !simulation.IsPlanetVisible(PlayerFactionId,planet.Id)))continue;
                 Transform parent=surface?surfaceRoot:spaceRoot;
                 RocketView view;
-                if(!rocketViews.TryGetValue(ship.Id,out view) || view.Body==null || view.Body.parent!=parent || view.Flight!=flight)
+                if(!rocketViews.TryGetValue(ship.Id,out view) || view.Body==null || view.Group.parent!=parent || view.Flight!=flight)
                 {
-                    if(view!=null && view.Body!=null)Destroy(view.Body.gameObject);
+                    if(view!=null && view.Group!=null)Destroy(view.Group.gameObject);
                     rocketViews[ship.Id]=view=BuildRocket(parent,flight);
                 }
                 retiredRockets.Remove(ship.Id);
                 float t=Mathf.Clamp01((flight.Ticks-1+MovementInterpolation)/flight.Duration);
-                float travel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.8f,t));
-                float height=flight.Descending?1-travel:travel;
-                bool visible=surface?height<.62f:height>.22f;
+                float height=RocketAltitude(t,flight.Descending);
+                bool visible=surface?height<.999f:height>.22f;
                 view.Body.gameObject.SetActive(visible);
-                if(!visible)continue;
+                Vector3 pad=Vector3.zero,start=Vector3.zero,control=Vector3.zero,end=Vector3.zero;
                 var body=view.Body;
                 if(surface)
                 {
@@ -158,28 +169,37 @@ namespace PlanetOne.Runtime
                         float service=t<.2f ? Mathf.Sin(t/.2f*Mathf.PI) : t>.8f ? Mathf.Sin((1-t)/.2f*Mathf.PI) : 0;
                         view.LoadingArm.localRotation=Quaternion.Euler(0,service*53,0);
                     }
-                    var pad=buildingViews[port.Id].TransformPoint(new Vector3(0,.11f,.12f));
-                    float h=height/.62f;
-                    body.position=pad+new Vector3(h*h*2.7f,h*7.5f,h*h*.9f);
-                    body.rotation=Quaternion.AngleAxis(-h*25,Vector3.forward);
-                    body.localScale=Vector3.one*Mathf.Lerp(1,.48f,h);
+                    pad=buildingViews[port.Id].TransformPoint(new Vector3(0,.11f,.12f));
+                    var displacement=SurfaceLaunchOffset(height);
+                    body.position=pad+displacement;
+                    body.rotation=Quaternion.AngleAxis(-height*24,Vector3.forward);
+                    body.localScale=Vector3.one*Mathf.Lerp(1,.55f,height)*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.95f,1,height)));
+                    if(followedLaunch==flight)
+                    {
+                        tracking=true;
+                        float weight=flight.Descending?Mathf.SmoothStep(0,1,Mathf.InverseLerp(.15f,.23f,t)):
+                            1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.78f,1,t));
+                        launchCameraOffset=displacement*(.90f*weight);
+                        UpdateCamera();
+                    }
                 }
                 else
                 {
                     var center=planetViews[planet.Id].position;
                     var dock=DockPosition(planet,port);
-                    var start=center+(dock-center).normalized*(PlanetDiameter(planet)*.5f);
+                    start=center+(dock-center).normalized*(PlanetDiameter(planet)*.5f);
                     Transform vessel;
-                    var end=(shipViews.TryGetValue(ship.Id,out vessel) && vessel!=null && vessel.gameObject.activeSelf ?
+                    end=(shipViews.TryGetValue(ship.Id,out vessel) && vessel!=null && vessel.gameObject.activeSelf ?
                         vessel.position : SpacePosition(ship.X,ship.Y,ShipDisplayHeight))+Vector3.up*.23f;
                     float u=Mathf.InverseLerp(.22f,1,height);
-                    // A quadratic approach clears the planet and passes through the orbital dock at halfway.
-                    var control=2*dock-(start+end)*.5f;
-                    body.position=Vector3.Lerp(Vector3.Lerp(start,control,u),Vector3.Lerp(control,end,u),u);
+                    control=2*dock-(start+end)*.5f;
+                    body.position=OrbitalLaunchPoint(start,control,end,height);
                     var tangent=Vector3.Lerp(control-start,end-control,u);
                     body.rotation=tangent.sqrMagnitude>.0001f?Quaternion.FromToRotation(Vector3.up,tangent):Quaternion.identity;
                     body.localScale=Vector3.one*.64f;
                 }
+                DrawLaunchAtmosphere(view,t,surface,pad,start,control,end);
+                if(!visible)continue;
                 bool thrust=t>.19f && t<.81f;
                 view.Flame.gameObject.SetActive(thrust);
                 float dt=AnimationDelta;
@@ -204,12 +224,67 @@ namespace PlanetOne.Runtime
                     view.Boxes[i].localPosition=Vector3.Lerp(pallet,mount,packed)+Vector3.up*(Mathf.Sin(packed*Mathf.PI)*.11f);
                 }
             }
+            if(!tracking && (followedLaunch!=null || launchCameraOffset!=Vector3.zero))
+            { followedLaunch=null;launchCameraOffset=Vector3.zero;UpdateCamera(); }
             foreach(long id in retiredRockets)
             {
                 if(rocketViews[id].LoadingArm!=null)rocketViews[id].LoadingArm.localRotation=Quaternion.identity;
-                if(rocketViews[id].Body!=null)Destroy(rocketViews[id].Body.gameObject);
+                if(rocketViews[id].Group!=null)Destroy(rocketViews[id].Group.gameObject);
                 rocketViews.Remove(id);
             }
+        }
+
+        private static float RocketAltitude(float t,bool descending)
+        {
+            float travel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.8f,t));
+            return descending?1-travel:travel;
+        }
+
+        private static Vector3 SurfaceLaunchOffset(float h) => new Vector3(4*h*h,h*(9+12*h),1.6f*h*h);
+        private static Vector3 OrbitalLaunchPoint(Vector3 start,Vector3 control,Vector3 end,float height)
+        {
+            float u=Mathf.InverseLerp(.22f,1,height);
+            return Vector3.Lerp(Vector3.Lerp(start,control,u),Vector3.Lerp(control,end,u),u);
+        }
+
+        // Sample recent exhaust positions in simulation time so pausing or opening the other view
+        // shows the same plume, even if the player first sees a rocket halfway through its flight.
+        private static void DrawLaunchAtmosphere(RocketView view,float t,bool surface,Vector3 pad,Vector3 start,Vector3 control,Vector3 end)
+        {
+            float duration=view.Flight.Duration*(float)Definitions.TickSeconds;
+            float now=t*duration;
+            const int rate=48;
+            int count=0;
+            int last=Mathf.FloorToInt(now*rate);
+            int first=Mathf.Max(0,Mathf.CeilToInt((now-2.2f)*rate));
+            for(int i=first;i<=last;i++)
+            {
+                float born=(float)i/rate,phase=born/duration,age=now-born;
+                if(phase<.185f || phase>.81f)continue;
+                float h=RocketAltitude(phase,view.Flight.Descending);
+                float angle=i*2.39996f;
+                var radial=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
+                if(surface && h<.065f && i%2==0)
+                {
+                    float life=age/2.2f;
+                    var point=pad+radial*(.11f+age*(.52f+.22f*Mathf.Sin(i)))+Vector3.up*(.04f+age*.16f);
+                    PutPuff(view,ref count,point,.28f+age*.57f,new Color(.63f,.60f,.56f,.76f*(1-life)*(1-life)));
+                }
+                if(phase<.2f || phase>.8f || age>1.65f || (!surface && (h<.22f || h>.56f)))continue;
+                float fade=1-age/1.65f;
+                var position=surface?pad+SurfaceLaunchOffset(h):OrbitalLaunchPoint(start,control,end,h);
+                float scale=surface?1:.24f;
+                position+=(radial*(.025f+age*.055f)+Vector3.up*(age*.15f-.045f))*scale;
+                float opacity=surface?.75f:.55f*(1-Mathf.InverseLerp(.33f,.56f,h));
+                PutPuff(view,ref count,position,(.15f+age*.40f)*scale,new Color(.86f,.91f,.96f,opacity*fade));
+            }
+            view.Atmosphere.SetParticles(view.Puffs,count);
+        }
+
+        private static void PutPuff(RocketView view,ref int count,Vector3 point,float size,Color color)
+        {
+            view.Puffs[count++]=new ParticleSystem.Particle {position=point,startSize=size,startColor=color,
+                startLifetime=1,remainingLifetime=1};
         }
 
         internal void FocusRocket(CargoRocket flight)
@@ -225,6 +300,7 @@ namespace PlanetOne.Runtime
             {
                 surfaceZoom=2.7f;
                 SetSurfaceFocus(SurfacePosition(port.X,0,port.Y));
+                followedLaunch=flight;
             }
         }
 

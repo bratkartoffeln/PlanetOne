@@ -93,13 +93,13 @@ namespace PlanetOne.Runtime
                 if(source==null||GameSimulation.BuildingOwner(p,source)!=PlayerFactionId)continue;
                 bool blocked=shipment.RouteBlocked||shipment.Traffic!=null&&shipment.Traffic.WaitTicks>8;
                 if(blocked)waiting++;else moving++;
-                bool relevant=supplyOverlay||shipment.SourceId==selectedBuildingId||shipment.TargetId==selectedBuildingId;
+                bool relevant=supplyOverlay||shipment.SourceId==selectedBuildingId||shipment.TargetId==selectedBuildingId||shipment.HomeId==selectedBuildingId && selectedBuildingId!=0;
                 Color color=blocked?new Color(1,.55f,.2f,.85f):new Color(.3f,.9f,.8f,.65f);
                 if(relevant)
                 {
                     SupplyLine(shipment.Path,color,scale,true);
                     var at=ShipmentRoadPosition(shipment);
-                    string label=GameSimulation.IsConstructionVehicle(shipment)?"Baufahrzeug":shipment.Amount>0?shipment.Amount+" "+Definitions.ResourceName(shipment.Resource):"Leerfahrt";
+                    string label=GameSimulation.IsConstructionVehicle(shipment)?"Baufahrzeug":shipment.ApproachingSource?"Leer zur Abholung":shipment.Phase==ShipmentPhase.Returning?"Rückfahrt zum Parkplatz":shipment.Amount>0?shipment.Amount+" "+Definitions.ResourceName(shipment.Resource):"Leerfahrt";
                     if(showTerrainLabels)SupplyLabel(at,label+(blocked?" · wartet":""),color,scale);
                 }
                 if(shipment.Phase==ShipmentPhase.Loading&&!shipment.ApproachingSource||shipment.Phase==ShipmentPhase.Unloading)

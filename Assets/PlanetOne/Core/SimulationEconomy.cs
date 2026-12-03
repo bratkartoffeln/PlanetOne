@@ -145,8 +145,7 @@ namespace PlanetOne.Core
                 var path = FindPath(p, headquarters, b);
                 if (path == null) { SetStatus(p, b, "BuilderRouteBlocked", "Baufahrzeug: Anfahrt unterbrochen"); return false; }
                 OpenGarage(headquarters);
-                long vehicle=FreeCourier(p,headquarters,true);
-                if(vehicle==0)vehicle=FreeCourier(p,headquarters,false);
+                long vehicle=FreeCourier(p,headquarters);
                 if(vehicle==0){SetStatus(p,b,"AwaitingBuilder","Wartet auf freies Baufahrzeug");return false;}
                 builder = new ShipmentState { Id = State.NextEntityId++, CourierId=vehicle,HomeId=headquarters.Id, SourceId = headquarters.Id,
                     TargetId = b.Id, Path = path, Airborne=PlanetEnvironment.Airborne(p), Phase = ShipmentPhase.BuilderOutbound,Traffic=new GroundTrafficState{Docked=true} };

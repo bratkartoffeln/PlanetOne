@@ -42,6 +42,7 @@ namespace PlanetOne.Runtime
         {
             var p=simulation.FindPlanet(openPlanetId);if(p==null)return;
             float x=Mathf.Clamp(focus.x,0,p.Width-1),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
+            followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceFocus=new Vector3(x,ReliefHeight(x,z),z);UpdateCamera();
         }
         public void SetSpaceFocus(Vector3 focus)

@@ -9,7 +9,7 @@ namespace PlanetOne.Core
     /// <summary>Portable JSON snapshot codec. File locations and atomic writes belong to the platform adapter.</summary>
     public static partial class SaveCodec
     {
-        public const int CurrentVersion = 18;
+        public const int CurrentVersion = 19;
         private const int MaximumJsonLength = 4 * 1024 * 1024;
 
         public static string ToJson(GameState state)
@@ -63,6 +63,11 @@ namespace PlanetOne.Core
                         state.Version=18;
                         if(state.LinkedSystem!=null && state.LinkedSystem.Version==17)state.LinkedSystem.Version=18;
                     }
+                    if(state!=null && state.Version==18)
+                    {
+                        state.Version=19;
+                        if(state.LinkedSystem!=null && state.LinkedSystem.Version==18)state.LinkedSystem.Version=19;
+                    }
                     if(state!=null && state.TimeScale==4)state.TimeScale=Definitions.MaximumGameSpeed;
                     if(state!=null&&state.Planets!=null)foreach(var planet in state.Planets)if(planet.Trails==null)planet.Trails=new List<GroundTrailState>();
                     Validate(state);
@@ -91,6 +96,18 @@ namespace PlanetOne.Core
                 ValidateSystem(other, entities, commands);
             }
             else Require(state.JumpFlights == null, "Zielsystem der Sprungverbindung fehlt.");
+            Require(Enum.IsDefined(typeof(MissionId),state.Mission) && Enum.IsDefined(typeof(MissionResult),state.MissionResult) &&
+                (other==null || other.Mission==MissionId.None && other.MissionResult==MissionResult.Active), "Ungültiger Missionszustand.");
+            if (state.Mission==MissionId.None)
+                Require(state.MissionResult==MissionResult.Active,"Missionsergebnis ohne Auftrag.");
+            else
+            {
+                Require((state.Mission==MissionId.VesperConvoy)==(other!=null) && state.Planets.Exists(p=>p.Id==1), "Missionswelt fehlt.");
+                bool won=GameSimulation.ObjectiveCount(state)>=MissionDefinition.Get(state.Mission).Target;
+                long deadline=GameSimulation.Deadline(state.Mission);
+                Require(state.Tick<=deadline && state.MissionResult==(won?MissionResult.Won:state.Tick==deadline?MissionResult.Lost:MissionResult.Active),
+                    "Missionsergebnis passt nicht zum Ziel oder zur Spielzeit.");
+            }
         }
 
         private static void ValidateSystem(GameState state, HashSet<long> entityIds, HashSet<long> commandIds)

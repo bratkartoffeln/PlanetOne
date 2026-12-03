@@ -7,6 +7,11 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private Material smokeMaterial;
+        private Material SmokeBlendMaterial()
+        {
+            if(smokeMaterial==null){smokeMaterial=new Material(particleMaterial);smokeMaterial.SetFloat("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);}
+            return smokeMaterial;
+        }
         private float SurfaceClock => (float)(simulation.State.Tick * Definitions.TickSeconds + simulation.State.Accumulator);
         private void WorkshopBody(Transform root,Color faction)
         {
@@ -33,8 +38,7 @@ namespace PlanetOne.Runtime
                     wear.Patch.localRotation=Quaternion.Euler(7,5,-12);
                     var particles=ModelParticles(view,"Schadenspartikel",48);
                     var main=particles.main; main.simulationSpace=ParticleSystemSimulationSpace.World;
-                    if(smokeMaterial==null){smokeMaterial=new Material(particleMaterial);smokeMaterial.SetFloat("_DstBlend",10);}
-                    particles.GetComponent<ParticleSystemRenderer>().sharedMaterial=smokeMaterial;
+                    particles.GetComponent<ParticleSystemRenderer>().sharedMaterial=SmokeBlendMaterial();
                     wear.Particles=particles;
                     wear.Vent=building?new Vector3(.16f,.36f,-.18f):new Vector3(.15f,.36f,-.19f);
                 }

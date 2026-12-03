@@ -54,7 +54,10 @@ namespace PlanetOne.Runtime
                 {
                     var dock=shipment.Path[start?0:last];var next=shipment.Path[start?1:last-1];
                     var a=HexGrid.ToWorld(dock.X,dock.Y);var b=HexGrid.ToWorld(next.X,next.Y);
-                    position+=new Vector3((float)(b.X-a.X),0,(float)(b.Y-a.Y))*offset;
+                    var home=simulation.FindBuilding(shipment.HomeId);
+                    bool parking=home!=null && dock.X==home.X && dock.Y==home.Y &&
+                        (start && shipment.ApproachingSource || !start && shipment.Phase==ShipmentPhase.Returning);
+                    if(!parking)position+=new Vector3((float)(b.X-a.X),0,(float)(b.Y-a.Y))*offset;
                 }
             }
             position.y=ReliefHeight(position.x,position.z)+(AtmosphereSurface?.55f:.055f);return position;

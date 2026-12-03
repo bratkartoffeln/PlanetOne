@@ -123,6 +123,7 @@ namespace PlanetOne.Runtime
             Shader.SetGlobalFloat("_PlanetOneSeconds",(float)(simulation.State.Tick*Definitions.TickSeconds));
             HandleKeyboard();
             if(hasSession && !menuOpen && !settingsOpen)simulation.Advance(Time.unscaledDeltaTime);
+            UpdateMission();
             UpdateFoodRates();
             if (!string.IsNullOrEmpty(simulation.State.LastMessage) && simulation.State.LastMessage != lastSimulationMessage)
             {
@@ -324,6 +325,7 @@ namespace PlanetOne.Runtime
             if(planetId!=0 && openPlanetId==0 && !switchingFlight){returnSpaceFocus=spaceFocus;returnSpaceZoom=spaceZoom;}
             if(planetId==0 && openPlanetId!=0){spaceFocus=returnSpaceFocus;spaceZoom=returnSpaceZoom;}
             if(!switchingFlight){viewFlightActive=false;ResetPlanetFocus();}
+            followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceBuildSteps=null;
             ClearCombatVisuals();CloseCommandMenu();openPlanetId = planetId;
             CancelSpacePan();spaceMoveTargetMode=false;suppressShipSelectionUntilUp=false;
@@ -536,8 +538,9 @@ namespace PlanetOne.Runtime
             }
             else
             {
-                sceneCamera.transform.position = surfaceFocus + Quaternion.Euler(cameraPitch,WorldCameraYaw,0)*new Vector3(0,0,-30);
-                sceneCamera.transform.LookAt(surfaceFocus);
+                var focus=surfaceFocus+launchCameraOffset;
+                sceneCamera.transform.position = focus + Quaternion.Euler(cameraPitch,WorldCameraYaw,0)*new Vector3(0,0,-30);
+                sceneCamera.transform.LookAt(focus);
                 sceneCamera.orthographicSize = surfaceZoom;
             }
             UpdateSpaceBackdropCamera();
@@ -758,10 +761,10 @@ namespace PlanetOne.Runtime
             if(factory)DrawRecruitment(building);
             if(building.Built && !building.Deconstructing && building.Kind==BuildingKind.Spaceport)DrawPortProduction(building);
             DrawSupplyControls();
-            if(building.Couriers!=null)
+            if((building.Kind==BuildingKind.Headquarters || building.Kind==BuildingKind.Warehouse) && building.Couriers!=null)
             {
                 int busy=simulation.FindPlanet(building.PlanetId).Shipments.FindAll(s=>s.HomeId==building.Id).Count;
-                GUILayout.Label("Fuhrpark · "+(building.Couriers.Count-busy)+" im Gebäude · "+busy+" unterwegs",smallStyle);
+                GUILayout.Label("Parkplatz · "+(building.Couriers.Count-busy)+" geparkt · "+busy+" unterwegs",smallStyle);
             }
             if(!factory)GUILayout.Label(Definitions.Get(building.Kind).Name.ToUpperInvariant(), headingStyle);
             GUILayout.Label(building.Status ?? (building.Built ? "Betriebsbereit" : "Im Bau"), mutedStyle);

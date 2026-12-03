@@ -351,11 +351,11 @@ Der Stationsspeicher fasst 24 Waren. Bei fehlendem Platz wartet der nächste Zyk
 
 ### LOG-019 · Heimatfahrzeuge und Depotreserve
 
-Pro Gebäude ist jeweils ein Wareneingang und ein Warenausgang gleichzeitig unterwegs. Weitere reservierte Aufträge warten. Nach dem Entladen kann derselbe Transporter vor Ort eine reservierte Folgeladung aufnehmen und zu einem anderen Empfänger bringen. Ohne passenden Folgeauftrag fährt er zu seiner Heimatgarage zurück.
+Pro Gebäude kann gleichzeitig eine Warenlieferung abgehen und eine ankommen. Neue Transporter sind im Kontrollzentrum (vier Fahrzeuge) oder einem gebauten Lager (zwei Fahrzeuge) stationiert. Eine Produktion oder Baustelle kann Waren anfordern und bereitstellen. Für jede Fahrt wird der nächstgelegene erreichbare eigene Parkplatz mit einem freien Fahrzeug gewählt. Liegt die Ware bereits an diesem Parkplatz, beginnt dort die Beladung.
 
-Jedes fertiggestellte Gebäude besitzt einen eigenen Transporter. Das Kontrollzentrum stellt zusätzlich drei Reservefahrzeuge, ein Lager ein weiteres. Zuerst fährt der Transporter des Versenders. Ist er gebunden, kann der Empfänger die Ware abholen. Sind beide beschäftigt, hilft eine erreichbare Depotreserve. Abholfahrt, Verladung, Lieferung und Rückkehr brauchen tatsächlich Zeit. Material bleibt bis zum Ende der Verladung in der Quelle reserviert. Der Fuhrpark einschließlich Fahrzeugkennungen und Heimatstandorten wird mitgespeichert. Bis zu zwei Fahrzeuge des Kontrollzentrums dürfen gleichzeitig Bauaufträge übernehmen.
+Der Transporter fährt leer zur Abholstelle, lädt die reservierte Ware, liefert sie beim Empfänger ab und kehrt leer zum eigenen Parkplatz zurück. Ist der Empfänger sein Parkplatz, ist die Fahrt mit der Entladung beendet. Erst nach der Rückkehr kann dieselbe Fahrzeugkennung einen neuen Auftrag übernehmen. Auf Gaswelten bedienen Frachtdrohnen die gleichen Stationen. Beim Rückbau eines Lagers wechseln seine Fahrzeuge in ein erreichbares eigenes Depot. Bis zu zwei Fahrzeuge des Kontrollzentrums können gleichzeitig Bauaufträge übernehmen.
 
-Beim Rückbau wechseln die Fahrzeuge des Gebäudes in ein erreichbares eigenes Depot. Ein Transporter, der dort sein Rückbaumaterial ablädt, beendet seine Fahrt. Auf Baustellen bleibt das Modell beim Warenumschlag sichtbar. F3 blendet Typ- und Ladehinweise auf der Oberfläche ein oder aus.
+Das Kontrollzentrum bestellt Nahrung für seinen Vorrat in Ladungen von bis zu acht Einheiten. Bei knappem Vorrat haben Nahrungslieferungen Vorrang. Die Gebäudeansicht zeigt belegte und freie Fahrzeuge am Parkplatz, die Logistikansicht auch die leeren An- und Rückwege. Auf Baustellen bleibt das Fahrzeug beim Umschlag sichtbar.
 
 ### Bodenverteidigung und Instandsetzung
 
@@ -396,3 +396,11 @@ Der planetare Raumhafen besitzt eine Startrampe und ein zugehöriges Dock im Nah
 Eine Rampe bedient jeweils eine Rakete. Manuelle Ladeaufträge an einer belegten Rampe reservieren die Ware und warten in Bestellreihenfolge. Beim Start geht die Ware aus dem Lager in die Rakete über. Am Ende des Fluges wird sie dem Empfänger übergeben. Erhaltene Handels-, Bergungs- und Bergbauladungen durchlaufen den umgekehrten Weg vom Schiff bis zur Oberfläche. Nach dem Abkoppeln bleibt ein Frachtlander auch bei Verlust des Mutterschiffs unterwegs. Beim Abbruch kehrt bereits gestartete Fracht physisch zurück. Eine Stromunterbrechung pausiert den Umschlag. Der laufende Flug kann bis zur Übergabe weiterfliegen.
 
 Startrampe, Fracht, Ziel, Flugrichtung und Fortschritt gehören zum selben Spielstand. Die Oberflächenansicht zeigt die Verladung, den Aufstieg und das Aufsetzen. Im System ist die Strecke zwischen Planet, Dock und Schiff sichtbar. Eigene Raumhäfen zeigen Richtung und Manifest unter **Versorgung**.
+
+In der Kolonie steigt die Rakete bis rund 21 Geländeeinheiten auf. Eine bodennahe Startwolke breitet sich an der Rampe aus, ein heller Kondensstreifen folgt dem jüngsten atmosphärischen Flugweg und verblasst. **Flug ansehen** führt die Kamera beim Aufstieg mit. Verschieben der Oberflächenkamera beendet die Verfolgung.
+
+### WIN-015 · Kampagne und Sonderszenario
+
+Unter **Neue Partie → Kampagne & Sonderszenario** beginnt die Kampagne mit **Erste Ernte**. Aster verfügt über ein Kontrollzentrum mit Startvorräten. Innerhalb von sechs Minuten Spielzeit müssen seine Produktionsanlagen zwölf Nahrung erzeugen. Der Sieg öffnet **Konvoi nach Vesper**. Dort stehen ein Frachter, zwei Sprunghäfen und zwölf Kristalle im Ausgangshafen bereit. Binnen fünf Minuten müssen zwölf Kristalle im Hafen von Lumen liegen.
+
+**Havarie über Aster** ist von Beginn an frei wählbar. Das Bergungsschiff hat vier Minuten, acht Kristalle aus dem verunglückten Frachter an den Hafen von Aster zu bringen. Alle Aufträge verwenden die Simulationsuhr. Menüs und Pause halten sie an. Eine Zielerfüllung im letzten Tick zählt als Sieg. Danach bleibt die Welt zur Ansicht und zum Speichern verfügbar. Die Mission kann mit derselben Ausgangslage neu gestartet werden. Ein lokales Kampagnenprofil merkt sich abgeschlossene Kapitel unabhängig vom Speicherplatz.

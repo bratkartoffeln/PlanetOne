@@ -42,7 +42,7 @@ namespace PlanetOne.Runtime
             catch (Exception exception) { setupFailure = exception; }
             if (setupFailure != null) { Complete(false, setupFailure); yield break; }
 
-            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-cargoRocketOnly")>=0?RunCargoRocketChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
+            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-campaignOnly")>=0?RunCampaignChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-cargoRocketOnly")>=0?RunCargoRocketChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
             while (true)
             {
                 bool hasNext = false;
@@ -71,12 +71,23 @@ namespace PlanetOne.Runtime
             var model=controller.CargoRocketModel(yard.Id);
             Require(model!=null && model.Find("Metall")!=null,"Metal containers at surface launchpad");
             yield return Capture("rocket-01-loading.png");
+            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.27)-flight.Ticks);controller.SetSimulationPaused(true);
+            yield return null;yield return null;
+            var atmosphere=model.parent.Find("Startwolke und Kondensstreifen").GetComponent<ParticleSystem>();
+            Require(atmosphere.particleCount>8,"Smoke spreads around the pad during ignition");
+            yield return Capture("rocket-01-ignition.png");
             controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.40)-flight.Ticks);controller.SetSimulationPaused(true);
             yield return null;yield return null;
             Require(model.position.y>controller.SurfaceElevation(port.X,port.Y)+.7f && flight.Loaded,"Loaded rocket lifts above terrain");
             yield return Capture("rocket-02-ascent.png");
+            Require(atmosphere.particleCount>8,"Launch smoke and vapour remain visible in paused simulation time");
+            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.66)-flight.Ticks);controller.SetSimulationPaused(true);
+            yield return null;yield return null;
+            Require(controller.CargoRocketModel(yard.Id)!=null && model.position.y>controller.SurfaceElevation(port.X,port.Y)+12 &&
+                atmosphere.particleCount>8 && Camera.main.WorldToViewportPoint(model.position).y<1,"High ascent remains in view with a persistent atmospheric trail");
+            yield return Capture("rocket-02-high-ascent.png");
             controller.SetView(0);controller.CloseContextPanel();controller.FocusRocket(flight);
-            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.59)-flight.Ticks);controller.SetSimulationPaused(true);
+            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.69)-flight.Ticks);controller.SetSimulationPaused(true);
             yield return null;yield return null;
             Require(yard.Rocket==flight && controller.CargoRocketModel(yard.Id)!=null,"Same consignment approaching orbital dock");
             yield return Capture("rocket-03-orbit.png");

@@ -120,6 +120,7 @@ namespace PlanetOne.Core
 
         public bool Enqueue(SimCommand command)
         {
+            if (MissionEnded) return false;
             if (command == null || command.Id <= 0) return Reject("Ungültiger Befehl.");
             if (State.ProcessedCommandIds.Contains(command.Id) ||
                 State.PendingCommands.Exists(c => c.Id == command.Id) ||
@@ -163,12 +164,13 @@ namespace PlanetOne.Core
             if (homeSystem != null) { homeSystem.Advance(realSeconds); return; }
             if (double.IsNaN(realSeconds) || double.IsInfinity(realSeconds) || realSeconds < 0)
                 throw new ArgumentOutOfRangeException("realSeconds");
-            if (State.Paused) return;
+            if (State.Paused || MissionEnded) return;
             State.Accumulator += realSeconds * State.TimeScale;
             while (State.Accumulator + 0.000000001 >= Definitions.TickSeconds)
             {
                 State.Accumulator = Math.Max(0, State.Accumulator - Definitions.TickSeconds);
                 TickOnce();
+                if (MissionEnded) { State.Accumulator=0; break; }
             }
             if (OtherSystem != null) OtherSystem.State.Accumulator = State.Accumulator;
         }
@@ -178,18 +180,21 @@ namespace PlanetOne.Core
             if (homeSystem != null) { homeSystem.Step(ticks); return; }
             if (ticks < 0) throw new ArgumentOutOfRangeException("ticks");
             if (State.Paused) return;
-            for (int i = 0; i < ticks; i++) TickOnce();
+            for (int i = 0; i < ticks && !MissionEnded; i++) TickOnce();
         }
 
         private void TickOnce()
         {
             TickLocalSystem();
-            if (OtherSystem == null) return;
-            OtherSystem.State.NextEntityId = State.NextEntityId;
-            OtherSystem.TickLocalSystem();
-            State.NextEntityId = OtherSystem.State.NextEntityId;
-            ArriveJumpFlights();
-            OtherSystem.ArriveJumpFlights();
+            if (OtherSystem != null)
+            {
+                OtherSystem.State.NextEntityId = State.NextEntityId;
+                OtherSystem.TickLocalSystem();
+                State.NextEntityId = OtherSystem.State.NextEntityId;
+                ArriveJumpFlights();
+                OtherSystem.ArriveJumpFlights();
+            }
+            EvaluateMission();
         }
 
         private void TickLocalSystem()

@@ -97,8 +97,9 @@ internal static class MilitaryTests
         Command(s,second,CommandKind.WorkshopService,target:station.Id);
         Check(second.ServiceBay==0 && (second.GoalX!=tank.GoalX || second.GoalY!=tank.GoalY),"Second visitor was assigned the occupied berth");
         var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        int usedParts=p.ConsumedTotals[(int)ResourceKind.Parts];
         s.Step(28);resumed.Step(28);
-        Check(tank.Health==171 && station.Inventory[3]==1,"First timed repair did not spend exactly one part");
+        Check(tank.Health==171 && p.ConsumedTotals[(int)ResourceKind.Parts]==usedParts+1,"First timed repair did not spend exactly one part");
         s.Step(58);resumed.Step(58);
         Check(tank.Health==180 && tank.ServiceBay==0 && tank.Order==UnitOrder.Hold && SaveCodec.ToJson(s.State)==SaveCodec.ToJson(resumed.State),
             "Vehicle failed to leave repaired, or loading duplicated bay work");
