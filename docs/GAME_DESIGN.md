@@ -178,7 +178,7 @@ Arbeitsannahme M1/M2: Nahrung wird am Kommandozentrum tatsächlich verbraucht, e
 
 **LOG-011** Ein Landungstransporter bringt reale Einheiten und begrenzte Anfangsvorräte mit. Ein Depotmodul erlaubt einen Brückenkopf, erzeugt jedoch keine kostenlose Armee oder unendliche Versorgung. Bereits verfügbare lokale Ressourcen können nach Sicherung genutzt werden.
 
-**LOG-012** Zerstörte Transporter verlieren ihre tatsächlich geladene Fracht und ihre noch nicht entladenen Einheiten. Die Auflösung von Reservierungen stellt verlorene Waren nicht wieder her. Bergung ist eine spätere ausdrückliche Erweiterung und darf Verluste nicht stillschweigend zurückbuchen.
+**LOG-012** Zerstörte Transporter verlieren ihre tatsächlich geladene Fracht und ihre noch nicht entladenen Einheiten. Die Auflösung von Reservierungen stellt verlorene Waren nicht wieder her. SPACE-014 regelt die physische Rückgewinnung von Waren aus Raumwracks.
 
 **LOG-013** Bei Eroberung oder Sperrung eines Zielhafens wird die Lieferberechtigung neu geprüft. Ein Frachter liefert nicht automatisch an den neuen Gegner. Er wartet, kehrt zurück oder erhält ein zulässiges Ausweichziel; bereits geladene Ware bleibt bis zur tatsächlichen Umladung in seinem Besitz.
 
@@ -382,3 +382,9 @@ Nach 240 Simulationsticks erscheint das Schiff im ersten freien Ankunftsplatz am
 ### Schiffbau in Raumhafen und Orbitalwerft
 
 Bis zu 20 Aufträge je Standort laufen in Bestellreihenfolge. Beim Start verbraucht der Bau tatsächlich angeliefertes Material und Besatzung. Ein Rechtsklick entfernt zuerst eine wartende Bestellung desselben Typs. Ein bereits bezahlter aktiver Bau lässt sich stornieren, wenn die Einsatzmaterialien wieder in das örtliche Lager passen. Das Spiel speichert die Warteschlangen mit dem laufenden Auftrag. Rot markierte Kosten berücksichtigen am Hafen verfügbares Material, angekündigte Lieferungen und erreichbaren freien Nachschub. Die Orbitalwerft zählt zusätzlich ihre eigene Ladung.
+
+### SPACE-014 · Wrackbergung
+
+Ein im Weltraum zerstörtes Schiff hinterlässt seine tatsächlich geladenen Waren am Verlustort. Innerhalb der schädlichen Sonnenkorona verbrennen die Container. Besatzung und eingeschiffte Truppen gehen mit dem Schiff verloren. Eigene oder verbündete Sensoren können Wracks unabhängig von deren ursprünglichem Besitzer aufklären.
+
+Die Orbitalwerft baut das unbewaffnete Bergungsschiff nach Erforschung von Raumtransport. Eine Fahrt birgt bis zu 24 Einheiten einer gewählten Ware. Bei der Bestellung zählen der freie Wrackbestand, der Frachtraum und der freie Platz am eigenen Zielhafen. Das Bergen und das Entladen benötigen je eine halbe Simulationssekunde pro Einheit. Mehrere Schiffe können sich ein Wrack teilen. Abschalten des Zielhafens pausiert die Entladung. Bei Verlust des Hafens bleibt bereits geborgene Ware an Bord und das Schiff sucht einen eigenen Ersatzhafen. Ein vollständig geleertes Wrack verschwindet von der Karte.

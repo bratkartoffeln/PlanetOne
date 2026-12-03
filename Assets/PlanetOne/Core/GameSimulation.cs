@@ -323,6 +323,7 @@ namespace PlanetOne.Core
                 else ApplyMilitary(p,command);
                 return;
             }
+            if (command.Kind == CommandKind.SalvageCargo) { ApplySalvage(command); return; }
             if (command.Kind == CommandKind.MineAsteroid) { ApplyMining(command); return; }
             if (command.Kind >= CommandKind.ProposeTreaty) { ApplyDiplomacy(command); return; }
             if (p == null) { Report(command, false, "UnknownPlanet", "Unbekannter Planet."); return; }
@@ -435,7 +436,7 @@ namespace PlanetOne.Core
         private static int Total(int[] goods)
         { int total = 0; foreach (int amount in goods) total += amount; return total; }
 
-        private static int FreeSpace(BuildingState building)
+        public static int FreeSpace(BuildingState building)
         {
             return Math.Max(0, StorageCapacity(building) - Total(building.Inventory) -
                 Total(building.ReservedIncoming) - building.ProductionReservedSpace - building.ReservedReturnSpace);

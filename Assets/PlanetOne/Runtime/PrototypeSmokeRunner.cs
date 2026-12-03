@@ -174,6 +174,29 @@ namespace PlanetOne.Runtime
             shipGame.Step(110);controller.SetSimulationPaused(true);
             Require(yard.ProductionPaid && yard.ProductionProgress>0 && yard.ShipQueue.Count==1,"Warship progress and repeat order present");
             yield return null;yield return Capture("shipbuilding-yard-progress.png");
+            controller.StartInvasionFixture();
+            var salvageGame=controller.Simulation;
+            var salvageYard=salvageGame.State.Ships.Find(s=>s.Kind==ShipKind.OrbitalYard && s.OwnerId==1);
+            var salvagePort=salvageGame.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+            var wreck=salvageGame.State.Ships.Find(s=>s.Kind==ShipKind.LandingTransport);
+            salvageGame.DestroyShip(wreck.Id);
+            controller.SetSimulationPaused(false);
+            Require(controller.RequestSpaceOrder(CommandKind.BuildWarship,salvageYard.Id,planet:1,value:(int)ShipKind.Salvager),"Build salvager through orbital yard");
+            ShipState salvager=null;
+            for(int i=0;i<2400 && salvager==null;i++)
+            {salvageGame.Step();salvager=salvageGame.State.Ships.Find(s=>s.Kind==ShipKind.Salvager);}
+            Require(salvager!=null && controller.SelectShip(salvager.Id),"Completed salvager opens recovery controls");
+            controller.SetSimulationPaused(true);
+            Require(controller.FocusWreck(wreck.Id),"Focus visible wreck in system view");
+            yield return null;yield return Capture("salvage-wreck-and-port.png");
+            controller.SetSimulationPaused(false);
+            int food=(int)ResourceKind.Food, lost=salvageGame.State.SpaceLostTotals[food];
+            Require(controller.RequestSpaceOrder(CommandKind.SalvageCargo,salvager.Id,wreck.Id,1,food,12,destination:salvagePort.Id),"Submit visible wreck and home port");
+            for(int i=0;i<1800 && salvager.Cargo[food]==0;i++)salvageGame.Step();
+            Require(salvager.Cargo[food]==12 && salvagePort.ReservedIncoming[food]>=12,"Physical pickup and reserved berth storage");
+            for(int i=0;i<1800 && salvager.Freight!=null;i++)salvageGame.Step();
+            Require(salvager.Freight==null && salvager.Cargo[food]==0 && salvageGame.State.SpaceLostTotals[food]==lost-12,"Delivery completed");
+            controller.SetSimulationPaused(true);
             controller.ConfigurePresentationTestPath(Path.Combine(outputDirectory,"tab-settings.json"));
             controller.SetTextScale(1.4f,false);
             controller.ShowSpacePanel(0);

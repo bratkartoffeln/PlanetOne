@@ -460,3 +460,12 @@ Die automatisierten Core-Prüfungen laufen mit `tools/Test-Core.ps1`. Für den W
 ## TEST-048 · Schiffbau aus der Systemansicht
 
 In allen drei Layouts Schiffbau öffnen. Einen eigenen Raumhafen wählen und zivile Vorschauen, Rohstoffsymbole und Forschungssperren prüfen. Eine eigene Orbitalwerft auf der Karte anklicken, zweimal eine Korvette bestellen und den ansteigenden Fortschrittsbalken sowie die Auftragszahl prüfen. Rechtsklick entfernt zuerst den letzten wartenden Auftrag desselben Typs. Wird der laufende Auftrag storniert, kehren bereits bezahlte Waren und Besatzung bei ausreichendem Lagerplatz zurück. Während eines Auftrags speichern, laden und bis zur nächsten Ausgabe fortsetzen. Beim Verlust des Hafenanschlusses den wartenden Zustand überprüfen.
+
+## TEST-049 · Konkurrierende Wrackbergung
+
+1. Einen beladenen Frachter im eigenen Sensorbereich verlieren. Zwei Bergungsschiffe gleichzeitig je 24 Kristalle aus einem Wrack mit 30 Kristallen bergen lassen. Die Aufträge müssen 24 und 6 Kristalle sowie die zugehörigen Hafenplätze reservieren. Während der Aufnahme speichern und laden. Beide Läufe müssen dieselben 30 Kristalle am Ziel und identische Endzustände ergeben.
+2. Bei drei freien Lagerplätzen höchstens drei Einheiten reservieren. Vor der Aufnahme abbrechen und die erneute Verfügbarkeit prüfen. Nach der Aufnahme den Zielhafen verlieren oder das beladene Bergungsschiff zerstören. Die Ladung muss am Ersatzhafen eintreffen oder genau einmal am neuen Verlustort liegen. Verluste leerer Schiffe und Verluste in der Korona erzeugen keine bergbaren Waren.
+3. Der KI ein sichtbares und ein unbekanntes Wrack anbieten. Sie muss den Schiffbau bezahlen und über dieselbe Befehlsschnittstelle die sichtbare Ladung physisch abholen und am Hafen entladen.
+4. Im Windows-Player das fertige Bergungsschiff auswählen, das Wrack im Reiter **Flotte → Bergung** ansehen und eine Ware für einen eigenen Hafen beauftragen. Im Schiff und am Hafen den tatsächlichen Übergang prüfen.
+
+Reproduzierbar mit `tools/Test-Core.ps1`, `tools/Unity.ps1 -Action Build` und `tools/Test-Presentation.ps1 -BuildSidebarOnly`. Der isolierte Playerlauf legt `salvage-wreck-and-port.png` unter `TestResults/Presentation` ab. In Version 1.0.32 bestanden 248 Core-Prüfungen. Der gebaute Windows-Player fertigte das Bergungsschiff, zeigte das geortete Wrack und lieferte 12 Nahrung an den Hafen von Aster.

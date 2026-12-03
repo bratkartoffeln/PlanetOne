@@ -15,7 +15,7 @@ Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzep
 | M14 · P27 Kampagne und Sonderszenarien | M11–M13, Szenariomenü | Zwei verknüpfte Missionen und ein eigenständig startbares Sonderszenario verwenden definierte Startbedingungen und sichtbare Ziele. Sieg schaltet die Folgemission frei. Niederlage, Neustart und Laden mitten in der Mission erhalten den richtigen Kampagnenfortschritt. |
 | M15 · P28 Balance und Plattformabnahme | M14 | Eine vollständige Kampagne und die regulären Siegpfade laufen im gebauten Windows-Player. Laufzeit, Speichern, Bedienung und Installer werden auf dem Zielgerät geprüft. Für Web, Mobilgeräte und Konsolen wird je Ziel die Machbarkeit und der erforderliche Geräte- und Eingabetest dokumentiert. Eine Portierung braucht eine eigene Zielplattformentscheidung. |
 
-M10–M12 sind lokal umgesetzt. [M10-Nachweis](M10_NACHWEIS.md), [M11-Nachweis](M11_NACHWEIS.md) und [M12-Prüfszenario](ACCEPTANCE_TESTS.md#test-047--beladener-sprung-und-rückflug) beschreiben die Abnahmen. Als Nächstes folgt M13/P26 mit Schiffsklassen und Bergung. Nummerierung, Reihenfolge und Paketgrenzen sind in D-058 festgehalten.
+M10–M13 sind lokal umgesetzt. [M10-Nachweis](M10_NACHWEIS.md), [M11-Nachweis](M11_NACHWEIS.md) und [M12-Prüfszenario](ACCEPTANCE_TESTS.md#test-047--beladener-sprung-und-rückflug) beschreiben die Abnahmen. [TEST-049](ACCEPTANCE_TESTS.md#test-049--konkurrierende-wrackbergung) prüft M13. Als Nächstes folgt M14/P27 mit Kampagne und Sonderszenarien. Nummerierung, Reihenfolge und Paketgrenzen sind in D-058 festgehalten.
 
 ## Vorheriger Ergänzungsauftrag 1.0.18
 

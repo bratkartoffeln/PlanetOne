@@ -48,6 +48,7 @@ internal static class CoreTests
         GroundTrafficTests.Register(Run);SpaceTrafficTests.Register(Run);
         CombatPresentationTests.Register(Run);
         InvasionTests.Register(Run);
+        SalvageTests.Register(Run);
         HexGridTests.Register(Run);
         AiTests.Register(Run);
         DiplomacyTests.Register(Run);

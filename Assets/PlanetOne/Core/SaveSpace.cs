@@ -78,6 +78,7 @@ namespace PlanetOne.Core
                     Math.Abs(ship.TrafficYieldX)<=10000 && Math.Abs(ship.TrafficYieldY)<=10000 &&
                     Math.Abs(ship.TrafficOffsetX)<=10000 && Math.Abs(ship.TrafficOffsetY)<=10000,
                     "Raumverkehrsziel außerhalb des Spielraums.");
+                Require(ship.WreckCargo == null || ship.Destroyed, "Wrackladung an einem aktiven Schiff.");
                 int total = 0; foreach (int n in ship.Cargo) total += n;
                 Require(total <= Definitions.Ships[(int)ship.Kind].Capacity && !(ship.Destroyed && ship.Consumed), "Überladener oder ungültiger Schiffszustand.");
                 Require(!(ship.Destroyed || ship.Consumed) || total == 0 && ship.Crew == 0 && ship.Freight == null, "Entferntes Schiff besitzt Ladung.");
@@ -85,14 +86,19 @@ namespace PlanetOne.Core
                 if (ship.Freight != null)
                 {
                     var j = ship.Freight;
-                    Require(ship.Kind == ShipKind.Freighter && ship.Order == ShipOrder.Freight && Enum.IsDefined(typeof(FreightPhase), j.Phase) && j.Amount > 0 && j.Amount <= Definitions.Ships[0].Capacity && Finite(j.Progress) && j.Progress >= 0 && j.Progress <= j.Amount * Definitions.SpaceTransferSeconds, "Ungültiger Frachtauftrag.");
+                    bool salvage = ship.Kind == ShipKind.Salvager;
+                    Require((ship.Kind == ShipKind.Freighter || salvage) && ship.Order == ShipOrder.Freight && Enum.IsDefined(typeof(FreightPhase), j.Phase) && j.Amount > 0 && j.Amount <= Definitions.Ships[(int)ship.Kind].Capacity && Finite(j.Progress) && j.Progress >= 0 && j.Progress <= j.Amount * Definitions.SpaceTransferSeconds, "Ungültiger Frachtauftrag.");
                     Require(buildings.ContainsKey(j.TargetId) && buildings[j.TargetId].Kind == BuildingKind.Spaceport, "Frachtziel fehlt.");
-                    if (j.Phase <= FreightPhase.Loading) Require(buildings.ContainsKey(j.SourceId) && buildings[j.SourceId].Kind == BuildingKind.Spaceport && total == 0, "Frachtquelle fehlt oder Ladung dupliziert.");
-                    else Require(ship.Cargo[(int)j.Resource] == j.Amount && total == j.Amount, "Frachtmanifest stimmt nicht.");
+                    Require(!salvage || j.TreatyId == 0 && !j.PaymentLeg && j.SourceId == 0, "Ungültige Bergungslieferung.");
+                    if (j.WreckId != 0)
+                        Require(salvage && j.Phase <= FreightPhase.Loading && total == 0, "Ungültiger Bergungsauftrag.");
+                    else if (j.Phase <= FreightPhase.Loading) Require(buildings.ContainsKey(j.SourceId) && buildings[j.SourceId].Kind == BuildingKind.Spaceport && total == 0, "Frachtquelle fehlt oder Ladung dupliziert.");
+                    else Require(ship.Cargo[(int)j.Resource] == j.Amount && (j.SourceId == 0 && j.TreatyId == 0 || total == j.Amount), "Frachtmanifest stimmt nicht.");
                 }
                 else Require(ship.Order != ShipOrder.Freight, "Frachtbewegung ohne Auftrag.");
                 ships.Add(ship.Id, ship);
             }
+            ValidateWrecks(state, ships);
             for(int i=0;i<state.Ships.Count;i++)
             {
                 var first=state.Ships[i];if(first.Destroyed || first.Consumed || first.TransportPhase!=TransportPhase.Space)continue;

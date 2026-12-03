@@ -76,6 +76,7 @@ namespace PlanetOne.Core
         public List<int> Enemies = new List<int>();
         public List<AiWorld> Worlds = new List<AiWorld>();
         public List<ShipState> Ships = new List<ShipState>();
+        public List<WreckContact> Wrecks = new List<WreckContact>();
     }
     public sealed class AiIntent
     {

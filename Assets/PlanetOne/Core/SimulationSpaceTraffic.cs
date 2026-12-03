@@ -114,7 +114,7 @@ namespace PlanetOne.Core
             bool occupiedAfterReservation=ship.TrafficGoalSet && ship.TrafficWaitTicks>=12 && !SpacePointFree(ship,reserved,false,false);
             if(!ship.TrafficGoalSet || Distance(ship.TrafficAnchorX,ship.TrafficAnchorY,anchor)>2 || occupiedAfterReservation)
             {
-                double extent=State.Planets.Exists(p=>Distance(anchor.X,anchor.Y,GetOrbitPosition(p.Id))<.01)?2.4:4.4;
+                double extent=ship.Freight!=null && ship.Freight.WreckId!=0 ? 1.0 : State.Planets.Exists(p=>Distance(anchor.X,anchor.Y,GetOrbitPosition(p.Id))<.01)?2.4:4.4;
                 if(!FindSpacePosition(ship,anchor,extent,true,false,out target))return false;
                 ship.TrafficOffsetX=target.X-anchor.X;ship.TrafficOffsetY=target.Y-anchor.Y;ship.TrafficGoalSet=true;
                 ship.TrafficWaitTicks=0;
@@ -148,7 +148,7 @@ namespace PlanetOne.Core
                 var orbit=GetOrbitPosition(p.Id);double before=Distance(ship.X,ship.Y,orbit),after=Distance(next.X,next.Y,orbit);
                 bool trade=ship.Freight!=null && ship.Freight.TreatyId>0 && TradePortValid(ship.Freight,FindBuilding(ship.Freight.TargetId),false) && FindBuilding(ship.Freight.TargetId).PlanetId==p.Id;
                 bool operation=State.Treaties.Exists(t=>TreatyLive(t) && t.Terms.Kind==TreatyKind.JointOperation && t.Terms.PlanetId==p.Id && t.Pledges.Exists(a=>a.ShipId==ship.Id));
-                var right=ship.Kind<=ShipKind.SurveyShip?AccessRight.CivilTransit:AccessRight.MilitaryTransit;
+                var right=ship.Kind<=ShipKind.SurveyShip || ship.Kind==ShipKind.Salvager?AccessRight.CivilTransit:AccessRight.MilitaryTransit;
                 // A moon's diplomatic exclusion zone must not encompass its parent port.
                 // Weapon/landing range is a separate rule from peaceful transit protection.
                 double protectedRadius=p.ParentId>=0?Math.Min(Definitions.OrbitalRadius,p.OrbitRadius*.4):Definitions.OrbitalRadius;

@@ -10,6 +10,7 @@ namespace PlanetOne.Core
         {
             Remember(v,ai);
             var urgent=Defend(v,ai);if(urgent!=null)return urgent;
+            var salvage=PlanSalvage(v);if(salvage!=null)return salvage;
             // Economy gets regular turns even while an operation issues tactical commands.
             bool economyTurn=(v.Tick/Definitions.AiPlanTicks)%2==0;
             if(!economyTurn) {var military=Military(v,ai);if(military!=null && military.Command!=null)return military;}
