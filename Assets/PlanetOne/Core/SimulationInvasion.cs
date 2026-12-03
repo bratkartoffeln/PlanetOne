@@ -38,12 +38,6 @@ namespace PlanetOne.Core
             if(c.Kind==CommandKind.CaptureBuilding || c.Kind==CommandKind.RestoreHeadquarters || c.Kind==CommandKind.EstablishBeachhead)
             { ApplyGroundInvasion(p,c); return; }
             if(s==null || s.OwnerId!=c.IssuerId) error="Eigenes aktives Schiff benötigt.";
-            else if(c.Kind==CommandKind.BuildWarship)
-            {
-                if(s.Kind!=ShipKind.OrbitalYard || s.ProductionKind>=0 || c.IntValue<(int)ShipKind.Scout || c.IntValue>=(int)Definitions.Ships.Length) error="Freie Orbitalwerft und gültiger Militärschiffstyp benötigt.";
-                else if(!HasTechnology(c.IssuerId,Definitions.Ships[c.IntValue].Required)) error="Schiffstechnologie fehlt.";
-                else { s.ProductionKind=c.IntValue; s.ProductionProgress=0; s.ProductionPaid=false; }
-            }
             else if(c.Kind==CommandKind.LoadTroop)
             {
                 var u=p.Units.Find(v=>v.Id==c.TargetId);
@@ -77,7 +71,7 @@ namespace PlanetOne.Core
             else if(c.Kind==CommandKind.LoadShipSupplies)
             {
                 var port=FindBuilding(c.TargetId);
-                if(c.IntValue<0 || c.IntValue>=6 || c.Amount>24 || c.Amount<=0 || s.Kind!=ShipKind.LandingTransport || !PortOwned(port,c.IssuerId) || !port.Operational || s.TransportPhase!=TransportPhase.Space || !AtPlanetDock(s,port.PlanetId)) error="Träger am betriebsfähigen eigenen Hafen und gültige Menge benötigt.";
+                if(c.IntValue<0 || c.IntValue>=Definitions.ResourceCount || c.Amount>24 || c.Amount<=0 || s.Kind!=ShipKind.LandingTransport || !PortOwned(port,c.IssuerId) || !port.Operational || s.TransportPhase!=TransportPhase.Space || !AtPlanetDock(s,port.PlanetId)) error="Träger am betriebsfähigen eigenen Hafen und gültige Menge benötigt.";
                 else if(Total(s.Cargo)+c.Amount>Definitions.Ships[(int)s.Kind].Capacity || port.Inventory[c.IntValue]-port.ReservedOutgoing[c.IntValue]<c.Amount) error="Frachtraum oder freie Hafenware fehlt.";
                 else { port.Inventory[c.IntValue]-=c.Amount; s.Cargo[c.IntValue]+=c.Amount; }
             }
@@ -175,7 +169,7 @@ namespace PlanetOne.Core
             if(yard.ActionProgress>=Definitions.SpaceTransferSeconds)
             {
                 yard.ActionProgress=0;
-                for(int r=0;r<6;r++)
+                for(int r=0;r<Definitions.ResourceCount;r++)
                 { int desired=yard.ProductionKind>=0 && !yard.ProductionPaid?Definitions.Ships[yard.ProductionKind].Cost[r]:0; if(r==3) desired=Math.Max(desired,8);
                   if(yard.Cargo[r]<desired && Total(yard.Cargo)<Definitions.Ships[(int)yard.Kind].Capacity && port.Inventory[r]-port.ReservedOutgoing[r]>0) { port.Inventory[r]--; yard.Cargo[r]++; break; } }
             }
@@ -183,9 +177,9 @@ namespace PlanetOne.Core
             var d=Definitions.Ships[yard.ProductionKind];
             if(!yard.ProductionPaid)
             {
-                for(int r=0;r<6;r++) if(yard.Cargo[r]<d.Cost[r]) { yard.Status="Werft wartet auf Hafentransfer"; return; }
+                for(int r=0;r<Definitions.ResourceCount;r++) if(yard.Cargo[r]<d.Cost[r]) { yard.Status="Werft wartet auf Hafentransfer"; return; }
                 if(p.Population-d.Crew<4) { yard.Status="Werft wartet auf Besatzung"; return; }
-                for(int r=0;r<6;r++) { yard.Cargo[r]-=d.Cost[r]; p.ConsumedTotals[r]+=d.Cost[r]; }
+                for(int r=0;r<Definitions.ResourceCount;r++) { yard.Cargo[r]-=d.Cost[r]; p.ConsumedTotals[r]+=d.Cost[r]; }
                 p.Population-=d.Crew; p.WorkersTotal=Math.Min(p.WorkersTotal,p.Population); p.WorkersUsed=Math.Min(p.WorkersUsed,p.WorkersTotal); yard.ProductionPaid=true;
             }
             yard.ProductionProgress+=Definitions.TickSeconds;
@@ -196,7 +190,7 @@ namespace PlanetOne.Core
             {yard.ProductionProgress=d.Seconds;yard.Status="Schiff fertig; Werftausflug belegt";return;}
             var weapon=Definitions.SpaceWeapons[yard.ProductionKind];
             State.Ships.Add(new ShipState {Id=State.NextEntityId++,OwnerId=yard.OwnerId,Kind=(ShipKind)yard.ProductionKind,Health=weapon.Health,Ammunition=weapon.Ammo,Crew=d.Crew,X=launch.X,Y=launch.Y,TargetPlanetId=p.Id,Order=ShipOrder.Guard});
-            yard.ProductionKind=-1; yard.ProductionProgress=0; yard.ProductionPaid=false;
+            yard.ProductionKind=NextShipBuild(yard.ShipQueue); yard.ProductionProgress=0; yard.ProductionPaid=false;
         }
         private void TickShipRepair(ShipState s)
         {
@@ -225,7 +219,8 @@ namespace PlanetOne.Core
             s.Status=(s.TransportPhase==TransportPhase.Descending?"Abstieg ":"Aufstieg ")+(int)(100*s.ActionProgress/Definitions.TransitionSeconds)+"%";
             foreach(var b in p.Buildings)
             {
-                if(ProtectedShip(BuildingOwner(p,b),s) || b.Kind!=BuildingKind.FlakTower || !b.Operational || b.Destroyed || !AtWar(s.OwnerId,BuildingOwner(p,b)) || b.FireCooldown>0 || b.Ammunition<=0 || HexGrid.Distance(s.LandingX,s.LandingY,b.X,b.Y)>Definitions.GetTower(b.Kind).Range) continue;
+                if(ProtectedShip(BuildingOwner(p,b),s) || b.Kind!=BuildingKind.FlakTower || !b.Operational || b.Destroyed || !AtWar(s.OwnerId,BuildingOwner(p,b)) || b.Ammunition<=0 || HexGrid.Distance(s.LandingX,s.LandingY,b.X,b.Y)>Definitions.GetTower(b.Kind).Range) continue;
+                if(!AimTower(b,HexGrid.ToWorld(b.X,b.Y),HexGrid.ToWorld(s.LandingX,s.LandingY)) || b.FireCooldown>0)continue;
                 b.Ammunition--; b.FireCooldown=Definitions.GetTower(b.Kind).Interval; RecordShotAtTransport(p,b.Id,b.X,b.Y,CombatVisualKind.Flak,s); HurtShip(s,Definitions.GetTower(b.Kind).Damage);
             }
             foreach(var u in p.Units)
@@ -259,9 +254,13 @@ namespace PlanetOne.Core
                 if(b.Kind!=BuildingKind.OrbitalBattery || !b.Operational || b.Destroyed) continue;
                 b.FireCooldown=Math.Max(0,b.FireCooldown-Definitions.TickSeconds);
                 if(b.Ammunition==0 && b.Inventory[3]-b.ReservedOutgoing[3]>0) { b.Inventory[3]--; p.ConsumedTotals[3]++; b.Ammunition=Definitions.AmmoPerPart; }
-                if(b.FireCooldown>0 || b.Ammunition==0) continue;
+                if(b.Ammunition==0) continue;
                 foreach(var s in State.Ships) if(IsShipVisible(BuildingOwner(p,b),s) && AtWar(BuildingOwner(p,b),s.OwnerId) && Distance(s.X,s.Y,GetOrbitPosition(p.Id))<=Definitions.OrbitalRadius)
-                { b.Ammunition--; b.FireCooldown=2; RecordCombatShot(CombatVisualKind.Orbital,p.Id,b.Id,b.X,b.Y,0,s.Id,s.X,s.Y); HurtShip(s,24); break; }
+                {
+                    if(AimTower(b,GetOrbitPosition(p.Id),new SimPoint(s.X,s.Y)) && b.FireCooldown<=0)
+                    { b.Ammunition--; b.FireCooldown=2; RecordCombatShot(CombatVisualKind.Orbital,p.Id,b.Id,b.X,b.Y,0,s.Id,s.X,s.Y); HurtShip(s,24); }
+                    break;
+                }
             }
         }
         private void TickBombard(ShipState s)
@@ -332,7 +331,7 @@ namespace PlanetOne.Core
                 { if(BuildingOwner(p,a)!=BuildingOwner(p,b))ReturnConstructionVehicle(d); continue; }
                 if(BuildingOwner(p,a)==BuildingOwner(p,b) || d.Phase==ShipmentPhase.Recovering || d.Phase==ShipmentPhase.Returning) continue;
                 b.ReservedIncoming[(int)d.Resource]-=d.Amount;
-                if(d.Phase==ShipmentPhase.Loading) {a.ReservedOutgoing[(int)d.Resource]-=d.Amount;p.Shipments.RemoveAt(i);continue;}
+                if(d.Phase==ShipmentPhase.Loading) {a.ReservedOutgoing[(int)d.Resource]-=d.Amount;RecallCourier(p,d);continue;}
                 a.ReservedReturnSpace-=d.Amount;a.ReservedIncoming[(int)d.Resource]+=d.Amount;d.RecoveryReserved=true;d.Phase=ShipmentPhase.Recovering;
                 d.Path.Reverse();d.DistanceTravelled=d.Path.Count-1-d.DistanceTravelled;d.PhaseProgress=0;d.RouteBlocked=true;
             }
@@ -358,7 +357,7 @@ namespace PlanetOne.Core
             {
                 if(u.Food<4 && h.Food>0) { h.Food--;u.Food++;u.Cooldown=1; }
                 if(u.Ammunition<Definitions.Get(u.Kind).Ammo && h.Parts>0) { h.Parts--;p.ConsumedTotals[3]++;u.Ammunition=Math.Min(Definitions.Get(u.Kind).Ammo,u.Ammunition+Definitions.AmmoPerPart);u.Cooldown=1; }
-                if(u.Kind==UnitKind.Engineer && u.Parts<8 && h.Parts>0) {h.Parts--;u.Parts++;u.Cooldown=1;}
+                if(Definitions.CanRepair(u.Kind) && u.Parts<8 && h.Parts>0) {h.Parts--;u.Parts++;u.Cooldown=1;}
             }
         }
     }
