@@ -2,10 +2,16 @@
 #define PLANETONE_SURFACE_EDGE_FOG
 float4 _SurfaceLimits;
 fixed4 _SurfaceFogColor;
+sampler2D _ColonySight;
+float4 _ColonySize;
 
 void ApplySurfaceEdgeFog(Input i, SurfaceOutputStandard o, inout fixed4 color)
 {
     float2 mapXZ=i.worldPos.xz;
+    float row=floor(mapXZ.y/.8660254+.5);
+    float col=floor(mapXZ.x-frac(row*.5)+.5);
+    float sensor=tex2D(_ColonySight,(float2(col,row)+.5)*_ColonySize.zw).r;
+    color.rgb*=lerp(.42,1,sensor);
     float2 center=(_SurfaceLimits.zw+_SurfaceLimits.xy)*.5;
     float2 extents=(_SurfaceLimits.zw-_SurfaceLimits.xy)*.5;
     float2 q=abs(mapXZ-center)-extents+1.5;

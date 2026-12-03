@@ -27,7 +27,14 @@ namespace PlanetOne.Runtime
             float ridge=Mathf.SmoothStep(0,1,Mathf.PerlinNoise(x*.034f+37+p.Id,z*.04f+19));
             ridge=ridge*ridge*2.6f;
             if(p.Kind==PlanetKind.Ocean)return (float)PlanetEnvironment.OceanHeight(x,z);
-            if(p.Kind==PlanetKind.Desert)return .12f+broad*.35f+folded*.25f+ridge*.7f+detail*.06f;
+            if(p.Kind==PlanetKind.Desert)
+            {
+                float row=z/(float)HexGrid.RowHeight;
+                float outer=Mathf.SmoothStep(0,1,Mathf.Max(x-16,row-12)*.5f);
+                float fromBed=Mathf.Abs((float)PlanetEnvironment.RockBelt(p,simulation.State.Seed,x,row));
+                float canyon=outer*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.07f,.32f,fromBed)));
+                return .12f+broad*.35f+folded*.25f+ridge*.7f+detail*.06f-1.05f*canyon;
+            }
             if(p.Kind==PlanetKind.Ice)return .2f+broad*.5f+ridge*1.45f+detail*.08f;
             if(p.Kind==PlanetKind.Temperate)return .08f+broad*.7f+ridge*.75f+detail*.07f;
             return .1f+broad*.3f+ridge*1.35f+detail*.13f;

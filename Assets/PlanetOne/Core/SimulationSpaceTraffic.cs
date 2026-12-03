@@ -24,10 +24,11 @@ namespace PlanetOne.Core
         private static double ShipSeparation(ShipState a,ShipState b)
         {return Definitions.ShipRadius(a.Kind)+Definitions.ShipRadius(b.Kind)+Definitions.SpaceTrafficGap;}
         private void ResetSpaceDestination(ShipState ship)
-        {ship.TrafficGoalSet=false;ship.TrafficWaitTicks=0;ship.TrafficYieldUntil=0;ship.TrafficYieldFor=0;}
+        {ship.StationPlanetId=0;ship.TrafficGoalSet=false;ship.TrafficWaitTicks=0;ship.TrafficYieldUntil=0;ship.TrafficYieldFor=0;}
 
         private void BeginSpaceTrafficTick()
         {
+            gravityTick=-1;
             spaceTrafficTick=State.Tick;spaceTickStarts.Clear();spaceMoved.Clear();
             foreach(var s in State.Ships)if(OccupiesSpace(s))spaceTickStarts[s.Id]=new SimPoint(s.X,s.Y);
             // Anchored stations retain a stable offset; orbital movement does not reassign their parking slot.
@@ -96,6 +97,8 @@ namespace PlanetOne.Core
                 for(int i=0;i<samples;i++)
                 {
                     double a=i*Math.PI*2/samples;var candidate=new SimPoint(anchor.X+Math.Cos(a)*radius,anchor.Y+Math.Sin(a)*radius);
+                    if(anchor.X*anchor.X+anchor.Y*anchor.Y>=SafeStarRadius*SafeStarRadius-.000001 &&
+                        candidate.X*candidate.X+candidate.Y*candidate.Y<SafeStarRadius*SafeStarRadius)continue;
                     if(!SpacePointFree(ship,candidate,reservations,allPhysical))continue;
                     double distance=Distance(ship.X,ship.Y,candidate);
                     if(distance<best){best=distance;chosen=candidate;found=true;}
@@ -111,7 +114,7 @@ namespace PlanetOne.Core
             bool occupiedAfterReservation=ship.TrafficGoalSet && ship.TrafficWaitTicks>=12 && !SpacePointFree(ship,reserved,false,false);
             if(!ship.TrafficGoalSet || Distance(ship.TrafficAnchorX,ship.TrafficAnchorY,anchor)>2 || occupiedAfterReservation)
             {
-                double extent=State.Planets.Exists(p=>Distance(anchor.X,anchor.Y,GetOrbitPosition(p.Id))<.01)?2.4:4.4;
+                double extent=ship.Freight!=null && ship.Freight.WreckId!=0 ? 1.0 : State.Planets.Exists(p=>Distance(anchor.X,anchor.Y,GetOrbitPosition(p.Id))<.01)?2.4:4.4;
                 if(!FindSpacePosition(ship,anchor,extent,true,false,out target))return false;
                 ship.TrafficOffsetX=target.X-anchor.X;ship.TrafficOffsetY=target.Y-anchor.Y;ship.TrafficGoalSet=true;
                 ship.TrafficWaitTicks=0;
@@ -145,7 +148,7 @@ namespace PlanetOne.Core
                 var orbit=GetOrbitPosition(p.Id);double before=Distance(ship.X,ship.Y,orbit),after=Distance(next.X,next.Y,orbit);
                 bool trade=ship.Freight!=null && ship.Freight.TreatyId>0 && TradePortValid(ship.Freight,FindBuilding(ship.Freight.TargetId),false) && FindBuilding(ship.Freight.TargetId).PlanetId==p.Id;
                 bool operation=State.Treaties.Exists(t=>TreatyLive(t) && t.Terms.Kind==TreatyKind.JointOperation && t.Terms.PlanetId==p.Id && t.Pledges.Exists(a=>a.ShipId==ship.Id));
-                var right=ship.Kind<=ShipKind.SurveyShip?AccessRight.CivilTransit:AccessRight.MilitaryTransit;
+                var right=ship.Kind<=ShipKind.SurveyShip || ship.Kind==ShipKind.Salvager?AccessRight.CivilTransit:AccessRight.MilitaryTransit;
                 // A moon's diplomatic exclusion zone must not encompass its parent port.
                 // Weapon/landing range is a separate rule from peaceful transit protection.
                 double protectedRadius=p.ParentId>=0?Math.Min(Definitions.OrbitalRadius,p.OrbitRadius*.4):Definitions.OrbitalRadius;
@@ -179,26 +182,42 @@ namespace PlanetOne.Core
         private bool AdvanceSpaceTraffic(ShipState ship,SimPoint target,bool cooperate)
         {
             if(spaceMoved.Contains(ship.Id))return Distance(ship.X,ship.Y,target)<.015;
-            double distance=Distance(ship.X,ship.Y,target),limit=Definitions.Ships[(int)ship.Kind].Speed*Definitions.TickSeconds;
-            if(distance<.000001)return true;if(limit<=0)return false;
-            double step=Math.Min(distance,limit),dx=(target.X-ship.X)/distance,dy=(target.Y-ship.Y)/distance;
-            var direct=new SimPoint(ship.X+dx*step,ship.Y+dy*step);ShipState blocker=null;
-            bool directAllowed=SpaceTransitAllowed(ship,direct);
-            if(directAllowed&&SpaceSegmentFree(ship,direct,out blocker))
-            {ship.X=direct.X;ship.Y=direct.Y;spaceMoved.Add(ship.Id);ship.TrafficWaitTicks=0;return distance<=limit;}
-            ship.TrafficWaitTicks++;
-            // Steer right consistently in head-on encounters. Planning uses only observable neighbours;
-            // the final swept segment always checks every physical ship, including hidden opponents.
-            double[] angles={.35,-.35,.7,-.7,1.05,-1.05,1.4,-1.4,1.75,-1.75,2.1,-2.1};
-            foreach(double angle in angles)
+            double speed=Definitions.Ships[(int)ship.Kind].Speed;
+            if(speed<=0)return false;
+            var at=new SimPoint(ship.X,ship.Y);
+            var v=new SimPoint(ship.VelocityX,ship.VelocityY);
+            var course=StarWaypoint(at,target);
+            double distance=Distance(at.X,at.Y,course);
+            var gravity=FlightGravity(at,CurrentGravityBodies());
+            double dt=Definitions.TickSeconds;
+            var velocity=FlightVelocity(at,v,course,speed,gravity,dt);
+            var direct=new SimPoint(at.X+velocity.X*dt,at.Y+velocity.Y*dt);
+            bool arrived=ArrivalStep(at,v,target,speed,dt);
+            if(arrived)direct=target;
+            ShipState blocker=null;
+            double look=Math.Min(distance,Math.Max(.35,Math.Sqrt(v.X*v.X+v.Y*v.Y)*.42));
+            double dx=(course.X-at.X)/Math.Max(.000001,distance),dy=(course.Y-at.Y)/Math.Max(.000001,distance);
+            var ahead=new SimPoint(at.X+dx*look,at.Y+dy*look);
+            bool directAllowed=SpaceTransitAllowed(ship,ahead);
+            if(directAllowed && SpaceSegmentFree(ship,ahead,out blocker) && SpaceTransitAllowed(ship,direct) && SpaceSegmentFree(ship,direct,out blocker))
             {
-                double cos=Math.Cos(angle),sin=Math.Sin(angle);var candidate=new SimPoint(ship.X+(dx*cos-dy*sin)*step,ship.Y+(dx*sin+dy*cos)*step);
-                if(!SpaceTransitAllowed(ship,candidate))continue;
-                var ahead=new SimPoint(ship.X+(dx*cos-dy*sin)*Math.Min(distance,1.2),ship.Y+(dx*sin+dy*cos)*Math.Min(distance,1.2));
-                ShipState aheadBlocker;if(!SpaceSegmentFree(ship,ahead,out aheadBlocker))continue;
-                ShipState ignored;if(!SpaceSegmentFree(ship,candidate,out ignored))continue;
-                ship.X=candidate.X;ship.Y=candidate.Y;spaceMoved.Add(ship.Id);ship.Status=directAllowed?"Weicht im Flugkorridor aus":"Geschützter Orbit: Transitrecht fehlt; umfliegt Grenze";return false;
+                CommitFlightStep(ship,direct,velocity,arrived);ship.TrafficWaitTicks=0;return arrived;
             }
+            ship.TrafficWaitTicks++;
+            foreach(double angle in FlightAvoidanceAngles)
+            {
+                double cos=Math.Cos(angle),sin=Math.Sin(angle),ax=dx*cos-dy*sin,ay=dx*sin+dy*cos;
+                var clearance=new SimPoint(at.X+ax*Math.Max(.8,look),at.Y+ay*Math.Max(.8,look));
+                ShipState ignored;
+                if(!SpaceTransitAllowed(ship,clearance) || !SpaceSegmentFree(ship,clearance,out ignored))continue;
+                var steer=new SimPoint(at.X+ax*Math.Min(distance,2),at.Y+ay*Math.Min(distance,2));
+                var turn=FlightVelocity(at,v,steer,speed,gravity,dt);
+                var candidate=new SimPoint(at.X+turn.X*dt,at.Y+turn.Y*dt);
+                if(!SpaceTransitAllowed(ship,candidate) || !SpaceSegmentFree(ship,candidate,out ignored))continue;
+                CommitFlightStep(ship,candidate,turn,false);
+                ship.Status=directAllowed?"Weicht im Flugkorridor aus":"Geschützter Orbit: Transitrecht fehlt; umfliegt Grenze";return false;
+            }
+            BrakeFlight(ship);
             if(cooperate && blocker!=null && blocker.OwnerId==ship.OwnerId && blocker.Kind!=ShipKind.OrbitalYard)
                 RequestSpaceYield(ship,blocker,target,new HashSet<long>(),0);
             ship.Status=!directAllowed?"Geschützter Orbit: Transitrecht fehlt; sucht erlaubten Flugkorridor":ship.TrafficYieldUntil>State.Tick?"Macht Durchfahrt frei; Ausweichweg noch belegt":"Flugkorridor belegt; wartet auf Durchfahrt";return false;
@@ -216,7 +235,7 @@ namespace PlanetOne.Core
                 double angle=(i%2==0?1:-1)*(Math.PI*.5+(i/2)*Math.PI/6),r=1+ring*.55;
                 var candidate=new SimPoint(blocker.X+(dx*Math.Cos(angle)-dy*Math.Sin(angle))*r,blocker.Y+(dx*Math.Sin(angle)+dy*Math.Cos(angle))*r);
                 if(!SpacePointFree(blocker,candidate,true,false) || !SpaceTransitAllowed(blocker,candidate))continue;
-                blocker.TrafficYieldX=candidate.X;blocker.TrafficYieldY=candidate.Y;blocker.TrafficYieldFor=requester.Id;blocker.TrafficYieldUntil=State.Tick+60;
+                blocker.StationPlanetId=0;blocker.TrafficYieldX=candidate.X;blocker.TrafficYieldY=candidate.Y;blocker.TrafficYieldFor=requester.Id;blocker.TrafficYieldUntil=State.Tick+60;
                 blocker.Status="Macht einem eigenen Schiff Platz";
                 // A neighbouring stationary ship may need to open the path to the free pocket first.
                 double d=Distance(blocker.X,blocker.Y,candidate),step=Math.Min(d,Definitions.Ships[(int)blocker.Kind].Speed*Definitions.TickSeconds);
@@ -231,6 +250,8 @@ namespace PlanetOne.Core
         {
             if(spaceTrafficTick!=State.Tick)BeginSpaceTrafficTick();
             if(ship.TrafficYieldUntil>State.Tick)return false;
+            ship.StationPlanetId=0;
+            anchor=SafeFlightDestination(ship.X,ship.Y,anchor);
             SimPoint target;
             if(!SpaceArrivalPoint(ship,anchor,out target)){ship.Status="Ankunftsbereich belegt; wartet auf freien Platz";return false;}
             return AdvanceSpaceTraffic(ship,target,true);
