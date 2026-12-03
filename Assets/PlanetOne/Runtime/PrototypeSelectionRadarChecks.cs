@@ -37,7 +37,7 @@ namespace PlanetOne.Runtime
                 for(int view=0;view<2;view++)
                 {
                     controller.SetView(view);controller.CloseContextPanel();yield return null;yield return null;
-                    var map=controller.RadarMapRect;Require(map.width>20&&controller.RadarViewport!=null&&controller.RadarViewport.Length==4,"Radar provides a projected viewport in both worlds: "+layout+"/"+view);
+                    var map=controller.RadarMapRect;Require(map.width>20&&controller.RadarViewport!=null&&controller.RadarViewport.Length==(view==0?4:32),"Radar provides a projected viewport in both worlds: "+layout+"/"+view);
                     var prior=view==0?controller.SpaceFocus:controller.SurfaceFocus;
                     Require(controller.BeginRadarDrag(map.center),"Radar viewport accepts dragging: "+layout+"/"+view);
                     controller.ContinueRadarDrag(map.center+new Vector2(12,8));controller.EndRadarDrag();yield return null;

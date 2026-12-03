@@ -9,26 +9,22 @@ namespace PlanetOne.Runtime
 
         public GridCell SurfaceCellAtScreen(Vector2 point)
         {
-            if(GlobeVisible)return GlobePick(point);
-            var ray = sceneCamera.ScreenPointToRay(point); RaycastHit hit;
-            if(reliefCollider==null || !reliefCollider.Raycast(ray,out hit,300))return new GridCell(-1,-1);
-            return HexGrid.FromWorld(hit.point.x,hit.point.z);
+            return GlobePick(point);
         }
 
-        public Vector2 SurfaceScreenPoint(double x, double y)
-        { return sceneCamera.WorldToScreenPoint(SurfacePosition(x, 0, y)); }
+        public Vector2 SurfaceScreenPoint(double x,double y)
+        {return SurfacePixel(TerrainPoint(SurfacePosition(x,0,y)));}
 
         public bool IsSurfacePointVisible(double x,double y,float height=0)
         {
-            var position=SurfacePosition(x,height,y);var screen=sceneCamera.WorldToScreenPoint(position);
-            if(screen.z<=0 || !sceneCamera.pixelRect.Contains(screen))return false;
-            var ray=sceneCamera.ScreenPointToRay(screen);RaycastHit hit;
             if(reliefCollider==null)return false;
-            bool intersects=reliefCollider.Raycast(ray,out hit,300);
-            float distance=Vector3.Dot(position-ray.origin,ray.direction);
-            // A ground point is visible only when it is the front surface. A back-facing
-            // ridge may produce a later hit and must not be classified as visible.
-            return height==0?intersects && Mathf.Abs(hit.distance-distance)<0.02f:!intersects || hit.distance+0.02f>=distance;
+            var at=SurfacePosition(x,height,y);var point=height==0?TerrainPoint(at):ProjectSurface(at);
+            var screen=SurfacePixel(point);
+            if(screen.z<=0 || !sceneCamera.pixelRect.Contains(screen))return false;
+            var ray=sceneCamera.ScreenPointToRay(screen);
+            if(!SurfaceHit(ray,out var hit))return height>0;
+            float depth=Vector3.Dot(point-ray.origin,ray.direction);
+            return height==0?Mathf.Abs(hit.distance-depth)<.00015f:hit.distance+.001f>=depth;
         }
 
         public float SurfaceElevation(double x,double y){return SurfacePosition(x,0,y).y;}

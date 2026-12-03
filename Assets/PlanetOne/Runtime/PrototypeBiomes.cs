@@ -20,32 +20,11 @@ namespace PlanetOne.Runtime
             material.SetTexture("_RockTex",Resources.Load<Texture2D>("SurfaceAtlas"));
             material.SetFloat("_Biome",(float)kind);biomeMaterials[kind]=material;return material;
         }
-        private void ConfigureEdgeFog(Material material,PlanetState planet)
-        {
-            float lastRow=(planet.Height-1)*(float)HexGrid.RowHeight;
-            material.SetVector("_SurfaceLimits",new Vector4(-.5f,-.58f,planet.Width,lastRow+.58f));
-            material.SetColor("_SurfaceFogColor",sceneCamera.backgroundColor);
-        }
-
         private Color BiomeRadarColor(PlanetKind kind,float height,float slope)
         {
             Color color=kind==PlanetKind.Ice?new Color(.65f,.8f,.9f):kind==PlanetKind.Desert?new Color(.65f,.4f,.17f):kind==PlanetKind.GasGiant?new Color(.64f,.52f,.36f):new Color(.16f,.35f,.18f);
             if(kind==PlanetKind.Ocean && height<=0)color=new Color(.025f,.19f,.35f);
             return color*Mathf.Clamp(.65f+height*.12f+slope,.4f,1.3f);
-        }
-        private void BuildEnvironmentLayer(PlanetState p,Vector3[] terrainVertices,int[] triangles)
-        {
-            bool gas=PlanetEnvironment.Airborne(p);var vertices=(Vector3[])terrainVertices.Clone();
-            for(int i=0;i<vertices.Length;i++)vertices[i].y=gas?-4+Mathf.PerlinNoise(vertices[i].x*.12f,vertices[i].z*.12f)*1.5f:0;
-            var mesh=new Mesh{name=gas?"Wolkendecke unter den Stationen":"Ozean",indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};
-            mesh.vertices=vertices;mesh.triangles=triangles;mesh.RecalculateNormals();mesh.RecalculateBounds();
-            var layer=new GameObject(mesh.name);layer.transform.SetParent(surfaceRoot,false);layer.AddComponent<MeshFilter>().sharedMesh=mesh;
-            var material=gas?BiomeMaterial(PlanetKind.GasGiant):new Material(Resources.Load<Shader>("OceanSurface"));
-            ConfigureEdgeFog(material,p);
-            var renderer=layer.AddComponent<MeshRenderer>();renderer.sharedMaterial=material;
-            if(gas){renderer.receiveShadows=false;renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;}
-            layer.AddComponent<OwnedSurfaceMesh>().Mesh=mesh;
-            if(!gas)layer.AddComponent<OwnedBiomeMaterial>().Material=material;
         }
         private void BuildTree(Transform parent,Vector3 position,float size,int variation)
         {

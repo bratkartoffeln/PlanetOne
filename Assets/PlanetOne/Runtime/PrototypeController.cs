@@ -47,6 +47,7 @@ namespace PlanetOne.Runtime
         private float notificationUntil;
         private float spaceZoom = 18f;
         private float surfaceZoom = 8f;
+        private float? surfaceWheelTarget;
         private Vector3 surfaceFocus;
         private int lastScreenWidth;
         private int lastScreenHeight;
@@ -102,6 +103,7 @@ namespace PlanetOne.Runtime
             sceneCamera.nearClipPlane = 0.1f;
             sceneCamera.farClipPlane = 1400f;
             sceneCamera.tag = "MainCamera";
+            Camera.onPreCull+=BeginPlanetRender;Camera.onPostRender+=EndPlanetRender;
             sceneCamera.cullingMask = ~((1 << 30) | (1 << 29));
             var sun=new GameObject("Sonnenlicht").AddComponent<Light>();sun.transform.SetParent(transform,false);
             sun.type=LightType.Directional;sun.intensity=1.35f;sun.color=new Color(1,0.91f,0.79f);sun.transform.rotation=Quaternion.Euler(48,-35,0);sun.shadows=LightShadows.Soft;
@@ -135,6 +137,7 @@ namespace PlanetOne.Runtime
             else if (openPlanetId != 0 && surfaceRoot!=null) UpdateSurface();
             if (lastScreenWidth != Screen.width || lastScreenHeight != Screen.height || sceneCamera.pixelRect!=WorldViewport) UpdateCamera();
             HandleWorldInput();
+            UpdateSurfaceWheel();
             UpdateViewFlight();
             UpdatePlanetFocus();
             UpdateCargoRockets();
@@ -144,6 +147,8 @@ namespace PlanetOne.Runtime
 
         private void OnDestroy()
         {
+            Camera.onPreCull-=BeginPlanetRender;Camera.onPostRender-=EndPlanetRender;
+            Shader.SetGlobalVector("_PlanetChart",Vector4.zero);
             if(!PrototypeSmokeRunner.IsRequested&&Application.isFocused)Cursor.visible=true;
             ClearSurfaceGlobe();
             if (hexMesh != null) Destroy(hexMesh);
@@ -227,15 +232,8 @@ namespace PlanetOne.Runtime
             float wheel = Input.mouseScrollDelta.y;
             if (Math.Abs(wheel) > 0.001f)
             {
-                if (openPlanetId == 0) {CancelPlanetFocus();spaceZoom = Mathf.Clamp(spaceZoom * Mathf.Pow(0.85f,wheel), .25f, 200f);}
-                else
-                {
-                    bool wasGlobe=GlobeVisible;
-                    var aim=wasGlobe?GlobePick(Input.mousePosition):new GridCell(-1,-1);
-                    surfaceZoom=Mathf.Clamp(surfaceZoom*Mathf.Pow(.88f,wheel),3,24);
-                    if(wasGlobe && surfaceZoom<GlobeThreshold && aim.X>=0)SetSurfaceFocus(SurfacePosition(aim.X,0,aim.Y));
-                }
-                UpdateCamera();
+                if (openPlanetId == 0) {CancelPlanetFocus();spaceZoom = Mathf.Clamp(spaceZoom * Mathf.Pow(0.85f,wheel), .25f, 200f);UpdateCamera();}
+                else ZoomColonyWheel(wheel);
             }
             if (openPlanetId == 0)
             {
@@ -243,7 +241,6 @@ namespace PlanetOne.Runtime
                 return;
             }
 
-            if(GlobeVisible)return;
             var hoverCell = SurfaceCellAtScreen(Input.mousePosition);
             hoverX = hoverCell.X; hoverY = hoverCell.Y;
             PlanetState planetState = simulation.FindPlanet(openPlanetId);
@@ -345,7 +342,7 @@ namespace PlanetOne.Runtime
             CancelPlacement();
             spaceRoot.gameObject.SetActive(planetId == 0);
             ClearSurfaceGlobe();
-            if (surfaceRoot != null) Destroy(surfaceRoot.gameObject);
+            if (surfaceRoot != null){surfaceRoot.gameObject.SetActive(false);Destroy(surfaceRoot.gameObject);}
             if(reliefMesh!=null)Destroy(reliefMesh);reliefCollider=null;
             surfaceRoot = null;
             ghost = null;
@@ -390,6 +387,7 @@ namespace PlanetOne.Runtime
             roadViews = new Transform[planet.Width * planet.Height];
             depositViews=new GameObject[roadViews.Length];
             roadVisualHash=0;
+            var sight=PrepareSurfaceSight(planet);while(sight.MoveNext())yield return null;
             var relief=BuildReliefSteps(planet);while(relief.MoveNext())yield return relief.Current;
             for (int y = 0; y < planet.Height; y++)
             for (int x = 0; x < planet.Width; x++)
@@ -444,7 +442,6 @@ namespace PlanetOne.Runtime
         {
             PlanetState planet = simulation.FindPlanet(openPlanetId);
             RefreshSurfaceSight(planet);
-            if(GlobeVisible)return;
             UpdateGroundTrails(planet);
             obsoleteBuildings.Clear();
             foreach (long id in buildingViews.Keys) obsoleteBuildings.Add(id);
@@ -572,16 +569,7 @@ namespace PlanetOne.Runtime
             }
             else
             {
-                bool overview=surfaceZoom>=GlobeThreshold && surfaceRoot!=null;
-                if(surfaceRoot!=null && surfaceRoot.gameObject.activeSelf==overview)BeginSurfaceBlend();
-                if(overview && globeRoot==null)BuildGlobe(simulation.FindPlanet(openPlanetId));
-                if(globeRoot!=null)globeRoot.gameObject.SetActive(overview);
-                if(surfaceRoot!=null)surfaceRoot.gameObject.SetActive(!overview);
-                if(overview){AimGlobeCamera(simulation.FindPlanet(openPlanetId));UpdateSpaceBackdropCamera();return;}
-                var focus=surfaceFocus+launchCameraOffset;
-                sceneCamera.transform.position = focus + Quaternion.Euler(cameraPitch,WorldCameraYaw,0)*new Vector3(0,0,-30);
-                sceneCamera.transform.LookAt(focus);
-                sceneCamera.orthographicSize = surfaceZoom;
+                if(surfacePlanet!=null)AimSurfaceCamera(surfacePlanet);
             }
             UpdateSpaceBackdropCamera();
         }
@@ -592,7 +580,6 @@ namespace PlanetOne.Runtime
         {
             if (simulation == null) return;
             if(!settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount) { HandleSelectionEvents(); HandleSpaceEvents(Event.current); }
-            DrawSurfaceBlend();
             EnsureStyles();
             float scale = UiScale;
             Matrix4x4 original = GUI.matrix;
@@ -607,11 +594,10 @@ namespace PlanetOne.Runtime
             if(hasSession)
             {
             if (openPlanetId == 0) { DrawPlanetNameplates(scale); DrawShipLabels(scale); DrawAsteroidLabels(scale); }
-            else if(GlobeVisible)DrawGlobeContacts(scale);
             else { DrawBuildingLabels(scale); DrawMilitaryLabels(scale); }
-            if(!GlobeVisible)DrawUnitSelectionFrames(scale);
+            DrawUnitSelectionFrames(scale);
             if(openPlanetId==0 && shipSelectionStart.HasValue)DrawShipMarquee(scale);
-            if(!GlobeVisible){DrawOrderArrows(scale);DrawSupplyNetwork(scale);}
+            DrawOrderArrows(scale);DrawSupplyNetwork(scale);
             DrawPresentationTop(width);
             DrawPresentationNavigation(width,height);
             DrawSidebar(width, height);
@@ -623,7 +609,7 @@ namespace PlanetOne.Runtime
             DrawPresentationDialogs(width,height);
             DrawCommandMenu();
             if(GUI.enabled && !menuOpen && !settingsOpen && !IsCommandMenuOpen) ProductionTooltip(width,height);
-            if(!GlobeVisible)DrawWorldPointer(scale);
+            DrawWorldPointer(scale);
             GUI.matrix = original;
         }
 
@@ -972,8 +958,9 @@ namespace PlanetOne.Runtime
             foreach (BuildingState building in planet.Buildings)
             {
                 if ((building.Built && !building.Deconstructing) || building.Id == selectedBuildingId) continue;
-                Vector3 screen = sceneCamera.WorldToScreenPoint(SurfacePosition(building.X, 1, building.Y));
-                if (!sceneCamera.pixelRect.Contains(screen)) continue;
+                if(!simulation.CanSeeEntity(planet,PlayerFactionId,building.Id))continue;
+                Vector3 screen = WorldScreen(SurfacePosition(building.X, 1, building.Y));
+                if (screen.z<=0 || !sceneCamera.pixelRect.Contains(screen)) continue;
                 GUI.Label(new Rect(screen.x / scale - 60, (Screen.height - screen.y) / scale - 23, 140, 24), building.Deconstructing ? "RÜCKBAU" : "IM BAU", smallStyle);
             }
         }

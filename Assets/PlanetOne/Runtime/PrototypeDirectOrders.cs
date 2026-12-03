@@ -26,17 +26,31 @@ namespace PlanetOne.Runtime
             for(int i=0;i<8;i++)
             {
                 var corner=bounds.center+Vector3.Scale(bounds.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
-                var screen=sceneCamera.WorldToScreenPoint(corner);if(screen.z<=0)return new Rect();
+                var screen=WorldScreen(corner);if(screen.z<=0)return new Rect();
                 min=Vector2.Min(min,screen);max=Vector2.Max(max,screen);
             }
             var center=(min+max)*.5f;var size=Vector2.Max(max-min+Vector2.one*12,Vector2.one*28);
             return new Rect(center-size*.5f,size);
         }
-        private static bool PickModel(Transform view,Ray ray,ref float nearest)
+        private bool PickModel(Transform view,Ray ray,ref float nearest)
         {
             var geometry=view.GetComponent<UnitSelectionGeometry>();
             if(geometry==null)geometry=view.gameObject.AddComponent<UnitSelectionGeometry>();
-            return geometry.Intersect(ray,ref nearest);
+            if(openPlanetId==0)return geometry.Intersect(ray,ref nearest);
+            Vector3 at=view.position,anchor=ProjectSurface(at);
+            if(Vector3.Dot(anchor,-sceneCamera.transform.forward)<0)return false;
+            const float step=.025f;
+            var frame=Matrix4x4.identity;
+            frame.SetColumn(0,(ProjectSurface(at+Vector3.right*step)-ProjectSurface(at-Vector3.right*step))/(2*step));
+            frame.SetColumn(1,(ProjectSurface(at+Vector3.up*step)-anchor)/step);
+            frame.SetColumn(2,(ProjectSurface(at+Vector3.forward*step)-ProjectSurface(at-Vector3.forward*step))/(2*step));
+            if(Mathf.Abs(frame.determinant)<.00001f)return false;
+            var inverse=frame.inverse;
+            var direction=inverse.MultiplyVector(ray.direction);float scale=direction.magnitude;
+            var chartRay=new Ray(at+inverse.MultiplyVector(ray.origin-anchor),direction/scale);
+            float limit=nearest*scale;
+            if(!geometry.Intersect(chartRay,ref limit))return false;
+            nearest=limit/scale;return true;
         }
         private PointerTarget PickSpaceShip(Vector2 point)
         {
@@ -60,7 +74,7 @@ namespace PlanetOne.Runtime
             var target=new PointerTarget();
             var planet=simulation.FindPlanet(openPlanetId);
             var ray=sceneCamera.ScreenPointToRay(point);
-            float depth=reliefCollider!=null && reliefCollider.Raycast(ray,out var ground,300)?ground.distance+.025f:300f;
+            float depth=SurfaceHit(ray,out var ground)?ground.distance+.025f:300f;
             foreach(var u in planet.Units)
                 if(!u.Destroyed && unitViews.TryGetValue(u.Id,out var view) && view.gameObject.activeInHierarchy &&
                     PickModel(view,ray,ref depth))

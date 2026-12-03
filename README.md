@@ -1,6 +1,6 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
-**Planetenkarten in 1.0.35.** Zoome auf der Oberfläche mit dem Mausrad heraus, um den gesamten Planeten zu sehen. Ziehe mit der rechten Maustaste, um die andere Halbkugel zu betrachten. Ein Linksklick auf eine Wabe öffnet das Gelände an dieser Stelle. Die Pole bleiben spielbar. Ein neuer Bauplatz darf höchstens fünf Waben vom nächsten fertigen eigenen Gebäude entfernt liegen. [Spielregeln](docs/GAME_DESIGN.md#4-kolonie-und-oberfläche)
+**Planetenoberfläche in 1.0.36.** Mit dem Mausrad zoomst du von den Gebäuden bis zum ganzen Planeten. Mit gedrückter rechter Maustaste ziehst du andere Regionen ins Bild. Ein Linksklick wählt ein sichtbares Gebäude oder eine Einheit auch aus großer Entfernung aus. Der Sensornebel folgt den Waben mit einem weichen Übergang. Beide Pole sind zugänglich. Neue Bauplätze dürfen höchstens fünf Waben vom nächsten fertigen eigenen Gebäude entfernt liegen. [Spielregeln](docs/GAME_DESIGN.md#4-kolonie-und-oberfläche)
 
 **M14 · Kampagne in 1.0.34.** Im Startmenü führt **Kampagne und Sonderszenario** zu **Erste Ernte**. Erzeuge auf Aster zwölf Nahrung, dann wird **Konvoi nach Vesper** frei. Bringe dort zwölf Kristalle zum Hafen von Lumen. **Havarie über Aster** lässt sich jederzeit als eigener Bergungsauftrag starten. Der Spielfortschritt und die Restzeit stehen im HUD, freigeschaltete Kapitel bleiben beim Laden älterer Spielstände verfügbar. [Missionsregeln](docs/GAME_DESIGN.md#win-015--kampagne-und-sonderszenario)
 

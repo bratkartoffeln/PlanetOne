@@ -41,7 +41,7 @@ namespace PlanetOne.Runtime
         public void SetSurfaceFocus(Vector3 focus)
         {
             var p=simulation.FindPlanet(openPlanetId);if(p==null)return;
-            float x=GlobeVisible?Mathf.Repeat(focus.x,p.Width):Mathf.Clamp(focus.x,0,p.Width-1),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
+            float x=Mathf.Repeat(focus.x,p.Width),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
             followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceFocus=new Vector3(x,ReliefHeight(x,z),z);UpdateCamera();
         }
@@ -73,7 +73,7 @@ namespace PlanetOne.Runtime
             if(!spacePanCaptured)return;
             if(!spacePanDragged && Vector2.Distance(screenPoint,spacePanStart)<6)return;
             spacePanDragged=true;
-            if(GlobeVisible)
+            if(HasPlanetTerrain)
             {
                 var delta=(spacePanLast-screenPoint)*sceneCamera.orthographicSize*2/sceneCamera.pixelHeight;
                 var p=simulation.FindPlanet(openPlanetId);
@@ -106,7 +106,6 @@ namespace PlanetOne.Runtime
             bool contextMenu=spacePanContextMenu;
             if(openPlanetId!=0 && !spacePanDragged && spacePanCancelledTarget){CancelPlacement();militaryTargetMode=null;}
             CancelSpacePan();
-            if(GlobeVisible)return click;
             return click && (contextMenu?OpenContextMenuAtScreen(screenPoint):IssueDefaultOrderAtScreen(screenPoint));
         }
         private void CancelSpacePan(){spacePanCaptured=false;spacePanDragged=false;spacePanCancelledTarget=false;spacePanContextMenu=false;}
