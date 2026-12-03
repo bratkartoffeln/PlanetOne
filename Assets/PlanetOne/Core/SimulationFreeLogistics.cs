@@ -11,7 +11,7 @@ namespace PlanetOne.Core
             int mask=0;
             for(int d=0;d<6;d++)
             {
-                var cell=HexGrid.Neighbor(x,y,d);
+                var cell=PlanetGrid.Neighbor(p,x,y,d);
                 foreach(var b in p.Buildings)
                     if(!b.Destroyed && b.X==cell.X && b.Y==cell.Y && (b.Kind==BuildingKind.Wall || b.Kind==BuildingKind.Gate || includeTowers && Definitions.IsTower(b.Kind)) && BuildingOwner(p,b)==owner)
                     { mask |= 1<<d; break; }
@@ -49,7 +49,7 @@ namespace PlanetOne.Core
                 if(!from && (b.X!=gate.X || b.Y!=gate.Y))continue;
                 var other=from?b:a;
                 int axis=GatePassage(FortificationMask(p,gate.X,gate.Y,BuildingOwner(p,gate)));
-                var first=HexGrid.Neighbor(gate.X,gate.Y,axis);var second=HexGrid.Neighbor(gate.X,gate.Y,axis+3);
+                var first=PlanetGrid.Neighbor(p,gate.X,gate.Y,axis);var second=PlanetGrid.Neighbor(p,gate.X,gate.Y,axis+3);
                 if(!(first.X==other.X && first.Y==other.Y || second.X==other.X && second.Y==other.Y))return false;
             }
             return true;
@@ -95,7 +95,7 @@ namespace PlanetOne.Core
                 int at=queue.Dequeue();
                 for(int d=0;d<6;d++)
                 {
-                    var n=HexGrid.Neighbor(at%p.Width,at/p.Width,d);if(!Inside(p,n.X,n.Y))continue;int next=n.Y*p.Width+n.X;
+                    var n=PlanetGrid.Neighbor(p,at%p.Width,at/p.Width,d);if(!Inside(p,n.X,n.Y))continue;int next=n.Y*p.Width+n.X;
                     if(previous[next]>=0||next!=finish&&cache.Blocked[next])continue;
                     if(cache.Passage[at]!=0 && cache.Passage[at]!=1+d%3 || cache.Passage[next]!=0 && cache.Passage[next]!=1+d%3)continue;
                     previous[next]=at;queue.Enqueue(next);

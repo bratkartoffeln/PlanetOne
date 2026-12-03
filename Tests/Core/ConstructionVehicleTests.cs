@@ -63,7 +63,7 @@ internal static class ConstructionVehicleTests
     {
         var sim = GameSimulation.CreateDefault(); var p = sim.FindPlanet(1);
         Check(sim.Enqueue(new SimCommand { Id = sim.NextCommandId(), Kind = CommandKind.PlaceBuilding,
-            PlanetId = 1, Building = BuildingKind.SolarPlant, X = 14, Y = 5 }), "Build not queued.");
+            PlanetId = 1, Building = BuildingKind.SolarPlant, X = 12, Y = 5 }), "Build not queued.");
         sim.Step(); var site = p.Buildings[1];
         Wait(sim, () => Builder(p, site.Id) != null);
         var builder = Builder(p, site.Id); long id = builder.Id;

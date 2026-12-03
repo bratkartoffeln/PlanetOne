@@ -147,7 +147,7 @@ namespace PlanetOne.Core
                 OpenGarage(headquarters);
                 long vehicle=FreeCourier(p,headquarters);
                 if(vehicle==0){SetStatus(p,b,"AwaitingBuilder","Wartet auf freies Baufahrzeug");return false;}
-                builder = new ShipmentState { Id = State.NextEntityId++, CourierId=vehicle,HomeId=headquarters.Id, SourceId = headquarters.Id,
+                builder = new ShipmentState { ChartWidth=p.Width,ChartHeight=p.Height,Id = State.NextEntityId++, CourierId=vehicle,HomeId=headquarters.Id, SourceId = headquarters.Id,
                     TargetId = b.Id, Path = path, Airborne=PlanetEnvironment.Airborne(p), Phase = ShipmentPhase.BuilderOutbound,Traffic=new GroundTrafficState{Docked=true} };
                 p.Shipments.Add(builder);
             }

@@ -40,11 +40,14 @@ namespace PlanetOne.Core
         private static PlanetState CreatePlanet(GameState state, int id, string name, int parent,
             int owner, double radius, double phase, PlanetKind? kind = null)
         {
-            var p = new PlanetState { Id = id, Name = name, ParentId = parent, OwnerId = owner, Width = 40, Height = 32,
+            var p = new PlanetState { Id = id, Name = name, ParentId = parent, OwnerId = owner,
                 OrbitRadius = radius, OrbitPeriodSeconds = OrbitalMotion.Period(radius, parent >= 0), OrbitPhase = phase,
                 OrbitEccentricity = parent >= 0 ? 0.04 : id == 1 ? 0.06 : id == 2 ? 0.09 : 0.12,
                 OrbitPeriapsis = parent >= 0 ? 0.3 : (id - 1) * 0.55,
                 Kind = kind ?? PlanetEnvironment.InitialKind(id,parent) };
+            var dimensions = PlanetGrid.Dimensions(p.Kind, parent >= 0);
+            p.Width = dimensions.X;
+            p.Height = dimensions.Y;
             p.Terrain = new int[p.Width * p.Height];
             p.AtmosphericHydrogen=PlanetEnvironment.InitialHydrogen(state.Seed,p);
             p.OreRemaining = new int[p.Terrain.Length];
@@ -86,6 +89,17 @@ namespace PlanetOne.Core
                 for(int y=14;y<p.Height;y++)for(int x=18;x<p.Width;x++)
                     if(p.Terrain[y*p.Width+x]==0 && WoodlandNoise(x*.16,y*.16)*.7+WoodlandNoise(x*.37+11,y*.37-8)*.3>.51)
                         p.Terrain[y*p.Width+x]=1;
+            }
+            if(p.Kind==PlanetKind.Rocky || p.Kind==PlanetKind.Ice || p.Kind==PlanetKind.Desert)
+            {
+                for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
+                {
+                    if(x<18 && y<14)continue; // keep the landing zone and its deposits accessible
+                    double belt=PlanetEnvironment.RockBelt(p,state.Seed,x+(y&1)*.5,y);
+                    bool obstacle=p.Kind==PlanetKind.Desert ? Math.Abs(belt)<.075 :
+                        p.Kind==PlanetKind.Ice ? belt>1.17 : belt>.99;
+                    if(obstacle && p.Terrain[y*p.Width+x]==0)p.Terrain[y*p.Width+x]=1;
+                }
             }
             if(PlanetEnvironment.Airborne(p)) {Array.Clear(p.Terrain,0,p.Terrain.Length);Array.Clear(p.OreRemaining,0,p.OreRemaining.Length);}
             if (owner != 0)
@@ -280,6 +294,8 @@ namespace PlanetOne.Core
             if (kind != BuildingKind.CrystalMine && p.Terrain[index] == 3) return "Dieses Feld ist für Kristallabbau reserviert.";
             if (kind == BuildingKind.Mine && p.Terrain[index] != 2) return "Erzminen benötigen ein Erzvorkommen.";
             if (kind != BuildingKind.Mine && p.Terrain[index] == 2) return "Dieses Feld ist für den Erzabbau reserviert.";
+            if (!PlanetGrid.CanExpand(p.Width, p.Height, p.Buildings, p.OwnerId, factionId, x, y))
+                return BuildRadiusMessage;
             var headquarters = p.Buildings.Find(b => b.Kind == BuildingKind.Headquarters && b.Built);
             var proposedSite = new BuildingState { X = x, Y = y };
             if (headquarters == null || FindPath(p, headquarters, proposedSite) == null)
@@ -303,7 +319,13 @@ namespace PlanetOne.Core
             if (p == null) return "Unbekannter Planet.";
             if (p.OwnerId == 0 || p.OwnerId != factionId) return "Keine eigene Kolonie an diesem Ort.";
             if (x < 0 || y < 0 || x >= p.Width || y >= p.Height) return "Außerhalb der Baufläche.";
-            if (p.Terrain[y * p.Width + x] == 1) return "Fels ist nicht bebaubar.";
+            if (p.Terrain[y * p.Width + x] == 1)
+            {
+                if (p.Kind==PlanetKind.Desert) return "Fels und Schluchten sind nicht bebaubar.";
+                if (p.Kind==PlanetKind.Ice) return "Das Eisfeld ist unpassierbar.";
+                if (p.Kind==PlanetKind.Temperate) return "Dichter Bewuchs oder Fels versperrt den Bauplatz.";
+                return "Fels ist nicht bebaubar.";
+            }
             if (p.Terrain[y * p.Width + x] == 4) return "Offenes Wasser ist nicht bebaubar. Einen Inselbauplatz wählen.";
             if (p.Buildings.Exists(b => b.X == x && b.Y == y)) return "Die Baufläche ist bereits belegt.";
             return null;
@@ -431,8 +453,11 @@ namespace PlanetOne.Core
             if (State.Events.Count > Definitions.EventHistoryLimit) State.Events.RemoveAt(0);
         }
 
+        public const string BuildRadiusMessage = "Bauplatz zu weit entfernt. Maximal 5 Waben Abstand zu einem fertigen eigenen Gebäude.";
+
         private static string PlacementCode(string message)
         {
+            if (message == BuildRadiusMessage) return "OutsideBuildRadius";
             if (message.StartsWith("Nicht genug", StringComparison.Ordinal)) return "InsufficientStock";
             if (message.StartsWith("Zuerst", StringComparison.Ordinal)) return "RoadRequired";
             if (message.Contains("belegt") || message.Contains("bereits")) return "Occupied";

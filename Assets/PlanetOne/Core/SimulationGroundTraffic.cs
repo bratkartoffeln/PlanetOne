@@ -74,6 +74,11 @@ namespace PlanetOne.Core
             int last=shipment.Path.Count-1;double d=Math.Max(0,Math.Min(last,distance));
             Func<int,SimPoint> point=i=>HexGrid.ToWorld(shipment.Path[i].X,shipment.Path[i].Y);
             if(last==0)return point(0);
+            int segment=Math.Min((int)d,last-1);
+            // Smoothing a chart cut in screen coordinates would send freight through the planet.
+            for(int i=Math.Max(0,segment-1);i<=Math.Min(last-1,segment+1);i++)
+                if(PlanetGrid.IsCut(shipment.Path[i],shipment.Path[i+1]))
+                    return PlanetGrid.EdgePosition(shipment.ChartWidth,shipment.ChartHeight,shipment.Path[segment],shipment.Path[segment+1],d-segment);
             if(d<=.5)return GroundLerp(point(0),point(1),d);
             if(d>=last-.5)return GroundLerp(point(last-1),point(last),d-(last-1));
             int index=Math.Max(1,Math.Min(last-1,(int)Math.Floor(d+.5)));double t=d-index+.5;
@@ -426,10 +431,10 @@ namespace PlanetOne.Core
             double x,y;int owner;TargetLayer layer;
             if(!Target(planet,unit.TargetId,out x,out y,out owner,out layer))return false;
             if(unit.Order==UnitOrder.Attack)
-                return CanSeeEntity(planet,unit.OwnerId,unit.TargetId)&&(HexGrid.Distance(unit.X,unit.Y,x,y)>definition.Range||!definition.Indirect&&!HasLineOfSight(planet,unit.X,unit.Y,x,y));
+                return CanSeeEntity(planet,unit.OwnerId,unit.TargetId)&&(PlanetGrid.Distance(planet,unit.X,unit.Y,x,y)>definition.Range||!definition.Indirect&&!HasLineOfSight(planet,unit.X,unit.Y,x,y));
             var target=planet.Units.Find(u=>u.Id==unit.TargetId&&!u.Destroyed);
             double range=target==null?1.1:Math.Max(1.1,GroundUnitRadius(unit.Kind)+GroundUnitRadius(target.Kind)+.15);
-            return HexGrid.Distance(unit.X,unit.Y,x,y)>range;
+            return PlanetGrid.Distance(planet,unit.X,unit.Y,x,y)>range;
         }
         private bool GroundYieldCycleLeader(PlanetState planet,GroundAgent start)
         {
@@ -445,6 +450,7 @@ namespace PlanetOne.Core
         private bool MoveGroundTraffic(PlanetState planet,UnitState unit,SimPoint destination)
         {
             var agent=UnitAgent(unit);GroundAgent blocker;
+            if (!unit.DirectPath && Distance(agent.Position.X,agent.Position.Y,destination.X,destination.Y)>2) agent.Position=destination;
             if(!GroundMoveFree(planet,agent,destination,out blocker))
             {
                 var cell=HexGrid.CellAt(unit.X,unit.Y);
@@ -455,7 +461,7 @@ namespace PlanetOne.Core
                     bool adjacent=unit.Order!=UnitOrder.Move&&unit.Order!=UnitOrder.Retreat;
                     var detour=GroundPath(planet,unit,unit.GoalX,unit.GoalY,adjacent,true,false);
                     if(detour!=null&&detour.Count>1)
-                    {unit.Path=offset<.000001?StraightenGroundPath(planet,unit,detour):new List<GridCell>();unit.DirectPath=true;unit.RoundedPath=true;unit.PathDistance=0;unit.Status="Umfährt belegten Weg";return false;}
+                    {bool cut=PlanetGrid.HasCut(detour);unit.Path=offset<.000001?(cut?detour:StraightenGroundPath(planet,unit,detour)):new List<GridCell>();unit.DirectPath=!cut;unit.RoundedPath=!cut;unit.PathDistance=0;unit.Status="Umfährt belegten Weg";return false;}
                 }
                 GroundWait(planet,agent,blocker);unit.Status="Wartet auf freien Weg";return false;
             }

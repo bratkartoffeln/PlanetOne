@@ -21,7 +21,7 @@ internal static class PlanetEnvironmentTests
         run("Planet showcase is a labelled finite-stock fixture with paid buildings",Showcase);
     }
     private static void Check(bool value,string message){if(!value)throw new Exception(message);}
-    private static bool Cmd(GameSimulation s,CommandKind kind,int world=7,int x=20,int y=16,BuildingKind building=BuildingKind.Warehouse,long actor=0,long target=0)
+    private static bool Cmd(GameSimulation s,CommandKind kind,int world=7,int x=12,int y=5,BuildingKind building=BuildingKind.Warehouse,long actor=0,long target=0)
     {s.Enqueue(new SimCommand {Id=s.NextCommandId(),PlanetId=world,Kind=kind,X=x,Y=y,Building=building,ActorId=actor,TargetId=target});s.Step();return s.State.CommandResults[s.State.CommandResults.Count-1].Success;}
     private static GameSimulation Founded(int world=7)
     {

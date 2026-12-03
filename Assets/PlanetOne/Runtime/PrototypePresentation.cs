@@ -136,6 +136,7 @@ namespace PlanetOne.Runtime
                 if(p.OwnerId==PlayerFactionId && reliefMap!=null)
                 {
                     GUI.DrawTexture(map,reliefMap);
+                    if(surfaceSight!=null)GUI.DrawTexture(map,surfaceSight);
                 }
                 foreach(var b in p.Buildings)
                 {

@@ -31,6 +31,7 @@ internal static class CoreTests
         Run("Faction commands share validation and structured feedback", FactionPermissions);
         Run("Quarter, half and double speed advance the same world and respect pause", SessionCommands);
         Run("Construction capacity respects priorities and unspent material", ConstructionCapacity);
+        PlanetGridTests.Register(Run);
         ConstructionVehicleTests.Register(Run);
         SupplyNetworkTests.Register(Run);
         Run("Food shortage recovers without free rations or worker extinction", FoodShortageRecovery);
@@ -140,7 +141,7 @@ internal static class CoreTests
         var sim = GameSimulation.CreateDefault();
         var p = sim.FindPlanet(1);
         Array.Clear(p.Roads,0,p.Roads.Length);
-        Build(sim, BuildingKind.SolarPlant, 2, 2); sim.Step();
+        Build(sim, BuildingKind.SolarPlant, 5, 4); sim.Step();
         var site = p.Buildings[1];
         Assert(site.BuildProgress == 0 && p.Buildings[0].Inventory[(int)ResourceKind.Metal] == 100,
             "Connected construction teleported or immediately consumed its goods.");
@@ -155,10 +156,10 @@ internal static class CoreTests
     {
         var sim = GameSimulation.CreateDefault();
         var planet = sim.FindPlanet(1);
-        LogisticsBarrier.Column(planet,2);
-        string preview = sim.ValidatePlacement(1, BuildingKind.Warehouse, 1, 3);
+        LogisticsBarrier.Column(planet,6);
+        string preview = sim.ValidatePlacement(1, BuildingKind.Warehouse, 5, 4);
         Assert(preview != null && preview.Contains("befahrbarer Weg"), "Preview did not explain blocked terrain access.");
-        Build(sim, BuildingKind.Warehouse, 1, 3);
+        Build(sim, BuildingKind.Warehouse, 5, 4);
         Build(sim, BuildingKind.Warehouse, 0, 4);
         Build(sim, BuildingKind.Warehouse, 0, 3);
         sim.Step(100);

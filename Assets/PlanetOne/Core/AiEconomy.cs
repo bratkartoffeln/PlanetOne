@@ -43,6 +43,7 @@ namespace PlanetOne.Core
                 int i=y*w.Width+x,terrain=kind==BuildingKind.Mine?2:kind==BuildingKind.CrystalMine?3:0;
                 if(w.Terrain[i]!=terrain || terrain>=2 && w.Ore[i]<=0 || w.Buildings.Exists(b=>b.X==x&&b.Y==y))continue;
                 if(w.Buildings.Exists(b=>HexGrid.Steps(b.X,b.Y,x,y)<2))continue;
+                if(!PlanetGrid.CanExpand(w.Width,w.Height,w.Buildings,w.OwnerId,v.FactionId,x,y))continue;
                 if(!ReachesSite(w,potential,x,y))continue;
                 double score=HexGrid.Steps(hq.X,hq.Y,x,y)*10+((x*17+y*31+v.Seed)&15)*0.01;
 
@@ -63,7 +64,7 @@ namespace PlanetOne.Core
                 int current=queue.Dequeue();
                 for(int d=0;d<6;d++)
                 {
-                    var n=HexGrid.Neighbor(current%w.Width,current/w.Width,d);if(n.X<0||n.Y<0||n.X>=w.Width||n.Y>=w.Height)continue;
+                    var n=PlanetGrid.Neighbor(w.Width,w.Height,current%w.Width,current/w.Width,d);if(n.X<0||n.Y<0||n.X>=w.Width||n.Y>=w.Height)continue;
                     int next=n.Y*w.Width+n.X;if(reached[next]||(PlanetEnvironment.BlocksGround(w.Terrain[next])||occupied[next]))continue;
                     reached[next]=true;queue.Enqueue(next);
                 }
@@ -73,7 +74,7 @@ namespace PlanetOne.Core
         private static bool ReachesSite(AiWorld w,bool[] network,int x,int y)
         {
             if(network[y*w.Width+x])return true;
-            for(int d=0;d<6;d++){var n=HexGrid.Neighbor(x,y,d);if(n.X>=0&&n.Y>=0&&n.X<w.Width&&n.Y<w.Height&&network[n.Y*w.Width+n.X])return true;}
+            for(int d=0;d<6;d++){var n=PlanetGrid.Neighbor(w.Width,w.Height,x,y,d);if(n.X>=0&&n.Y>=0&&n.X<w.Width&&n.Y<w.Height&&network[n.Y*w.Width+n.X])return true;}
             return false;
         }
         private static AiIntent Economy(AiObservation v,AiState ai,AiWorld w)

@@ -432,7 +432,7 @@ internal static class GroundTrafficTests
     private static void Couriers()
     {
         var sim=GameSimulation.CreateDefault(727);var planet=sim.FindPlanet(1);
-        foreach(var cell in new[]{new GridCell(10,5),new GridCell(12,5),new GridCell(14,5)})
+        foreach(var cell in new[]{new GridCell(10,5),new GridCell(12,5),new GridCell(12,7)})
             Check(sim.Enqueue(new SimCommand{Id=sim.NextCommandId(),IssuerId=1,PlanetId=1,Kind=CommandKind.PlaceBuilding,Building=BuildingKind.SolarPlant,X=cell.X,Y=cell.Y}),"Construction order rejected");
         bool builder=false,yield=false;
         for(int i=0;i<5000;i++)

@@ -20,13 +20,13 @@ internal static class SupplyNetworkTests
     }
     private static BuildingState BuildSite(GameSimulation s)
     {
-        s.Enqueue(new SimCommand{Id=s.NextCommandId(),PlanetId=1,Kind=CommandKind.PlaceBuilding,Building=BuildingKind.SolarPlant,X=14,Y=10});s.Step();
-        var site=s.FindPlanet(1).Buildings.Find(b=>b.X==14&&b.Y==10);Check(site!=null,"Roadless paid site rejected");return site;
+        s.Enqueue(new SimCommand{Id=s.NextCommandId(),PlanetId=1,Kind=CommandKind.PlaceBuilding,Building=BuildingKind.SolarPlant,X=11,Y=9});s.Step();
+        var site=s.FindPlanet(1).Buildings.Find(b=>b.X==11&&b.Y==9);Check(site!=null,"Roadless paid site rejected");return site;
     }
     private static void Build()
     {
         var s=Fixture();var p=s.FindPlanet(1);p.Terrain[7*p.Width+10]=1;
-        Check(s.ValidatePlacement(1,BuildingKind.SolarPlant,14,10)==null,"Reachable roadless site is not buildable");
+        Check(s.ValidatePlacement(1,BuildingKind.SolarPlant,11,9)==null,"Reachable roadless site is not buildable");
         var site=BuildSite(s);bool physical=false;
         for(int i=0;i<4000&&!site.Built;i++){s.Step();physical|=p.Shipments.Exists(c=>c.Amount>0&&c.Phase==ShipmentPhase.InTransit);}
         Check(site.Built&&physical,"Real materials and builder did not reach the site");
@@ -35,9 +35,9 @@ internal static class SupplyNetworkTests
     }
     private static void Reject()
     {
-        var s=Fixture();var p=s.FindPlanet(1);LogisticsBarrier.Column(p,12);
-        Check(s.ValidatePlacement(1,BuildingKind.SolarPlant,14,10)!=null,"Barrier was ignored");
-        s.Enqueue(new SimCommand{Id=s.NextCommandId(),PlanetId=1,Kind=CommandKind.PlaceBuilding,Building=BuildingKind.SolarPlant,X=14,Y=10});s.Step();
+        var s=Fixture();var p=s.FindPlanet(1);LogisticsBarrier.Column(p,10);
+        Check(s.ValidatePlacement(1,BuildingKind.SolarPlant,11,9)!=null,"Barrier was ignored");
+        s.Enqueue(new SimCommand{Id=s.NextCommandId(),PlanetId=1,Kind=CommandKind.PlaceBuilding,Building=BuildingKind.SolarPlant,X=11,Y=9});s.Step();
         Check(p.Buildings.Count==1&&p.Shipments.Count==0&&p.Deliveries.Count==0&&p.Trails.Count==0,"Rejected construction created traffic or traces");
         Check(p.Buildings[0].Inventory[2]==100&&p.Buildings[0].Inventory[3]==40&&Array.TrueForAll(p.Buildings[0].ReservedOutgoing,x=>x==0),"Unreachable construction consumed or reserved stock");
     }

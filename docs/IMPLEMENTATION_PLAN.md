@@ -163,7 +163,7 @@ Ein Auftrag nennt normalerweise ein Paket. Codex erledigt dessen notwendigen Umf
 - **Status:** Technisch abgeschlossen in 1.0.1 nach T-006: Platzierung, Materialanlieferung, zwei priorisierte Bauplätze, Straßenabbau, Umleitung, Unterbrechung und Reparatur sowie Abbruch/Rückbau. Der zusätzliche physische Maustest bleibt separat offen. **Abhängigkeit:** P03 abgeschlossen.
 - **Module:** Oberfläche, Gebäude, Bauaufträge, Navigation, Eingabe.
 - **Umfang:** Eine überschaubare Kolonieregion mit bebaubaren und gesperrten Bereichen; Platzierungsvorschau, Bauzeit, Materialbedarf, Lager, Straßen und lokale Transportverbindungen. Zunächst lesbare Platzhaltergrafik verwenden.
-- **Nicht enthalten:** Gesamte Planetenkugeln, umfangreiche Geländeeditoren oder endgültige Grafik.
+- **Erweiterung in 1.0.35:** Die Region umfasst beide Halbkugeln. Platzierung, Wegfindung, Logistik, Sensoren und Speichern verwenden die geschlossene Karte. Die Kolonie wächst schrittweise im Umkreis von fünf Waben um vorhandene Gebäude. [Abnahme TEST-052](ACCEPTANCE_TESTS.md#test-052--geschlossene-planetenkarte-und-kolonieausdehnung)
 - **Abnahme:** Ein Gebäude kann nicht in gesperrtem Gelände oder über einem bestehenden Gebäude errichtet werden. Ohne angeliefertes Material wird es nicht fertig. Ein unterbrochener Weg verhindert die betroffene Lieferung und zeigt den Grund an.
 - **Prüfung:** Automatisierte Bau- und Erreichbarkeitsregeln; Aufbau einer Lieferkette einschließlich absichtlicher Wegeunterbrechung über die normalen Controller-Bedienpfade im sichtbaren Player und visuelle Bildkontrolle. T-006 hält die gesonderte, zusätzliche Mausprüfung fest.
 

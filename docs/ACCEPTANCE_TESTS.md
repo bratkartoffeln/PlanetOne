@@ -491,3 +491,14 @@ Für den hohen Aufstieg im Flug **Flug ansehen** wählen. Über zwölf Geländee
 Die Regeln laufen mit `tools/Test-Core.ps1`. Nach `tools/Unity.ps1 -Action Build` spielt `tools/Test-Presentation.ps1 -CampaignOnly` beide Kapitel im isolierten Windows-Player und prüft das Ende und den Neustart des Sonderszenarios. `tools/Test-Presentation.ps1 -SupplyNetworkOnly` verfolgt die Baustellenlieferung und die leere Rückfahrt zum Parkplatz.
 
 In Version 1.0.34 bestanden 256 Kernprüfungen einschließlich der beiden F05-Siegpfade. Der Windows-Player durchlief beide Kapitel, lud den ersten Auftrag während des Baus, zeigte die Fristniederlage und behielt die Freischaltung nach dem erneuten Öffnen des Testprofils.
+
+## TEST-052 · Geschlossene Planetenkarte und Kolonieausdehnung
+
+1. Im Kernlauf die sechs Nachbarkanten an beiden Kartenübergängen verfolgen. Die in fünf Schritten erreichbare Menge muss dort mit der Bauprüfung übereinstimmen. Auf einem Bauplatz fünf Schritte vom Kontrollzentrum ist ein Auftrag möglich. Bei sechs Schritten muss auch die Befehlsverarbeitung ablehnen. Beim Rückbau des letzten Ankergebäudes zwischen Vorschau und Ausführung darf kein Material reserviert werden.
+2. Einen Panzer, beladene Kuriere und ein Baufahrzeug über beide Arten von Kartenübergängen schicken. Fahrt, Lieferung, Fertigstellung und die Fortsetzung einer gespeicherten Fahrt müssen gelingen.
+3. Im privaten Testdesktop mit **tools/Test-Presentation.ps1 -SurfaceEdgeOnly** Kolonie, Ozeanwelt und Gasriesen herauszoomen. Eine Wabe auf der anderen Halbkugel ansteuern und wieder in die Detailansicht wechseln. Dieselbe Zelle muss unter der Bildschirmmitte liegen. Die Übersicht zeigt aktuell aufgeklärte Kontakte und einen typgerechten Atmosphärensaum.
+4. Bei jedem Planetentyp die sechs Eckpunkte jeder Wabe jenseits von 60° Nord und Süd auf ihre lokale Tangentialebene projizieren. Das Verhältnis der beiden Hauptachsen muss unter 1,10 liegen. Eine polnahe Wabe im Player direkt per Kamera-Strahl auswählen.
+
+Der Windows-Player hat 840 Polwaben auf sechs Welten geprüft. Die höchsten Achsenverhältnisse waren 1,063 auf Aster, 1,066 auf Nereid und Sahra, 1,060 auf Khepri und Zephyr sowie 1,068 auf Pelagia. Im Vergleichsentwurf mit Breitenkreisen erreichte Aster 13,8 und Zephyr 25,8. Gemessen wird in der lokalen Tangentialebene. Am sichtbaren Planetenrand verkürzt die Kameraperspektive die Waben zusätzlich. [Polansicht aus dem Windows-Player](PLANETENPOLE_1_0_35.png)
+
+Version 1.0.35 bestand 259 Core-Prüfungen mit **tools/Test-Core.ps1**. Nach dem Windows-Build mit **tools/Unity.ps1 -Action Build** bestand der Player 25 Prüfungen im Pol- und Kameralauf sowie 1.232 Prüfungen im vollständigen Lauf mit **tools/Test-Presentation.ps1 -ReferenceSave TestResults/Reference/victory.json**. Beide Player-Läufe verwendeten einen privaten Windows-Desktop.
