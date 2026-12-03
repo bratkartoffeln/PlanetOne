@@ -85,7 +85,7 @@ Bei Gefahr können Frachter Umwege nutzen, auf Eskorte warten oder ausdrücklich
 
 Militärdepots verarbeiten Nahrung und Bauteile für Versorgung, Reparatur und örtliche Munition. Munition ist keine siebte Handelsware. Fahrzeuge versorgen Felddepots und Verbände über erreichbare Wege. Einheiten führen begrenzte Vorräte. Ohne Nachschub fallen Nachfüllen und Reparatur aus; Waffen ohne erforderliche Munition feuern nicht. Bewegung und Evakuierung bleiben möglich.
 
-Zerstörte Transporter verlieren tatsächliche Ladung und noch eingeschiffte Truppen. Freigegebene Reservierungen stellen diese Verluste nicht wieder her. Eine spätere Bergungsfunktion ist noch kein Bestandteil der ersten Fassung.
+Zerstörte Transporter verlieren tatsächliche Ladung und noch eingeschiffte Truppen. Freigegebene Reservierungen stellen diese Verluste nicht wieder her. Seit M13 können Bergungsschiffe erhaltene Frachtcontainer eines georteten Raumwracks an einen eigenen Hafen bringen.
 
 Grundlage: LOG-001 bis LOG-013.
 

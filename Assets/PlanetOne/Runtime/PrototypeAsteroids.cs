@@ -68,6 +68,7 @@ namespace PlanetOne.Runtime
         private void BuildAsteroidViews()
         {
             foreach(var mesh in beltDustMeshes)Destroy(mesh);beltDustMeshes.Clear();
+            wreckViews.Clear();selectedWreckId=0;
             asteroidViews.Clear();selectedAsteroidId=0;asteroidPage=0;miningPanel=false;
             foreach(var a in simulation.State.Asteroids)
             {
@@ -81,6 +82,7 @@ namespace PlanetOne.Runtime
         }
         private void UpdateAsteroidViews()
         {
+            UpdateWreckViews();
             UpdateBeltDust();
             foreach(var a in simulation.State.Asteroids)
             {
@@ -103,6 +105,7 @@ namespace PlanetOne.Runtime
         }
         private void DrawAsteroidLabels(float scale)
         {
+            DrawWreckMarkers(scale);
             foreach(var a in simulation.State.Asteroids)
             {
                 var point=sceneCamera.WorldToScreenPoint(asteroidViews[a.Id].position);if(point.z<0 || !sceneCamera.pixelRect.Contains(point))continue;
