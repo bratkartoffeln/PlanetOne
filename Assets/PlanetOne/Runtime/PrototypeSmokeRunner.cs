@@ -42,7 +42,7 @@ namespace PlanetOne.Runtime
             catch (Exception exception) { setupFailure = exception; }
             if (setupFailure != null) { Complete(false, setupFailure); yield break; }
 
-            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
+            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-cargoRocketOnly")>=0?RunCargoRocketChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
             while (true)
             {
                 bool hasNext = false;
@@ -54,6 +54,48 @@ namespace PlanetOne.Runtime
                 yield return run.Current;
             }
             Complete(true, null);
+        }
+
+        private IEnumerator RunCargoRocketChecks()
+        {
+            controller.SetMenuVisible(false);controller.StartInvasionFixture();controller.SetSimulationPaused(false);
+            var game=controller.Simulation;
+            var port=game.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+            var yard=game.State.Ships.Find(s=>s.Kind==ShipKind.OrbitalYard);
+            controller.RequestSpaceOrder(CommandKind.BuildWarship,yard.Id,planet:1,value:(int)ShipKind.Corvette);
+            for(int i=0;i<600 && (yard.Rocket==null || yard.Rocket.Manifest[2]==0);i++)game.Step();
+            var flight=yard.Rocket;
+            Require(flight!=null && flight.Manifest[2]>0 && !flight.Loaded,"Mixed yard cargo allocated at pad");
+            controller.SetSimulationPaused(true);controller.SetView(1);controller.CloseContextPanel();controller.FocusRocket(flight);
+            yield return null;yield return null;
+            var model=controller.CargoRocketModel(yard.Id);
+            Require(model!=null && model.Find("Metall")!=null,"Metal containers at surface launchpad");
+            yield return Capture("rocket-01-loading.png");
+            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.40)-flight.Ticks);controller.SetSimulationPaused(true);
+            yield return null;yield return null;
+            Require(model.position.y>controller.SurfaceElevation(port.X,port.Y)+.7f && flight.Loaded,"Loaded rocket lifts above terrain");
+            yield return Capture("rocket-02-ascent.png");
+            controller.SetView(0);controller.CloseContextPanel();controller.FocusRocket(flight);
+            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.59)-flight.Ticks);controller.SetSimulationPaused(true);
+            yield return null;yield return null;
+            Require(yard.Rocket==flight && controller.CargoRocketModel(yard.Id)!=null,"Same consignment approaching orbital dock");
+            yield return Capture("rocket-03-orbit.png");
+            controller.SetSimulationPaused(false);
+            for(int i=0;i<1000 && yard.Rocket!=null;i++)game.Step();
+            var receiver=InvasionFixture.AddShip(game,1,1,ShipKind.Freighter);
+            receiver.Cargo[(int)ResourceKind.Crystals]=9; // isolated inbound cargo fixture
+            for(int i=0;i<1200 && (receiver.Rocket==null || receiver.Rocket.Progress<.35);i++)game.Step();
+            var lander=receiver.Rocket;
+            Require(lander!=null && lander.Descending && lander.Loaded && receiver.Cargo[(int)ResourceKind.Crystals]==0,"Orbiter handed real cargo to descending lander");
+            controller.SetSimulationPaused(true);controller.FocusRocket(lander);
+            yield return null;yield return Capture("rocket-04-descent.png");
+            controller.SetView(1);controller.CloseContextPanel();controller.FocusRocket(lander);
+            controller.SetSimulationPaused(false);game.Step((int)(lander.Duration*.90)-lander.Ticks);controller.SetSimulationPaused(true);
+            yield return null;yield return null;
+            Require(controller.CargoRocketModel(receiver.Id)!=null && port.Inventory[(int)ResourceKind.Crystals]==0,"Lander on the pad before ground receipt");
+            yield return Capture("rocket-05-unloading.png");
+            controller.SetSimulationPaused(false);game.Step(lander.Duration-lander.Ticks);
+            Require(port.Inventory[(int)ResourceKind.Crystals]==9 && receiver.Rocket==null,"Nine crystals entered surface inventory exactly once");
         }
 
         private IEnumerator RunSurfaceEdgeChecks()
@@ -101,6 +143,9 @@ namespace PlanetOne.Runtime
             controller.SelectBuilding(barracks.Id);
             yield return null;yield return Capture("infantry-production.png");
             var factory=planet.Buildings.Find(b=>b.Kind==BuildingKind.VehicleFactory);
+            // The combat map's east-facing factory apron is hemmed in by housing and troops.
+            // Give this production fixture three free deployment cells for its three stationary outputs.
+            factory.X=3;factory.Y=8;controller.SetView(planet.Id);
             // Production fixture with enough local inventory to fund three sequential jobs.
             factory.Inventory[0]=6;factory.Inventory[2]=34;factory.Inventory[3]=12;
             controller.SetSimulationPaused(false);
@@ -124,7 +169,7 @@ namespace PlanetOne.Runtime
             for(int tick=0;tick<1200 && copyFactory.RecruitKind>=0;tick++)copy.Step();
             Require(copyFactory.RecruitQueue==null && copyFactory.RecruitKind<0 && copyPlanet.Units.Count==start+3 &&
                 copyPlanet.Units[start].Kind==UnitKind.Tank && copyPlanet.Units[start+1].Kind==UnitKind.Artillery &&
-                copyPlanet.Units[start+2].Kind==UnitKind.Tank,"Saved FIFO produces exactly the three ordered units");
+                copyPlanet.Units[start+2].Kind==UnitKind.Tank,"Saved FIFO produces exactly the three ordered units: "+copyFactory.Status+" · "+(copyPlanet.Units.Count-start)+"/3");
             controller.SetSimulationPaused(false);
             Require(controller.RequestConstruction(1,BuildingKind.SolarPlant,4,6),"Submitted solar construction");
             sim.Step();
@@ -153,6 +198,47 @@ namespace PlanetOne.Runtime
             controller.SetView(0);
             Require(sim.IsShipVisible(1,red) && sim.IsShipVisible(1,violet),"Two hostile fleets within scout range");
             yield return null;yield return Capture("radar-space-teams.png");
+            controller.StartInvasionFixture();
+            var shipGame=controller.Simulation;
+            var yard=shipGame.State.Ships.Find(s=>s.Kind==ShipKind.OrbitalYard && s.OwnerId==1);
+            foreach(InterfaceLayout layout in Enum.GetValues(typeof(InterfaceLayout)))
+            {
+                controller.SetInterfaceLayout(layout,false);
+                controller.OpenPresentationSection(1);
+                Require(controller.ShipbuildingVisible,"Direct space construction entry: "+layout);
+                yield return null;yield return Capture("shipbuilding-port-"+layout+".png");
+            }
+            Require(controller.SelectShip(yard.Id) && controller.ShipbuildingVisible,"Selecting the orbital yard opens shipbuilding");
+            controller.SetSimulationPaused(false);
+            yard.Cargo=(int[])Definitions.Ships[(int)ShipKind.Corvette].Cost.Clone();
+            controller.RequestSpaceOrder(CommandKind.BuildWarship,yard.Id,planet:yard.TargetPlanetId,value:(int)ShipKind.Corvette);
+            controller.RequestSpaceOrder(CommandKind.BuildWarship,yard.Id,planet:yard.TargetPlanetId,value:(int)ShipKind.Corvette);
+            shipGame.Step(110);controller.SetSimulationPaused(true);
+            Require(yard.ProductionPaid && yard.ProductionProgress>0 && yard.ShipQueue.Count==1,"Warship progress and repeat order present");
+            yield return null;yield return Capture("shipbuilding-yard-progress.png");
+            controller.StartInvasionFixture();
+            var salvageGame=controller.Simulation;
+            var salvageYard=salvageGame.State.Ships.Find(s=>s.Kind==ShipKind.OrbitalYard && s.OwnerId==1);
+            var salvagePort=salvageGame.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+            var wreck=salvageGame.State.Ships.Find(s=>s.Kind==ShipKind.LandingTransport);
+            salvageGame.DestroyShip(wreck.Id);
+            controller.SetSimulationPaused(false);
+            Require(controller.RequestSpaceOrder(CommandKind.BuildWarship,salvageYard.Id,planet:1,value:(int)ShipKind.Salvager),"Build salvager through orbital yard");
+            ShipState salvager=null;
+            for(int i=0;i<2400 && salvager==null;i++)
+            {salvageGame.Step();salvager=salvageGame.State.Ships.Find(s=>s.Kind==ShipKind.Salvager);}
+            Require(salvager!=null && controller.SelectShip(salvager.Id),"Completed salvager opens recovery controls");
+            controller.SetSimulationPaused(true);
+            Require(controller.FocusWreck(wreck.Id),"Focus visible wreck in system view");
+            yield return null;yield return Capture("salvage-wreck-and-port.png");
+            controller.SetSimulationPaused(false);
+            int food=(int)ResourceKind.Food, lost=salvageGame.State.SpaceLostTotals[food];
+            Require(controller.RequestSpaceOrder(CommandKind.SalvageCargo,salvager.Id,wreck.Id,1,food,12,destination:salvagePort.Id),"Submit visible wreck and home port");
+            for(int i=0;i<1800 && salvager.Cargo[food]==0;i++)salvageGame.Step();
+            Require(salvager.Cargo[food]==12 && salvagePort.ReservedIncoming[food]>=12,"Physical pickup and reserved berth storage");
+            for(int i=0;i<1800 && salvager.Freight!=null;i++)salvageGame.Step();
+            Require(salvager.Freight==null && salvager.Cargo[food]==0 && salvageGame.State.SpaceLostTotals[food]==lost-12,"Delivery completed");
+            controller.SetSimulationPaused(true);
             controller.ConfigurePresentationTestPath(Path.Combine(outputDirectory,"tab-settings.json"));
             controller.SetTextScale(1.4f,false);
             controller.ShowSpacePanel(0);
@@ -251,7 +337,7 @@ namespace PlanetOne.Runtime
             float spin=Quaternion.Angle(PrototypeController.PlanetAxialRotation(1,0),PrototypeController.PlanetAxialRotation(1,30));
             Require(spin>15 && spin<20,"Axial rotation is clearly visible but remains slower than the camera");
             Require(controller.HasSurfaceAtlas,"Authored material atlas loaded in the Windows player");
-            controller.ExportBuildingCatalogue(outputDirectory);
+            controller.ExportModelCatalogue(outputDirectory);
             Require(File.Exists(Path.Combine(outputDirectory,"building-Headquarters.png")),"Building catalogue renders actual textured models");
             controller.SetInterfaceLayout(InterfaceLayout.CommandCenter);
             controller.SetView(0);
@@ -359,8 +445,8 @@ namespace PlanetOne.Runtime
             controller.SetView(1);
             yield return null;
             Require(controller.RenderedBuildingCount == planet.Buildings.Count, "Advanced economy renders every current building");
-            Require(controller.RenderedShipmentCount == planet.Shipments.FindAll(s=>!GameSimulation.GroundCourierDocked(s)).Count,
-                "Visible couriers match physical traffic; docked couriers remain inside buildings");
+            Require(controller.RenderedShipmentCount == planet.Shipments.Count,
+                "All dispatched couriers remain visible, including during physical goods transfer");
             yield return Capture("surface.png");
             Require(captureFailure == null, captureFailure ?? "Surface screenshot written after simulation advance");
             foreach(InterfaceLayout layout in Enum.GetValues(typeof(InterfaceLayout)))
@@ -681,6 +767,18 @@ namespace PlanetOne.Runtime
             Require(!wheel && container && platform,"Gas colony renders flying cargo and floating bases without wheels");
             yield return Capture("gas-air-freight.png");Require(captureFailure==null,captureFailure??"Air freight captured");
             Require(controller.SaveGame() && controller.LoadGame(),"Planet environments and airborne cargo load in the real player");
+            atmosphere=controller.Simulation.FindPlanet(7);
+            QueueBuild(7,BuildingKind.GasExtractor,11,7);
+            QueueBuild(7,BuildingKind.Spaceport,8,9);
+            AdvanceSeconds(Definitions.TickSeconds);
+            var gasPort=atmosphere.Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+            var extractor=atmosphere.Buildings.Find(b=>b.Kind==BuildingKind.GasExtractor);
+            for(int i=0;i<200 && gasPort.Inventory[(int)ResourceKind.Hydrogen]<8;i++)AdvanceSeconds(1);
+            Require(gasPort.Inventory[(int)ResourceKind.Hydrogen]==8 && extractor.Built && atmosphere.ProducedTotals[(int)ResourceKind.Hydrogen]>=8,"Working atmospheric extractor supplies the spaceport by drone");
+            controller.SelectBuilding(extractor.Id);
+            var platformPoint=HexGrid.ToWorld(extractor.X,extractor.Y);
+            controller.SetSurfaceFocus(new Vector3((float)platformPoint.X,0,(float)platformPoint.Y));
+            yield return null;yield return Capture("gas-hydrogen-extraction.png");Require(captureFailure==null,"Working gas platform captured");
             controller.StartAsteroidFixture();var mining=controller.Simulation;controller.SetOrbitCamera(0,50);
             foreach(var world in mining.State.Planets)
                 Require(controller.CelestialView(world.Id).localScale.x<=controller.StarView.localScale.x*.5f,"Planet radius limited to half the star radius: "+world.Name);

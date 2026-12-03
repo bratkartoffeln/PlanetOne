@@ -29,7 +29,7 @@ internal static class CoreTests
         Run("Invalid snapshots fail without partial recovery", InvalidSaves);
         Run("Moon orbit remains relative to its moving planet", MoonOrbit);
         Run("Faction commands share validation and structured feedback", FactionPermissions);
-        Run("Session commands pause safely and 1x 2x 4x run the same world", SessionCommands);
+        Run("Quarter, half and double speed advance the same world and respect pause", SessionCommands);
         Run("Construction capacity respects priorities and unspent material", ConstructionCapacity);
         ConstructionVehicleTests.Register(Run);
         SupplyNetworkTests.Register(Run);
@@ -40,7 +40,7 @@ internal static class CoreTests
         Run("Cancellation before collection releases every reservation", CancelUnloadedConstruction);
         Run("Cancellation returns loaded cargo physically and survives save load", CancelLoadedConstruction);
         Run("Demolition recovers declared material without teleportation", DemolitionRecovery);
-        Run("Four returning cargo loads cannot deadlock at a full source", FullSourceRecovery);
+        Run("Cancelling four orders recovers loaded cargo and queued reservations at a full source", FullSourceRecovery);
         Run("Version 1 migration preserves stocks ids and returning couriers", LegacyMigration);
         Run("Original prototype v1 save migrates without losing real state", ActualLegacyFixture);
         Run("Twenty minute colony sustains population and pays expansion from local production", SustainableColony);
@@ -48,10 +48,13 @@ internal static class CoreTests
         GroundTrafficTests.Register(Run);SpaceTrafficTests.Register(Run);
         CombatPresentationTests.Register(Run);
         InvasionTests.Register(Run);
+        SalvageTests.Register(Run);
+        CargoRocketTests.Register(Run);
         HexGridTests.Register(Run);
         AiTests.Register(Run);
         DiplomacyTests.Register(Run);
         OrbitTests.Register(Run);
+        JumpConnectionTests.Register(Run);
         PlanetEnvironmentTests.Register(Run);
         AsteroidTests.Register(Run);
         SnapshotStoreTests.Register(Run);
@@ -89,7 +92,7 @@ internal static class CoreTests
         var a = GameSimulation.CreateDefault(7); var b = GameSimulation.CreateDefault(7);
         for (int i = 0; i < 600; i++) a.Advance(1.0 / 60);
         for (int i = 0; i < 100; i++) b.Advance(0.1);
-        Assert(a.State.Tick == 200 && b.State.Tick == 200, "Frame grouping changed ticks.");
+        Assert(a.State.Tick == 100 && b.State.Tick == 100, "Frame grouping changed half-speed ticks.");
         Assert(Math.Abs(a.GetOrbitPosition(1).X - b.GetOrbitPosition(1).X) < 1e-9, "Orbit differs.");
     }
 
@@ -354,12 +357,16 @@ internal static class CoreTests
     {
         var a = GameSimulation.CreateDefault(19); var b = GameSimulation.CreateDefault(19); var c = GameSimulation.CreateDefault(19);
         BuildChain(a); BuildChain(b); BuildChain(c);
-        Command(b, CommandKind.SetTimeScale, value: 2); Command(c, CommandKind.SetTimeScale, value: 4);
+        Assert(a.State.TimeScale==.5,"New game did not start at half speed");
+        b.Enqueue(new SimCommand{Id=b.NextCommandId(),Kind=CommandKind.SetTimeScale,Speed=.25});
+        Command(c,CommandKind.SetTimeScale,value:2);
+        Command(c,CommandKind.SetTimeScale,value:4);
+        Assert(c.State.TimeScale==2 && b.State.TimeScale==.25,"Session speed limits");
         for (int i = 0; i < 1200; i++) a.Advance(0.05);
-        for (int i = 0; i < 600; i++) b.Advance(0.05);
+        for (int i = 0; i < 2400; i++) b.Advance(0.05);
         for (int i = 0; i < 300; i++) c.Advance(0.05);
         Assert(a.State.Tick == b.State.Tick && b.State.Tick == c.State.Tick, "Game speed changed simulated duration.");
-        for (int r = 0; r < 6; r++)
+        for (int r = 0; r < Definitions.ResourceCount; r++)
             Assert(ActualAmount(a.FindPlanet(1), (ResourceKind)r) == ActualAmount(b.FindPlanet(1), (ResourceKind)r) &&
                 ActualAmount(a.FindPlanet(1), (ResourceKind)r) == ActualAmount(c.FindPlanet(1), (ResourceKind)r), "Game speed changed economy.");
         Command(a, CommandKind.SetPaused, flag: true);
@@ -380,7 +387,7 @@ internal static class CoreTests
             var cost = Definitions.Get(BuildingKind.SolarPlant).Cost;
             var site = new BuildingState { Id = sim.State.NextEntityId++, PlanetId = 1, Kind = BuildingKind.SolarPlant,
                 X = 10 + i, Y = 5, Inventory = (int[])cost.Clone(), Priority = i == 2 ? 2 : 1 };
-            for (int r = 0; r < 6; r++) hq.Inventory[r] -= cost[r];
+            for (int r = 0; r < Definitions.ResourceCount; r++) hq.Inventory[r] -= cost[r];
             p.Buildings.Add(site);
         }
         sim.Step();
@@ -524,11 +531,11 @@ internal static class CoreTests
         var sim = GameSimulation.CreateDefault(); var p = sim.FindPlanet(1);
         for (int x = 10; x <= 13; x++) Build(sim, BuildingKind.SolarPlant, x, 5);
         sim.Step(10);
-        Assert(p.Shipments.Count == 4 && p.Shipments.TrueForAll(s => s.Phase == ShipmentPhase.InTransit), "Expected four loaded couriers.");
+        Assert(p.Shipments.Count==1 && p.Shipments[0].Phase==ShipmentPhase.InTransit && p.Deliveries.Count>0,"Expected one loaded courier and queued orders.");
         var hq = p.Buildings[0];
-        Assert(hq.ReservedReturnSpace == 20, "Loaded cargo has no guaranteed return capacity.");
+        Assert(hq.ReservedReturnSpace==p.Shipments[0].Amount && hq.ReservedReturnSpace>0,"Loaded cargo has no guaranteed return capacity.");
         // Explicit capacity fixture: other stock fills every unreserved source slot.
-        int nonFood = 0; for (int r = 1; r < 6; r++) nonFood += hq.Inventory[r];
+        int nonFood = 0; for (int r = 1; r < Definitions.ResourceCount; r++) nonFood += hq.Inventory[r];
         hq.Inventory[0] = GameSimulation.StorageCapacity(hq) - hq.ReservedReturnSpace - nonFood;
         for (int i = 1; i < p.Buildings.Count; i++) Command(sim, CommandKind.CancelConstruction, target: p.Buildings[i].Id);
         sim.Step();
@@ -585,8 +592,8 @@ internal static class CoreTests
             var current = migrated.FindPlanet(oldPlanet.Id);
             Assert(current.Buildings.Count == oldPlanet.Buildings.Count && current.Shipments.Count == oldPlanet.Shipments.Count &&
                 current.Deliveries.Count == oldPlanet.Deliveries.Count, "Migration changed existing entities.");
-            for (int r = 0; r < 6; r++)
-                Assert(ActualAmount(current, (ResourceKind)r) == ActualAmount(oldPlanet, (ResourceKind)r), "Migration changed an actual material amount.");
+            for (int r = 0; r < Definitions.ResourceCount; r++)
+                Assert(ActualAmount(current, (ResourceKind)r) == (r==(int)ResourceKind.Hydrogen?0:ActualAmount(oldPlanet, (ResourceKind)r)), "Migration changed an actual material amount.");
             foreach (var oldBuilding in oldPlanet.Buildings)
             {
                 var building = current.Buildings.Find(b => b.Id == oldBuilding.Id);
@@ -594,7 +601,7 @@ internal static class CoreTests
                     building.Built == oldBuilding.Built && building.BuildProgress == oldBuilding.BuildProgress &&
                     building.CycleActive == oldBuilding.CycleActive && building.CycleProgress == oldBuilding.CycleProgress,
                     "Migration changed a building or running recipe.");
-                for (int r = 0; r < 6; r++)
+                    for (int r = 0; r < oldBuilding.Inventory.Length; r++)
                     Assert(building.Inventory[r] == oldBuilding.Inventory[r] && building.ReservedIncoming[r] == oldBuilding.ReservedIncoming[r] &&
                         building.ReservedOutgoing[r] == oldBuilding.ReservedOutgoing[r], "Migration changed a local inventory or reservation.");
             }
@@ -622,7 +629,7 @@ internal static class CoreTests
         var sim = GameSimulation.CreateDefault(2026); var p = sim.FindPlanet(1);
         // Deliberately documented starting fixture proves both building resources are replenished locally.
         p.Buildings[0].Inventory[(int)ResourceKind.Parts] = 20;
-        int[] initial = { 60, 0, 100, 20, 0, 0 };
+        int[] initial = { 60, 0, 100, 20, 0, 0, 0 };
         Build(sim, BuildingKind.SolarPlant, 10, 5);
         Build(sim, BuildingKind.Farm, 9, 7);
         Build(sim, BuildingKind.Mine, 4, 4);
@@ -650,7 +657,7 @@ internal static class CoreTests
         foreach (var building in p.Buildings)
         { totalMetalCost += Definitions.Get(building.Kind).Cost[2]; totalPartsCost += Definitions.Get(building.Kind).Cost[3]; }
         Assert(totalMetalCost > initial[2] && totalPartsCost > initial[3], "Expansion did not require both locally produced construction goods.");
-        for (int r = 0; r < 6; r++)
+        for (int r = 0; r < Definitions.ResourceCount; r++)
             Assert(ActualAmount(p, (ResourceKind)r) == initial[r] + p.ProducedTotals[r] + p.RecoveredTotals[r] - p.ConsumedTotals[r],
                 "Material conservation failed for " + (ResourceKind)r + ".");
         SaveCodec.Validate(sim.State);
