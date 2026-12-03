@@ -9,6 +9,44 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeSmokeRunner
     {
+        private IEnumerator RunCampaignChecks()
+        {
+            controller.ConfigureSessionTestPath(Path.Combine(outputDirectory,"campaign"),true);
+            controller.ShowCampaignCatalogue();
+            Require(!controller.RequestMission(MissionId.VesperConvoy),"Chapter two is initially locked");
+            yield return null;yield return Capture("campaign-selection.png");
+            Require(controller.RequestMission(MissionId.FirstHarvest),"Chapter one can start");
+            var game=controller.Simulation;
+            controller.SetMenuVisible(false);controller.SetView(1);
+            Require(controller.RequestConstruction(1,BuildingKind.Farm,10,5),"Place the first hydroponics farm");
+            game.Step(45);controller.SetSimulationPaused(true);yield return null;
+            Require(controller.SaveSessionSlot("slot-1") && controller.LoadSessionSlot("slot-1"),"Mid-construction campaign slot can be restored");
+            game=controller.Simulation;controller.SetSimulationPaused(false);
+            for(int i=0;i<2000 && game.State.MissionResult==MissionResult.Active;i++)game.Step();
+            yield return null;yield return null;
+            Require(game.State.MissionResult==MissionResult.Won && controller.CurrentSessionPage==SessionPage.Guide,"Winning chapter displays its result");
+            yield return Capture("campaign-first-victory.png");
+            Require(controller.RequestMission(MissionId.VesperConvoy),"Victory opens chapter two");
+            controller.SetMenuVisible(false);controller.OpenJumpConnection();
+            game=controller.Simulation;
+            Require(controller.RequestSpaceOrder(CommandKind.JumpSystem,game.State.Ships[0].Id,value:(int)ResourceKind.Crystals,amount:12),"Send the real convoy");
+            controller.ViewLinkedSystem();
+            for(int i=0;i<1400 && game.State.MissionResult==MissionResult.Active;i++)game.Step();
+            yield return null;yield return null;
+            Require(game.State.MissionResult==MissionResult.Won && controller.Simulation.MissionProgress==12,"Both chapters completed from the destination view");
+            yield return Capture("campaign-finale.png");
+            Require(controller.LoadSessionSlot("slot-1") && controller.RequestMission(MissionId.LostFreighter),"Older slot and standalone selection work after the campaign");
+            controller.ResolveSessionConfirmation(true);game=controller.Simulation;
+            controller.SetMenuVisible(false);
+            game.Step((int)game.MissionTicksLeft);
+            yield return null;yield return null;
+            Require(game.State.MissionResult==MissionResult.Lost,"Missed recovery window ends the standalone mission");
+            yield return Capture("campaign-timeout.png");
+            Require(controller.RequestMission(MissionId.LostFreighter) && controller.Simulation.State.Tick==0,"Restart restores the lost freighter");
+            controller.ConfigureSessionTestPath(Path.Combine(outputDirectory,"campaign"),true);
+            Require(controller.RequestMission(MissionId.VesperConvoy),"Reopening the profile keeps earned access");
+        }
+
         private IEnumerator RunSessionChecks()
         {
             string directory=Path.Combine(outputDirectory,"sessions");var slots=new SaveSlots(directory);
@@ -36,6 +74,9 @@ namespace PlanetOne.Runtime
             controller.RequestNewSession(1,"2026");controller.ResolveSessionConfirmation(true);
             Require(SaveCodec.ToJson(controller.Simulation.State)==SaveCodec.ToJson(GameSimulation.CreateDiplomacyScenario(2026).State),"Diplomatic scenario uses its actual deterministic start");
             controller.RequestNewSession(0,"8026");controller.ResolveSessionConfirmation(true);
+            long speedTick=controller.Simulation.State.Tick;
+            Require(controller.Simulation.State.TimeScale==.5 && controller.SetSimulationSpeed(.25) &&
+                controller.Simulation.State.TimeScale==.25 && controller.Simulation.State.Tick==speedTick,"New sessions start at half speed and accept quarter speed while the menu is open");
             controller.SetSimulationPaused(true);reference=SaveCodec.ToJson(controller.Simulation.State);
             for(int page=0;page<4;page++)
             {controller.OpenGuideDestination(page);Require(SaveCodec.ToJson(controller.Simulation.State)==reference,"Guide navigation issues no simulation commands: "+page);controller.ShowSessionPage(SessionPage.Guide);}
@@ -106,6 +147,26 @@ namespace PlanetOne.Runtime
             Require(controller.OpenPlanetId==0 && !controller.StarSelected && controller.Simulation.FindPlanet(controller.SelectedPlanetId)!=null &&
                 SaveCodec.ToJson(controller.Simulation.State)==SaveCodec.ToJson(GameSimulation.CreateReferenceScenario(9188).State),
                 "Starting a new reference game after star selection selects a valid world without dereferencing the star sentinel");
+            controller.RequestNewSession(3,"123");controller.ResolveSessionConfirmation(true);
+            controller.SetSimulationPaused(true);controller.OpenJumpConnection();
+            var home=controller.Simulation;var vessel=home.State.Ships[0];
+            Require(home.OtherSystem!=null && controller.SelectShip(vessel.Id),"Jump scenario starts with a selectable local freighter");
+            controller.OpenJumpConnection();yield return null;
+            yield return Capture("m12-departure.png");Require(captureFailure==null,"Departure panel rendered");
+            Require(controller.RequestSpaceOrder(CommandKind.JumpSystem,vessel.Id,value:(int)ResourceKind.Metal,amount:12),"Fleet controls submit a loaded jump");
+            controller.SetSimulationPaused(false);home.Step();
+            for(int i=0;i<500 && home.State.JumpFlights.Count==0;i++)home.Step();
+            home.Step(19);controller.SetSimulationPaused(true);
+            controller.ViewLinkedSystem();yield return null;
+            Require(controller.RenderedShipCount==0 && home.State.JumpFlights.Count==1,"Destination map keeps the travelling ship off its sensor display");
+            yield return Capture("m12-transit.png");Require(captureFailure==null,"Transit manifest rendered");
+            Require(controller.SaveSessionSlot("slot-8",true) && controller.LoadSessionSlot("slot-8") &&
+                controller.Simulation.State.JumpFlights.Count==1,"Saving from Vesper preserves both systems and the flight");
+            home=controller.Simulation;controller.SetSimulationPaused(false);home.Step(GameSimulation.JumpTravelTicks-20);
+            controller.SetSimulationPaused(true);controller.ViewLinkedSystem();yield return null;
+            Require(controller.ActiveSlotId=="slot-8" && controller.RenderedShipCount==1 &&
+                controller.Simulation.State.Ships[0].Cargo[(int)ResourceKind.Metal]==12,"Arrival is visible with its original cargo and active slot");
+            yield return Capture("m12-arrival.png");Require(captureFailure==null,"Arrival panel rendered");
             controller.ConfigureSmokeSavePath(Path.Combine(outputDirectory,"smoke-save.json"));
         }
     }

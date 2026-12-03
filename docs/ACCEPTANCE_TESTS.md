@@ -38,7 +38,7 @@
 ## TEST-036 Geglättete Fahrt und ehrliche Kampfvisualisierung
 
 - **Grundlage:** P06/P07/P08/P11/P20, GUI-005/010/016/017, SPACE-001/005, ARCH-001/002/004, T-060.
-- **Ablauf:** Kurier, Baufahrzeug, Bodenverband und Schiff bei 1×/2×/4× sowie Pause bewegen; Rechts-/Linkskurven, Gebäudeeinfahrten, Stillstand, Kameradrehung und Ansichtswechsel vergleichen. Fahrbahn und Kurierweg überlagern. Raumansicht zoomen und Bahnlinienbreite messen, größere Asteroiden wählen. Einen echten Boden-/Raumschuss und eine Zerstörung auslösen; danach dieselben Fälle ohne Sicht sowie ohne Munition prüfen. Turm bei abweichender Fahrzeugrichtung beobachten. Kampf speichern/laden.
+- **Ablauf:** Kurier, Baufahrzeug, Bodenverband und Schiff bei 0,25×, 0,5×, 1× und 2× sowie Pause bewegen; Rechts-/Linkskurven, Gebäudeeinfahrten, Stillstand, Kameradrehung und Ansichtswechsel vergleichen. Fahrbahn und Kurierweg überlagern. Raumansicht zoomen und Bahnlinienbreite messen, größere Asteroiden wählen. Einen echten Boden-/Raumschuss und eine Zerstörung auslösen; danach dieselben Fälle ohne Sicht sowie ohne Munition prüfen. Turm bei abweichender Fahrzeugrichtung beobachten. Kampf speichern/laden.
 - **Erwartung:** Zwischenbilder sind geglättet, Simulationsweg und Zeit bleiben autoritativ; Kurierdarstellung folgt der gezeichneten Straße. Türme richten sich unabhängig aus. Orbitlinien bleiben nominal 1,25 Bildschirm-Pixel breit. Sichtbare Effekte entstehen aus tatsächlich ausgegebenen Kampfereignissen, verursachen keinen zusätzlichen Schaden und verraten keine verdeckten Ziele. Der begrenzte Ereignisstrom wird nicht gespeichert oder nach Laden wieder abgespielt.
 - **Prüfstand 1.0.18:** Drei Core-Tests für echte Ausgaben, Sichtgrenzen und den begrenzten transienten Strom bestanden. Render-/Bewegungsprüfungen sind Teil der dokumentierten vollständigen und gezielten Player-Läufe. Diese prüfen die bisherige Bewegungsdarstellung; die anschließend beauftragte Kollisions-/Platzmachlogik benötigt eigene Nachweise. [Läufe und Bilder](GUI_BEWEGUNG_BAU_NACHWEIS.md#prüfstand).
 
@@ -364,7 +364,7 @@ Produktversion **1.0.1**, Unity **6000.3.29f1**, Speicherformat **2**. `powershe
 
 | Paket / Szenariobezug | Tatsächlich geprüfter Teilumfang |
 |---|---|
-| P02–P03 / TEST-001, ARCH-001, ARCH-008–010 | Feste Schritte bei unterschiedlicher Bildratenaufteilung; Pause mit vorgemerkten Befehlen; gleicher Wirtschaftsablauf bei 1×, 2× und 4×; gemeinsame Hintergrundsimulation; Berechtigungen, Duplikatschutz und strukturierte Rückmeldungen; gespeicherte Fraktionen und Peace/War-Szenariobeziehung. |
+| P02–P03 / TEST-001, ARCH-001, ARCH-008–010 | Feste Schritte bei unterschiedlicher Bildratenaufteilung; Pause mit vorgemerkten Befehlen; gleicher Wirtschaftsablauf bei 0,25×, 0,5× und 2×; gemeinsame Hintergrundsimulation; Berechtigungen, Duplikatschutz und strukturierte Rückmeldungen; gespeicherte Fraktionen und Peace/War-Szenariobeziehung. |
 | P04 / SURFACE-005–007 | Bauplatz und Erreichbarkeit, physische Materialanlieferung, konkurrierende Reservierungen und zwei priorisierte Bauplätze. Straßenunterbrechung hält geladene Fracht an; Reparatur und Umweg setzen sie ohne Positionssprung fort. Bauabbruch vor/nach Beladung und Abriss erhalten die ausgewiesenen Mengen. Vier Rückfrachten an eine ansonsten volle Quelle kommen wieder frei. |
 | P05 / TEST-002 und Wirtschaftsanteil TEST-006, ECO-002–007 | Erz-/Metall-/Bauteilproduktion, Nutzung ungebundener lokaler Vorräte, Unterbrechung ohne doppelten Rezeptverbrauch, Energie-/Arbeitskräftemangel und Prioritäten, Nahrungsmangel und reguläre Erholung sowie der unten beschriebene Langlauf. |
 | P03, P04, P05 / aktueller Teil von TEST-020, ARCH-014 | Save/Load mit laufender Fracht, vorgemerkter Straßenreparatur, Rückfracht und Reservierungen; identische Fortsetzung; Ablehnung ungültiger Zustände. Migration sowohl einer gezielten Format-1-Fixture als auch eines unveränderten Originalspielstands aus dem ersten Prototyp. |
@@ -426,3 +426,87 @@ Aktuelle Laufdaten und verbleibende Integrationsprüfungen stehen in [GUI_BEWEGU
 ## TEST-043 · Freie Kolonielogistik bis zum Spielende
 
 **Grundlage** M10/P23, LOG-018 und F05. Ohne vorgebaute Straße einen erreichbaren Bauplatz beauftragen. Verladung, sichtbaren Kurier, Nutzungsspur und Fertigstellung beobachten. Eine durch unpassierbares Gelände abgetrennte Quelle darf keinen Bau finanzieren. Nach Wiederherstellung der Verbindung wird der tatsächliche Bestand genau einmal verbraucht. Bei Save/Load müssen Reservierungen, Fracht und Nutzungsspuren erhalten bleiben. In beiden regulären F05-Verläufen müssen die Ressourcenbilanzen bis zum Einzel- bzw. Koalitionssieg aufgehen. Bei Gaswelten dürfen Lieferungen keine Bodenspuren erzeugen.
+## TEST-044 · Wasserstoff vom Gasband zum Zielhafen
+
+**M11/P24, ECO-009.** Auf einem kolonisierten Gasriesen Solaranlage, Gasförderer, Lager und Raumhafen regulär bauen. Während eines beladenen Drohnenflugs speichern, laden und bis zur Ankunft fortsetzen. Verglichen werden der vollständige Spielzustand, die Lagerbestände, die geförderte Menge und der verbleibende Gasvorrat. Bei acht Wasserstoff im Hafen und einer Exportreserve von drei muss eine Bestellung über acht genau fünf an den zweiten Hafen liefern. Einen vollen Stationsspeicher, die letzte förderbare Charge, erschöpftes Gas und einen abgelehnten Bodenbauplatz getrennt prüfen. Im Windows-Player schwebende Station und gelieferten Hafenbestand kontrollieren.
+
+## TEST-045 · Fahrzeuge, Figuren und Betriebsanimationen
+
+Zwei Kuriere an derselben Ausfahrt losschicken. Nach der ersten Ausfahrt speichern und laden und den Abstand beim zweiten Start prüfen. Im Windows-Player den Abstand beider Modelle im Konvoi und bei Gegenverkehr beobachten. An einem Panzer die vier Aufstandspunkte gegen das tatsächliche Gelände prüfen. Eine Fußtruppe durch ein eigenes Tor bewegen und Bewegung von Hüfte und Knie sowie Öffnen und Schließen der Schranke verfolgen. Eine Leerfahrt muss beide Ladeschleusen betätigen. Das Fahnentuch bewegt sich an der freien Kante, seine Mastkante bleibt fest. Beobachtete Schüsse und Zerstörungen erzeugen Partikel auch im ersten sichtbaren Bild. Der Düsenstrahl eines fliegenden Aufklärers folgt seinen Triebwerken.
+
+## TEST-046 · Heimatfahrzeuge, Instandsetzung und Befestigungen
+
+Drei Lieferungen gleichzeitig an ein Lager bestellen. Eine fährt, zwei warten reserviert. Während der Entladung im Lager eine Weiterlieferung zu einem dritten Gebäude bestellen. Der erste Wagen muss zum eigenen Parkplatz zurückkehren. Ein geparkter Wagen übernimmt den neuen Auftrag. Bei einer Abholung aus einer Produktion fährt er zuerst leer vom Depot zur Quelle. Beide Ladungen müssen vollständig ankommen. Beim Rückbau Material und Fahrzeuge am Depot zählen. Ein leerer Rückbautransporter darf die ehemalige Abholstelle nicht erneut anfahren. Am Bauplatz während des Entladens beobachten, wie der Behälter vom weiter sichtbaren Fahrzeug heruntergehoben wird.
+
+Einen Panzer quer an einem sichtbaren Gegner vorbeifahren lassen. Marschziel, verbrauchte Munition, Ausrichtung und Rückstoß prüfen. Dieselbe Rückstoßkontrolle am Geschützturm durchführen. Bei kritischer Beschädigung Rauch und Feuer, nach der Fahrt zwei verblassende Kettenspuren prüfen. Eine mobile Werkstatt mit begrenztem Teilevorrat abstellen und die reparierten Strukturpunkte gegen die verbrauchten Teile rechnen.
+
+Vier Fußtruppen auf dasselbe Feld schicken und ihre tatsächlichen Endpositionen vergleichen. Ein Tor aus allen sechs Richtungen prüfen. Eine geschlossene Mauer auf unebenem Gelände mit einem Geschützturm ergänzen. Die Auswahl aus verschiedenen Richtungen und in allen drei Oberflächenlayouts testen.
+
+Alle vier Bodengeschütztürme zwischen zwei Mauersegmente setzen. Beim vollen Schwenk müssen Drehteller, Waffenwiege und Rohre oberhalb beider Mauerkronen bleiben. Auf der Prüfkarte darf der Abstand zwischen Maueranschluss und Drehteller höchstens 0,12 Welteinheiten betragen. Einen ausgewählten Panzer um ein geparktes Fahrzeug fahren lassen und in der Kurve speichern. Beim Laden müssen Kurve und Ziel erhalten bleiben. Im Player die innere und äußere Kettenspur sowie die Position des Energiebalkens zwischen zwei Simulationsticks prüfen.
+
+**Ergänzung TEST-046.** Kaserne und Fahrzeugwerk jeweils einen Auftrag fertigstellen lassen. Das Modell muss durch das geöffnete Tor treten oder fahren, danach schließt das Tor. Mit der mobilen Werkstatt über ein beschädigtes Fahrzeug und Gebäude fahren und den Schraubenschlüssel prüfen. Bei gemischter Auswahl den Bewegungszeiger prüfen. Zwei benachbarte beschädigte Fahrzeuge und ein drittes in zwei Waben Entfernung bereitstellen. Die Werkstatt arbeitet die beiden Nachbarn nacheinander ab. Ein beschädigtes Fahrzeug per Rechtsklick zur stationären Werkstatt schicken. Während der Arbeit speichern und laden und Teileverbrauch, Gesundheit und Ausfahrt vergleichen.
+
+**Ergänzung TEST-038 · Flug und Raumauswahl.** Eine Flotte rückwärts mit der Maus einrahmen, anschließend ein bewegtes Schiff einzeln anklicken. F3 zweimal betätigen und die Namen im Flug beobachten. Ein Schiff quer am Stern vorbeischicken, den prognostizierten Kurs mit den späteren Positionen vergleichen und während eines Wendemanövers speichern. Ein ruhendes Schiff in einem Nahorbit muss nach Laden dieselbe Relativposition behalten. Schiffe in verschiedener Entfernung zur Sternmitte für dieselbe Zeit Strahlung aussetzen und die Hüllenschäden vergleichen. Ein direkt auf den Stern gerichteter Anflug muss außerhalb der Gefahrenzone enden.
+
+## TEST-047 · Beladener Sprung und Rückflug
+
+1. „Sprungverbindung Helia–Vesper“ zweimal mit demselben Startwert beginnen und die Bahnen vergleichen. Ein anderer Startwert muss die Ausgangslage verändern.
+2. Auf Aster einen Frachter mit 12 Metall losschicken. Die Startrampe reserviert genau 12 freie Einheiten. Beim Raketenstart verlassen sie das Hafenlager, bei der Übergabe erreichen sie das Sprungschiff. Ein zweiter Befehl für denselben Frachter darf weder ein zweites Schiff noch eine weitere Abbuchung erzeugen. Fremdes Schiff, reservierte Ware, fehlender Frachtraum und abgeschaltetes Zieltor müssen den Start verhindern.
+3. Während der Reise nach Vesper umschalten und dort speichern. Das Schiff erscheint nur im Transitmanifest. Nach Laden müssen beide Systemuhren, beide Kolonien und die Fracht erhalten sein. Vor dem 240. Tick darf das Schiff im Zielorbit noch nicht sichtbar sein.
+4. Im freien Zielorbit Kennung, Besitzer, Besatzung und Ladung mit dem Abflug vergleichen. Die 12 Metall am Hafen von Lumen entladen lassen und mit demselben Schiff zurückkehren. Die beiden bisherigen F05-Siegpfade zusätzlich durchspielen.
+
+Die automatisierten Core-Prüfungen laufen mit `tools/Test-Core.ps1`. Für den Windows-Nachweis zuerst `tools/Unity.ps1 -Action Build`, dann `tools/Test-Presentation.ps1 -SessionUiOnly` ausführen. Die Bilder `m12-departure.png`, `m12-transit.png` und `m12-arrival.png` liegen im jeweiligen Prüflauf unter `TestResults/Presentation`.
+
+## TEST-048 · Schiffbau aus der Systemansicht
+
+In allen drei Layouts Schiffbau öffnen. Einen eigenen Raumhafen wählen und zivile Vorschauen, Rohstoffsymbole und Forschungssperren prüfen. Eine eigene Orbitalwerft auf der Karte anklicken, zweimal eine Korvette bestellen und den ansteigenden Fortschrittsbalken sowie die Auftragszahl prüfen. Rechtsklick entfernt zuerst den letzten wartenden Auftrag desselben Typs. Wird der laufende Auftrag storniert, kehren bereits bezahlte Waren und Besatzung bei ausreichendem Lagerplatz zurück. Während eines Auftrags speichern, laden und bis zur nächsten Ausgabe fortsetzen. Beim Verlust des Hafenanschlusses den wartenden Zustand überprüfen.
+
+## TEST-049 · Konkurrierende Wrackbergung
+
+1. Einen beladenen Frachter im eigenen Sensorbereich verlieren. Zwei Bergungsschiffe gleichzeitig je 24 Kristalle aus einem Wrack mit 30 Kristallen bergen lassen. Die Aufträge müssen 24 und 6 Kristalle sowie die zugehörigen Hafenplätze reservieren. Während der Aufnahme speichern und laden. Beide Läufe müssen dieselben 30 Kristalle am Ziel und identische Endzustände ergeben.
+2. Bei drei freien Lagerplätzen höchstens drei Einheiten reservieren. Vor der Aufnahme abbrechen und die erneute Verfügbarkeit prüfen. Nach der Aufnahme den Zielhafen verlieren oder das beladene Bergungsschiff zerstören. Die Ladung muss am Ersatzhafen eintreffen oder genau einmal am neuen Verlustort liegen. Verluste leerer Schiffe und Verluste in der Korona erzeugen keine bergbaren Waren.
+3. Der KI ein sichtbares und ein unbekanntes Wrack anbieten. Sie muss den Schiffbau bezahlen und über dieselbe Befehlsschnittstelle die sichtbare Ladung physisch abholen und am Hafen entladen.
+4. Im Windows-Player das fertige Bergungsschiff auswählen, das Wrack im Reiter **Flotte → Bergung** ansehen und eine Ware für einen eigenen Hafen beauftragen. Im Schiff und am Hafen den tatsächlichen Übergang prüfen.
+
+Reproduzierbar mit `tools/Test-Core.ps1`, `tools/Unity.ps1 -Action Build` und `tools/Test-Presentation.ps1 -BuildSidebarOnly`. Der isolierte Playerlauf legt `salvage-wreck-and-port.png` unter `TestResults/Presentation` ab. In Version 1.0.32 bestanden 248 Core-Prüfungen. Der gebaute Windows-Player fertigte das Bergungsschiff, zeigte das geortete Wrack und lieferte 12 Nahrung an den Hafen von Aster.
+
+## TEST-050 · Fracht zwischen Startrampe und Orbit
+
+1. Einer Orbitalwerft einen Korvettenbau erteilen. Bei ausreichendem Bestand enthält die erste gemischte Rakete vier Nahrung und 20 Metall. Während der Verladung ist die Ware reserviert, im Flug befindet sie sich in der Rakete. Erst nach der Ankunft kann die Werft sie verwenden.
+2. Während des Aufstiegs speichern und laden. Endbestand, Rücknahmeplatz und Bauzustand beider Läufe müssen übereinstimmen. Zwei manuelle Ladeaufträge an derselben Rampe nacheinander abfertigen. Einen beladenen Aufstieg abbrechen und den Rückflug bis zur tatsächlichen Lagergutschrift verfolgen.
+3. Neun Kristalle vom Orbit herablassen. Während des Sinkflugs zwischen System und Kolonie wechseln. Am Boden müssen Landung und Entladung sichtbar sein. Wird das Mutterschiff zuvor zerstört, muss der abgekoppelte Lander seine Ware trotzdem genau einmal abliefern.
+4. Eine Zuladung für den Systemsprung bestellen. Durch das Tor fliegt das Schiff nach der Raketenübergabe. Die zwölf Sekunden Sprungzeit beginnen mit dem tatsächlichen Abflug.
+
+Die Waren- und Speicherprüfungen laufen mit `tools/Test-Core.ps1`. Nach `tools/Unity.ps1 -Action Build` erzeugt `tools/Test-Presentation.ps1 -CargoRocketOnly` Bilder vom Beladen bis zum Entladen in `TestResults/Presentation`. Die Sprungbedienung im Player prüft `tools/Test-Presentation.ps1 -SessionUiOnly`. In 1.0.33 bestanden 252 Core-Prüfungen. Im gebauten Windows-Player waren dieselbe Werftladung beim Start und beim Orbitalanflug sowie die Entladung eines Landers mit neun Kristallen auf Aster sichtbar.
+
+Für den hohen Aufstieg im Flug **Flug ansehen** wählen. Über zwölf Geländeeinheiten Höhe müssen die Rakete und ihr zurückbleibender Kondensstreifen im Kamerabild liegen. Die Aufnahme `rocket-02-high-ascent.png` zeigt diesen Abschnitt.
+
+## TEST-051 · Kampagne und Sonderszenario
+
+1. Ein frisches Profil öffnen. Kapitel 1 und die Havarie sind spielbar. Eine direkte Anforderung des zweiten Kapitels muss abgewiesen werden.
+2. In Kapitel 1 eine Hydroponik auf Aster bauen. Während des Baus speichern und laden. Erst zwölf produzierte Nahrung schließen den Auftrag ab. Aus dem Ergebnisfenster zu Kapitel 2 wechseln.
+3. Zwölf Kristalle von Aster nach Lumen springen lassen. Im Flug aus der Zielansicht speichern und fortsetzen. Der Sieg erscheint nach der physischen Entladung am Hafen. Einen älteren Spielstand laden und das Profil erneut öffnen. Die Freischaltung bleibt bestehen.
+4. Die Havarie separat sowohl durch echte Bergung abschließen als auch durch Zeitablauf verlieren. Ein Neustart stellt Schiff, Wrackladung und die volle Missionszeit wieder her.
+
+Die Regeln laufen mit `tools/Test-Core.ps1`. Nach `tools/Unity.ps1 -Action Build` spielt `tools/Test-Presentation.ps1 -CampaignOnly` beide Kapitel im isolierten Windows-Player und prüft das Ende und den Neustart des Sonderszenarios. `tools/Test-Presentation.ps1 -SupplyNetworkOnly` verfolgt die Baustellenlieferung und die leere Rückfahrt zum Parkplatz.
+
+In Version 1.0.34 bestanden 256 Kernprüfungen einschließlich der beiden F05-Siegpfade. Der Windows-Player durchlief beide Kapitel, lud den ersten Auftrag während des Baus, zeigte die Fristniederlage und behielt die Freischaltung nach dem erneuten Öffnen des Testprofils.
+
+## TEST-052 · Geschlossene Planetenkarte und Kolonieausdehnung
+
+1. Im Kernlauf die sechs Nachbarkanten an beiden Kartenübergängen verfolgen. Die in fünf Schritten erreichbare Menge muss dort mit der Bauprüfung übereinstimmen. Auf einem Bauplatz fünf Schritte vom Kontrollzentrum ist ein Auftrag möglich. Bei sechs Schritten muss auch die Befehlsverarbeitung ablehnen. Beim Rückbau des letzten Ankergebäudes zwischen Vorschau und Ausführung darf kein Material reserviert werden.
+2. Einen Panzer, beladene Kuriere und ein Baufahrzeug über beide Arten von Kartenübergängen schicken. Fahrt, Lieferung, Fertigstellung und die Fortsetzung einer gespeicherten Fahrt müssen gelingen.
+3. Im privaten Testdesktop mit **tools/Test-Presentation.ps1 -SurfaceEdgeOnly** Kolonie, Ozeanwelt und Gasriesen herauszoomen. Eine Wabe auf der anderen Halbkugel ansteuern und wieder in die Detailansicht wechseln. Dieselbe Zelle muss unter der Bildschirmmitte liegen. Die Übersicht zeigt aktuell aufgeklärte Kontakte und einen typgerechten Atmosphärensaum.
+4. Bei jedem Planetentyp die sechs Eckpunkte jeder Wabe jenseits von 60° Nord und Süd auf ihre lokale Tangentialebene projizieren. Das Verhältnis der beiden Hauptachsen muss unter 1,10 liegen. Eine polnahe Wabe im Player direkt per Kamera-Strahl auswählen.
+
+Der Windows-Player hat 840 Polwaben auf sechs Welten geprüft. Die höchsten Achsenverhältnisse waren 1,063 auf Aster, 1,066 auf Nereid und Sahra, 1,060 auf Khepri und Zephyr sowie 1,068 auf Pelagia. Im Vergleichsentwurf mit Breitenkreisen erreichte Aster 13,8 und Zephyr 25,8. Gemessen wird in der lokalen Tangentialebene. Am sichtbaren Planetenrand verkürzt die Kameraperspektive die Waben zusätzlich. [Polansicht aus dem Windows-Player](PLANETENPOLE_1_0_35.png)
+
+Version 1.0.35 bestand 259 Core-Prüfungen mit **tools/Test-Core.ps1**. Nach dem Windows-Build mit **tools/Unity.ps1 -Action Build** bestand der Player 25 Prüfungen im Pol- und Kameralauf sowie 1.232 Prüfungen im vollständigen Lauf mit **tools/Test-Presentation.ps1 -ReferenceSave TestResults/Reference/victory.json**. Beide Player-Läufe verwendeten einen privaten Windows-Desktop.
+
+## TEST-053 · Durchgehendes Kugelterrain und Sensornebel
+
+1. Im Windows-Player mit `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` Kolonie, Ozeanwelt und Gasriesen öffnen und sieben Zoomstufen von 3 bis 24 durchfahren. Derselbe Geländekollider und die vorhandenen Koloniemodelle müssen aktiv bleiben.
+2. In der Gesamtansicht auf das sichtbare Kontrollzentrum klicken. Das Spiel muss genau dieses Gebäude bei unverändertem Zoom auswählen. Auf der anderen Halbkugel und in Polnähe müssen sich Waben unter der Kameramitte treffen lassen.
+3. An einer beobachteten Grenze zwischen zwei Sensorzellen die gezeichnete Maske prüfen. Die Zentren sollen vollständig hell und dunkel sein, auf der gemeinsamen Kante muss ein Zwischenwert liegen. Die Bildkontrolle umfasst Gelände, Wabenrand, Koloniemodelle und Atmosphärensaum.
+
+In Version 1.0.36 bestanden 259 Kernprüfungen, 54 Einzelprüfungen im Oberflächenlauf, 355 im Interaktionslauf und 1.231 im vollständigen Player-Lauf mit Referenzpartie. Die gemessene Framezeit der Kolonie lag im 95. Perzentil bei 16,65 ms. Die Player-Prüfungen liefen auf einem separaten Windows-Desktop. [Kolonie und Sensornebel aus dem Windows-Player](PLANETENOBERFLAECHE_1_0_36.png)

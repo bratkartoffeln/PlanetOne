@@ -41,7 +41,8 @@ namespace PlanetOne.Runtime
         public void SetSurfaceFocus(Vector3 focus)
         {
             var p=simulation.FindPlanet(openPlanetId);if(p==null)return;
-            float x=Mathf.Clamp(focus.x,0,p.Width-1),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
+            float x=Mathf.Repeat(focus.x,p.Width),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
+            followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceFocus=new Vector3(x,ReliefHeight(x,z),z);UpdateCamera();
         }
         public void SetSpaceFocus(Vector3 focus)
@@ -72,13 +73,28 @@ namespace PlanetOne.Runtime
             if(!spacePanCaptured)return;
             if(!spacePanDragged && Vector2.Distance(screenPoint,spacePanStart)<6)return;
             spacePanDragged=true;
+            if(HasPlanetTerrain)
+            {
+                var delta=(spacePanLast-screenPoint)*sceneCamera.orthographicSize*2/sceneCamera.pixelHeight;
+                var p=simulation.FindPlanet(openPlanetId);
+                GlobeTangents(p,out var dx,out var dz);
+                var tangent=sceneCamera.transform.right*delta.x+sceneCamera.transform.up*delta.y;
+                float xx=dx.sqrMagnitude,zz=dz.sqrMagnitude,xz=Vector3.Dot(dx,dz);
+                float det=xx*zz-xz*xz;
+                if(det>.00001f)
+                {
+                    float tx=Vector3.Dot(tangent,dx),tz=Vector3.Dot(tangent,dz);
+                    PanColonyFocus(new Vector3((tx*zz-tz*xz)/det,0,(tz*xx-tx*xz)/det));
+                }
+                spacePanLast=screenPoint;return;
+            }
             var plane=new Plane(Vector3.up,openPlanetId==0?Vector3.zero:surfaceFocus);
             var before=sceneCamera.ScreenPointToRay(spacePanLast);var after=sceneCamera.ScreenPointToRay(screenPoint);
             float beforeDistance,afterDistance;
             if(plane.Raycast(before,out beforeDistance) && plane.Raycast(after,out afterDistance))
             {
                 Vector3 delta=before.GetPoint(beforeDistance)-after.GetPoint(afterDistance);
-                if(openPlanetId==0)SetSpaceFocus(spaceFocus+delta);else SetSurfaceFocus(surfaceFocus+delta);
+                if(openPlanetId==0)SetSpaceFocus(spaceFocus+delta);else PanColonyFocus(delta);
             }
             spacePanLast=screenPoint;
         }
@@ -112,24 +128,63 @@ namespace PlanetOne.Runtime
         private void UpdateGroundPose(Transform view,PlanetOne.Core.UnitState unit)
         {
             var point=PlanetOne.Core.GameSimulation.GroundUnitPosition(unit);
-            UpdateSurfaceMotion(view,new Vector3((float)point.X,ReliefHeight((float)point.X,(float)point.Y)+(AtmosphereSurface?.55f:.035f),(float)point.Y));
+            var destination=new Vector3((float)point.X,ReliefHeight((float)point.X,(float)point.Y)+(AtmosphereSurface?.55f:.035f),(float)point.Y);
+            long hall=unit.DepartureBuilding!=0?unit.DepartureBuilding:unit.ServiceBay;
+            float platformFloor=float.NegativeInfinity;
+            if(hall!=0 && buildingViews.TryGetValue(hall,out var building))
+            {
+                bool service=unit.ServiceBay!=0;
+                float age=(float)((simulation.State.Tick-unit.DepartureTick)*PlanetOne.Core.Definitions.TickSeconds);
+                float travel=service?1-(float)unit.DockProgress:Mathf.InverseLerp(.23f,(float)PlanetOne.Core.Definitions.DepartureSeconds,age);
+                var entrance=building.Find("Hallenzufahrt");
+                var forward=entrance!=null?entrance.forward:Vector3.right;
+                var inside=building.position-forward*.12f+Vector3.up*.06f;
+                if(service && entrance!=null)inside-=entrance.right*.07f;
+                var apron=inside+forward*.66f;
+                float t=Mathf.SmoothStep(0,1,travel);
+                if(t<.45f)destination=Vector3.Lerp(inside,Vector3.Lerp(inside,apron,.78f),t/.45f);
+                else
+                {
+                    float curve=(t-.45f)/.55f;
+                    destination=Vector3.Lerp(Vector3.Lerp(Vector3.Lerp(inside,apron,.78f),apron,curve),
+                        Vector3.Lerp(apron,destination,curve),curve);
+                }
+                if(!AtmosphereSurface)platformFloor=destination.y-.035f*t;
+                if(!view.TryGetComponent<MotionFacing>(out _))view.rotation=Quaternion.LookRotation(service?-forward:forward);
+            }
+            UpdateSurfaceMotion(view,destination);
+            if(!AtmosphereSurface)
+            {
+                bool onFoot=unit.Kind==PlanetOne.Core.UnitKind.Infantry || unit.Kind==PlanetOne.Core.UnitKind.AntiTank;
+                SeatOnTerrain(view,onFoot);
+                if(view.position.y<platformFloor)view.position+=Vector3.up*(platformFloor-view.position.y);
+                if(onFoot)view.GetComponent<InfantryStride>().Pose(view.position,AnimationDelta);
+            }
         }
     }
     public sealed class MotionFacing:MonoBehaviour
     {
         private bool initialized;
         private Vector3 heading=Vector3.forward,from,target;
+        private Quaternion headingRotation;
         private long sampleTick=long.MinValue;
         public void MoveTick(Vector3 position,float modelHeading,Vector3 normal,long tick,float alpha)
         {
             if(!initialized||sampleTick==long.MinValue||tick<sampleTick||tick-sampleTick>1)
             {
+                if(!initialized)
+                {
+                    headingRotation=transform.rotation;
+                    heading=headingRotation*Quaternion.Euler(0,-modelHeading,0)*Vector3.forward;
+                }
                 var displacement=position-transform.position;displacement.y=0;
                 if(initialized&&displacement.sqrMagnitude>.0000001f)heading=displacement.normalized;
                 from=target=position;initialized=true;
             }
             else if(tick!=sampleTick){from=target;target=position;}
             else if((position-target).sqrMagnitude>.00000001f){from=target=position;}
+            // A chart transition changes local coordinates in a single tick.
+            if((target-from).sqrMagnitude>4)from=target;
             sampleTick=tick;
             var direction=target-from;direction.y=0;if(direction.sqrMagnitude>.0000001f)heading=direction.normalized;
             transform.position=Vector3.Lerp(from,target,Mathf.Clamp01(alpha));
@@ -139,7 +194,8 @@ namespace PlanetOne.Runtime
         {
             Vector3 projected=Vector3.ProjectOnPlane(heading,normal);if(projected.sqrMagnitude<.00001f)projected=Vector3.forward;
             Quaternion rotation=Quaternion.LookRotation(projected,normal)*Quaternion.Euler(0,modelHeading,0);
-            transform.rotation=Quaternion.Slerp(transform.rotation,rotation,1-Mathf.Exp(-16*Time.unscaledDeltaTime));
+            headingRotation=Quaternion.Slerp(headingRotation,rotation,1-Mathf.Exp(-16*Time.unscaledDeltaTime));
+            transform.rotation=headingRotation;
         }
     }
 }

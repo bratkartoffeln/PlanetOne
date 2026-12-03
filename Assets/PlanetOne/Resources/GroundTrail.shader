@@ -13,11 +13,12 @@ Shader "PlanetOne/GroundTrail"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #include "UnityCG.cginc"
+            #pragma target 3.0
+   #include "../Runtime/Resources/PlanetChart.cginc"
             fixed4 _Color;
             struct input { float4 vertex:POSITION;float2 uv:TEXCOORD0; };
             struct output {float4 vertex:SV_POSITION;float2 uv:TEXCOORD0;float3 world:TEXCOORD1;};
-            output vert(input v){output o;o.vertex=UnityObjectToClipPos(v.vertex);o.uv=v.uv;o.world=mul(unity_ObjectToWorld,v.vertex).xyz;return o;}
+            output vert(input v){output o;o.vertex=UnityWorldToClipPos(ColonyPoint(mul(unity_ObjectToWorld,v.vertex).xyz));o.uv=v.uv;o.world=mul(unity_ObjectToWorld,v.vertex).xyz;return o;}
             fixed4 frag(output i):SV_Target
             {
                 float noise=frac(sin(dot(floor(i.world.xz*31),float2(12.9898,78.233)))*43758.5453);
