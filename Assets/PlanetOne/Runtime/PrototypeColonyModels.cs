@@ -263,8 +263,15 @@ namespace PlanetOne.Runtime
         {
             Part(root,"Landefläche",new Vector3(0,.07f,.10f),new Vector3(.83f,.035f,.59f),Steel);
             Ring(root,new Vector3(0,.095f,.12f),.22f,Industrial,16,.012f);
-            for(int side=-1;side<=1;side+=2)Part(root,"Landemarkierung",new Vector3(side*.09f,.101f,.12f),new Vector3(.022f,.008f,.21f),Hull);
-            Part(root,"Landemarkierung",new Vector3(0,.102f,.12f),new Vector3(.20f,.008f,.025f),Hull);
+            for(int side=-1;side<=1;side+=2)
+            {
+                Rod(root,"Führungsschiene",new Vector3(side*.15f,.101f,-.04f),new Vector3(side*.15f,.101f,.27f),.018f,Hull);
+                Rod(root,"Rampenmarkierung",new Vector3(side*.08f,.106f,.18f),new Vector3(0,.106f,.25f),.025f,Industrial);
+            }
+            Rod(root,"Versorgungsmast",new Vector3(.28f,.09f,-.03f),new Vector3(.28f,.48f,-.03f),.045f,Steel);
+            var boom=ColonyGroup(root,"Verladearm",new Vector3(.28f,.47f,-.03f));
+            Rod(boom,"Kranträger",Vector3.zero,new Vector3(-.25f,0,.03f),.048f,Industrial);
+            Rod(boom,"Lasthaken",new Vector3(-.25f,0,.03f),new Vector3(-.25f,-.14f,.03f),.019f,Steel);
             ColonyHall(root,new Vector3(.04f,.23f,-.27f),new Vector3(.49f,.34f,.25f),Trim);
             LoadingDoor(root,new Vector3(.04f,.19f,-.13f),.32f,.25f,1);
             Rod(root,"Kontrollturm",new Vector3(-.32f,.03f,-.27f),new Vector3(-.32f,.68f,-.27f),.052f,Hull);

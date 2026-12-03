@@ -73,7 +73,7 @@ namespace PlanetOne.Core
                 var port=FindBuilding(c.TargetId);
                 if(c.IntValue<0 || c.IntValue>=Definitions.ResourceCount || c.Amount>24 || c.Amount<=0 || s.Kind!=ShipKind.LandingTransport || !PortOwned(port,c.IssuerId) || !port.Operational || s.TransportPhase!=TransportPhase.Space || !AtPlanetDock(s,port.PlanetId)) error="Träger am betriebsfähigen eigenen Hafen und gültige Menge benötigt.";
                 else if(Total(s.Cargo)+c.Amount>Definitions.Ships[(int)s.Kind].Capacity || port.Inventory[c.IntValue]-port.ReservedOutgoing[c.IntValue]<c.Amount) error="Frachtraum oder freie Hafenware fehlt.";
-                else { port.Inventory[c.IntValue]-=c.Amount; s.Cargo[c.IntValue]+=c.Amount; }
+                else StartRocket(s,port,RocketMission.Supplies,RocketManifest(c.IntValue,c.Amount));
             }
             else if(s.TransportPhase!=TransportPhase.Space || s.Kind==ShipKind.OrbitalYard) error="Bewegliches Schiff im Raum benötigt.";
             else if(c.Kind==CommandKind.AttackShip)
@@ -126,6 +126,7 @@ namespace PlanetOne.Core
                 if(s.Destroyed || s.Consumed) continue;
                 s.Cooldown=Math.Max(0,s.Cooldown-Definitions.TickSeconds);
                 if(s.Kind==ShipKind.OrbitalYard) { TickYard(s); continue; }
+                if(s.Rocket!=null) continue;
                 if(s.TransportPhase!=TransportPhase.Space) { TickTransport(s); continue; }
                 if(s.Order==ShipOrder.Retreat) { if(MoveShip(s,GetOrbitPosition(s.TargetPlanetId))) s.Order=ShipOrder.Guard; s.Status="Geordneter Rückzug"; continue; }
                 if(s.Order==ShipOrder.Repair) { TickShipRepair(s); continue; }
@@ -165,14 +166,7 @@ namespace PlanetOne.Core
             var p=FindPlanet(yard.TargetPlanetId);UpdateYardTrafficAnchor(yard);
             var port=p.Buildings.Find(b=>PortOwned(b,yard.OwnerId) && b.Operational);
             if(port==null) { yard.Status="Werft ohne eigenen Hafenanschluss"; return; }
-            yard.ActionProgress+=Definitions.TickSeconds;
-            if(yard.ActionProgress>=Definitions.SpaceTransferSeconds)
-            {
-                yard.ActionProgress=0;
-                for(int r=0;r<Definitions.ResourceCount;r++)
-                { int desired=yard.ProductionKind>=0 && !yard.ProductionPaid?Definitions.Ships[yard.ProductionKind].Cost[r]:0; if(r==3) desired=Math.Max(desired,8);
-                  if(yard.Cargo[r]<desired && Total(yard.Cargo)<Definitions.Ships[(int)yard.Kind].Capacity && port.Inventory[r]-port.ReservedOutgoing[r]>0) { port.Inventory[r]--; yard.Cargo[r]++; break; } }
-            }
+            SupplyYard(yard,port);
             if(yard.ProductionKind<0) { yard.Status="Orbitalwerft bereit; Hafenmaterial wird übertragen"; return; }
             var d=Definitions.Ships[yard.ProductionKind];
             if(!yard.ProductionPaid)

@@ -451,7 +451,7 @@ Alle vier Bodengeschütztürme zwischen zwei Mauersegmente setzen. Beim vollen S
 ## TEST-047 · Beladener Sprung und Rückflug
 
 1. „Sprungverbindung Helia–Vesper“ zweimal mit demselben Startwert beginnen und die Bahnen vergleichen. Ein anderer Startwert muss die Ausgangslage verändern.
-2. Auf Aster einen Frachter mit 12 Metall losschicken. Genau 12 freie Einheiten verlassen das Hafenlager. Ein zweiter Befehl für denselben Frachter darf weder ein zweites Schiff noch eine weitere Abbuchung erzeugen. Fremdes Schiff, reservierte Ware, fehlender Frachtraum und abgeschaltetes Zieltor müssen den Start verhindern.
+2. Auf Aster einen Frachter mit 12 Metall losschicken. Die Startrampe reserviert genau 12 freie Einheiten. Beim Raketenstart verlassen sie das Hafenlager, bei der Übergabe erreichen sie das Sprungschiff. Ein zweiter Befehl für denselben Frachter darf weder ein zweites Schiff noch eine weitere Abbuchung erzeugen. Fremdes Schiff, reservierte Ware, fehlender Frachtraum und abgeschaltetes Zieltor müssen den Start verhindern.
 3. Während der Reise nach Vesper umschalten und dort speichern. Das Schiff erscheint nur im Transitmanifest. Nach Laden müssen beide Systemuhren, beide Kolonien und die Fracht erhalten sein. Vor dem 240. Tick darf das Schiff im Zielorbit noch nicht sichtbar sein.
 4. Im freien Zielorbit Kennung, Besitzer, Besatzung und Ladung mit dem Abflug vergleichen. Die 12 Metall am Hafen von Lumen entladen lassen und mit demselben Schiff zurückkehren. Die beiden bisherigen F05-Siegpfade zusätzlich durchspielen.
 
@@ -469,3 +469,12 @@ In allen drei Layouts Schiffbau öffnen. Einen eigenen Raumhafen wählen und ziv
 4. Im Windows-Player das fertige Bergungsschiff auswählen, das Wrack im Reiter **Flotte → Bergung** ansehen und eine Ware für einen eigenen Hafen beauftragen. Im Schiff und am Hafen den tatsächlichen Übergang prüfen.
 
 Reproduzierbar mit `tools/Test-Core.ps1`, `tools/Unity.ps1 -Action Build` und `tools/Test-Presentation.ps1 -BuildSidebarOnly`. Der isolierte Playerlauf legt `salvage-wreck-and-port.png` unter `TestResults/Presentation` ab. In Version 1.0.32 bestanden 248 Core-Prüfungen. Der gebaute Windows-Player fertigte das Bergungsschiff, zeigte das geortete Wrack und lieferte 12 Nahrung an den Hafen von Aster.
+
+## TEST-050 · Fracht zwischen Startrampe und Orbit
+
+1. Einer Orbitalwerft einen Korvettenbau erteilen. Bei ausreichendem Bestand enthält die erste gemischte Rakete vier Nahrung und 20 Metall. Während der Verladung ist die Ware reserviert, im Flug befindet sie sich in der Rakete. Erst nach der Ankunft kann die Werft sie verwenden.
+2. Während des Aufstiegs speichern und laden. Endbestand, Rücknahmeplatz und Bauzustand beider Läufe müssen übereinstimmen. Zwei manuelle Ladeaufträge an derselben Rampe nacheinander abfertigen. Einen beladenen Aufstieg abbrechen und den Rückflug bis zur tatsächlichen Lagergutschrift verfolgen.
+3. Neun Kristalle vom Orbit herablassen. Während des Sinkflugs zwischen System und Kolonie wechseln. Am Boden müssen Landung und Entladung sichtbar sein. Wird das Mutterschiff zuvor zerstört, muss der abgekoppelte Lander seine Ware trotzdem genau einmal abliefern.
+4. Eine Zuladung für den Systemsprung bestellen. Durch das Tor fliegt das Schiff nach der Raketenübergabe. Die zwölf Sekunden Sprungzeit beginnen mit dem tatsächlichen Abflug.
+
+Die Waren- und Speicherprüfungen laufen mit `tools/Test-Core.ps1`. Nach `tools/Unity.ps1 -Action Build` erzeugt `tools/Test-Presentation.ps1 -CargoRocketOnly` fünf Bilder vom Beladen bis zum Entladen in `TestResults/Presentation`. Die Sprungbedienung im Player prüft `tools/Test-Presentation.ps1 -SessionUiOnly`. In 1.0.33 bestanden 252 Core-Prüfungen. Im gebauten Windows-Player waren dieselbe Werftladung beim Start und beim Orbitalanflug sowie die Entladung eines Landers mit neun Kristallen auf Aster sichtbar.

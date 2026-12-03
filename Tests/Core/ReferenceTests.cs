@@ -227,7 +227,7 @@ internal static class ReferenceTests
                 foreach(var shipment in p.Shipments)if((int)shipment.Resource==r&&shipment.Phase!=ShipmentPhase.Loading)total+=shipment.Amount;
                 if(r==3)foreach(var u in p.Units)total+=u.Parts;
             }
-            foreach(var ship in s.State.Ships){total+=ship.Cargo[r];if(r==3)foreach(var u in ship.Troops)total+=u.Parts;}
+            foreach(var ship in s.State.Ships){if(ship.Rocket!=null && ship.Rocket.Loaded)total+=ship.Rocket.Manifest[r];total+=ship.Cargo[r];if(r==3)foreach(var u in ship.Troops)total+=u.Parts;}
             if(r==3)foreach(var h in s.State.Beachheads)total+=h.Parts;
             long initial=r==2?300:r==3?120:0;
             Check(total==initial,"Global "+(ResourceKind)r+" ledger differs: "+total+" expected "+initial);

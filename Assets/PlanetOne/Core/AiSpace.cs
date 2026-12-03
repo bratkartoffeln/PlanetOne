@@ -15,7 +15,7 @@ namespace PlanetOne.Core
             var wreck = view.Wrecks.Find(w => Array.Exists(w.Available, amount => amount > 0));
             if (wreck == null || !view.Research.Completed.Contains(Technology.Transport)) return null;
             var salvager = view.Ships.Find(s => s.OwnerId == view.FactionId && s.Kind == ShipKind.Salvager &&
-                s.Freight == null && !Array.Exists(s.Cargo, amount => amount > 0) && s.Order != ShipOrder.Retreat && s.Order != ShipOrder.Repair);
+                s.Rocket == null && s.Freight == null && !Array.Exists(s.Cargo, amount => amount > 0) && s.Order != ShipOrder.Retreat && s.Order != ShipOrder.Repair);
             var definition = Definitions.Ships[(int)ShipKind.Salvager];
             foreach (var world in view.Worlds)
             {

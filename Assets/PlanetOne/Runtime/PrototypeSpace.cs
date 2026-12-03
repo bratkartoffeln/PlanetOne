@@ -141,7 +141,7 @@ namespace PlanetOne.Runtime
             if(pressedShip!=0 && visibleShipIds.Contains(pressedShip) && SelectShip(pressedShip,additive))return;
             var hit=PickSpaceShip(point);
             if(hit.Id!=0 && hit.Owner==PlayerFactionId){SelectShip(hit.Id,additive);return;}
-            if(PickWreck(point))return;
+            if(PickWreck(point) || PickCargoDock(point))return;
             if(!additive)selectedShips.Clear();
             if(PickAsteroid(point))return;
             int chosen=0;float nearest=float.MaxValue;
@@ -452,6 +452,7 @@ namespace PlanetOne.Runtime
             GUILayout.Label((orbital?"Werftschiffe":"Zivile Schiffe")+" · "+orders+" / "+GameSimulation.ShipBuildLimit+" Aufträge",headingStyle);
             GUILayout.Label("Linksklick bestellt · Rechtsklick entfernt einen Auftrag",smallStyle);
             bool connected=port!=null && port.Enabled && port.Operational;
+            if(orbital && yard.Rocket!=null && port!=null)DrawPadManifest(port);
             if(orbital && !connected)GUILayout.Label("Ein betriebsfähiger eigener Raumhafen im selben Orbit fehlt.",bodyStyle);
             int[] supply=port==null?null:ProductionSupply(world,port);
             int first=orbital?(int)ShipKind.Scout:0, end=orbital?Definitions.Ships.Length:(int)ShipKind.OrbitalYard+1;
@@ -463,7 +464,7 @@ namespace PlanetOne.Runtime
                 bool active=current==i,locked=!simulation.HasTechnology(PlayerFactionId,def.Required);
                 int[] missing=new int[Definitions.ResourceCount];
                 if(!active || !paid)for(int r=0;r<missing.Length;r++)
-                    missing[r]=Math.Max(0,def.Cost[r]-(supply==null?0:supply[r])-(orbital?yard.Cargo[r]:0));
+                    missing[r]=Math.Max(0,def.Cost[r]-(supply==null?0:supply[r])-(orbital?yard.Cargo[r]:0)-(orbital && yard.Rocket!=null && yard.Rocket.Mission==RocketMission.Yard?yard.Rocket.Manifest[r]:0));
                 float progress=active?Mathf.Clamp01((float)((orbital?yard.ProductionProgress:port.ShipBuildProgress)/def.Seconds)):0;
                 bool crewMissing=(!active || !paid) && world.Population-def.Crew<4;
                 bool stopped=active && (!connected || crewMissing || Array.Exists(missing,n=>n>0) || progress>=1);
@@ -519,6 +520,7 @@ namespace PlanetOne.Runtime
             int next=DrawWorkspaceTabs(supplyTask,new[]{"Hafenregeln","Transport"});
             if(next!=supplyTask){supplyTask=next;sidebarScroll=Vector2.zero;supplyFormError=null;}
             var port=ChoosePort(); if(port==null) return;
+            DrawPadManifest(port);
             WorkspaceHeading("WARE");
             freightResource=DrawWorkspaceTabs(freightResource,new[]{"Nahrung","Erz","Metall","Bauteile","Kristalle","Elektronik","Wasserstoff"});
             int r=freightResource;

@@ -29,7 +29,7 @@ namespace PlanetOne.Core
             else if(c.Kind!=CommandKind.CancelShipBuild && !HasTechnology(c.IssuerId,Definitions.Ships[c.IntValue].Required))
                 error="Schiffstechnologie fehlt.";
             else if(orbital)
-                error=ChangeShipBuild(c,FindPlanet(yard.TargetPlanetId),yard.Cargo,Definitions.Ships[(int)yard.Kind].Capacity-Total(yard.Cargo),
+                error=ChangeShipBuild(c,FindPlanet(yard.TargetPlanetId),yard.Cargo,Definitions.Ships[(int)yard.Kind].Capacity-Total(yard.Cargo)-(yard.Rocket!=null && yard.Rocket.Mission==RocketMission.Yard?Total(yard.Rocket.Manifest):0),
                     ref yard.ProductionKind,ref yard.ShipQueue,ref yard.ProductionPaid,ref yard.ProductionProgress);
             else
                 error=ChangeShipBuild(c,FindPlanet(port.PlanetId),port.Inventory,FreeSpace(port),

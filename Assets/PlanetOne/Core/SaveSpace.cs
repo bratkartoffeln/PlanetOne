@@ -17,7 +17,7 @@ namespace PlanetOne.Core
             }
             state.Version = 4;
         }
-        private static void AddSpaceReservations(GameState state, PlanetState p, Dictionary<long, int[]> outgoing, Dictionary<long, int[]> incoming)
+        private static void AddSpaceReservations(GameState state, PlanetState p, Dictionary<long, int[]> outgoing, Dictionary<long, int[]> incoming, Dictionary<long,int> returns)
         {
             Require(state.Ships != null, "Schiffsliste fehlt.");
             foreach (var ship in state.Ships)
@@ -26,9 +26,20 @@ namespace PlanetOne.Core
                     Require(ship.Mining.Amount>0 && ship.Mining.Amount<=Definitions.Ships[0].Capacity, "Invalid mining reservation.");
                     if(incoming.ContainsKey(ship.Mining.PortId))incoming[ship.Mining.PortId][(int)ResourceKind.Ore]+=ship.Mining.Amount;
                 }
+                var rocket=ship.Rocket;
+                if(rocket!=null && (outgoing.ContainsKey(rocket.PortId) || incoming.ContainsKey(rocket.PortId)))
+                {
+                    Goods(rocket.Manifest);
+                    for(int r=0;r<Definitions.ResourceCount;r++)
+                    {
+                        if(rocket.Loaded && rocket.Mission!=RocketMission.Import) returns[rocket.PortId]+=rocket.Manifest[r];
+                        if(!rocket.Loaded && rocket.Mission!=RocketMission.Import && rocket.Mission!=RocketMission.Export)
+                            outgoing[rocket.PortId][r]+=rocket.Manifest[r];
+                    }
+                }
                 var job = ship.Freight; if (job == null) continue;
                 Require(Enum.IsDefined(typeof(ResourceKind), job.Resource) && job.Amount > 0, "Ungültige Raumfracht.");
-                if (job.Phase <= FreightPhase.Loading && outgoing.ContainsKey(job.SourceId)) outgoing[job.SourceId][(int)job.Resource] += job.Amount;
+                if (!(rocket!=null && rocket.Mission==RocketMission.Export && rocket.Loaded) && job.Phase <= FreightPhase.Loading && outgoing.ContainsKey(job.SourceId)) outgoing[job.SourceId][(int)job.Resource] += job.Amount;
                 if (incoming.ContainsKey(job.TargetId)) incoming[job.TargetId][(int)job.Resource] += job.Amount;
             }
         }
@@ -93,11 +104,16 @@ namespace PlanetOne.Core
                     if (j.WreckId != 0)
                         Require(salvage && j.Phase <= FreightPhase.Loading && total == 0, "Ungültiger Bergungsauftrag.");
                     else if (j.Phase <= FreightPhase.Loading) Require(buildings.ContainsKey(j.SourceId) && buildings[j.SourceId].Kind == BuildingKind.Spaceport && total == 0, "Frachtquelle fehlt oder Ladung dupliziert.");
-                    else Require(ship.Cargo[(int)j.Resource] == j.Amount && (j.SourceId == 0 && j.TreatyId == 0 || total == j.Amount), "Frachtmanifest stimmt nicht.");
+                    else
+                    {
+                        int flying = ship.Rocket!=null && ship.Rocket.Mission==RocketMission.Import && ship.Rocket.Loaded ? j.Amount : 0;
+                        Require(ship.Cargo[(int)j.Resource]+flying == j.Amount && (j.SourceId==0 && j.TreatyId==0 || total+flying==j.Amount),"Frachtmanifest stimmt nicht.");
+                    }
                 }
                 else Require(ship.Order != ShipOrder.Freight, "Frachtbewegung ohne Auftrag.");
                 ships.Add(ship.Id, ship);
             }
+            ValidateCargoRockets(state,buildings);
             ValidateWrecks(state, ships);
             for(int i=0;i<state.Ships.Count;i++)
             {

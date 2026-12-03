@@ -39,7 +39,11 @@ internal static class JumpConnectionTests
         var ship=home.State.Ships[0]; const int metal=(int)ResourceKind.Metal;
         int stock=Port(home).Inventory[metal], target=Port(away).Inventory[metal];
         var jump=Order(home,ship.Id,12);
-        home.Enqueue(jump); home.Step(37);
+        home.Enqueue(jump); home.Step();
+        Check(ship.Rocket!=null && ship.Cargo[metal]==0 && home.State.JumpFlights.Count==0,"Jump skipped the loading rocket");
+        int transferTicks=ship.Rocket.Duration;
+        home.Step(transferTicks-1);
+        home.Step(36);
         Check(home.State.Ships.Count==0 && away.State.Ships.Count==0 && home.State.JumpFlights.Count==1 &&
             ship.Cargo[metal]==12 && Port(home).Inventory[metal]==stock-12 &&
             !home.IsShipVisible(1,ship) && !away.IsShipVisible(1,ship),"Double presence, wrong inventory or sight during jump");
@@ -75,7 +79,9 @@ internal static class JumpConnectionTests
         gate.Enabled=false;Check(g.JumpError(1,ship.Id,metal,1)!=null,"Disabled destination gate accepted");gate.Enabled=true;
         g.Enqueue(Order(g,ship.Id,1000));g.Step();Check(port.Inventory[metal]==stock && g.State.Ships.Count==1,"Invalid load changed state");
         var order=Order(g,ship.Id,5);g.Enqueue(order);g.Enqueue(Order(g,ship.Id,5));g.Step();
-        Check(!g.Enqueue(order) && port.Inventory[metal]==stock-5 && g.State.JumpFlights.Count==1,"Duplicate departure");
+        Check(!g.Enqueue(order) && ship.Rocket!=null && port.ReservedOutgoing[metal]==5 && g.State.JumpFlights.Count==0,"Duplicate rocket reservation");
+        g.Step(ship.Rocket.Duration-1);
+        Check(port.Inventory[metal]==stock-5 && g.State.JumpFlights.Count==1,"Duplicate departure");
         g.OtherSystem.State.Ships.Add(ship);
         try { SaveCodec.Validate(g.State); } catch(InvalidDataException) { return; }
         throw new Exception("Save allowed a ship in transit and at the destination");

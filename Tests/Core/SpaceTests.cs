@@ -92,8 +92,10 @@ internal static class SpaceTests
             Check(!(ship.Freight.Progress>first && other.Freight.Progress>second),"Port processed two physical berth transfers in one tick");
         }
         Check(ship.Cargo[2]==0 && other.Cargo[2]==0 && ship.Freight.Progress+other.Freight.Progress>0,"Instant load or no physical loading");
-        a.Enabled=false; double progress=ship.Freight.Progress,otherProgress=other.Freight.Progress;s.Step(20);
-        Check(ship.Freight.Progress==progress && other.Freight.Progress==otherProgress,"Unpowered port loads");a.Enabled=true;
+        a.Enabled=false;s.Step(140);
+        Check(ship.Cargo[2]==0 && other.Cargo[2]==0,"Disabled port completed a handover");
+        double progress=ship.Freight.Progress,otherProgress=other.Freight.Progress;s.Step(20);
+        Check(ship.Freight.Progress==progress && other.Freight.Progress==otherProgress,"Unpowered port continued handling");a.Enabled=true;
         Wait(s,()=>ship.Freight==null && other.Freight==null); Check(b.Inventory[2]==20 && a.Inventory[2]==80,"Physical transfer totals wrong"); SaveCodec.Validate(s.State);
     }
     private static void Cancellation()
@@ -103,7 +105,7 @@ internal static class SpaceTests
         Check(a.Inventory[2]==100 && a.ReservedOutgoing[2]==0 && b.ReservedIncoming[2]==0,"Unloaded cancellation lost goods");
         Cmd(s,CommandKind.AssignFreight,ship.Id,a.Id,2,2,20); Wait(s,()=>ship.Cargo[2]==20);
         Cmd(s,CommandKind.CancelFreight,ship.Id); Check(ship.Cargo[2]==20 && a.Inventory[2]==80,"Loaded cargo remotely refunded");
-        Wait(s,()=>ship.Cargo[2]==0); Check(a.Inventory[2]+b.Inventory[2]==100,"Recovery changed total"); SaveCodec.Validate(s.State);
+        Wait(s,()=>ship.Cargo[2]==0 && ship.Rocket==null); Check(a.Inventory[2]+b.Inventory[2]==100,"Recovery changed total"); SaveCodec.Validate(s.State);
     }
     private static void Loss()
     {
@@ -111,7 +113,7 @@ internal static class SpaceTests
         Cmd(s,CommandKind.AssignFreight,ship.Id,a.Id,2,2,20); Wait(s,()=>ship.Cargo[2]==20);
         s.DestroyShip(ship.Id); s.DestroyShip(ship.Id); Check(s.State.SpaceLostTotals[2]==20 && a.Inventory[2]==80 && b.ReservedIncoming[2]==0,"Loss refunded or doubled"); SaveCodec.Validate(s.State);
         ship=Ship(s); Cmd(s,CommandKind.AssignFreight,ship.Id,a.Id,2,2,20); Wait(s,()=>ship.Cargo[2]==20); s.FindPlanet(2).OwnerId=2; s.Step();
-        Check(b.ReservedIncoming[2]==0 && b.Inventory[2]==0 && ship.Cargo[2]==20,"Captured port received cargo"); Wait(s,()=>ship.Cargo[2]==0); Check(a.Inventory[2]==80,"Return lost cargo"); SaveCodec.Validate(s.State);
+        Check(b.ReservedIncoming[2]==0 && b.Inventory[2]==0 && ship.Cargo[2]==20,"Captured port received cargo"); Wait(s,()=>ship.Cargo[2]==0 && ship.Rocket==null); Check(a.Inventory[2]==80,"Return lost cargo"); SaveCodec.Validate(s.State);
     }
     private static void Automatic()
     {

@@ -123,7 +123,7 @@ namespace PlanetOne.Core
             if (b.Kind == BuildingKind.Spaceport)
                 foreach (var yard in State.Ships)
                     if (!yard.Destroyed && yard.Kind == ShipKind.OrbitalYard && yard.OwnerId == BuildingOwner(p,b) && yard.TargetPlanetId == p.Id)
-                        for (int r=0;r<Definitions.ResourceCount;r++) desired[r]=Math.Max(desired[r], yard.ProductionKind>=0 && !yard.ProductionPaid ? Math.Max(0,Definitions.Ships[yard.ProductionKind].Cost[r]-yard.Cargo[r]) : r==3?8:0);
+                        for (int r=0;r<Definitions.ResourceCount;r++) desired[r]=Math.Max(desired[r], yard.ProductionKind>=0 && !yard.ProductionPaid ? Math.Max(0,Definitions.Ships[yard.ProductionKind].Cost[r]-yard.Cargo[r]-(yard.Rocket!=null && yard.Rocket.Loaded && yard.Rocket.Mission==RocketMission.Yard?yard.Rocket.Manifest[r]:0)) : r==3?8:0);
             for (int r = 0; r < Definitions.ResourceCount; r++) if (desired[r] > 0) PlanInput(p, b, r, desired[r]);
         }
         private bool Pay(PlanetState p, BuildingState b, int[] cost)
@@ -172,6 +172,7 @@ namespace PlanetOne.Core
             {
                 if (ship.Destroyed || ship.Consumed) continue;
                 if (ship.Kind == ShipKind.OrbitalYard || ship.TransportPhase != TransportPhase.Space) continue;
+                if (ship.Rocket != null) { MoveShip(ship, GetOrbitPosition(ship.Rocket.PlanetId)); continue; }
                 if (ship.Mining != null) { TickMining(ship); continue; }
                 if (ship.Freight == null && (ship.Kind == ShipKind.Freighter || ship.Kind == ShipKind.Salvager) && Total(ship.Cargo) > 0) RecoverCargo(ship);
                 if (ship.Freight == null && Total(ship.Cargo) == 0)
@@ -252,26 +253,15 @@ namespace PlanetOne.Core
             ship.Status = (collecting ? "Abholung: " : "Lieferung: ") + FindPlanet(port.PlanetId).Name + " / " + job.Amount + " " + Definitions.ResourceName(job.Resource);
             if (!arrived) return;
             if (!port.Operational) { ship.Status = "Hafentransfer pausiert: " + port.Status; return; }
-            if (!berths.Add(port.Id)) { ship.Status = "Wartet auf freien Hafenanschluss"; return; }
-            if (job.Phase == FreightPhase.Collect) { job.Phase = FreightPhase.Loading; job.Progress = 0; }
-            if (job.Phase == FreightPhase.Deliver) { job.Phase = FreightPhase.Unloading; job.Progress = 0; }
-            job.Progress += Definitions.TickSeconds;
-            if (job.Progress + 0.0000001 < job.Amount * Definitions.SpaceTransferSeconds) return;
-            int r = (int)job.Resource;
-            if (collecting)
-            {
-                source.Inventory[r] -= job.Amount; source.ReservedOutgoing[r] -= job.Amount; ship.Cargo[r] += job.Amount;
-                job.Phase = FreightPhase.Deliver; job.Progress = 0;ResetSpaceDestination(ship);
-            }
-            else
-            {
-                target.Inventory[r] += job.Amount; target.ReservedIncoming[r] -= job.Amount; ship.Cargo[r] -= job.Amount;
-                if(job.TreatyId>0) CreditTrade(job);
-                ship.Freight = null; ship.Order = ShipOrder.Guard; ship.TargetPlanetId = target.PlanetId; ship.Status = "Lieferung abgeschlossen";
-            }
+            if (PadBusy(port) || !berths.Add(port.Id)) { ship.Status = "Wartet auf freie Startrampe"; return; }
+            job.Phase = collecting ? FreightPhase.Loading : FreightPhase.Unloading;
+            job.Progress = 0;
+            StartRocket(ship,port,collecting ? RocketMission.Export : RocketMission.Import,RocketManifest((int)job.Resource,job.Amount));
         }
-        private void CancelFreight(ShipState ship)
+        private void CancelFreight(ShipState ship, bool carrierLost=false)
         {
+            bool launchedExport = ship.Rocket != null && ship.Rocket.Mission==RocketMission.Export && ship.Rocket.Loaded;
+            AbortRocket(ship,carrierLost);
             ResetSpaceDestination(ship);
             CancelMining(ship);
             var job = ship.Freight;
@@ -279,7 +269,7 @@ namespace PlanetOne.Core
             {
                 if(job.TreatyId>0){var treaty=State.Treaties.Find(t=>t.Id==job.TreatyId);if(treaty!=null)treaty.Reason="Lieferung unterbrochen; geladene Ware bleibt beim Lieferanten und kehrt physisch zurück";}
                 var source = FindBuilding(job.SourceId); var target = FindBuilding(job.TargetId); int r = (int)job.Resource;
-                if (source != null && job.Phase <= FreightPhase.Loading) source.ReservedOutgoing[r] -= job.Amount;
+                if (!launchedExport && source != null && job.Phase <= FreightPhase.Loading) source.ReservedOutgoing[r] -= job.Amount;
                 if (target != null) target.ReservedIncoming[r] -= job.Amount;
             }
             ship.Freight = null; ship.Order = ShipOrder.Hold; ship.Status = Total(ship.Cargo) > 0 ? "Fracht gesichert; sucht eigenen Rücknahmehafen" : "Auftrag abgebrochen";
@@ -301,7 +291,7 @@ namespace PlanetOne.Core
         public void DestroyShip(long shipId)
         {
             var ship = State.Ships.Find(s => s.Id == shipId); if (ship == null || ship.Destroyed || ship.Consumed) return;
-            CancelFreight(ship);
+            CancelFreight(ship,true);
             if (ship.TransportPhase == TransportPhase.Space && ship.X*ship.X + ship.Y*ship.Y >= CoronaRadius*CoronaRadius && Total(ship.Cargo) > 0)
                 ship.WreckCargo = (int[])ship.Cargo.Clone();
             for (int r = 0; r < Definitions.ResourceCount; r++) { State.SpaceLostTotals[r] += ship.Cargo[r]; ship.Cargo[r] = 0; }
@@ -313,7 +303,7 @@ namespace PlanetOne.Core
         }
         private void CancelPortWork(PlanetState p, BuildingState b)
         {
-            foreach (var ship in State.Ships) if (ship.Mining != null && ship.Mining.PortId == b.Id || ship.Freight != null && (ship.Freight.SourceId == b.Id || ship.Freight.TargetId == b.Id)) CancelFreight(ship);
+            foreach (var ship in State.Ships) if (ship.Rocket != null && ship.Rocket.PortId == b.Id || ship.Mining != null && ship.Mining.PortId == b.Id || ship.Freight != null && (ship.Freight.SourceId == b.Id || ship.Freight.TargetId == b.Id)) CancelFreight(ship);
             if (b.ShipBuildPaid && b.ShipBuildKind >= 0)
             {
                 var d = Definitions.Ships[b.ShipBuildKind];

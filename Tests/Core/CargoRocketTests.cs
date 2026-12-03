@@ -1,0 +1,91 @@
+using System;
+using System.IO;
+using PlanetOne.Core;
+
+internal static class CargoRocketTests
+{
+    internal static void Register(Action<string,Action> run)
+    {
+        run("Orbital rocket bundles mixed yard demand and transfers once after reload", Yard);
+        run("Cargo rocket reverses a loaded export and keeps the pad reserved", Recall);
+        run("Descending lander survives carrier loss and delivers its real cargo", Lander);
+        run("Manual rocket loads queue for one ramp without double spending", Queue);
+    }
+
+    private static void Check(bool condition,string message) { if(!condition)throw new Exception(message); }
+    private static void Wait(GameSimulation game,Func<bool> condition)
+    {
+        for(int i=0;i<1000 && !condition();i++)game.Step();
+        Check(condition(),"Flight did not reach the required state");
+    }
+    private static GameSimulation World(out BuildingState port)
+    {
+        var game=GameSimulation.CreateDefault();
+        port=InvasionFixture.AddBuilding(game,1,BuildingKind.Spaceport,9,5);
+        InvasionFixture.AddBuilding(game,1,BuildingKind.SolarPlant,7,5);
+        game.State.Factions[0].Research.Completed.Add(Technology.Transport);game.Step();return game;
+    }
+    private static void Yard()
+    {
+        BuildingState port;var game=World(out port);
+        var yard=InvasionFixture.AddShip(game,1,1,ShipKind.OrbitalYard);
+        port.Inventory=(int[])Definitions.Ships[(int)ShipKind.Corvette].Cost.Clone();
+        game.Enqueue(new SimCommand {Id=game.NextCommandId(),IssuerId=1,PlanetId=1,Kind=CommandKind.BuildWarship,ActorId=yard.Id,IntValue=(int)ShipKind.Corvette});
+        Wait(game,()=>yard.Rocket!=null);
+        var rocket=yard.Rocket;
+        Check(!rocket.Loaded && rocket.Manifest[0]==4 && rocket.Manifest[2]==20 && port.ReservedOutgoing[2]==20 &&
+            port.Inventory[2]==20 && yard.Cargo[2]==0,"Launch manifest not tied to real demand and stock");
+        Wait(game,()=>rocket.Loaded);
+        Check(rocket==yard.Rocket && port.Inventory[2]==0 && port.ReservedReturnSpace==24 && yard.Cargo[2]==0,"Cargo exists at two ends or teleported");
+        var reload=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        int ticks=rocket.Duration-rocket.Ticks;
+        game.Step(ticks);reload.Step(ticks);
+        Check(yard.Cargo[2]==20 && port.ReservedReturnSpace==0 && SaveCodec.ToJson(game.State)==SaveCodec.ToJson(reload.State),"Arrival depends on reload");
+    }
+    private static void Recall()
+    {
+        BuildingState port;var game=World(out port);
+        var ship=InvasionFixture.AddShip(game,1,1,ShipKind.LandingTransport);
+        port.Inventory[4]=11;
+        game.Enqueue(new SimCommand{Id=game.NextCommandId(),IssuerId=1,PlanetId=1,Kind=CommandKind.LoadShipSupplies,ActorId=ship.Id,TargetId=port.Id,IntValue=4,Amount=11});
+        Wait(game,()=>ship.Rocket!=null && ship.Rocket.Loaded);
+        game.Enqueue(new SimCommand{Id=game.NextCommandId(),IssuerId=1,PlanetId=1,Kind=CommandKind.CancelFreight,ActorId=ship.Id});
+        game.Step();Check(ship.Rocket.Mission==RocketMission.ReturnToPad && port.Inventory[4]==0 && ship.Cargo[4]==0,"Instant remote refund");
+        var invalid=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        invalid.State.Ships.Find(s=>s.Id==ship.Id).Rocket.Manifest[4]++;
+        bool rejected=false;try { SaveCodec.Validate(invalid.State); } catch(InvalidDataException) { rejected=true; }
+        Check(rejected,"Corrupt in-flight manifest accepted");
+        Wait(game,()=>ship.Rocket==null);Check(port.Inventory[4]==11 && port.ReservedReturnSpace==0 && ship.Cargo[4]==0,"Recall duplicated or lost the cargo");
+    }
+    private static void Lander()
+    {
+        BuildingState port;var game=World(out port);
+        var ship=InvasionFixture.AddShip(game,1,1,ShipKind.Freighter);ship.Cargo[4]=10;
+        Wait(game,()=>ship.Rocket!=null && ship.Rocket.Loaded);
+        Check(ship.Rocket.Descending && ship.Cargo[4]==0 && port.Inventory[4]==0 && port.ReservedIncoming[4]==10,"Lander skipped descent");
+        game.DestroyShip(ship.Id);
+        Check(ship.WreckCargo==null && ship.Rocket!=null && port.Inventory[4]==0,"Carrier loss took the departed lander with it");
+        var reload=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        Wait(reload,()=>reload.FindBuilding(port.Id).Inventory[4]==10);
+        Check(reload.State.SpaceLostTotals[4]==0 && reload.FindBuilding(port.Id).ReservedReturnSpace==0,"Descending inventory counted twice");
+        SaveCodec.Validate(reload.State);
+    }
+
+    private static void Queue()
+    {
+        BuildingState port;var game=World(out port);
+        port.Inventory[4]=13;
+        var first=InvasionFixture.AddShip(game,1,1,ShipKind.LandingTransport);
+        var second=InvasionFixture.AddShip(game,1,1,ShipKind.LandingTransport);
+        foreach(var ship in new[]{first,second})
+            game.Enqueue(new SimCommand {Id=game.NextCommandId(),IssuerId=1,PlanetId=1,Kind=CommandKind.LoadShipSupplies,
+                ActorId=ship.Id,TargetId=port.Id,IntValue=4,Amount=6});
+        game.Step();
+        Check(first.Rocket!=null && !first.Rocket.Waiting && second.Rocket!=null && second.Rocket.Waiting &&
+            port.ReservedOutgoing[4]==12 && port.Inventory[4]==13,"Request failed or two rockets occupied the ramp");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        Wait(game,()=>second.Cargo[4]==6);Wait(resumed,()=>resumed.State.Ships.Find(s=>s.Id==second.Id).Cargo[4]==6);
+        Check(first.Cargo[4]==6 && port.Inventory[4]==1 && port.ReservedOutgoing[4]==0 && port.ReservedReturnSpace==0 &&
+            SaveCodec.ToJson(game.State)==SaveCodec.ToJson(resumed.State),"Queue lost its cargo or loading order");
+    }
+}

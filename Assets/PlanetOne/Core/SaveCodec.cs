@@ -9,7 +9,7 @@ namespace PlanetOne.Core
     /// <summary>Portable JSON snapshot codec. File locations and atomic writes belong to the platform adapter.</summary>
     public static partial class SaveCodec
     {
-        public const int CurrentVersion = 17;
+        public const int CurrentVersion = 18;
         private const int MaximumJsonLength = 4 * 1024 * 1024;
 
         public static string ToJson(GameState state)
@@ -57,6 +57,11 @@ namespace PlanetOne.Core
                     {
                         state.Version=17;
                         if(state.LinkedSystem!=null && state.LinkedSystem.Version==16)state.LinkedSystem.Version=17;
+                    }
+                    if(state!=null && state.Version==17)
+                    {
+                        state.Version=18;
+                        if(state.LinkedSystem!=null && state.LinkedSystem.Version==17)state.LinkedSystem.Version=18;
                     }
                     if(state!=null && state.TimeScale==4)state.TimeScale=Definitions.MaximumGameSpeed;
                     if(state!=null&&state.Planets!=null)foreach(var planet in state.Planets)if(planet.Trails==null)planet.Trails=new List<GroundTrailState>();
@@ -129,7 +134,7 @@ namespace PlanetOne.Core
                 foreach (var flight in state.JumpFlights)
                     Require(flight != null && flight.Ship != null && !flight.Ship.Destroyed && !flight.Ship.Consumed &&
                         flight.Ship.Order==ShipOrder.Hold && flight.Ship.TransportPhase==TransportPhase.Space &&
-                        flight.Ship.Kind!=ShipKind.OrbitalYard && flight.Ship.Freight==null && flight.Ship.Mining==null &&
+                        flight.Ship.Kind!=ShipKind.OrbitalYard && flight.Ship.Freight==null && flight.Ship.Mining==null && flight.Ship.Rocket==null &&
                         flight.Departed>=0 && flight.Departed<=state.Tick, "Ungültiger Transitflug.");
             }
             foreach (var p in state.Planets)
@@ -273,7 +278,7 @@ namespace PlanetOne.Core
                     if (shipment.Phase == ShipmentPhase.InTransit || shipment.Phase == ShipmentPhase.Unloading)
                         expectedReturn[shipment.SourceId] += shipment.Amount;
                 }
-                AddSpaceReservations(state, p, expectedOutgoing, expectedIncoming);
+                AddSpaceReservations(state, p, expectedOutgoing, expectedIncoming, expectedReturn);
                 foreach (var b in p.Buildings)
                 {
                     Require(expectedReturn[b.Id] == b.ReservedReturnSpace, "Falsche Rücknahmereservierung.");

@@ -116,7 +116,9 @@ namespace PlanetOne.Runtime
             controller.OpenJumpConnection();yield return null;
             yield return Capture("m12-departure.png");Require(captureFailure==null,"Departure panel rendered");
             Require(controller.RequestSpaceOrder(CommandKind.JumpSystem,vessel.Id,value:(int)ResourceKind.Metal,amount:12),"Fleet controls submit a loaded jump");
-            controller.SetSimulationPaused(false);home.Step(20);controller.SetSimulationPaused(true);
+            controller.SetSimulationPaused(false);home.Step();
+            for(int i=0;i<500 && home.State.JumpFlights.Count==0;i++)home.Step();
+            home.Step(19);controller.SetSimulationPaused(true);
             controller.ViewLinkedSystem();yield return null;
             Require(controller.RenderedShipCount==0 && home.State.JumpFlights.Count==1,"Destination map keeps the travelling ship off its sensor display");
             yield return Capture("m12-transit.png");Require(captureFailure==null,"Transit manifest rendered");

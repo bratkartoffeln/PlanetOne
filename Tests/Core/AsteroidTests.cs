@@ -38,7 +38,7 @@ internal static class AsteroidTests
     private static void Wait(GameSimulation s,Func<bool> done,int ticks=4000)
     {for(int i=0;i<ticks && !done();i++)s.Step();Check(done(),"Timeout: "+Freighter(s).Status);}
     private static int Ore(GameSimulation s)
-    {return s.State.Ships.Sum(v=>v.Cargo[1])+s.State.SpaceLostTotals[1]+s.State.Planets.Sum((PlanetState p)=>p.Buildings.Sum((BuildingState b)=>b.Inventory[1])+p.Shipments.Where(v=>v.Resource==ResourceKind.Ore && v.Phase!=ShipmentPhase.Loading).Sum(v=>v.Amount)+p.ConsumedTotals[1]+p.LostTotals[1]-p.ProducedTotals[1]);}
+    {return s.State.Ships.Sum(v=>v.Cargo[1]+(v.Rocket!=null && v.Rocket.Loaded?v.Rocket.Manifest[1]:0))+s.State.SpaceLostTotals[1]+s.State.Planets.Sum((PlanetState p)=>p.Buildings.Sum((BuildingState b)=>b.Inventory[1])+p.Shipments.Where(v=>v.Resource==ResourceKind.Ore && v.Phase!=ShipmentPhase.Loading).Sum(v=>v.Amount)+p.ConsumedTotals[1]+p.LostTotals[1]-p.ProducedTotals[1]);}
     private static void Generation()
     {
         int present=0,absent=0;

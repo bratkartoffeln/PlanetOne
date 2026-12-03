@@ -251,7 +251,9 @@ internal static class SpaceTrafficTests
         for(int i=0;i<100;i++)CheckedStep(s);
         Check(s.AtPlanetDock(carrier,1) && Dist(carrier,yard)>.7,"Separated ship never became docked");
         long command=s.NextCommandId();s.Enqueue(new SimCommand{Id=command,IssuerId=1,Kind=CommandKind.LoadShipSupplies,ActorId=carrier.Id,TargetId=port.Id,PlanetId=1,IntValue=2,Amount=3});
-        CheckedStep(s);Check(s.State.CommandResults.Find(r=>r.CommandId==command).Success && carrier.Cargo[2]==3,"Valid offset dock could not load real cargo");
+        CheckedStep(s);Check(s.State.CommandResults.Find(r=>r.CommandId==command).Success && carrier.Rocket!=null,"Rampe nahm die Ladung nicht an");
+        for(int i=0;i<200 && carrier.Rocket!=null;i++)CheckedStep(s);
+        Check(carrier.Cargo[2]==3,"Valid offset dock could not load real cargo");
         var view=new AiObservation{FactionId=1,Tick=40,Research=new ResearchState()};view.Research.Completed.Add(Technology.Transport);
         var neutral=new AiWorld{Id=3,OwnerId=0,Current=true,X=80,Y=80};view.Worlds.Add(neutral);
         var colony=new ShipState{Id=999,OwnerId=1,Kind=ShipKind.ColonyShip,X=80.8,Y=80,TrafficGoalSet=true,TrafficAnchorX=80,TrafficAnchorY=80,TrafficOffsetX=.8};view.Ships.Add(colony);
