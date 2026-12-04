@@ -11,23 +11,28 @@ namespace PlanetOne.Runtime
             public SimCommand Command;
             public long Tick, Sequence;
             public bool Attack, Space;
+            public List<SimPoint> Forecast;
+            public List<SimPoint> Updating;
+            public IEnumerator<SimPoint> Samples;
+            public long ForecastTick;
         }
         private readonly Dictionary<long,OrderArrow> orderArrows=new Dictionary<long,OrderArrow>();
         private readonly List<long> expiredOrderArrows=new List<long>();
         private GameSimulation arrowSimulation;
+        private int nextForecastShip;
         public int ActiveOrderArrowCount {get{return orderArrows.Count;}}
         internal int VisibleOrderArrowCount {get;private set;}
 
         private void TrackOrderArrow(SimCommand command)
         {
             if(arrowSimulation!=simulation){orderArrows.Clear();arrowSimulation=simulation;}
-            bool space=command.Kind==CommandKind.MoveShipPosition||command.Kind==CommandKind.AttackShip;
+            bool space=command.Kind==CommandKind.MoveShipPosition||command.Kind==CommandKind.AttackShip || command.Kind==CommandKind.FlyShip || command.Kind==CommandKind.GuardPlanet;
             bool ground=command.Kind==CommandKind.MoveUnit||command.Kind==CommandKind.AttackTarget||command.Kind==CommandKind.AttackPosition;
             if(command.ActorId==0)return;
             orderArrows.Remove(command.ActorId);
             if(!space&&!ground)return;
             orderArrows[command.ActorId]=new OrderArrow{Command=command,Space=space,
-                Attack=command.Kind!=CommandKind.MoveUnit&&command.Kind!=CommandKind.MoveShipPosition,
+                Attack=command.Kind==CommandKind.AttackTarget || command.Kind==CommandKind.AttackPosition || command.Kind==CommandKind.AttackShip,
                 Tick=simulation.State.Tick,Sequence=simulation.CombatPresentationSequence};
         }
 
@@ -35,6 +40,7 @@ namespace PlanetOne.Runtime
         {
             VisibleOrderArrowCount=0;
             if(arrowSimulation!=simulation){orderArrows.Clear();arrowSimulation=simulation;return;}
+            if(openPlanetId==0 && Event.current.type==EventType.Repaint)AdvanceForecasts();
             expiredOrderArrows.Clear();
             foreach(var entry in orderArrows)
             {
@@ -45,7 +51,9 @@ namespace PlanetOne.Runtime
                 {
                     var ship=simulation.State.Ships.Find(s=>s.Id==entry.Key&&!s.Destroyed&&!s.Consumed);
                     if(ship==null){expiredOrderArrows.Add(entry.Key);continue;}
-                    active=arrow.Attack?ship.Order==ShipOrder.Attack&&ship.CombatTargetId==command.TargetId:ship.Order==ShipOrder.MovePosition;
+                    bool orbit=command.Kind==CommandKind.FlyShip || command.Kind==CommandKind.GuardPlanet;
+                    active=arrow.Attack?ship.Order==ShipOrder.Attack&&ship.CombatTargetId==command.TargetId:
+                        orbit?ship.TargetPlanetId==command.PlanetId && (ship.Order==ShipOrder.Fly || ship.Order==ShipOrder.Guard && !simulation.AtPlanetDock(ship,command.PlanetId)):ship.Order==ShipOrder.MovePosition;
                     start=SpacePosition(ship.X,ship.Y,ShipDisplayHeight);end=SpacePosition(command.X,command.Y,ShipDisplayHeight);
                     if(arrow.Attack)
                     {
@@ -82,27 +90,103 @@ namespace PlanetOne.Runtime
                 VisibleOrderArrowCount++;
                 Transform view;
                 if((arrow.Space?shipViews:unitViews).TryGetValue(entry.Key,out view)&&view!=null)start=view.position+Vector3.up*.15f;
-                DrawBallisticOrderArrow(start,end,arrow.Attack?new Color(1,.16f,.12f,.3f):new Color(.2f,1,.38f,.28f),scale,arrow.Space);
+                var color=arrow.Attack?new Color(1,.16f,.12f,.3f):new Color(.2f,1,.38f,.28f);
+                if(arrow.Space)
+                {
+                    if(Event.current.type!=EventType.Repaint)continue;
+                    var path=arrow.Forecast??arrow.Updating;
+                    DrawForecast(start,path,color,scale,arrow.Forecast!=null);
+                    if(arrow.Attack && arrow.Forecast!=null && arrow.Forecast.Count<2)
+                    {
+                        var aim=WorldScreen(end);
+                        if(IsWorldPoint(aim))DrawTargetBrackets(new Rect(aim.x/scale-8,(Screen.height-aim.y)/scale-8,16,16),color);
+                    }
+                }
+                else DrawBallisticOrderArrow(start,end,color,scale);
             }
             foreach(long id in expiredOrderArrows)orderArrows.Remove(id);
         }
 
-        private void DrawBallisticOrderArrow(Vector3 from,Vector3 to,Color color,float scale,bool straight=false)
+        private void AdvanceForecasts()
         {
-            float height=straight?0:Mathf.Clamp(Vector3.Distance(from,to)*.22f,.65f,8);
+            if(selectedShips.Count==0 || orderArrows.Count==0)return;
+            // Round-robin work in small chunks so a fleet order never spends a whole
+            // render frame computing hundreds of seconds of future orbital positions.
+            long until=System.Diagnostics.Stopwatch.GetTimestamp()+System.Diagnostics.Stopwatch.Frequency/500;
+            int idle=0;
+            do
+            {
+                if(nextForecastShip>=selectedShips.Count)nextForecastShip=0;
+                long id=selectedShips[nextForecastShip++];
+                if(!orderArrows.TryGetValue(id,out var arrow) || !arrow.Space ||
+                    arrow.Samples==null && arrow.Forecast!=null && simulation.State.Tick-arrow.ForecastTick<10)
+                {idle++;continue;}
+                if(arrow.Samples==null)
+                {
+                    var ship=simulation.State.Ships.Find(s=>s.Id==id);
+                    arrow.Updating=new List<SimPoint>();
+                    arrow.Samples=simulation.PredictFlight(ship,arrow.Command,PlayerFactionId).GetEnumerator();
+                }
+                for(int i=0;i<4;i++)
+                {
+                    if(!arrow.Samples.MoveNext())
+                    {
+                        arrow.Samples.Dispose();arrow.Samples=null;
+                        arrow.Forecast=arrow.Updating;arrow.Updating=null;arrow.ForecastTick=simulation.State.Tick;break;
+                    }
+                    var point=arrow.Samples.Current;
+                    var path=arrow.Updating;
+                    if(path.Count==0 || System.Math.Abs(path[path.Count-1].X-point.X)+System.Math.Abs(path[path.Count-1].Y-point.Y)>.00001)path.Add(point);
+                }
+                idle=0;
+            }while(idle<selectedShips.Count && System.Diagnostics.Stopwatch.GetTimestamp()<until);
+        }
+
+        private void DrawForecast(Vector3 start,List<SimPoint> path,Color color,float scale,bool complete)
+        {
+            if(path==null || path.Count<2)return;
+            int nearest=0;
+            float best=float.MaxValue;
+            for(int i=0;i<path.Count;i++)
+            {
+                var point=SpacePosition(path[i].X,path[i].Y,ShipDisplayHeight);
+                float d=(point-start).sqrMagnitude;
+                if(d<best){nearest=i;best=d;}else break;
+            }
+            var previous=WorldScreen(start);
+            for(int i=nearest+1;i<path.Count;i++)
+            {
+                var next=WorldScreen(SpacePosition(path[i].X,path[i].Y,ShipDisplayHeight));
+                var a=new Vector2(previous.x,Screen.height-previous.y)/scale;
+                var b=new Vector2(next.x,Screen.height-next.y)/scale;
+                if(IsWorldPoint(previous) && IsWorldPoint(next))
+                {
+                    DrawMapLine(a,b,color,3/scale);
+                    if(complete && i==path.Count-1)DrawArrowHead(b,(b-a).normalized,color,scale);
+                }
+                previous=next;
+            }
+        }
+        private void DrawArrowHead(Vector2 previous,Vector2 direction,Color color,float scale)
+        {
+            var side=new Vector2(-direction.y,direction.x);
+            DrawMapLine(previous,previous-direction*14/scale+side*7/scale,color,4/scale);
+            DrawMapLine(previous,previous-direction*14/scale-side*7/scale,color,4/scale);
+        }
+        private void DrawBallisticOrderArrow(Vector3 from,Vector3 to,Color color,float scale)
+        {
+            float height=Mathf.Clamp(Vector3.Distance(from,to)*.22f,.65f,8);
             Vector2 previous=Vector2.zero,last=Vector2.zero;bool previousVisible=false;
             for(int i=0;i<=40;i++)
             {
                 float t=i/40f;var world=Vector3.Lerp(from,to,t)+Vector3.up*(4*height*t*(1-t));
-                var screen=sceneCamera.WorldToScreenPoint(world);var point=new Vector2(screen.x/scale,(Screen.height-screen.y)/scale);
+                var screen=WorldScreen(world);var point=new Vector2(screen.x/scale,(Screen.height-screen.y)/scale);
                 bool visible=screen.z>0&&IsWorldPoint(screen);
                 if(i>0&&visible&&previousVisible)DrawMapLine(previous,point,color,3/scale);
                 last=previous;previous=point;previousVisible=visible;
             }
             if(!previousVisible)return;
-            var direction=(previous-last).normalized;var side=new Vector2(-direction.y,direction.x);
-            DrawMapLine(previous,previous-direction*14/scale+side*7/scale,color,4/scale);
-            DrawMapLine(previous,previous-direction*14/scale-side*7/scale,color,4/scale);
+            DrawArrowHead(previous,(previous-last).normalized,color,scale);
         }
     }
 }

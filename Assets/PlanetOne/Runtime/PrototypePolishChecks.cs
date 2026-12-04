@@ -92,6 +92,7 @@ namespace PlanetOne.Runtime
             var directOrders=RunDirectOrderChecks();while(directOrders.MoveNext())yield return directOrders.Current;
             var orderArrows=RunOrderArrowChecks();while(orderArrows.MoveNext())yield return orderArrows.Current;
             var focus=RunPlanetFocusChecks();while(focus.MoveNext())yield return focus.Current;
+            var flights=RunFlightVisibilityChecks();while(flights.MoveNext())yield return flights.Current;
         }
     }
 }
