@@ -53,9 +53,10 @@ namespace PlanetOne.Runtime
             int shape=0;var planet=simulation.FindPlanet(openPlanetId);
             if(kind<0)for(int i=0;i<6;i++)
             {var cell=HexGrid.Neighbor(x,y,i);if(cell.X>=0&&cell.Y>=0&&cell.X<planet.Width&&cell.Y<planet.Height&&planet.Roads[cell.Y*planet.Width+cell.X])shape|=1<<i;}
-            bool wall=kind>=0&&IsFortification((BuildingKind)kind);
-            if(wall)shape=WallShape(planet,x,y,PlayerFactionId);
-            bool rebuild=placementModel==null || placementModelKind!=kind || (kind<0||wall)&&(placementModelX!=x||placementModelY!=y||placementRoadShape!=shape);
+            bool wall=kind>=0&&HasWallLinks((BuildingKind)kind);
+            if(wall)shape=WallShape(planet,x,y,PlayerFactionId,!Definitions.IsTower((BuildingKind)kind));
+            bool moved=placementModelX!=x || placementModelY!=y;
+            bool rebuild=placementModel==null || placementModelKind!=kind || (kind<0||wall)&&(moved||placementRoadShape!=shape);
             if(rebuild)
             {
                 if(placementModel!=null){placementModel.gameObject.SetActive(false);Destroy(placementModel.gameObject);}
@@ -63,21 +64,26 @@ namespace PlanetOne.Runtime
                 {
                     placementModel=new GameObject("Gebäudevorschau").transform;placementModel.SetParent(ghost,false);
                     if(AtmosphereSurface)BuildFloatingPlatform(placementModel);
-                    if(wall)BuildConnectedWall(placementModel,(BuildingKind)kind,x,y,PlayerFactionId);
-                    else PopulateBuildingModel(placementModel,(BuildingKind)kind);
+                    if(!IsFortification((BuildingKind)kind))PopulateBuildingModel(placementModel,(BuildingKind)kind);
+                    if(wall)
+                    {
+                        var mount=ColonyGroup(placementModel,"Maueranschluss",Vector3.zero);
+                        BuildConnectedWall(mount,(BuildingKind)kind,x,y,PlayerFactionId);
+                    }
                 }
                 else {placementModel=BuildPreviewRoadMesh(x,y);placementModel.SetParent(ghost,false);}
                 foreach(var collider in placementModel.GetComponentsInChildren<Collider>()){collider.enabled=false;Destroy(collider);}
                 foreach(var renderer in placementModel.GetComponentsInChildren<Renderer>())
                 {renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;}
+                if(kind>=0)BindColonyModel(placementModel,false,true);
                 placementModelKind=kind;placementModelX=x;placementModelY=y;placementRoadShape=shape;
             }
             placementModel.gameObject.SetActive(true);
-            if(kind>=0)
+            if(kind>=0 && (rebuild || moved))
             {
-                var at=SurfacePosition(x,0,y);float ground=at.y;
-                for(int i=0;i<6;i++){var corner=at+HexCorner(i,.89f);ground=Mathf.Max(ground,ReliefHeight(corner.x,corner.z));}
-                placementModel.localPosition=new Vector3(at.x,ground+.015f,at.z);
+                SeatBuilding(placementModel,(BuildingKind)kind,x,y,false);
+                if(wall)placementModel.Find("Maueranschluss").localPosition=Vector3.up*(SurfacePosition(x,0,y).y-placementModel.localPosition.y);
+                placementModelX=x;placementModelY=y;
             }
             if(validPlacementMaterial==null)
             {

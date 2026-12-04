@@ -181,7 +181,7 @@ Die lokale Umsetzung verwendet `DeliveryOrder` für vorgemerkte Lieferungen und 
 - Ein erobertes Ziel löst Neubewertung von Eigentum, Handelsrechten und Lieferung aus. Fracht wird nicht automatisch an den neuen Feind verschenkt.
 - Periodische Integritätsprüfungen erkennen negative Bestände, Überbuchung, doppelte UnitIds und verwaiste Reservierungen.
 
-Zerstörte Fracht wird in der ersten Version als Verlust erfasst. Bergung ist eine spätere Funktion. Warenerhaltung gilt unter Berücksichtigung expliziter Quellen (Förderung, Produktion, Szenariostart) und Senken (Verbrauch, Bau, Zerstörung).
+Die Verlustbilanz des Systems enthält auch die noch ungeborgene Wrackladung. Das zerstörte Schiff behält Position und Kennung. Sein separates Wrackmanifest enthält ausschließlich erhaltene Frachtcontainer. Ein Bergungsauftrag reserviert über die Wrackkennung, Warenart und Menge zugleich Ladung und Zielkapazität. Erst beim tatsächlichen Verladen vermindern sich Wrackmanifest und Verlustbilanz um dieselbe Menge. Die anschließende Lieferung benutzt die reguläre Hafenentladung. Schema 17 speichert Manifest, Auftrag und Ladefortschritt. Beim Laden älterer Spielstände bleiben historische Verluste endgültig. Warenerhaltung gilt unter Berücksichtigung expliziter Quellen (Förderung, Produktion, Szenariostart) und Senken (Verbrauch, Bau, Zerstörung).
 
 ## Navigation und wechselnde Ansichten
 

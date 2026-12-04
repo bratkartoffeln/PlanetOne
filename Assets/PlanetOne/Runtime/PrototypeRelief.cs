@@ -20,19 +20,91 @@ namespace PlanetOne.Runtime
         {
             var p=simulation.FindPlanet(openPlanetId);if(p==null)return 0;
             if(PlanetEnvironment.Airborne(p))return 3;
+            if(p.Kind==PlanetKind.Ocean)return OceanRelief(p,x,z);
             float warp=(Mathf.PerlinNoise(x*.035f+p.Id,z*.038f+21)-.5f)*5;
             float broad=Mathf.PerlinNoise((x+warp)*.046f+p.Id*13,(z-warp)*.043f+7);
             float detail=Mathf.PerlinNoise(x*.13f+17,z*.12f+p.Id);
             float folded=(Mathf.Sin((x+warp)*.36f+z*.13f)+1)*.5f;
             float ridge=Mathf.SmoothStep(0,1,Mathf.PerlinNoise(x*.034f+37+p.Id,z*.04f+19));
             ridge=ridge*ridge*2.6f;
-            if(p.Kind==PlanetKind.Ocean)return (float)PlanetEnvironment.OceanHeight(x,z);
-            if(p.Kind==PlanetKind.Desert)return .12f+broad*.35f+folded*.25f+ridge*.7f+detail*.06f;
+            if(p.Kind==PlanetKind.Desert)
+            {
+                float row=z/(float)HexGrid.RowHeight;
+                float outer=Mathf.SmoothStep(0,1,Mathf.Max(x-16,row-12)*.5f);
+                float fromBed=Mathf.Abs((float)PlanetEnvironment.RockBelt(p,simulation.State.Seed,x,row));
+                float canyon=outer*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.07f,.32f,fromBed)));
+                return .30f+broad*.42f+folded*.35f+ridge*.73f+detail*.08f-2.25f*canyon;
+            }
             if(p.Kind==PlanetKind.Ice)return .2f+broad*.5f+ridge*1.45f+detail*.08f;
             if(p.Kind==PlanetKind.Temperate)return .08f+broad*.7f+ridge*.75f+detail*.07f;
             return .1f+broad*.3f+ridge*1.35f+detail*.13f;
         }
+        private float[] islandHeights;
+        private float OceanRelief(PlanetState planet,float x,float z)
+        {
+            // Interpolate heights of the actual saved land/water cells. A historic sea
+            // stays navigationally consistent even when a new map has more islands.
+            if(islandHeights==null || planet!=surfacePlanet)return (float)PlanetEnvironment.OceanHeight(planet,x,z);
+            float row=z/RowHeight;int y=Mathf.FloorToInt(row);
+            float v=row-y,shift=x-(y&1)*.5f;int a=Mathf.FloorToInt(shift);float u=shift-a;
+            float Height(int xx,int yy)=>islandHeights[Mathf.Clamp(yy,0,planet.Height-1)*planet.Width+((xx%planet.Width)+planet.Width)%planet.Width];
+            int top=a+(y&1);
+            if(u<v*.5f)return (1-v)*Height(a,y)+(v*.5f-u)*Height(top-1,y+1)+(v*.5f+u)*Height(top,y+1);
+            if(u>1-v*.5f)return (1-v)*Height(a+1,y)+(u-1+v*.5f)*Height(top+1,y+1)+(1-u+v*.5f)*Height(top,y+1);
+            return (1-u-v*.5f)*Height(a,y)+(u-v*.5f)*Height(a+1,y)+v*Height(top,y+1);
+        }
+
         private float ReliefHeight(float x,float z)
+        {
+            float height=ChartReliefHeight(x,z);
+            var p=surfacePlanet;
+            if(p==null || PlanetEnvironment.Airborne(p) || x>.99f && x<p.Width-1 && z>RowHeight && z<(p.Height-2)*RowHeight)return height;
+            // Keep the cell centers (and the ocean islands used by navigation)
+            // intact. Only the half-cell leading to a joined edge shares its height.
+            var cell=HexGrid.FromWorld(x,z);
+            float seam=p.Kind==PlanetKind.Ocean?-.4f:p.Kind==PlanetKind.Ice?.85f:.6f;
+            if(cell.X<0 || cell.Y<0 || cell.X>=p.Width || cell.Y>=p.Height)return seam;
+            var center=HexGrid.ToWorld(cell.X,cell.Y);
+            float dist=.5f;
+            for(int d=0;d<6;d++)
+            {
+                var other=HexGrid.Neighbor(cell.X,cell.Y,d);
+                if(other.X>=0 && other.Y>=0 && other.X<p.Width && other.Y<p.Height)continue;
+                var next=HexGrid.ToWorld(other.X,other.Y);
+                dist=Mathf.Min(dist,.5f-(float)((x-center.X)*(next.X-center.X)+(z-center.Y)*(next.Y-center.Y)));
+            }
+            return Mathf.Lerp(seam,height,Mathf.SmoothStep(0,1,Mathf.Clamp01(dist/.45f)));
+        }
+        // Probe the corners of the undistorted platform in physical space. At a chart
+        // seam these contacts can land on triangles from the neighbouring hemisphere.
+        private void SeatBuilding(Transform root,BuildingKind kind,int x,int y,bool buildPiers)
+        {
+            Vector3 at=SurfacePosition(x,0,y);
+            root.localPosition=at;
+            if(IsFortification(kind) || AtmosphereSurface)return;
+            var frame=ColonyModelFrame(at,Quaternion.identity,false,false);
+            Vector3 up=frame.MultiplyVector(Vector3.up),radial=GlobeNormal(surfacePlanet,at.x,at.z/RowHeight);
+            float slope=Vector3.Dot(radial,up);
+            float Contact(Vector3 foot)
+            {
+                const float reach=3;
+                var ray=new Ray(foot+up*reach,-up);
+                return SurfaceHit(ray,out var hit) && hit.distance<2*reach?reach-hit.distance:0;
+            }
+            float rise=0;
+            for(int i=0;i<6;i++)rise=Mathf.Max(rise,Contact(frame.MultiplyPoint3x4(at+HexCorner(i,.89f))));
+            float lift=(rise+.015f)/slope;
+            root.localPosition=at+Vector3.up*lift;
+            if(!buildPiers)return;
+            for(int i=0;i<6;i++)
+            {
+                var foot=HexCorner(i,.79f);
+                float depth=-Contact(frame.MultiplyPoint3x4(at+foot)+radial*lift);
+                if(depth>.05f)Rod(root,"Fundamentstütze",foot-Vector3.up*depth,foot+Vector3.up*.04f,.10f,Steel);
+            }
+        }
+
+        private float ChartReliefHeight(float x,float z)
         {
             float sx=Mathf.Floor(x/ReliefStep)*ReliefStep,sz=Mathf.Floor(z/ReliefStep)*ReliefStep;
             float u=(x-sx)/ReliefStep,v=(z-sz)/ReliefStep;
@@ -57,33 +129,30 @@ namespace PlanetOne.Runtime
         private IEnumerator BuildReliefSteps(PlanetState planet)
         {
             reliefSamplePlanet=null;reliefHeightSamples=null;
-            const int padding=ReliefPadding;
-            int columns=(planet.Width+padding*2)*4,rows=(planet.Height+padding*2)*4;
-            var vertices=new Vector3[(columns+1)*(rows+1)];var triangles=new int[columns*rows*6];
-            var samples=new float[vertices.Length];
+            surfacePlanet=planet;globeRadius=planet.Width*.25f;
+            islandHeights=null;
+            if(planet.Kind==PlanetKind.Ocean)
+            {
+                islandHeights=new float[planet.Width*planet.Height];
+                for(int i=0;i<islandHeights.Length;i++)
+                {
+                    int y=i/planet.Width;
+                    float h=(float)PlanetEnvironment.OceanHeight(planet,i%planet.Width+(y&1)*.5f,y*RowHeight);
+                    islandHeights[i]=planet.Terrain[i]==4?Mathf.Min(-.18f,h):Mathf.Max(.20f,h);
+                }
+            }
+            int columns=(planet.Width+ReliefPadding*2)*4,rows=(planet.Height+ReliefPadding*2)*4;
+            var samples=new float[(columns+1)*(rows+1)];
             for(int z=0;z<=rows;z++)
             {
-                for(int x=0;x<=columns;x++)
-                {float wx=x*ReliefStep-padding,wz=z*ReliefStep-padding,height=ReliefSample(wx,wz);int index=z*(columns+1)+x;vertices[index]=new Vector3(wx,height,wz);samples[index]=height;}
+                for(int x=0;x<=columns;x++)samples[z*(columns+1)+x]=ReliefSample(x*ReliefStep-ReliefPadding,z*ReliefStep-ReliefPadding);
                 if((z+1)%8==0)yield return null;
             }
             reliefHeightSamples=samples;reliefSamplePlanet=planet;reliefSampleKind=planet.Kind;reliefSamplePlanetId=planet.Id;
             reliefSampleWidth=planet.Width;reliefSampleHeight=planet.Height;reliefSampleColumns=columns;reliefSampleRows=rows;
-            int n=0;for(int z=0;z<rows;z++)
-            {
-                for(int x=0;x<columns;x++)
-                {int a=z*(columns+1)+x,b=a+1,c=a+columns+1,d=c+1;triangles[n++]=a;triangles[n++]=c;triangles[n++]=b;triangles[n++]=b;triangles[n++]=c;triangles[n++]=d;}
-                if((z+1)%16==0)yield return null;
-            }
-            reliefMesh=new Mesh{name="Berge und Täler",indexFormat=UnityEngine.Rendering.IndexFormat.UInt32};reliefMesh.vertices=vertices;reliefMesh.triangles=triangles;reliefMesh.RecalculateNormals();reliefMesh.RecalculateBounds();
-            var terrain=new GameObject("Durchgehendes Relief");terrain.transform.SetParent(surfaceRoot,false);
-            terrain.AddComponent<MeshFilter>().sharedMesh=reliefMesh;
-            var terrainRenderer=terrain.AddComponent<MeshRenderer>();terrainRenderer.sharedMaterial=BiomeMaterial(planet.Kind);
-            ConfigureEdgeFog(terrainRenderer.sharedMaterial,planet);
-            terrainRenderer.enabled=!PlanetEnvironment.Airborne(planet);
-            reliefCollider=terrain.AddComponent<MeshCollider>();reliefCollider.sharedMesh=reliefMesh;
-            if(planet.Kind==PlanetKind.Ocean || PlanetEnvironment.Airborne(planet))BuildEnvironmentLayer(planet,vertices,triangles);
-            yield return null;
+            var surface=BuildPlanetTerrain(planet);while(surface.MoveNext())yield return null;
+            CreateSurfaceAtmosphere(planet);
+            UpdateCamera();
             if(reliefMap!=null)Destroy(reliefMap);
             reliefMap=new Texture2D(96,80,TextureFormat.RGB24,false){name="Kolonieradar",filterMode=FilterMode.Bilinear};
             for(int y=0;y<80;y++)
@@ -91,47 +160,12 @@ namespace PlanetOne.Runtime
                 for(int x=0;x<96;x++)
                 {
                     float wx=x/95f*planet.Width,wz=y/79f*planet.Height*0.866f;
-                    float h=ReliefSample(wx,wz),slope=ReliefSample(wx+0.2f,wz)-h;
+                    float h=ReliefHeight(wx,wz),slope=ReliefHeight(wx+0.2f,wz)-h;
                     reliefMap.SetPixel(x,y,BiomeRadarColor(planet.Kind,h,slope));
                 }
                 if((y+1)%16==0)yield return null;
             }
             reliefMap.Apply();
-            yield return null;
-            for(int y=0;y<planet.Height;y++)for(int x=0;x<planet.Width;x++)
-            {
-                var center=SurfacePosition(x,0,y);var outline=MakeHexOutline("Wabengrenze",surfaceRoot,new Color(.23f,.30f,.27f),0.006f).GetComponent<LineRenderer>();
-                outline.positionCount=24;
-                outline.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;outline.receiveShadows=false;
-                for(int j=0;j<24;j++)
-                {
-                    Vector3 point=center+Vector3.Lerp(HexCorner(j/4,1),HexCorner((j/4+1)%6,1),(j%4)/4f);
-                    point.y=ReliefHeight(point.x,point.z)+0.025f;outline.SetPosition(j,point);
-                }
-                outline.gameObject.AddComponent<ReliefGridVisibility>();
-                if((y*planet.Width+x+1)%32==0)yield return null;
-            }
-            if(PlanetEnvironment.Airborne(planet)){Physics.SyncTransforms();yield break;}
-            var random=new System.Random(planet.Id*727+81);
-            for(int i=0;i<240;i++)
-            {
-                if(i>0&&i%16==0)yield return null;
-                float x=(float)random.NextDouble()*(planet.Width+14)-7,z=(float)random.NextDouble()*(planet.Height+10)-5;
-                if(x>-0.7f && x<planet.Width && z>-0.6f && z<planet.Height*0.866f)continue;
-                if(planet.Kind==PlanetKind.Ocean && ReliefHeight(x,z)<.15f)continue;
-                float size=.4f+(float)random.NextDouble()*1.55f;
-                float outside=Vector2.Distance(new Vector2(x,z),new Vector2(Mathf.Clamp(x,0,planet.Width),Mathf.Clamp(z,0,planet.Height*(float)HexGrid.RowHeight)));
-                size*=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,5,outside));
-                if(size<.1f)continue;
-                if(planet.Kind==PlanetKind.Temperate || planet.Kind==PlanetKind.Ocean)
-                {
-                    float woodland=Mathf.PerlinNoise(x*.18f+planet.Id,z*.18f+12);
-                    if(woodland>.4f)BuildTree(surfaceRoot,new Vector3(x,ReliefHeight(x,z),z),size*.67f,i);
-                    else if(i%3==0)BuildShrub(surfaceRoot,new Vector3(x,ReliefHeight(x,z),z),size*.45f,i);
-                }
-                else Rock(surfaceRoot,new Vector3(x,ReliefHeight(x,z)+size*.09f,z),new Vector3(size,size*.58f,size*1.2f),i);
-            }
-
             yield return null;
             Physics.SyncTransforms();
         }
@@ -169,12 +203,6 @@ namespace PlanetOne.Runtime
                 if(i<8){int n=start+i*2;indices.AddRange(new[]{n,n+2,n+1,n+1,n+2,n+3});}
             }
         }
-    }
-    public sealed class ReliefGridVisibility:MonoBehaviour
-    {
-        private LineRenderer line;
-        private void Awake(){line=GetComponent<LineRenderer>();}
-        private void Update(){line.enabled=Shader.GetGlobalFloat("_PlanetOneGrid")>0.5f;}
     }
     public sealed class OwnedSurfaceMesh:MonoBehaviour
     {

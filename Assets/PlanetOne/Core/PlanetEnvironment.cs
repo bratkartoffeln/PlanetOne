@@ -46,7 +46,21 @@ namespace PlanetOne.Core
         public static double RotationSeconds(PlanetKind kind)
         {return kind==PlanetKind.GasGiant?240:kind==PlanetKind.Rocky?1200:kind==PlanetKind.Desert?900:600;}
         public static bool AllowsBuilding(PlanetKind world,BuildingKind kind)
-        {return world!=PlanetKind.GasGiant || (kind!=BuildingKind.Mine && kind!=BuildingKind.CrystalMine && kind!=BuildingKind.Wall && kind!=BuildingKind.Gate);}
+        {
+            if(kind==BuildingKind.GasExtractor)return world==PlanetKind.GasGiant;
+            return world!=PlanetKind.GasGiant || (kind!=BuildingKind.Mine && kind!=BuildingKind.CrystalMine && kind!=BuildingKind.Wall && kind!=BuildingKind.Gate);
+        }
+        // Recoverable gas in the colony's operating band, measured in freight units.
+        public static int InitialHydrogen(int seed,PlanetState planet)
+        {return Airborne(planet)?1600+2*(int)(unchecked((uint)(seed+planet.Id*191))%401):0;}
+        public static double RockBelt(PlanetState p,int seed,double wx,double row)
+        {
+            double offset=(seed%997)*.017+p.Id;
+            double lon=wx*2*Math.PI/p.Width,lat=((row+.5)/p.Height-.5)*Math.PI;
+            double a=Math.Cos(lat)*Math.Cos(lon),b=Math.Sin(lat),c=Math.Cos(lat)*Math.Sin(lon);
+            return Math.Sin(a*8+c*3+offset)+.56*Math.Sin(b*11-c*6+offset);
+        }
+
         public static bool BlocksGround(int terrain) { return terrain==1 || terrain==4; }
 
         // One hex per segment preserves the existing capacity, speed, return trip and recovery accounting.
@@ -54,6 +68,24 @@ namespace PlanetOne.Core
         public static List<GridCell> AirPath(int width,int height,GridCell start,GridCell end)
         {
             var path=new List<GridCell>{start};var cell=start;
+            if (PlanetGrid.MayShorten(width,height,start,end))
+            {
+                var visited=new Dictionary<GridCell,GridCell>{{start,start}};
+                var pending=new Queue<GridCell>();pending.Enqueue(start);
+                while(pending.Count>0 && !visited.ContainsKey(end))
+                {
+                    var current=pending.Dequeue();
+                    for(int d=0;d<6;d++)
+                    {
+                        var next=PlanetGrid.Neighbor(width,height,current.X,current.Y,d);
+                        if(visited.ContainsKey(next))continue;
+                        visited.Add(next,current);pending.Enqueue(next);
+                    }
+                }
+                path.Clear();
+                for(var at=end;!at.Equals(start);at=visited[at])path.Add(at);
+                path.Add(start);path.Reverse();return path;
+            }
             while(cell.X!=end.X || cell.Y!=end.Y) {
                 int remaining=HexGrid.Steps(cell.X,cell.Y,end.X,end.Y);bool found=false;
                 for(int d=0;d<6;d++) {
@@ -66,15 +98,21 @@ namespace PlanetOne.Core
             }
             return path;
         }
-        public static bool OceanLand(double x,double y)
-        {
-            var point=HexGrid.ToWorld(x,y);return OceanHeight(point.X,point.Y)>.12;
-        }
-        public static double OceanHeight(double worldX,double worldZ)
+        public static double OceanHeight(PlanetState p,double worldX,double worldZ)
         {
             double x=worldX-.25,y=worldZ/HexGrid.RowHeight;
-            double a=(x-8)/8.5,b=(y-6)/7,c=(x-23)/3.7,d=(y-16)/3.1;
-            return Math.Max(-1.6,Math.Min(2.4,1.7*Math.Max(1+.10*Math.Sin(x*.7+y*.4)-a*a-b*b,1-c*c-d*d)));
+            double Island(double cx,double cy,double rx,double ry)
+            {
+                double dx=(x-cx)/rx,dy=(y-cy)/ry;
+                return 1-dx*dx-dy*dy+.13*Math.Sin(x*.79+y*.59)+.08*Math.Cos(y*.91-x*.32);
+            }
+            // The broad landing island also supports the original colony and its ore deposits.
+            double land=Math.Max(Island(8,6,8.5,7),Island(23,16,3.7,3.1));
+            land=Math.Max(land,Island(p.Width*.72,p.Height*.29,4.4,2.4));
+            land=Math.Max(land,Island(p.Width*.82,p.Height*.46,2.4,2.9));
+            land=Math.Max(land,Island(p.Width*.62,p.Height*.77,4.1,3.0));
+            land=Math.Max(land,Island(p.Width*.27,p.Height*.78,3.6,2.2));
+            return Math.Max(-1.6,Math.Min(2.4,land*1.7));
         }
     }
 }

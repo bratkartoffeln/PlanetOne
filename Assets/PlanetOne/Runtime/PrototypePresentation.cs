@@ -94,7 +94,8 @@ namespace PlanetOne.Runtime
         public void SetMenuVisible(bool visible) { CloseCommandMenu();menuOpen=visible;if(visible){sessionPage=SessionPage.Home;pendingSessionAction=null;sessionError=null;} selectionStart=null; shipSelectionStart=null;CancelSpacePan(); }
         public void OpenPresentationSection(int section)
         {
-            if(section<0 || section>6)throw new ArgumentOutOfRangeException("section");
+            if(openPlanetId==0 && section==1)section=ShipbuildingSection;
+            if(section<0 || section>ShipbuildingSection)throw new ArgumentOutOfRangeException("section");
             CloseCommandMenu();CancelPlacement();
             presentationSection=section;
             contextOpen=true;panelOpen=true;showingDetails=false;showingDiplomacy=false;showingSpacePanel=false;showingMilitary=false;
@@ -135,6 +136,7 @@ namespace PlanetOne.Runtime
                 if(p.OwnerId==PlayerFactionId && reliefMap!=null)
                 {
                     GUI.DrawTexture(map,reliefMap);
+                    if(surfaceSight!=null)GUI.DrawTexture(map,surfaceSight);
                 }
                 foreach(var b in p.Buildings)
                 {

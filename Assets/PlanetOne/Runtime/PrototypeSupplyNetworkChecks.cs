@@ -23,7 +23,7 @@ namespace PlanetOne.Runtime
             Require(SaveCodec.ToJson(controller.Simulation.State)==before,"Overlay and selection do not change the shared simulation");
             controller.SelectBuilding(0);
             int tx=-1,ty=-1;
-            for(int y=10;y<p.Height && tx<0;y++)for(int x=15;x<p.Width && tx<0;x++)
+            for(int y=8;y<p.Height && tx<0;y++)for(int x=10;x<p.Width && tx<0;x++)
                 if(!p.Roads[y*p.Width+x] && controller.Simulation.ValidatePlacement(1,BuildingKind.SolarPlant,x,y)==null){tx=x;ty=y;}
             Require(tx>=0,"A free building site is reachable across open ground");
             Require(controller.RequestConstruction(1,BuildingKind.SolarPlant,tx,ty),"A paid construction order needs no road");
@@ -41,6 +41,21 @@ namespace PlanetOne.Runtime
             controller.SelectBuilding(cargo.TargetId);controller.CloseContextPanel();yield return null;yield return null;
             Require(controller.CourierView(cargo.Id)!=null&&controller.CourierView(cargo.Id).Find("Ladebehälter").gameObject.activeInHierarchy,"Actual moving courier shows its real loaded container");
             yield return Capture("supply-live-delivery.png");Require(captureFailure==null,"Selected delivery route and full-size loaded courier captured");
+            for(int i=0;i<1600 && cargo.Phase==ShipmentPhase.InTransit;i++)AdvanceSeconds(Definitions.TickSeconds);
+            Require(cargo.Phase==ShipmentPhase.Unloading,"Courier reached the construction apron");
+            yield return null;yield return null;
+            var unloading=controller.CourierView(cargo.Id);
+            var crate=unloading.Find("Ladebehälter");var bed=crate.localPosition;
+            AdvanceSeconds(Definitions.TransferSeconds*.5);yield return null;
+            Require(unloading.gameObject.activeInHierarchy && crate.gameObject.activeInHierarchy && (crate.localPosition-bed).magnitude>.12f,
+                "Unloading at a construction site moves the real cargo model while the courier stays visible");
+            controller.SetSurfaceFocus(unloading.position);
+            Camera.main.orthographicSize=1.6f;controller.CaptureWorld(System.IO.Path.Combine(outputDirectory,"construction-delivery.png"));
+            for(int i=0;i<100 && cargo.Phase!=ShipmentPhase.Returning;i++)AdvanceSeconds(Definitions.TickSeconds);
+            Require(cargo.Phase==ShipmentPhase.Returning && GameSimulation.CourierDestination(cargo)==cargo.HomeId,"Empty courier returns to its parking depot after construction delivery");
+            AdvanceSeconds(.35);yield return null;yield return null;
+            Require(controller.CourierView(cargo.Id)!=null && !crate.gameObject.activeSelf,"Empty return has no container");
+            yield return Capture("depot-return.png");
             for(int i=0;i<120 && !site.Built;i++)AdvanceSeconds(1);
             Require(site.Built && !p.Roads[ty*p.Width+tx],"Delivered materials and a builder finish the site without road construction");
             controller.SetView(0);
