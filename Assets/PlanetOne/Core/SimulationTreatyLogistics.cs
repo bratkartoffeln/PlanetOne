@@ -11,12 +11,22 @@ namespace PlanetOne.Core
             var ship=ActiveShip(c.ActorId);bool payment=c.IssuerId!=t.Proposer;
             var source=FindBuilding(payment?t.Terms.TargetPort:t.Terms.SourcePort);var target=FindBuilding(payment?t.Terms.SourcePort:t.Terms.TargetPort);
             int r=(int)(payment?t.Terms.Payment:t.Terms.Goods),remaining=(payment?t.Terms.PaymentAmount-t.PaymentDelivered:t.Terms.Amount-t.Delivered);
-            foreach(var s in State.Ships)if(s.Freight!=null&&s.Freight.TreatyId==t.Id&&s.Freight.PaymentLeg==payment)remaining-=s.Freight.Amount;
+            remaining-=TradeCargoInTransit(t.Id,payment);
             if(ship==null||ship.OwnerId!=c.IssuerId||ship.Kind!=ShipKind.Freighter||ship.Freight!=null||ship.Mining!=null||Total(ship.Cargo)>0||ShipPledged(ship.Id)||!PortOwned(source,c.IssuerId)||!PortOwned(target,payment?t.Proposer:t.Terms.Members.Find(f=>f!=t.Proposer)))return "Freier eigener Frachter und vereinbarte unveränderte Häfen benötigt.";
             int amount=Math.Min(remaining,Math.Min(Definitions.Ships[0].Capacity,Math.Min(source.Inventory[r]-source.ReservedOutgoing[r],FreeSpace(target))));
             if(amount<=0){t.Reason="Lieferung wartet: freier Bestand oder Zielplatz fehlt, oder Menge bereits unterwegs";return t.Reason;}
             source.ReservedOutgoing[r]+=amount;target.ReservedIncoming[r]+=amount;ship.AutoSupply=false;foreach(var route in State.Routes)if(route.ShipId==ship.Id)route.Enabled=false;
             ship.Freight=new FreightJob {TreatyId=t.Id,PaymentLeg=payment,SourceId=source.Id,TargetId=target.Id,Resource=(ResourceKind)r,Amount=amount};ship.Order=ShipOrder.Freight;t.Reason="Reservierte Ware wird physisch geliefert; bis Ankunft Eigentum des Lieferanten";return null;
+        }
+        private int TradeCargoInTransit(long treatyId,bool payment)
+        {
+            int amount=0;
+            foreach(var ship in State.Ships)
+            {
+                var job=ship.Freight ?? ship.Rocket?.LandingReceipt;
+                if(job!=null && job.TreatyId==treatyId && job.PaymentLeg==payment)amount+=job.Amount;
+            }
+            return amount;
         }
         private bool TradePortValid(FreightJob job,BuildingState port,bool source)
         {

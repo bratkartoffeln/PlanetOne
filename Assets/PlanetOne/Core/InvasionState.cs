@@ -14,6 +14,7 @@ namespace PlanetOne.Core
         [DataMember] public TransportPhase TransportPhase;
         [DataMember] public int LandingX, LandingY;
         [DataMember] public int ProductionKind = -1;
+        [DataMember(EmitDefaultValue=false)] public List<ShipKind> ShipQueue;
         [DataMember] public double ProductionProgress;
         [DataMember] public bool ProductionPaid;
         [DataMember] public List<UnitState> Troops = new List<UnitState>();
@@ -45,7 +46,7 @@ namespace PlanetOne.Core
             new SpaceWeaponDefinition(100,0,0,1,0), new SpaceWeaponDefinition(400,0,0,1,0),
             new SpaceWeaponDefinition(100,2,4,1,24), new SpaceWeaponDefinition(140,3,14,1,32),
             new SpaceWeaponDefinition(240,4,20,1.2,40), new SpaceWeaponDefinition(140,5,35,2.5,16),
-            new SpaceWeaponDefinition(180,0,0,1,0)
+            new SpaceWeaponDefinition(180,0,0,1,0), new SpaceWeaponDefinition(120,0,0,1,0)
         };
     }
 }

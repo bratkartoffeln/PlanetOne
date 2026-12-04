@@ -52,7 +52,7 @@ namespace PlanetOne.Core
         private static bool Free(AiWorld w,int x,int y)
         {return x>=0&&y>=0&&x<w.Width&&y<w.Height&&w.Terrain[y*w.Width+x]==0&&!w.Buildings.Exists(b=>b.X==x&&b.Y==y);}
         private static GridCell Near(AiWorld w,int x,int y)
-        {for(int d=0;d<6;d++){var n=HexGrid.Neighbor(x,y,d);if(Free(w,n.X,n.Y))return n;}return new GridCell(x,y);}
+        {for(int d=0;d<6;d++){var n=PlanetGrid.Neighbor(w.Width,w.Height,x,y,d);if(Free(w,n.X,n.Y))return n;}return new GridCell(x,y);}
         private static AiIntent Move(AiWorld w,UnitState u,GridCell goal,bool retreat=false)
         {
             if(HexGrid.Distance(u.X,u.Y,goal.X,goal.Y)<0.15 || u.GoalX==goal.X&&u.GoalY==goal.Y&&(u.Order==UnitOrder.Move||u.Order==UnitOrder.Retreat))return null;
