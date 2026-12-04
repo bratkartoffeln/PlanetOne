@@ -18,7 +18,7 @@ namespace PlanetOne.Core
                 AddBuilding(s,p.Id,BuildingKind.SolarPlant,7,5);
                 AddBuilding(s,p.Id,BuildingKind.Farm,7,7);
                 var port=p.Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
-                port.Inventory=new[]{40,0,60,30,0,0}; port.Supply.Target=new[]{24,0,32,24,0,0};
+                port.Inventory=new[]{40,0,60,30,0,0,0}; port.Supply.Target=new[]{24,0,32,24,0,0,0};
             }
             AddBuilding(s,2,BuildingKind.FlakTower,13,7);
             AddBuilding(s,2,BuildingKind.GunTower,11,7);
@@ -59,13 +59,6 @@ namespace PlanetOne.Core
             s.FindPlanet(planet).Units.Add(u);return u;
         }
         public static ShipState AddShip(GameSimulation s,int planet,int owner,ShipKind kind)
-        {
-            var anchor=s.GetOrbitPosition(planet);SimPoint pos;
-            if(!s.TrySpaceSpawn(kind,owner,anchor,out pos))throw new InvalidOperationException("Prüfkarte: Orbitalbereich besitzt keinen freien Schiffstandort.");
-            var d=Definitions.Ships[(int)kind];var w=Definitions.SpaceWeapons[(int)kind];
-            var ship=new ShipState {Id=s.State.NextEntityId++,OwnerId=owner,Kind=kind,X=pos.X,Y=pos.Y,TargetPlanetId=planet,Order=ShipOrder.Guard,Crew=d.Crew,Health=w.Health,Ammunition=w.Ammo,
-                TrafficGoalSet=true,TrafficAnchorX=anchor.X,TrafficAnchorY=anchor.Y,TrafficOffsetX=pos.X-anchor.X,TrafficOffsetY=pos.Y-anchor.Y};
-            s.State.Ships.Add(ship);return ship;
-        }
+        { return s.SpawnScenarioShip(planet,owner,kind); }
     }
 }
