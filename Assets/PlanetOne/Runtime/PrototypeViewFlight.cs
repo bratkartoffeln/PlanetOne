@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 
 namespace PlanetOne.Runtime
@@ -8,9 +7,10 @@ namespace PlanetOne.Runtime
         private bool viewFlightActive,viewFlightSwitched,switchingFlight;
         private int flightDestination,flightPlanet;
         private float flightStarted,flightStartZoom,returnSpaceZoom=24,flightSurfaceZoom=6.2f;
-        private float flightBuildStarted;
+        private RenderTexture flightImage;
+        private bool skipFlight;
         private Vector3 flightStartFocus,returnSpaceFocus,flightSurfaceFocus;
-        private const float FlightDuration=1.8f,FlightHandoff=.55f;
+        private const float FlightDuration=1.8f,FlightHandoff=.42f,FlightBlend=.16f,GlobeZoom=24f;
         public bool IsViewTransitioning {get{return viewFlightActive;}}
         public double LastFlightSurfaceBuildMilliseconds {get;private set;}
         public double LastFlightBuildSliceMilliseconds {get{return surfaceBuildSliceMilliseconds;}}
@@ -24,54 +24,116 @@ namespace PlanetOne.Runtime
             CloseCommandMenu();CancelPlacement();CancelSpacePan();militaryTargetMode=null;spaceMoveTargetMode=false;
             flightDestination=destination;flightPlanet=destination==0?openPlanetId:destination;
             flightStartFocus=openPlanetId==0?spaceFocus:surfaceFocus;flightStartZoom=openPlanetId==0?spaceZoom:surfaceZoom;
-            if(destination!=0){returnSpaceFocus=spaceFocus;returnSpaceZoom=spaceZoom;}
-            viewFlightSwitched=false;viewFlightActive=true;flightStarted=Time.unscaledTime;surfaceBuildSliceMilliseconds=0;return true;
+            if(destination!=0)
+            {
+                returnSpaceFocus=spaceFocus;returnSpaceZoom=spaceZoom;
+                surfaceBuildSteps=PrepareSurfaceTerrain(simulation.FindPlanet(destination),true);
+                surfaceBuildSliceMilliseconds=0;LastFlightSurfaceBuildMilliseconds=0;
+            }
+            skipFlight=false;viewFlightSwitched=false;viewFlightActive=true;flightStarted=Time.unscaledTime;
+            return true;
         }
         private static float FlightEase(float t){t=Mathf.Clamp01(t);return t*t*t*(t*(t*6-15)+10);}
         private Vector3 FlightPlanetPosition()
         {Transform view;return planetViews.TryGetValue(flightPlanet,out view)?view.position:spaceFocus;}
         private float FlightCloseZoom()
-        {Transform view;return planetViews.TryGetValue(flightPlanet,out view)?Mathf.Max(.3f,view.localScale.x*.3f):.5f;}
+        {
+            // Match the projected diameter of the colony at its globe zoom.
+            return planetViews.TryGetValue(flightPlanet,out var view)?view.localScale.x*.65f:.5f;
+        }
+
         private void UpdateViewFlight()
         {
-            if(!viewFlightActive)return;float t=ViewTransitionProgress;
-            if(t>=FlightHandoff && !viewFlightSwitched)
-            {
-                flightBuildStarted=Time.realtimeSinceStartup;
-                buildSurfaceInFrames=true;switchingFlight=true;SetView(flightDestination);switchingFlight=false;buildSurfaceInFrames=false;viewFlightSwitched=true;
-                flightSurfaceFocus=surfaceFocus;flightSurfaceZoom=surfaceZoom;
-            }
-            if(viewFlightSwitched && surfaceBuildSteps!=null)
-            {
-                // Keep rendering the opaque atmospheric handoff while bounded preparation batches run.
-                // The shared simulation continues normally; only the presentation waits for its geometry.
-                flightStarted=Time.unscaledTime-FlightDuration*FlightHandoff;
-                LastFlightSurfaceBuildMilliseconds=(Time.realtimeSinceStartup-flightBuildStarted)*1000;
-                return;
-            }
+            if(!viewFlightActive)return;
+            float t=skipFlight?1:ViewTransitionProgress;
+            bool landing=flightDestination!=0;
             if(!viewFlightSwitched)
             {
-                float p=FlightEase(t/FlightHandoff);
-                if(flightDestination!=0){spaceFocus=Vector3.Lerp(flightStartFocus,FlightPlanetPosition(),p);spaceZoom=Mathf.Lerp(flightStartZoom,FlightCloseZoom(),p);}
-                else {surfaceFocus=flightStartFocus;surfaceZoom=Mathf.Lerp(flightStartZoom,Mathf.Max(11,flightStartZoom*1.4f),p);}
+                float approach=FlightEase(t/FlightHandoff);
+                if(landing)
+                {
+                    spaceFocus=Vector3.Lerp(flightStartFocus,FlightPlanetPosition(),approach);
+                    spaceZoom=Mathf.Lerp(flightStartZoom,FlightCloseZoom(),approach);
+                    SetFlightExposure(approach);
+                }
+                else
+                {
+                    surfaceFocus=flightStartFocus;
+                    surfaceZoom=Mathf.Lerp(flightStartZoom,GlobeZoom,approach);
+                }
+                UpdateCamera();
+                if(t<FlightHandoff)return;
+                // Keep the live orbital camera on the moving planet until its terrain exists.
+                if(surfaceBuildSteps!=null){HoldAtHandoff();return;}
+                var viewport=sceneCamera.pixelRect;
+                flightImage=RenderTexture.GetTemporary(Mathf.Max(1,Mathf.RoundToInt(viewport.width)),
+                    Mathf.Max(1,Mathf.RoundToInt(viewport.height)),24);
+                RenderWorldTo(flightImage);
+                switchingFlight=true;
+                try{SetView(flightDestination);}
+                finally{switchingFlight=false;}
+                viewFlightSwitched=true;
+                flightSurfaceFocus=surfaceFocus;flightSurfaceZoom=surfaceZoom;
+                HoldAtHandoff();t=skipFlight?1:FlightHandoff;
+            }
+            if(surfaceBuildSteps!=null){HoldAtHandoff();t=FlightHandoff;}
+            float progress=FlightEase((t-FlightHandoff-FlightBlend)/(1-FlightHandoff-FlightBlend));
+            if(landing)
+            {
+                surfaceZoom=Mathf.Lerp(GlobeZoom,flightSurfaceZoom,progress);
+                surfaceFocus=flightSurfaceFocus;
             }
             else
             {
-                float p=FlightEase((t-FlightHandoff)/(1-FlightHandoff));
-                if(flightDestination!=0){surfaceFocus=flightSurfaceFocus;surfaceZoom=Mathf.Lerp(Mathf.Max(11,flightSurfaceZoom*1.4f),flightSurfaceZoom,p);}
-                else {spaceFocus=Vector3.Lerp(FlightPlanetPosition(),returnSpaceFocus,p);spaceZoom=Mathf.Lerp(FlightCloseZoom(),returnSpaceZoom,p);}
+                spaceFocus=Vector3.Lerp(FlightPlanetPosition(),returnSpaceFocus,progress);
+                spaceZoom=Mathf.Lerp(FlightCloseZoom(),returnSpaceZoom,progress);
+                SetFlightExposure(1-progress);
             }
-            UpdateCamera();if(t>=1)viewFlightActive=false;
+            UpdateCamera();
+            if(t>=FlightHandoff+FlightBlend)ReleaseFlightImage();
+            if(t>=1)EndViewFlight();
         }
+
+        private void HoldAtHandoff(){flightStarted=Time.unscaledTime-FlightDuration*FlightHandoff;}
+
         private void FinishViewFlight()
         {
-            if(!viewFlightActive)return;flightStarted=Time.unscaledTime-FlightDuration;UpdateViewFlight();
+            if(!viewFlightActive)return;
+            skipFlight=true;UpdateViewFlight();
         }
+
+        private void SetFlightExposure(float amount)
+        {
+            if(celestialMaterials.TryGetValue(flightPlanet,out var material))material.SetFloat("_FlightExposure",amount);
+        }
+
+        private void EndViewFlight()
+        {
+            if(viewFlightActive)SetFlightExposure(0);
+            ReleaseFlightImage();viewFlightActive=false;
+        }
+
+        private void ReleaseFlightImage()
+        {
+            if(flightImage==null)return;
+            RenderTexture.ReleaseTemporary(flightImage);flightImage=null;
+        }
+
+        private void DrawFlightImage(float scale)
+        {
+            if(flightImage==null || Event.current.type!=EventType.Repaint)return;
+            float opacity=1-FlightEase((ViewTransitionProgress-FlightHandoff)/FlightBlend);
+            var view=WorldViewport;
+            var rect=new Rect(view.x/scale,(Screen.height-view.yMax)/scale,view.width/scale,view.height/scale);
+            var original=GUI.color;
+            GUI.color=new Color(1,1,1,opacity);
+            GUI.DrawTexture(rect,flightImage,ScaleMode.StretchToFill,opacity<.99999f);
+            GUI.color=original;
+        }
+
         private void DrawViewFlight(float width,float height)
         {
             if(!viewFlightActive)return;
-            float t=ViewTransitionProgress,veil=Mathf.Clamp01(1-Mathf.Abs(t-FlightHandoff)/.12f);
-            if(veil>0)Fill(new Rect(0,0,width,height),new Color(.06f,.11f,.15f,FlightEase(veil)));
             var planet=simulation.FindPlanet(flightPlanet);
             string label=(flightDestination==0?"Rückkehr ins Sonnensystem":"Anflug auf "+(planet==null?"Planet":planet.Name));
             float w=bodyStyle.CalcSize(new GUIContent(label)).x+48;

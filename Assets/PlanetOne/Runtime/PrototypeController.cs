@@ -157,6 +157,7 @@ namespace PlanetOne.Runtime
             Camera.onPreCull-=BeginPlanetRender;Camera.onPostRender-=EndPlanetRender;
             Shader.SetGlobalVector("_PlanetChart",Vector4.zero);
             if(!PrototypeSmokeRunner.IsRequested&&Application.isFocused)Cursor.visible=true;
+            ReleaseFlightImage();
             ClearSurfaceGlobe();
             if (hexMesh != null) Destroy(hexMesh);
             foreach(var mesh in beltDustMeshes)Destroy(mesh);if(beltDustMaterial!=null)Destroy(beltDustMaterial);
@@ -336,7 +337,9 @@ namespace PlanetOne.Runtime
             if (planetId != 0 && !simulation.IsPlanetKnown(PlayerFactionId, planetId)) { Notify("Oberfläche ist noch unbekannt."); return; }
             if(planetId!=0 && openPlanetId==0 && !switchingFlight){returnSpaceFocus=spaceFocus;returnSpaceZoom=spaceZoom;}
             if(planetId==0 && openPlanetId!=0){spaceFocus=returnSpaceFocus;spaceZoom=returnSpaceZoom;}
-            if(!switchingFlight){viewFlightActive=false;ResetPlanetFocus();}
+            bool terrainPrepared=switchingFlight && planetId!=0 && surfacePlanet==simulation.FindPlanet(planetId) &&
+                surfaceRoot!=null && surfaceBuildSteps==null;
+            if(!switchingFlight){EndViewFlight();ResetPlanetFocus();}
             followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceBuildSteps=null;
             ClearCombatVisuals();CloseCommandMenu();openPlanetId = planetId;
@@ -348,10 +351,14 @@ namespace PlanetOne.Runtime
             showingDetails = false;
             CancelPlacement();
             spaceRoot.gameObject.SetActive(planetId == 0);
-            ClearSurfaceGlobe();
-            if (surfaceRoot != null){surfaceRoot.gameObject.SetActive(false);Destroy(surfaceRoot.gameObject);}
-            if(reliefMesh!=null)Destroy(reliefMesh);reliefCollider=null;
-            surfaceRoot = null;
+            if(!terrainPrepared)
+            {
+                ClearSurfaceGlobe();
+                if(surfaceRoot!=null){surfaceRoot.gameObject.SetActive(false);Destroy(surfaceRoot.gameObject);}
+                if(reliefMesh!=null)Destroy(reliefMesh);
+                reliefCollider=null;surfaceRoot=null;
+            }
+            else surfaceRoot.gameObject.SetActive(true);
             ghost = null;
             selectedMarker = null;
             buildingViews.Clear();
@@ -364,38 +371,44 @@ namespace PlanetOne.Runtime
                 var headquarters=planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
                 surfaceFocus = SurfacePosition(headquarters==null?8:headquarters.X,0,headquarters==null?6:headquarters.Y);
                 surfaceZoom = 6.2f;
-                BuildSurface(planet);
+                if(terrainPrepared)
+                {
+                    RefreshSurfaceSight(planet);
+                    surfaceBuildSteps=BuildSurfaceContents(planet);
+                }
+                else
+                {
+                    var terrain=PrepareSurfaceTerrain(planet,false);while(terrain.MoveNext()){}
+                    var contents=BuildSurfaceContents(planet);while(contents.MoveNext()){}
+                }
             }
             UpdateCamera();
         }
 
-        private void BuildSurface(PlanetState planet)
-        {
-            var steps=BuildSurfaceSteps(planet);
-            if(buildSurfaceInFrames){surfaceBuildSteps=steps;return;}
-            while(steps.MoveNext()){}
-        }
-
         private System.Collections.IEnumerator surfaceBuildSteps;
-        private bool buildSurfaceInFrames;
         private double surfaceBuildSliceMilliseconds;
         private void AdvanceSurfaceBuild()
         {
             var watch=System.Diagnostics.Stopwatch.StartNew();
             do {if(!surfaceBuildSteps.MoveNext()){surfaceBuildSteps=null;break;}}while(watch.Elapsed.TotalMilliseconds<4);
             surfaceBuildSliceMilliseconds=Math.Max(surfaceBuildSliceMilliseconds,watch.Elapsed.TotalMilliseconds);
-            if(viewFlightActive)LastFlightSurfaceBuildMilliseconds=(Time.realtimeSinceStartup-flightBuildStarted)*1000;
+            if(viewFlightActive)LastFlightSurfaceBuildMilliseconds+=watch.Elapsed.TotalMilliseconds;
         }
 
-        private System.Collections.IEnumerator BuildSurfaceSteps(PlanetState planet)
+        private System.Collections.IEnumerator PrepareSurfaceTerrain(PlanetState planet,bool hidden)
         {
             surfaceRoot = new GameObject("Oberfläche " + planet.Name).transform;
             surfaceRoot.SetParent(transform, false);
+            surfaceRoot.gameObject.SetActive(!hidden);
             roadViews = new Transform[planet.Width * planet.Height];
             depositViews=new GameObject[roadViews.Length];
             roadVisualHash=0;
             var sight=PrepareSurfaceSight(planet);while(sight.MoveNext())yield return null;
             var relief=BuildReliefSteps(planet);while(relief.MoveNext())yield return relief.Current;
+        }
+
+        private System.Collections.IEnumerator BuildSurfaceContents(PlanetState planet)
+        {
             var scenery=BuildBiomeScenery(planet);while(scenery.MoveNext())yield return null;
             for (int y = 0; y < planet.Height; y++)
             for (int x = 0; x < planet.Width; x++)
@@ -584,6 +597,7 @@ namespace PlanetOne.Runtime
             PreparePresentationSkin();
             hoveredProductionTip=null;
             productionPointerInContent=false;
+            DrawFlightImage(scale);
             bool previousEnabled=GUI.enabled;
             GUI.enabled=previousEnabled && !viewFlightActive && !settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount;
             if(hasSession)
