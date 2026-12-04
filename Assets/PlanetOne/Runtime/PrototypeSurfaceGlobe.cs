@@ -7,31 +7,13 @@ namespace PlanetOne.Runtime
     {
         private float globeRadius;
         private Material globeAir;
+        private MeshCollider cloudCollider;
         private Transform atmosphereShell;
         private PlanetState surfacePlanet;
         private GameObject[] depositViews;
         private const float RowHeight=.866025404f;
         internal bool HasPlanetTerrain {get{return openPlanetId!=0 && reliefCollider!=null;}}
         private float ReliefScale {get{return PlanetEnvironment.Airborne(surfacePlanet)?.32f:.64f;}}
-        private void PanColonyFocus(Vector3 delta)
-        {
-            var p=simulation.FindPlanet(openPlanetId);
-            var at=surfaceFocus+delta;
-            float row=at.z/(float)HexGrid.RowHeight;
-            if(row<0 || row>p.Height-1)
-            {
-                bool north=row>0;
-                row=north?2*(p.Height-1)-row:-row;
-                at.x=p.Width-1+(north?(p.Height-1)&1:0)-at.x;
-                surfaceYaw=Mathf.Repeat(surfaceYaw+180,360);
-            }
-            at.x=Mathf.Repeat(at.x,p.Width);
-            at.z=row*(float)HexGrid.RowHeight;
-            followedLaunch=null;launchCameraOffset=Vector3.zero;
-            surfaceFocus=new Vector3(at.x,ReliefHeight(at.x,at.z),at.z);
-            UpdateCamera();
-        }
-
         // Two square charts meet on the equator. Each geographic pole lies
         // inside a chart, where its six local directions have equal scale.
         internal static Vector3 GlobeNormal(PlanetState p,float wx,float row)
@@ -70,20 +52,94 @@ namespace PlanetOne.Runtime
             return new Vector3(-v*lift,side*Mathf.Cos(arc),u*lift);
         }
 
-        private void GlobeTangents(PlanetState p,out Vector3 alongX,out Vector3 alongZ)
+        private Quaternion cameraSurfaceBasis,grabBasis,grabCameraRotation;
+        private Quaternion? carriedBasis;
+        private Vector3 grabOrigin,grabDirection;
+        private float grabRadius,grabPixelSize,grabSide,focusRadius;
+
+        private void BeginGlobeGrab(Vector2 pointer)
         {
-            const float half=.10f;
-            float wx=surfaceFocus.x,row=Mathf.Clamp(surfaceFocus.z/(float)HexGrid.RowHeight,0,p.Height-1);
-            alongX=(GlobeNormal(p,wx+half,row)-GlobeNormal(p,wx-half,row))*(globeRadius/(2*half));
-            float low=Mathf.Max(0,row-half),high=Mathf.Min(p.Height-1,row+half);
-            alongZ=(GlobeNormal(p,wx,high)-GlobeNormal(p,wx,low))*(globeRadius/((high-low)*(float)HexGrid.RowHeight));
+            surfaceWheelTarget=null;
+            grabCameraRotation=sceneCamera.transform.rotation;
+            grabPixelSize=sceneCamera.orthographicSize*2/sceneCamera.pixelHeight;
+            var ray=sceneCamera.ScreenPointToRay(pointer);
+            grabOrigin=ray.origin;
+            // A gas colony's command plane is above the cloud deck that the player sees.
+            bool touched=cloudCollider!=null?cloudCollider.Raycast(ray,out var contact,300):SurfaceHit(ray,out contact);
+            grabRadius=touched?contact.point.magnitude:globeRadius;
+            // The crest of a mountain can still be visible just beyond the mathematical limb.
+            grabSide=touched && Vector3.Dot(contact.point,ray.direction)>0?1:-1;
+            grabBasis=cameraSurfaceBasis;
+            grabDirection=touched?contact.point.normalized:GrabDirection(Vector2.zero);
         }
 
+        // Orthographic trackball at the radius of the actual feature that was grabbed.
+        // Past the limb the virtual continuation lets a long stroke keep turning the globe.
+        private Vector3 GrabDirection(Vector2 pixelDelta)
+        {
+            Vector3 direction=grabCameraRotation*Vector3.forward;
+            Vector3 origin=grabOrigin+grabCameraRotation*new Vector3(pixelDelta.x*grabPixelSize,pixelDelta.y*grabPixelSize,0);
+            Vector3 foot=Vector3.ProjectOnPlane(origin,direction);
+            float distance=foot.magnitude;
+            if(distance<=grabRadius)return (foot+direction*grabSide*Mathf.Sqrt(Mathf.Max(0,grabRadius*grabRadius-distance*distance)))/grabRadius;
+            float angle=Mathf.Atan((distance-grabRadius)/grabRadius);
+            return foot.normalized*Mathf.Cos(angle)-direction*grabSide*Mathf.Sin(angle);
+        }
+
+        private void DragGlobe(Vector2 pointer)
+        {
+            Quaternion turn=Quaternion.FromToRotation(GrabDirection(pointer-spacePanStart),grabDirection);
+            carriedBasis=turn*grabBasis;
+            var normal=carriedBasis.Value*Vector3.up;
+            // Recover continuous chart coordinates for the radar, keyboard and subsequent zoom.
+            var ray=new Ray(normal*(maximumSurfaceRadius+12),-normal);
+            if(SurfaceHit(ray,out var hit))
+            {
+                var uv=hit.textureCoord;
+                surfaceFocus=new Vector3(uv.x,ReliefHeight(uv.x,uv.y),uv.y);
+            }
+            followedLaunch=null;launchCameraOffset=Vector3.zero;
+            UpdateCamera();
+        }
 
         internal Vector3 ProjectSurface(Vector3 chart)
         {
             if(surfacePlanet==null)return chart;
             return GlobeNormal(surfacePlanet,chart.x,chart.z/RowHeight)*(globeRadius+chart.y*ReliefScale);
+        }
+
+        internal Matrix4x4 ColonyModelFrame(Vector3 at,Quaternion orientation,bool seated,bool airborne)
+        {
+            Vector3 radial=GlobeNormal(surfacePlanet,at.x,at.z/RowHeight);
+            Vector3 forward=seated?Vector3.ProjectOnPlane(orientation*Vector3.forward,Vector3.up).normalized:Vector3.forward;
+            Vector3 right=Vector3.Cross(Vector3.up,forward);
+            Vector3 Surface(Vector3 p)
+            {
+                p.y=ReliefHeight(p.x,p.z);
+                return airborne?ProjectSurface(p):TerrainPoint(p);
+            }
+            const float span=.20f;
+            Vector3 along=Surface(at+forward*span)-Surface(at-forward*span);
+            Vector3 across=Surface(at+right*span)-Surface(at-right*span);
+            Vector3 up=airborne?radial:Vector3.Cross(along,across).normalized;
+            if(Vector3.Dot(up,radial)<.35f)up=radial;
+            along=Vector3.ProjectOnPlane(along,up);
+            if(along.sqrMagnitude<.000001f)along=Vector3.Cross(across,up);
+            if(along.sqrMagnitude<.000001f)along=Vector3.Cross(Mathf.Abs(up.y)<.9f?Vector3.up:Vector3.right,up);
+            Quaternion turn=Quaternion.LookRotation(along,up)*(seated?Quaternion.Inverse(orientation):Quaternion.identity);
+            Vector3 anchor=Surface(at)+radial*((at.y-ReliefHeight(at.x,at.z))*(airborne?ReliefScale:1f));
+            return Matrix4x4.TRS(anchor-turn*at,turn,Vector3.one);
+        }
+
+        private void BindColonyModel(Transform root,bool seated=false,bool mobile=false,bool radial=false)
+        {
+            root.gameObject.AddComponent<ColonyModelAnchor>().Initialize(this,seated&&!AtmosphereSurface,radial||AtmosphereSurface,mobile);
+        }
+
+        internal Vector3 ModelScreen(Transform model,Vector3 chartPoint)
+        {
+            return model.TryGetComponent<ColonyModelAnchor>(out var anchor)
+                ?SurfacePixel(anchor.Frame.MultiplyPoint3x4(chartPoint)):WorldScreen(chartPoint);
         }
 
         // All coordinates passed by the colony simulation and animations are in
@@ -132,7 +188,7 @@ namespace PlanetOne.Runtime
 
         private void ClearSurfaceGlobe()
         {
-            surfaceWheelTarget=null;terrainVertices=null;seaVertices=null;seaCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
+            carriedBasis=null;surfaceWheelTarget=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
             if(globeAir!=null)Destroy(globeAir);globeAir=null;
             ClearSurfaceSight();
             if(sceneCamera!=null)sceneCamera.ResetCullingMatrix();
@@ -146,11 +202,12 @@ namespace PlanetOne.Runtime
             const float span=.02f;
             Vector3 right=GlobeNormal(p,chart.x+RowHeight*span,row+.5f*span/RowHeight)
                 -GlobeNormal(p,chart.x-RowHeight*span,row-.5f*span/RowHeight);
-            var basis=Quaternion.LookRotation(Vector3.Cross(right,n),n)*Quaternion.AngleAxis(30,Vector3.up);
+            cameraSurfaceBasis=carriedBasis??(Quaternion.LookRotation(Vector3.Cross(right,n),n)*Quaternion.AngleAxis(30,Vector3.up));
             float orbit=Mathf.SmoothStep(0,1,Mathf.InverseLerp(6,23,surfaceZoom));
-            var rotation=basis*Quaternion.Euler(Mathf.Lerp(cameraPitch,90,orbit),WorldCameraYaw,0);
+            var rotation=cameraSurfaceBasis*Quaternion.Euler(Mathf.Lerp(cameraPitch,90,orbit),WorldCameraYaw,0);
             float level=p.Kind==PlanetKind.Ocean?Mathf.Max(0,chart.y):chart.y;
-            var target=n*(globeRadius+level*ReliefScale);
+            if(!carriedBasis.HasValue)focusRadius=globeRadius+level*ReliefScale;
+            var target=cameraSurfaceBasis*Vector3.up*focusRadius;
             sceneCamera.transform.SetPositionAndRotation(target-rotation*Vector3.forward*(globeRadius+30),rotation);
             float farSize=globeRadius*1.30f;
             float t=Mathf.InverseLerp(3,24,surfaceZoom);

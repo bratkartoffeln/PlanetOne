@@ -26,7 +26,7 @@ namespace PlanetOne.Runtime
             for(int i=0;i<8;i++)
             {
                 var corner=bounds.center+Vector3.Scale(bounds.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1));
-                var screen=WorldScreen(corner);if(screen.z<=0)return new Rect();
+                var screen=ModelScreen(view,corner);if(screen.z<=0)return new Rect();
                 min=Vector2.Min(min,screen);max=Vector2.Max(max,screen);
             }
             var center=(min+max)*.5f;var size=Vector2.Max(max-min+Vector2.one*12,Vector2.one*28);
@@ -37,20 +37,10 @@ namespace PlanetOne.Runtime
             var geometry=view.GetComponent<UnitSelectionGeometry>();
             if(geometry==null)geometry=view.gameObject.AddComponent<UnitSelectionGeometry>();
             if(openPlanetId==0)return geometry.Intersect(ray,ref nearest);
-            Vector3 at=view.position,anchor=ProjectSurface(at);
-            if(Vector3.Dot(anchor,-sceneCamera.transform.forward)<0)return false;
-            const float step=.025f;
-            var frame=Matrix4x4.identity;
-            frame.SetColumn(0,(ProjectSurface(at+Vector3.right*step)-ProjectSurface(at-Vector3.right*step))/(2*step));
-            frame.SetColumn(1,(ProjectSurface(at+Vector3.up*step)-anchor)/step);
-            frame.SetColumn(2,(ProjectSurface(at+Vector3.forward*step)-ProjectSurface(at-Vector3.forward*step))/(2*step));
-            if(Mathf.Abs(frame.determinant)<.00001f)return false;
+            var frame=view.GetComponent<ColonyModelAnchor>().Frame;
+            if(Vector3.Dot(frame.MultiplyPoint3x4(view.position),-sceneCamera.transform.forward)<0)return false;
             var inverse=frame.inverse;
-            var direction=inverse.MultiplyVector(ray.direction);float scale=direction.magnitude;
-            var chartRay=new Ray(at+inverse.MultiplyVector(ray.origin-anchor),direction/scale);
-            float limit=nearest*scale;
-            if(!geometry.Intersect(chartRay,ref limit))return false;
-            nearest=limit/scale;return true;
+            return geometry.Intersect(new Ray(inverse.MultiplyPoint3x4(ray.origin),inverse.MultiplyVector(ray.direction)),ref nearest);
         }
         private PointerTarget PickSpaceShip(Vector2 point)
         {

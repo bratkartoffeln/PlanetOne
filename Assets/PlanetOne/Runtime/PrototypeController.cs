@@ -48,6 +48,7 @@ namespace PlanetOne.Runtime
         private float spaceZoom = 18f;
         private float surfaceZoom = 8f;
         private float? surfaceWheelTarget;
+        private Light surfaceFill;
         private Vector3 surfaceFocus;
         private int lastScreenWidth;
         private int lastScreenHeight;
@@ -107,6 +108,12 @@ namespace PlanetOne.Runtime
             sceneCamera.cullingMask = ~((1 << 30) | (1 << 29));
             var sun=new GameObject("Sonnenlicht").AddComponent<Light>();sun.transform.SetParent(transform,false);
             sun.type=LightType.Directional;sun.intensity=1.35f;sun.color=new Color(1,0.91f,0.79f);sun.transform.rotation=Quaternion.Euler(48,-35,0);sun.shadows=LightShadows.Soft;
+            // Soft sky fill keeps surveyed geology readable on the hemisphere facing away from the sun.
+            surfaceFill=new GameObject("Streulicht über der Kolonie").AddComponent<Light>();
+            surfaceFill.transform.SetParent(sceneCamera.transform,false);
+            surfaceFill.transform.localRotation=Quaternion.Euler(12,24,0);
+            surfaceFill.type=LightType.Directional;surfaceFill.cullingMask=sceneCamera.cullingMask;
+            surfaceFill.color=new Color(.86f,.92f,1);surfaceFill.intensity=.85f;surfaceFill.shadows=LightShadows.None;
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Trilight;RenderSettings.ambientSkyColor=new Color(0.32f,0.39f,0.47f);RenderSettings.ambientEquatorColor=new Color(0.18f,0.20f,0.23f);RenderSettings.ambientGroundColor=new Color(0.11f,0.09f,0.06f);
             QualitySettings.shadows=ShadowQuality.All;QualitySettings.shadowDistance=70;QualitySettings.shadowResolution=ShadowResolution.High;
             var backdrop = new GameObject("Vollbild-Hintergrund").AddComponent<Camera>();
@@ -389,24 +396,11 @@ namespace PlanetOne.Runtime
             roadVisualHash=0;
             var sight=PrepareSurfaceSight(planet);while(sight.MoveNext())yield return null;
             var relief=BuildReliefSteps(planet);while(relief.MoveNext())yield return relief.Current;
+            var scenery=BuildBiomeScenery(planet);while(scenery.MoveNext())yield return null;
             for (int y = 0; y < planet.Height; y++)
             for (int x = 0; x < planet.Width; x++)
             {
                 int terrain = planet.Terrain[y * planet.Width + x];
-                if (terrain == 1)
-                {
-                    if(planet.Kind==PlanetKind.Temperate || planet.Kind==PlanetKind.Ocean)BuildTree(surfaceRoot,SurfacePosition(x,0,y),.9f,x+y);
-                    else if(planet.Kind==PlanetKind.Ice)
-                    {
-                        for(int i=0;i<3;i++)
-                        {
-                            var ice=HullPart(surfaceRoot,SurfacePosition(x+(i-1)*.19f,.15f,y+i*.07f),
-                                new Vector3(.26f,.32f,.48f+i*.12f),new Color(.44f,.72f,.81f));
-                            ice.localRotation=Quaternion.Euler(-60+i*9,x*17+y*9,8);
-                        }
-                    }
-                    else if(planet.Kind!=PlanetKind.Desert || x<18 && y<14)for(int i=0;i<3;i++)Rock(surfaceRoot,SurfacePosition(x+(i-1)*0.21f,0.1f,y+i*0.09f),new Vector3(0.48f,0.45f+i*0.17f,0.6f),x+y*planet.Width+i);
-                }
                 Transform deposit=null;
                 if(terrain==2 || terrain==3)
                 {
@@ -483,6 +477,7 @@ namespace PlanetOne.Runtime
                 {
                     view=new GameObject("Gütertransporter").transform;view.SetParent(surfaceRoot,false);
                     BuildGroundLogisticsModel(view,shipment);
+                    BindColonyModel(view,true,true);
                     shipmentViews[shipment.Id] = view;
                 }
                 obsoleteShipments.Remove(shipment.Id);
@@ -515,12 +510,7 @@ namespace PlanetOne.Runtime
         {
             var root = new GameObject(Definitions.Get(building.Kind).Name).transform;
             root.SetParent(surfaceRoot, false);
-            root.localPosition = SurfacePosition(building.X, 0, building.Y);
-            float ground=root.localPosition.y;
-            for(int i=0;i<6;i++){Vector3 corner=root.position+HexCorner(i,0.89f);ground=Mathf.Max(ground,ReliefHeight(corner.x,corner.z));}
-            root.localPosition=new Vector3(root.localPosition.x,IsFortification(building.Kind)?root.localPosition.y:ground+0.015f,root.localPosition.z);
-            for(int i=0;i<6&&!IsFortification(building.Kind);i++)
-            {Vector3 foot=HexCorner(i,0.79f),world=root.position+foot;float depth=root.position.y-ReliefHeight(world.x,world.z);if(depth>0.05f)Rod(root,"Fundamentstütze",foot-Vector3.up*depth,foot+Vector3.up*0.04f,0.1f,Steel);}
+            SeatBuilding(root,building.Kind,building.X,building.Y,true);
             if(AtmosphereSurface)BuildFloatingPlatform(root);
             if(IsFortification(building.Kind))BuildConnectedWall(root,building.Kind,building.X,building.Y,GameSimulation.BuildingOwner(simulation.FindPlanet(openPlanetId),building));
             else
@@ -540,6 +530,7 @@ namespace PlanetOne.Runtime
             activity.Doors=root.GetComponentsInChildren<RollingDoor>();
             activity.Flag=root.GetComponentInChildren<ColonyFlag>();
             AttachConstructionVisual(root,building);
+            BindColonyModel(root);
             return root;
         }
 
@@ -561,6 +552,7 @@ namespace PlanetOne.Runtime
             lastScreenWidth = Screen.width;
             lastScreenHeight = Screen.height;
             sceneCamera.pixelRect = WorldViewport;
+            surfaceFill.enabled=openPlanetId!=0;
             if (openPlanetId == 0)
             {
                 sceneCamera.transform.position = spaceFocus+Quaternion.Euler(Mathf.Clamp(cameraPitch-15,25,70),cameraYaw,0)*new Vector3(0,0,-Mathf.Max(300,spaceZoom*3));

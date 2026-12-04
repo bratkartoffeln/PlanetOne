@@ -41,6 +41,7 @@ namespace PlanetOne.Runtime
         public void SetSurfaceFocus(Vector3 focus)
         {
             var p=simulation.FindPlanet(openPlanetId);if(p==null)return;
+            carriedBasis=null;
             float x=Mathf.Repeat(focus.x,p.Width),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
             followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceFocus=new Vector3(x,ReliefHeight(x,z),z);UpdateCamera();
@@ -61,7 +62,8 @@ namespace PlanetOne.Runtime
         }
         public bool BeginSurfacePan(Vector2 screenPoint,bool contextMenu=false)
         {
-            if(openPlanetId==0 || !IsWorldPoint(screenPoint))return false;
+            if(!HasPlanetTerrain || !IsWorldPoint(screenPoint))return false;
+            BeginGlobeGrab(screenPoint);
             spacePanCaptured=true;spacePanDragged=false;spacePanStart=spacePanLast=screenPoint;
             spacePanContextMenu=contextMenu;
             spacePanCancelledTarget=placement.HasValue || placingRoad || removingRoad || planningSupply || militaryTargetMode.HasValue;
@@ -75,26 +77,17 @@ namespace PlanetOne.Runtime
             spacePanDragged=true;
             if(HasPlanetTerrain)
             {
-                var delta=(spacePanLast-screenPoint)*sceneCamera.orthographicSize*2/sceneCamera.pixelHeight;
-                var p=simulation.FindPlanet(openPlanetId);
-                GlobeTangents(p,out var dx,out var dz);
-                var tangent=sceneCamera.transform.right*delta.x+sceneCamera.transform.up*delta.y;
-                float xx=dx.sqrMagnitude,zz=dz.sqrMagnitude,xz=Vector3.Dot(dx,dz);
-                float det=xx*zz-xz*xz;
-                if(det>.00001f)
-                {
-                    float tx=Vector3.Dot(tangent,dx),tz=Vector3.Dot(tangent,dz);
-                    PanColonyFocus(new Vector3((tx*zz-tz*xz)/det,0,(tz*xx-tx*xz)/det));
-                }
+                DragGlobe(screenPoint);
                 spacePanLast=screenPoint;return;
             }
-            var plane=new Plane(Vector3.up,openPlanetId==0?Vector3.zero:surfaceFocus);
+            if(openPlanetId!=0)return;
+            var plane=new Plane(Vector3.up,Vector3.zero);
             var before=sceneCamera.ScreenPointToRay(spacePanLast);var after=sceneCamera.ScreenPointToRay(screenPoint);
             float beforeDistance,afterDistance;
             if(plane.Raycast(before,out beforeDistance) && plane.Raycast(after,out afterDistance))
             {
                 Vector3 delta=before.GetPoint(beforeDistance)-after.GetPoint(afterDistance);
-                if(openPlanetId==0)SetSpaceFocus(spaceFocus+delta);else PanColonyFocus(delta);
+                SetSpaceFocus(spaceFocus+delta);
             }
             spacePanLast=screenPoint;
         }

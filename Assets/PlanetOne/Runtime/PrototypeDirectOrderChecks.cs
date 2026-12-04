@@ -145,7 +145,7 @@ namespace PlanetOne.Runtime
                 for(int corner=0;corner<8;corner++)
                 {
                     var world=bounds.center+Vector3.Scale(bounds.extents,new Vector3((corner&1)==0?-1:1,(corner&2)==0?-1:1,(corner&4)==0?-1:1));
-                    encloses&=frame.Contains(controller.WorldScreen(world));
+                    encloses&=frame.Contains(controller.ModelScreen(model,world));
                 }
             }
             Require(count>1&&encloses,"Selection frame encloses every visible part of the actual multipart model");

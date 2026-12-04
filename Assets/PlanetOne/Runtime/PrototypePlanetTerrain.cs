@@ -78,7 +78,7 @@ namespace PlanetOne.Runtime
                     {
                         float level=gas?-1.5f+.45f*Mathf.PerlinNoise(n.x*8+n.y*2,n.z*8+n.y*4):0;
                         layer[i]=n*(globeRadius+level*ReliefScale);
-                        layerChart[i]=new Vector4(wx,wz,level,0);
+                        layerChart[i]=new Vector4(wx,wz,level,ocean?Mathf.Max(0,-h):0);
                     }
                 }
                 int at=cell*TrianglesPerTerrainCell*3;
@@ -109,13 +109,15 @@ namespace PlanetOne.Runtime
                 var mesh=TerrainMesh(shell.name,layer,layerChart,triangles);
                 shell.AddComponent<OwnedSurfaceMesh>().Mesh=mesh;shell.AddComponent<MeshFilter>().sharedMesh=mesh;
                 var mat=gas?BiomeMaterial(p.Kind):new Material(Resources.Load<Shader>("OceanSurface"));
+                var surfaceCollider=shell.AddComponent<MeshCollider>();
+                surfaceCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
+                surfaceCollider.sharedMesh=mesh;
                 if(ocean)
                 {
                     shell.AddComponent<OwnedBiomeMaterial>().Material=mat;
-                    seaCollider=shell.AddComponent<MeshCollider>();
-                    seaCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
-                    seaCollider.sharedMesh=mesh;
+                    seaCollider=surfaceCollider;
                 }
+                else cloudCollider=surfaceCollider;
                 shell.AddComponent<MeshRenderer>().sharedMaterial=mat;
             }
         }

@@ -134,6 +134,7 @@ namespace PlanetOne.Runtime
                     t = new GameObject(Definitions.Get(u.Kind).Name).transform; t.SetParent(surfaceRoot, false);
                     Color color = DiplomaticColor(u.OwnerId);
                     BuildGroundUnitModel(t,u.Kind,color);
+                    BindColonyModel(t,true,true);
                     unitViews[u.Id] = t;
                 }
                 removedUnitViews.Remove(u.Id);
@@ -158,7 +159,7 @@ namespace PlanetOne.Runtime
             screen=Vector3.zero;
             if(!unitViews.TryGetValue(id,out var view) || !view.gameObject.activeInHierarchy)return false;
             float height=view.TryGetComponent<InfantryStride>(out _)? .3f : .6f;
-            screen=WorldScreen(view.position+Vector3.up*height);
+            screen=ModelScreen(view,view.position+Vector3.up*height);
             return screen.z>0 && sceneCamera.pixelRect.Contains(screen);
         }
 

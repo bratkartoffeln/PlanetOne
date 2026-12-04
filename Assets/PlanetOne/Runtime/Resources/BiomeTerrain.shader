@@ -28,14 +28,28 @@ Shader "PlanetOne/BiomeTerrain" {
    float3 fine=sphereBiome(wp*.34,weights,cell),broad=sphereBiome(wp*.073+3.1,weights,cell);
    float3 col=lerp(fine,broad,.25+macro*.3)*lerp(.82,1.08,macro);
    float cliff=smoothstep(.12,.60,slope);
-   if(_Biome<.5)col=rock*lerp(.65,.88,macro);
-   else if(_Biome<1.5)col=lerp(col,rock*.86,cliff*.65+smoothstep(.68,.83,patch)*.15);
-   else if(_Biome<3.5){float3 earth=sampleBiome(uv*.23,float2(0,1))*.72;col=lerp(col,earth,smoothstep(.43,.7,patch)*.6);col=lerp(col,rock*.82,cliff*.8);}
-   if(_Biome>2.5 && _Biome<3.5)col=lerp(sampleBiome(uv*.4,float2(0,1)),col,smoothstep(.02,.6,height));
-   if(_Biome>3.5 && _Biome<4.5)col=lerp(col,rock*.55,cliff*.45);
+   float grain=saturate(dot(fine,float3(.25,.55,.20)));
+   if(_Biome<.5)col=rock*lerp(.60,.99,macro);
+   else if(_Biome<1.5){
+     float3 sand=lerp(float3(.54,.26,.092),float3(.90,.65,.31),grain*.70+macro*.30);
+     float strata=.5+.5*sin(height*21+patch*3);
+     col=lerp(sand,float3(.36,.14,.07)*(.72+.38*strata),saturate(cliff*.84+1-smoothstep(-.8,-.25,height)));
+   }else if(_Biome<3.5){
+     float3 meadow=lerp(float3(.105,.24,.085),float3(.40,.54,.19),saturate(.58*grain+.42*macro));
+     col=lerp(meadow,fine*float3(.76,.87,.58),.24);
+     col=lerp(col,rock*.85,cliff*.58);
+     if(_Biome>2.5)col=lerp(float3(.85,.76,.49)*(.86+.20*grain),col,smoothstep(.04,.57,height));
+   }else if(_Biome<4.5){
+     float3 snow=lerp(float3(.50,.73,.83),float3(.93,.97,1),grain*.6+macro*.4);
+     col=lerp(snow,float3(.30,.53,.64)*(.8+.25*patch),cliff*.72);
+   }
    if(_Biome>4.5){float drift=_PlanetOneSeconds*.0007;
      float curl=noise(uv*.19+drift)*.13+noise(uv*.44-drift)*.045;
-     col=sampleBiome(float2(radial.x*.31+radial.z*.19+drift,radial.y*1.65+curl),float2(1,0));o.Albedo=0;o.Emission=col*.68;o.Smoothness=0;return;}
+     float latitude=radial.y+curl*.38;
+     float band=.5+.5*sin(latitude*36+sin(latitude*13));
+     float3 clouds=sampleBiome(float2(radial.x*.31+radial.z*.19+drift,latitude*1.65),float2(1,0));
+     col=lerp(float3(.39,.21,.13),float3(.88,.71,.50),smoothstep(.2,.8,band))*(.7+.4*clouds);
+     o.Albedo=0;o.Emission=col*.82;o.Smoothness=0;return;}
    o.Albedo=col;o.Smoothness=_Biome>3.5 && _Biome<4.5?.26:.07;o.Metallic=0;
  }
  ENDCG

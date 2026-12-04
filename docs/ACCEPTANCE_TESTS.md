@@ -510,3 +510,11 @@ Version 1.0.35 bestand 259 Core-Prüfungen mit **tools/Test-Core.ps1**. Nach dem
 3. An einer beobachteten Grenze zwischen zwei Sensorzellen die gezeichnete Maske prüfen. Die Zentren sollen vollständig hell und dunkel sein, auf der gemeinsamen Kante muss ein Zwischenwert liegen. Die Bildkontrolle umfasst Gelände, Wabenrand, Koloniemodelle und Atmosphärensaum.
 
 In Version 1.0.36 bestanden 259 Kernprüfungen, 54 Einzelprüfungen im Oberflächenlauf, 355 im Interaktionslauf und 1.231 im vollständigen Player-Lauf mit Referenzpartie. Die gemessene Framezeit der Kolonie lag im 95. Perzentil bei 16,65 ms. Die Player-Prüfungen liefen auf einem separaten Windows-Desktop. [Kolonie und Sensornebel aus dem Windows-Player](PLANETENOBERFLAECHE_1_0_36.png)
+
+## TEST-054 · Modellform, Biome und Globusnavigation
+
+1. Im Oberflächenlauf stehen Lagerhäuser an beiden Kartenecken und am Pol. An jedem Standort die Matrizen der gezeichneten Bauteile und der Bauvorschau auslesen. Alle Achsen müssen ihre Länge und rechten Winkel behalten. Vorschau und fertiges Fundament müssen denselben Punkt treffen.
+2. Bei Zoom 4 und 24 mit der rechten Maustaste einen Geländepunkt abseits der Bildschirmmitte greifen. In beide Richtungen und zum Ursprung ziehen. Der physische Trefferpunkt muss bei jedem Schritt weniger als 0,65 Bildpunkte vom Zeiger abweichen. Auf dem Gasriesen denselben Versuch mit der sichtbaren Wolkendecke durchführen.
+3. Im privaten Testdesktop alle sechs Landschaften aufnehmen. Bewuchs, Eishindernisse, geschichtete Schluchten, Felsgruppen, Inselküsten und Wolkenbänder prüfen. Im Kernlauf die Landflächen der geschlossenen Ozeanwelt über ihre Nachbarfelder verfolgen. Mindestens fünf voneinander getrennte Inseln müssen je acht oder mehr Landwaben enthalten.
+
+Im Windows-Player 1.0.37 wich der gegriffene Punkt auf dem festen Gelände bei allen sechs Ziehversuchen höchstens 0,008 Pixel vom Mauszeiger ab. Auch nach einem langen Zug über den sichtbaren Kugelrand und zurück lag dieselbe Geländestelle wieder unter dem Zeiger. Die Prüfläufe mit `tools/Test-Core.ps1` und `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` bestanden 260 Kernprüfungen und 104 Prüfungen im Windows-Player. Die vier Geschützturmtypen drehten bei der Messung am Kugelgelände frei über der Mauerkrone. [Sechs Planetenlandschaften aus dem Windows-Player](PLANETENLANDSCHAFTEN_1_0_37.jpg)

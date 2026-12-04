@@ -16,6 +16,7 @@ internal static class PlanetEnvironmentTests
         run("M11 full storage and an exhausted gas band stop extraction without losing a batch",HydrogenLimits);
         run("Cancelled airborne cargo physically returns once without roads",AirRecovery);
         run("Ocean water blocks construction and ground movement while islands remain usable",Water);
+        run("Ocean archipelago contains separate islands on the closed navigation grid",Archipelago);
         run("Gas rules reject roads ground mines and invalid saved infrastructure",InvalidGas);
         run("Version nine worlds preserve all existing infrastructure goods and orbit positions",Migration);
         run("Planet showcase is a labelled finite-stock fixture with paid buildings",Showcase);
@@ -44,6 +45,33 @@ internal static class PlanetEnvironmentTests
         Check(PlanetEnvironment.RadiusEarths(PlanetKind.GasGiant)>7*PlanetEnvironment.RadiusEarths(PlanetKind.Temperate),"Gas radius");
         Check(s.FindPlanet(6).Terrain.Count(t=>t==4)>s.FindPlanet(6).Terrain.Length/2,"Ocean is mostly land");
     }
+    private static void Archipelago()
+    {
+        var p=GameSimulation.CreateDefault().FindPlanet(6);
+        var visited=new bool[p.Terrain.Length];
+        var pending=new System.Collections.Generic.Queue<GridCell>();
+        int islands=0;
+        for(int i=0;i<visited.Length;i++)
+        {
+            if(visited[i] || p.Terrain[i]==4)continue;
+            visited[i]=true;pending.Enqueue(new GridCell(i%p.Width,i/p.Width));
+            int area=0;
+            while(pending.Count>0)
+            {
+                var cell=pending.Dequeue();area++;
+                for(int d=0;d<6;d++)
+                {
+                    var next=PlanetGrid.Neighbor(p.Width,p.Height,cell.X,cell.Y,d);
+                    int n=next.Y*p.Width+next.X;
+                    if(visited[n] || p.Terrain[n]==4)continue;
+                    visited[n]=true;pending.Enqueue(next);
+                }
+            }
+            if(area>=8)islands++;
+        }
+        Check(islands>=5,"Expected at least five distinct islands with room for a colony, found "+islands);
+    }
+
     private static void GasFounding()
     {
         var s=Founded();var p=s.FindPlanet(7);var ship=s.State.Ships[0];

@@ -60,6 +60,7 @@ namespace PlanetOne.Runtime
                     boxes.Add(box);
                 }
             }
+            if(parent==surfaceRoot)BindColonyModel(body,false,true,true);
             var exhaust=ModelParticles(body,"Triebwerksabgas",32);
             var atmosphere=ModelParticles(group,"Startwolke und Kondensstreifen",160);
             var main=atmosphere.main;main.simulationSpace=ParticleSystemSimulationSpace.World;
@@ -298,7 +299,7 @@ namespace PlanetOne.Runtime
             }
             else if(openPlanetId==flight.PlanetId)
             {
-                surfaceZoom=2.7f;
+                carriedBasis=null;surfaceZoom=2.7f;
                 SetSurfaceFocus(SurfacePosition(port.X,0,port.Y));
                 followedLaunch=flight;
             }

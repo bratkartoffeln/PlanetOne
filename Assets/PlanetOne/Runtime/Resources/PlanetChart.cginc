@@ -3,6 +3,8 @@
 #include "UnityCG.cginc"
 float4 _PlanetChart;
 sampler2D _ColonySight;
+float _ColonyRigid;
+float4x4 _ColonyModelFrame;
 float2 ColonySightUV(float3 world)
 {
     return (float2(world.x,world.z/.866025404)+.5)/max(_PlanetChart.xy,1);
@@ -45,12 +47,20 @@ float3 ColonyNormal(float wx,float row)
 float3 ColonyPoint(float3 world)
 {
     if(_PlanetChart.x<1)return world;
+    if(_ColonyRigid>.5)return mul(_ColonyModelFrame,float4(world,1)).xyz;
     return ColonyNormal(world.x,world.z/.866025404)*(_PlanetChart.z+world.y*_PlanetChart.w);
 }
 void ColonyVertex(inout appdata_full v)
 {
     if(_PlanetChart.x<1)return;
     float3 world=mul(unity_ObjectToWorld,v.vertex).xyz;
+    if(_ColonyRigid>.5)
+    {
+        float3 n=mul((float3x3)_ColonyModelFrame,UnityObjectToWorldNormal(v.normal));
+        v.normal=normalize(mul(n,(float3x3)unity_ObjectToWorld));
+        v.vertex=mul(unity_WorldToObject,mul(_ColonyModelFrame,float4(world,1)));
+        return;
+    }
     float row=world.z/.866025404;
     float3 up=ColonyNormal(world.x,row);
     float3 east=normalize(ColonyNormal(world.x+.02,row)-ColonyNormal(world.x-.02,row));

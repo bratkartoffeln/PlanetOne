@@ -193,7 +193,7 @@ namespace PlanetOne.Runtime
             float worstGap=0;
             foreach(int side in new[]{-1,1})foreach(int end in new[]{-1,1})
             {
-                var sole=controller.ProjectSurface(tank.TransformPoint(new Vector3(side*.25f,.031f,end*.25f)));
+                var sole=tank.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(tank.TransformPoint(new Vector3(side*.25f,.031f,end*.25f)));
                 Vector3 up=sole.normalized;
                 Require(terrain.Raycast(new Ray(sole+up*2,-up),out var hit,4),"Track contact lies above rendered terrain");
                 worstGap=Mathf.Max(worstGap,Vector3.Distance(hit.point,sole));

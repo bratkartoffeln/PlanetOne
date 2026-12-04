@@ -64,7 +64,7 @@ namespace PlanetOne.Core
             }
             if(p.Kind==PlanetKind.Ocean)
                 for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
-                    if(!PlanetEnvironment.OceanLand(x,y)){p.Terrain[y*p.Width+x]=4;p.OreRemaining[y*p.Width+x]=0;}
+                    if(PlanetEnvironment.OceanHeight(p,x+(y&1)*.5,y*HexGrid.RowHeight)<=.12){p.Terrain[y*p.Width+x]=4;p.OreRemaining[y*p.Width+x]=0;}
             if(p.Kind==PlanetKind.Temperate)
             {
                 // Smooth seeded woodland patches, confined to the existing outer forest zone.

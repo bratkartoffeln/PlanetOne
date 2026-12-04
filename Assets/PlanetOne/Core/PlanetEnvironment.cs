@@ -98,15 +98,21 @@ namespace PlanetOne.Core
             }
             return path;
         }
-        public static bool OceanLand(double x,double y)
-        {
-            var point=HexGrid.ToWorld(x,y);return OceanHeight(point.X,point.Y)>.12;
-        }
-        public static double OceanHeight(double worldX,double worldZ)
+        public static double OceanHeight(PlanetState p,double worldX,double worldZ)
         {
             double x=worldX-.25,y=worldZ/HexGrid.RowHeight;
-            double a=(x-8)/8.5,b=(y-6)/7,c=(x-23)/3.7,d=(y-16)/3.1;
-            return Math.Max(-1.6,Math.Min(2.4,1.7*Math.Max(1+.10*Math.Sin(x*.7+y*.4)-a*a-b*b,1-c*c-d*d)));
+            double Island(double cx,double cy,double rx,double ry)
+            {
+                double dx=(x-cx)/rx,dy=(y-cy)/ry;
+                return 1-dx*dx-dy*dy+.13*Math.Sin(x*.79+y*.59)+.08*Math.Cos(y*.91-x*.32);
+            }
+            // The broad landing island also supports the original colony and its ore deposits.
+            double land=Math.Max(Island(8,6,8.5,7),Island(23,16,3.7,3.1));
+            land=Math.Max(land,Island(p.Width*.72,p.Height*.29,4.4,2.4));
+            land=Math.Max(land,Island(p.Width*.82,p.Height*.46,2.4,2.9));
+            land=Math.Max(land,Island(p.Width*.62,p.Height*.77,4.1,3.0));
+            land=Math.Max(land,Island(p.Width*.27,p.Height*.78,3.6,2.2));
+            return Math.Max(-1.6,Math.Min(2.4,land*1.7));
         }
     }
 }
