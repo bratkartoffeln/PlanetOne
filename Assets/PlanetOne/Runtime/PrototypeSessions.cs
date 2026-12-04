@@ -20,6 +20,7 @@ namespace PlanetOne.Runtime
         private SessionPage sessionPage;
         private Vector2 sessionScroll;
         private GUIStyle sessionCardStyle;
+        private Texture2D gameIcon;
         private string selectedSaveSlot;
         private bool hasSession, settingsReturnToMenu;
         private string sessionError, seedInput="", pendingTitle, pendingDetail;
@@ -28,12 +29,14 @@ namespace PlanetOne.Runtime
         public bool HasActiveSession {get{return hasSession;}}
         public bool HasSessionConfirmation {get{return pendingSessionAction!=null;}}
         public SessionPage CurrentSessionPage {get{return sessionPage;}}
-        public string ActiveSlotId {get{SessionSlot slot;return sessionSlots.TryGetValue(simulation,out slot)?slot.Id:null;}}
+        public string ActiveSlotId {get{SessionSlot slot;return sessionSlots.TryGetValue(simulation.HomeSystem,out slot)?slot.Id:null;}}
         public string SessionError {get{return sessionError;}}
 
         private void InitializeSessions()
         {
+            gameIcon = Resources.Load<Texture2D>("PlanetOneIcon");
             saveSlots=new SaveSlots(Application.persistentDataPath);
+            campaign=new CampaignProgress(Application.persistentDataPath);
             hasSession=PrototypeSmokeRunner.IsRequested;
             if(!hasSession)ShowSessionPage(SessionPage.Home);
             UpdateCamera();
@@ -41,11 +44,12 @@ namespace PlanetOne.Runtime
         public void ConfigureSessionTestPath(string directory,bool titleScreen=false)
         {
             if(!PrototypeSmokeRunner.IsRequested)throw new InvalidOperationException("Only available in explicit smoke mode.");
-            saveSlots=new SaveSlots(directory);smokeSavePath=null;sessionSlots.Remove(simulation);RefreshSlots();
+            campaign=new CampaignProgress(directory);reportedMission=null;retryProgressAt=0;progressError=null;
+            saveSlots=new SaveSlots(directory);smokeSavePath=null;sessionSlots.Remove(simulation.HomeSystem);RefreshSlots();
             if(titleScreen){ReplaceSession(GameSimulation.CreateDefault(),0);priorSession=null;hasSession=false;ShowSessionPage(SessionPage.Home);UpdateCamera();}
         }
         private void AssignSlot(string id)
-        {sessionSlots.Remove(simulation);if(id!=null)sessionSlots.Add(simulation,new SessionSlot{Id=id});}
+        {sessionSlots.Remove(simulation.HomeSystem);if(id!=null)sessionSlots.Add(simulation.HomeSystem,new SessionSlot{Id=id});}
         private void RefreshSlots()
         {
             try{slotCatalog=saveSlots.List();}
@@ -82,7 +86,7 @@ namespace PlanetOne.Runtime
         public bool RequestNewSession(int scenario,string seed)
         {
             int parsed;
-            if(scenario<0 || scenario>2){sessionError="Unbekannte Partie.";return false;}
+            if(scenario<0 || scenario>=ScenarioNames.Length){sessionError="Unbekannte Partie.";return false;}
             if(string.IsNullOrWhiteSpace(seed))parsed=Environment.TickCount;
             else if(!int.TryParse(seed,NumberStyles.Integer,CultureInfo.InvariantCulture,out parsed))
             {sessionError="Der Startwert muss eine ganze Zahl zwischen -2147483648 und 2147483647 sein.";return false;}
@@ -93,7 +97,14 @@ namespace PlanetOne.Runtime
         }
         private void StartSession(int scenario,int seed)
         {
-            GameSimulation next=scenario==0?GameSimulation.CreateReferenceScenario(seed):scenario==1?GameSimulation.CreateDiplomacyScenario(seed):GameSimulation.CreateAiScenario(seed);
+            GameSimulation next;
+            switch(scenario)
+            {
+                case 0: next=GameSimulation.CreateReferenceScenario(seed); break;
+                case 1: next=GameSimulation.CreateDiplomacyScenario(seed); break;
+                case 2: next=GameSimulation.CreateAiScenario(seed); break;
+                default: next=GameSimulation.CreateJumpScenario(seed); break;
+            }
             ReplaceSession(next,0);priorSession=null;guidePage=0;ShowSessionPage(SessionPage.Guide);
         }
         private void ReplaceSession(GameSimulation next,int view)
@@ -107,7 +118,7 @@ namespace PlanetOne.Runtime
         {
             if(!hasSession){sessionError="Zuerst eine Partie beginnen oder laden.";return false;}
             try
-            {saveSlots.Save(id,simulation.State,overwrite);AssignSlot(id);sessionError=null;Notify("Gespeichert in "+saveSlots.Inspect(id).Label+". F5 aktualisiert diesen Platz.");RefreshSlots();return true;}
+            {saveSlots.Save(id,simulation.HomeSystem.State,overwrite);AssignSlot(id);sessionError=null;Notify("Gespeichert in "+saveSlots.Inspect(id).Label+". F5 aktualisiert diesen Platz.");RefreshSlots();return true;}
             catch(Exception error){sessionError="Speichern fehlgeschlagen: "+error.Message;Notify(sessionError);return false;}
         }
         public void RequestSaveSessionSlot(string id)
@@ -165,11 +176,16 @@ namespace PlanetOne.Runtime
         private void DrawSessionMenu(float width)
         {
             GUILayout.BeginHorizontal();
+            float iconSize = UiRowHeight(48);
+            Rect iconRect = GUILayoutUtility.GetRect(iconSize, iconSize, GUILayout.ExpandWidth(false));
+            GUI.DrawTexture(iconRect, gameIcon, ScaleMode.ScaleToFit);
+            GUILayout.Space(10);
             GUILayout.BeginVertical();
             GUILayout.Label("PLANETONE",titleStyle);
-            GUILayout.Label(hasSession?"SPIELMENÜ · PARTIE PAUSIERT":"EINZELSPIELER · DEIN WEG ZU DEN STERNEN",smallStyle);
+            bool missionEnded=hasSession && MissionState.MissionResult!=MissionResult.Active;
+            GUILayout.Label(missionEnded?"MISSION BEENDET":hasSession?"SPIELMENÜ · PARTIE PAUSIERT":"EINZELSPIELER · DEIN WEG ZU DEN STERNEN",smallStyle);
             GUILayout.EndVertical();
-            if(hasSession && GUILayout.Button(new GUIContent("Fortsetzen",HudSymbol(HudIcon.Play)),selectedButtonStyle,GUILayout.Width(190),GUILayout.MinHeight(UiRowHeight(44))))CloseSessionMenu();
+            if(hasSession && GUILayout.Button(new GUIContent(missionEnded?"Welt ansehen":"Fortsetzen",HudSymbol(HudIcon.Play)),selectedButtonStyle,GUILayout.Width(190),GUILayout.MinHeight(UiRowHeight(44))))CloseSessionMenu();
             GUILayout.EndHorizontal();GUILayout.Space(20);
             if(pendingSessionAction!=null)
             {
@@ -231,6 +247,7 @@ namespace PlanetOne.Runtime
                 new[]{SessionPage.Home,SessionPage.NewGame,SessionPage.Load,SessionPage.Guide,SessionPage.Fixtures};
             string[] labels=hasSession?new[]{"Übersicht","Neue Partie","Spiel laden","Spiel speichern","Starthilfe","Prüfkarten"}:
                 new[]{"Übersicht","Neue Partie","Spiel laden","Starthilfe","Prüfkarten"};
+            if(hasSession && MissionState.Mission!=MissionId.None)labels[Array.IndexOf(pages,SessionPage.Guide)]="Missionsziel";
             int selected=Array.IndexOf(pages,sessionPage);
             int next=DrawWorkspaceTabs(selected,labels,width);
             if(next!=selected){ShowSessionPage(pages[next]);GUIUtility.ExitGUI();}
@@ -244,6 +261,8 @@ namespace PlanetOne.Runtime
             if(pendingTitle.Contains("Testszenario"))return "Prüfkarte öffnen";
             return "Partie beginnen";
         }
+        private string GameSpeedCaption => simulation.State.TimeScale.ToString("0.##",CultureInfo.GetCultureInfo("de-DE"))+"×";
+
         private void DrawSessionHome()
         {
             BeginSessionCard();
@@ -251,8 +270,16 @@ namespace PlanetOne.Runtime
             GUILayout.Space(10);
             if(hasSession)
             {
-                GUILayout.Label("Wirtschaft, Flotten und Forschung warten auf deine nächsten Befehle.",bodyStyle);GUILayout.Space(16);
-                if(SessionButton("Partie fortsetzen",HudIcon.Play,true))CloseSessionMenu();
+                GUILayout.Label("Spielgeschwindigkeit   "+GameSpeedCaption,bodyStyle);
+                float speed=GUILayout.HorizontalSlider((float)simulation.State.TimeScale,(float)Definitions.MinimumGameSpeed,(float)Definitions.MaximumGameSpeed);
+                if(speed!=(float)simulation.State.TimeScale)
+                {
+                    double next=Mathf.Round(speed*4)/4f;
+                    if(next!=simulation.State.TimeScale)SetSimulationSpeed(next);
+                }
+                GUILayout.BeginHorizontal();GUILayout.Label("0,25×",smallStyle);GUILayout.FlexibleSpace();GUILayout.Label("2×",smallStyle);GUILayout.EndHorizontal();
+                GUILayout.Space(12);
+                if(SessionButton(MissionState.MissionResult==MissionResult.Active?"Partie fortsetzen":"Welt ansehen",HudIcon.Play,true))CloseSessionMenu();
                 GUILayout.Space(10);
                 GUILayout.BeginHorizontal();
                 if(SessionButton("Speichern",HudIcon.Supply))ShowSessionPage(SessionPage.Save);
@@ -263,25 +290,37 @@ namespace PlanetOne.Runtime
             else
             {
                 GUILayout.Label("Erschließe Planeten, verbinde deine Kolonien und erreiche die Sterne – allein oder mit Verbündeten.",bodyStyle);GUILayout.Space(16);
-                if(SessionButton("Neue Partie auswählen",HudIcon.Play,true))ShowSessionPage(SessionPage.NewGame);
+                if(SessionButton("Neue Partie auswählen",HudIcon.Play,true)){campaignCatalogue=false;ShowSessionPage(SessionPage.NewGame);}
+                if(SessionButton("Kampagne und Sonderszenario",HudIcon.Fleet))ShowCampaignCatalogue();
                 if(SessionButton("Gespeicherte Partie laden",HudIcon.Supply))ShowSessionPage(SessionPage.Load);
             }
             EndSessionCard();
+            if(hasSession && MissionState.Mission!=MissionId.None)
+            {
+                if(SessionButton("Missionsziel und Fortschritt",HudIcon.Info))ShowSessionPage(SessionPage.Guide);
+                return;
+            }
             BeginSessionCard();SessionHeading("Gut vorbereitet starten",HudIcon.Info);
             GUILayout.Label("Die Starthilfe zeigt dir Orientierung, Versorgung, Raumfahrt und das gemeinsame Spielziel.",bodyStyle);GUILayout.Space(12);
             if(SessionButton("Starthilfe öffnen",HudIcon.Info))ShowSessionPage(SessionPage.Guide);
             EndSessionCard();
             if(priorSession!=null && SessionButton("Zur vorherigen Partie zurück",HudIcon.Back))RestorePreviousSession();
         }
-        private static readonly string[] ScenarioNames={"Drei Kolonien · Empfohlen","Diplomatische Partie","Gegen einen Computer"};
+        private static readonly string[] ScenarioNames={"Drei Kolonien · Empfohlen","Diplomatische Partie","Gegen einen Computer","Sprungverbindung Helia–Vesper"};
         private static readonly string[] ScenarioDescriptions={
             "Ein Spieler, zwei unabhängige KI, drei Startkolonien und zwei Kristallmonde. Friedlicher Anfang; errichte das Sprungtor allein oder gemeinsam.",
             "Drei Fraktionen mit friedlichem Start. Erkunde, handle und schließe Verträge. Ein gemeinsamer Torsieg ist möglich.",
-            "Ein Spieler gegen eine eigenständige KI. Beginn im Krieg; Aufbau und Gegenwehr stehen im Mittelpunkt."};
+            "Ein Spieler gegen eine eigenständige KI. Beginn im Krieg; Aufbau und Gegenwehr stehen im Mittelpunkt.",
+            "Zwei eigene Außenposten, zwei Sprungtore und ein Frachter. Bringe Metall vom Hafen auf Aster nach Lumen im Vesper-System."};
         private void DrawNewSession()
         {
             SessionHeading("Wähle deine Partie",HudIcon.Planet);GUILayout.Space(14);
-            HudIcon[] icons={HudIcon.Planet,HudIcon.Diplomacy,HudIcon.Units};
+            GUILayout.BeginHorizontal();
+            if(SessionButton("Freies Spiel",HudIcon.Planet,!campaignCatalogue))campaignCatalogue=false;
+            if(SessionButton("Kampagne & Sonderszenario",HudIcon.Fleet,campaignCatalogue))campaignCatalogue=true;
+            GUILayout.EndHorizontal();GUILayout.Space(10);
+            if(campaignCatalogue){DrawCampaignCatalogue();return;}
+            HudIcon[] icons={HudIcon.Planet,HudIcon.Diplomacy,HudIcon.Units,HudIcon.Fleet};
             for(int i=0;i<ScenarioNames.Length;i++)if(SessionButton(ScenarioNames[i],icons[i],newScenario==i))newScenario=i;
             GUILayout.Space(14);BeginSessionCard();
             GUILayout.Label(ScenarioNames[newScenario],headingStyle);GUILayout.Space(8);
@@ -321,6 +360,7 @@ namespace PlanetOne.Runtime
             GUILayout.Label(info.Label+(ActiveSlotId==info.Id?" · AKTIV":""),headingStyle);GUILayout.Space(8);
             if(info.Valid)
             {
+                if(info.Mission!=MissionId.None)GUILayout.Label(MissionDefinition.Get(info.Mission).Name,headingStyle);
                 GUILayout.Label("Gespeichert am "+info.SavedUtc.ToLocalTime().ToString("dd.MM.yyyy · HH:mm"),bodyStyle);
                 GUILayout.Label("Spielzeit "+TimeSpan.FromSeconds(info.Tick*Definitions.TickSeconds).ToString(@"hh\:mm\:ss")+" · Startwert "+info.Seed,smallStyle);
             }
@@ -349,7 +389,12 @@ namespace PlanetOne.Runtime
             "Diplomatie erlaubt Handel, Zugangsrechte und Koalitionen. Die Drei-Kolonien-Partie beginnt friedlich. Für den Sieg brauchst du Forschung, gelieferte Komponenten und ein gesichertes Sprungtor. Verbündete können gemeinsam gewinnen. F5 speichert; im Menü kannst du einen anderen Speicherplatz wählen."};
         private void DrawStartGuide(float width)
         {
+            if(hasSession && MissionState.Mission!=MissionId.None){DrawMissionBriefing();return;}
             SessionHeading("Starthilfe",HudIcon.Info);GUILayout.Space(14);
+            if (simulation.OtherSystem!=null && SessionButton("Zur Sprungverbindung Helia–Vesper",HudIcon.Fleet,true))
+            {
+                OpenJumpConnection();
+            }
             string[] topics={"Orientierung","Versorgung","Raumfahrt","Diplomatie"};
             guidePage=DrawWorkspaceTabs(guidePage,topics,width);
             GUILayout.Space(16);BeginSessionCard();

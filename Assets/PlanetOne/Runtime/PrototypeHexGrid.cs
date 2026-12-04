@@ -9,25 +9,22 @@ namespace PlanetOne.Runtime
 
         public GridCell SurfaceCellAtScreen(Vector2 point)
         {
-            var ray = sceneCamera.ScreenPointToRay(point); RaycastHit hit;
-            if(reliefCollider==null || !reliefCollider.Raycast(ray,out hit,300))return new GridCell(-1,-1);
-            return HexGrid.FromWorld(hit.point.x,hit.point.z);
+            return GlobePick(point);
         }
 
-        public Vector2 SurfaceScreenPoint(double x, double y)
-        { return sceneCamera.WorldToScreenPoint(SurfacePosition(x, 0, y)); }
+        public Vector2 SurfaceScreenPoint(double x,double y)
+        {return SurfacePixel(TerrainPoint(SurfacePosition(x,0,y)));}
 
         public bool IsSurfacePointVisible(double x,double y,float height=0)
         {
-            var position=SurfacePosition(x,height,y);var screen=sceneCamera.WorldToScreenPoint(position);
-            if(screen.z<=0 || !sceneCamera.pixelRect.Contains(screen))return false;
-            var ray=sceneCamera.ScreenPointToRay(screen);RaycastHit hit;
             if(reliefCollider==null)return false;
-            bool intersects=reliefCollider.Raycast(ray,out hit,300);
-            float distance=Vector3.Dot(position-ray.origin,ray.direction);
-            // A ground point is visible only when it is the front surface. A back-facing
-            // ridge may produce a later hit and must not be classified as visible.
-            return height==0?intersects && Mathf.Abs(hit.distance-distance)<0.02f:!intersects || hit.distance+0.02f>=distance;
+            var at=SurfacePosition(x,height,y);var point=height==0?TerrainPoint(at):ProjectSurface(at);
+            var screen=SurfacePixel(point);
+            if(screen.z<=0 || !sceneCamera.pixelRect.Contains(screen))return false;
+            var ray=sceneCamera.ScreenPointToRay(screen);
+            if(!SurfaceHit(ray,out var hit))return height>0;
+            float depth=Vector3.Dot(point-ray.origin,ray.direction);
+            return height==0?Mathf.Abs(hit.distance-depth)<.00015f:hit.distance+.001f>=depth;
         }
 
         public float SurfaceElevation(double x,double y){return SurfacePosition(x,0,y).y;}
@@ -37,27 +34,46 @@ namespace PlanetOne.Runtime
         public void CaptureWorld(string path)
         {
             var target = RenderTexture.GetTemporary(1440, 900, 24);
-            var previous = RenderTexture.active; var oldTarget = sceneCamera.targetTexture;
-            var oldRect = sceneCamera.rect; var oldAspect = sceneCamera.aspect;
-            var backdropTarget=spaceBackdropCamera==null?null:spaceBackdropCamera.targetTexture;
-            var backdropRect=spaceBackdropCamera==null?new Rect():spaceBackdropCamera.rect;
-            float backdropAspect=spaceBackdropCamera==null?1:spaceBackdropCamera.aspect;
-            var pixels = new Texture2D(1440, 900, TextureFormat.RGB24, false);
+            var previous=RenderTexture.active;
+            var pixels=new Texture2D(target.width,target.height,TextureFormat.RGB24,false);
             try
             {
-                sceneCamera.targetTexture = target; sceneCamera.rect = new Rect(0, 0, 1, 1); sceneCamera.aspect = 1440f / 900;
-                if(openPlanetId==0 && spaceBackdropCamera!=null)
-                {spaceBackdropCamera.targetTexture=target;spaceBackdropCamera.rect=new Rect(0,0,1,1);spaceBackdropCamera.aspect=1440f/900;spaceBackdropCamera.Render();}
-                sceneCamera.Render(); RenderTexture.active = target;
-                pixels.ReadPixels(new Rect(0, 0, 1440, 900), 0, 0); pixels.Apply();
-                System.IO.File.WriteAllBytes(path, pixels.EncodeToPNG());
+                RenderWorldTo(target);
+                RenderTexture.active=target;
+                pixels.ReadPixels(new Rect(0,0,target.width,target.height),0,0);pixels.Apply();
+                System.IO.File.WriteAllBytes(path,pixels.EncodeToPNG());
             }
             finally
             {
-                sceneCamera.targetTexture = oldTarget; sceneCamera.rect = oldRect; sceneCamera.aspect = oldAspect;
-                if(spaceBackdropCamera!=null){spaceBackdropCamera.targetTexture=backdropTarget;spaceBackdropCamera.rect=backdropRect;spaceBackdropCamera.aspect=backdropAspect;}
-                RenderTexture.active = previous; RenderTexture.ReleaseTemporary(target); Destroy(pixels);
+                RenderTexture.active=previous;RenderTexture.ReleaseTemporary(target);Destroy(pixels);
             }
+        }
+
+        private void RenderWorldTo(RenderTexture target)
+        {
+            var previous=RenderTexture.active;
+            void Render(Camera camera)
+            {
+                var oldTarget=camera.targetTexture;var oldRect=camera.rect;float oldAspect=camera.aspect;
+                try
+                {
+                    camera.targetTexture=target;camera.rect=new Rect(0,0,1,1);
+                    camera.aspect=target.width/(float)target.height;
+                    camera.Render();
+                }
+                finally
+                {
+                    camera.targetTexture=oldTarget;camera.rect=oldRect;
+                    camera.ResetAspect();
+                    if(!Mathf.Approximately(camera.aspect,oldAspect))camera.aspect=oldAspect;
+                }
+            }
+            try
+            {
+                if(openPlanetId==0 && spaceBackdropCamera!=null)Render(spaceBackdropCamera);
+                Render(sceneCamera);
+            }
+            finally{RenderTexture.active=previous;}
         }
 
         private Vector3 SurfacePosition(double x, float height, double y)
