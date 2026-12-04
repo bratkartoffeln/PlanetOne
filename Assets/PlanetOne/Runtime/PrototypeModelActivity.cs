@@ -12,7 +12,7 @@ namespace PlanetOne.Runtime
         {
             Part(root,"Schleusenöffnung",at,new Vector3(width*1.06f,height*1.05f,.02f),Canopy);
             var shutter=Part(root,"Motorgitter",at+Vector3.forward*(side*.015f),new Vector3(width,height,.015f),Steel);
-            shutter.gameObject.AddComponent<RollingDoor>().Initialize();
+            shutter.gameObject.AddComponent<RollingDoor>().Initialize(side);
             Part(root,"Torleuchte",at+new Vector3(width*.42f,height*.52f,side*.018f),new Vector3(.034f,.021f,.018f),Amber);
         }
 
@@ -81,15 +81,18 @@ namespace PlanetOne.Runtime
     internal sealed class ColonyActivity:MonoBehaviour
     {
         internal RollingDoor[] Doors;
+        internal RollingDoor FreightDoor;
         internal Renderer[] Lamps;
         internal ColonyFlag Flag;
+        internal SimPoint LoadingPoint,WorkPoint;
     }
 
     internal sealed class RollingDoor:MonoBehaviour
     {
         private Vector3 closed,size;
         private float open;
-        internal void Initialize(){closed=transform.localPosition;size=transform.localScale;}
+        internal int FacingSide {get;private set;}
+        internal void Initialize(int side=1){FacingSide=side;closed=transform.localPosition;size=transform.localScale;}
         internal void Drive(bool wanted,float dt)
         {
             float next=Mathf.MoveTowards(open,wanted?1:0,dt*(wanted?5:2.7f));

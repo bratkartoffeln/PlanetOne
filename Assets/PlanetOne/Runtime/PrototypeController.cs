@@ -529,8 +529,11 @@ namespace PlanetOne.Runtime
                 r.name=="Landebakenanzeige" || r.name=="Betriebsanzeige" || r.name=="Torleuchte");
             activity.Doors=root.GetComponentsInChildren<RollingDoor>();
             activity.Flag=root.GetComponentInChildren<ColonyFlag>();
-            AttachConstructionVisual(root,building);
+            activity.FreightDoor=Array.Find(activity.Doors,d=>d.name=="Motorgitter") ??
+                Array.Find(activity.Doors,d=>d.name=="Hallentor");
+            AttachConstructionVisual(root,building,activity.FreightDoor);
             BindColonyModel(root);
+            SetServicePoints(root,activity);
             return root;
         }
 

@@ -96,11 +96,20 @@ namespace PlanetOne.Runtime
                 foreach(var renderer in placementModel.GetComponentsInChildren<Renderer>())renderer.sharedMaterial=valid?validPlacementMaterial:invalidPlacementMaterial;
             placementModelValid=valid;
         }
-        private void AttachConstructionVisual(Transform root,BuildingState building)
+        private void AttachConstructionVisual(Transform root,BuildingState building,RollingDoor freightDoor)
         {
             if(building.Built)return;
             var originals=root.GetComponentsInChildren<Renderer>();
             var construction=ColonyGroup(root,"Baustellenausstattung",Vector3.zero);
+            // The very first delivery already has a visible receiving place. Its
+            // threshold coincides with the finished building's loading door.
+            var threshold=freightDoor!=null?root.InverseTransformPoint(freightDoor.transform.position):Vector3.back*.22f;
+            threshold.y=.035f;
+            var pallet=ColonyGroup(construction,"Materialannahme",threshold);
+            if(freightDoor!=null)pallet.rotation=freightDoor.transform.rotation;
+            Part(pallet,"Abladepalette",Vector3.zero,new Vector3(.26f,.035f,.14f),Steel);
+            for(int i=-1;i<=1;i++)
+                Part(pallet,"Palettenbohle",new Vector3(i*.09f,.026f,0),new Vector3(.068f,.022f,.16f),Industrial);
             var frame=ColonyGroup(construction,"Montagerahmen",Vector3.zero);
             for(int i=0;i<6;i++)
             {

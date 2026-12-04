@@ -1,4 +1,5 @@
 using UnityEngine;
+using PlanetOne.Core;
 namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeController
@@ -161,7 +162,7 @@ namespace PlanetOne.Runtime
         private Vector3 heading=Vector3.forward,from,target;
         private Quaternion headingRotation;
         private long sampleTick=long.MinValue;
-        public void MoveTick(Vector3 position,float modelHeading,Vector3 normal,long tick,float alpha)
+        public void MoveTick(Vector3 position,float modelHeading,Vector3 normal,long tick,float alpha,PlanetState surface=null)
         {
             if(!initialized||sampleTick==long.MinValue||tick<sampleTick||tick-sampleTick>1)
             {
@@ -176,11 +177,22 @@ namespace PlanetOne.Runtime
             }
             else if(tick!=sampleTick){from=target;target=position;}
             else if((position-target).sqrMagnitude>.00000001f){from=target=position;}
-            // A chart transition changes local coordinates in a single tick.
-            if((target-from).sqrMagnitude>4)from=target;
+            if(surface==null && (target-from).sqrMagnitude>4)from=target;
             sampleTick=tick;
-            var direction=target-from;direction.y=0;if(direction.sqrMagnitude>.0000001f)heading=direction.normalized;
-            transform.position=Vector3.Lerp(from,target,Mathf.Clamp01(alpha));
+            float t=Mathf.Clamp01(alpha);
+            var positionNow=Vector3.Lerp(from,target,t);
+            var direction=target-from;
+            if(surface!=null && (Mathf.Abs(direction.x)>1 || Mathf.Abs(direction.z)>1))
+            {
+                var start=new SimPoint(from.x,from.z);var end=new SimPoint(target.x,target.z);
+                var at=PlanetGrid.SurfaceLerp(surface,start,end,t);
+                positionNow.x=(float)at.X;positionNow.z=(float)at.Y;
+                var a=PlanetGrid.SurfaceImage(surface.Width,surface.Height,at,start,out _);
+                var b=PlanetGrid.SurfaceImage(surface.Width,surface.Height,at,end,out _);
+                direction=new Vector3((float)(b.X-a.X),0,(float)(b.Y-a.Y));
+            }
+            direction.y=0;if(direction.sqrMagnitude>.0000001f)heading=direction.normalized;
+            transform.position=positionNow;
             ApplyRotation(modelHeading,normal);
         }
         private void ApplyRotation(float modelHeading,Vector3 normal)

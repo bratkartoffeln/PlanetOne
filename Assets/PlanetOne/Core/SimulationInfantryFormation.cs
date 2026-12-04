@@ -31,7 +31,7 @@ namespace PlanetOne.Core
                 if(CanTraverse(p,u.OwnerId,u.Kind,cell.X,cell.Y,u.Id) && AssignInfantryStand(p,u,cell))return cell;
                 for(int i=0;i<6;i++)
                 {
-                    var n=HexGrid.Neighbor(cell.X,cell.Y,i);
+                    var n=PlanetGrid.Neighbor(p,cell.X,cell.Y,i);
                     if(Inside(p,n.X,n.Y) && GateEdgeOpen(p,cell,n) && CanTraverse(p,u.OwnerId,u.Kind,n.X,n.Y,u.Id) &&
                         seen.Add(n.Y*p.Width+n.X))cells.Enqueue(n);
                 }
@@ -87,9 +87,14 @@ namespace PlanetOne.Core
         private bool ApproachInfantrySlot(PlanetState p,UnitState u)
         {
             var here=GroundUnitPosition(u);var center=HexGrid.ToWorld(u.GoalX,u.GoalY);
-            if(Distance(here.X,here.Y,center.X,center.Y)>1.65)return false;
+            double Length(SimPoint a,SimPoint b)
+            {
+                var image=PlanetGrid.SurfaceImage(p.Width,p.Height,a,b,out _);
+                return Distance(a.X,a.Y,image.X,image.Y);
+            }
+            if(Length(here,center)>1.65)return false;
             var goal=InfantryStand(u.GoalX,u.GoalY,u.InfantrySlot);var next=goal;
-            if(!GroundSegmentClear(p,u,here,goal,true))
+            if(!GroundSegmentClear(p,u,here,goal,true,true))
             {
                 // Approach a free side of the formation. Search both sides instead of
                 // displacing comrades who already occupy their assigned stands.
@@ -97,16 +102,16 @@ namespace PlanetOne.Core
                 for(int i=0;i<12;i++)
                 {
                     double angle=i*Math.PI/6;
-                    var via=new SimPoint(center.X+.95*Math.Cos(angle),center.Y+.95*Math.Sin(angle));
-                    double length=Distance(here.X,here.Y,via.X,via.Y)+Distance(via.X,via.Y,goal.X,goal.Y);
-                    if(length<best && GroundSegmentClear(p,u,here,via,true) && GroundSegmentClear(p,u,via,goal,true))
+                    var via=PlanetGrid.CanonicalPoint(p.Width,p.Height,new SimPoint(center.X+.95*Math.Cos(angle),center.Y+.95*Math.Sin(angle)));
+                    double length=Length(here,via)+Length(via,goal);
+                    if(length<best && GroundSegmentClear(p,u,here,via,true,true) && GroundSegmentClear(p,u,via,goal,true,true))
                     {best=length;next=via;}
                 }
                 if(best==double.MaxValue)return false;
             }
             u.Path.Clear();u.PathDistance=0;
-            double distance=Distance(here.X,here.Y,next.X,next.Y);
-            var step=GroundLerp(here,next,Math.Min(1,Definitions.GroundSpeed(u)*Definitions.TickSeconds/Math.Max(.000001,distance)));
+            double distance=Length(here,next);
+            var step=PlanetGrid.SurfaceLerp(p,here,next,Math.Min(1,Definitions.GroundSpeed(u)*Definitions.TickSeconds/Math.Max(.000001,distance)));
             var agent=UnitAgent(u);GroundAgent blocker;
             if(!GroundMoveFree(p,agent,step,out blocker))return true;
             RecordGroundMove(p,agent,step);SetGroundUnitPosition(u,step);

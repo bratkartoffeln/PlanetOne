@@ -88,22 +88,15 @@ namespace PlanetOne.Core
             var cache=CargoTopology(p);int start=source.Y*p.Width+source.X,finish=target.Y*p.Width+target.X;
             long key=(long)start*p.Terrain.Length+finish;List<GridCell> found;
             if(cache.Paths.TryGetValue(key,out found))return found==null?null:new List<GridCell>(found);
-            var previous=new int[p.Terrain.Length];for(int i=0;i<previous.Length;i++)previous[i]=-1;
-            var queue=new Queue<int>();queue.Enqueue(start);previous[start]=start;
-            while(queue.Count>0&&previous[finish]<0)
+            found=SurfaceRoutes.For(p).Find(start,finish,cell=>cell==finish,(at,n,d)=>
             {
-                int at=queue.Dequeue();
-                for(int d=0;d<6;d++)
-                {
-                    var n=PlanetGrid.Neighbor(p,at%p.Width,at/p.Width,d);if(!Inside(p,n.X,n.Y))continue;int next=n.Y*p.Width+n.X;
-                    if(previous[next]>=0||next!=finish&&cache.Blocked[next])continue;
-                    if(cache.Passage[at]!=0 && cache.Passage[at]!=1+d%3 || cache.Passage[next]!=0 && cache.Passage[next]!=1+d%3)continue;
-                    previous[next]=at;queue.Enqueue(next);
-                }
-            }
-            if(previous[finish]<0){cache.Paths[key]=null;return null;}
-            found=new List<GridCell>();for(int at=finish;;at=previous[at]){found.Add(new GridCell(at%p.Width,at/p.Width));if(at==start)break;}
-            found.Reverse();cache.Paths[key]=found;return new List<GridCell>(found);
+                int next=n.Y*p.Width+n.X;
+                if(next!=finish && cache.Blocked[next])return false;
+                if(cache.Passage[at]==0 && cache.Passage[next]==0)return true;
+                return GateEdgeOpen(p,new GridCell(at%p.Width,at/p.Width),n);
+            });
+            cache.Paths[key]=found;
+            return found==null?null:new List<GridCell>(found);
         }
     }
 }

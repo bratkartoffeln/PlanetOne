@@ -526,3 +526,12 @@ Im Windows-Player 1.0.37 wich der gegriffene Punkt auf dem festen Gelände bei a
 3. Asters Kartenrand bei gleichem Blickwinkel mit dem vorherigen Player vergleichen. Für Wald, Wüste, Eis, Fels, Ozean und Gas zusätzlich die Landschaftsansichten kontrollieren. [Bildvergleich aus dem Windows-Player](GELAENDEUEBERGANG_1_0_38.jpg)
 
 Version 1.0.38 bestand 261 Kernprüfungen und 117 Prüfungen im Oberflächenlauf. In 2.816 gerichteten Kantenvergleichen auf sechs Planetentypen einschließlich Wasser- und Wolkenflächen betrug der größte Unterschied bei Position, Normale und Materialwerten jeweils null. Auf Aster überdecken die Stichproben am Übergang 1,91 Höheneinheiten.
+
+## TEST-056 · Bodenverkehr und Gebäudezufahrten
+
+1. Mit `tools/Test-Core.ps1` zwei befahrbare Korridore mit gleich vielen Waben vergleichen. Die Versorgung wählt die geringere Summe der Kugelbögen. Gefaltete und umlaufende Kanten in beiden Richtungen zwischen zwei Ticks abtasten. Transporter, Baufahrzeug und Panzer müssen die Naht passieren und nach dem Laden ihr Ziel erreichen.
+2. Mit `tools/Test-Presentation.ps1 -SupplyNetworkOnly` eine tatsächliche Materiallieferung bis zum Bau beobachten. Die erste Lieferung hält an der sichtbaren Annahmepalette. Beim Entladen bewegt sich der Behälter. Die anschließende Leerfahrt beginnt am Haltepunkt. Der Kran fährt zum Gerüst und arbeitet dort bis zur Fertigstellung.
+3. Mit `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` an drei Lagerstandorten, darunter beide Kartenecken, die Anfahrt und eine geänderte Abfahrt prüfen. Alle sechs Richtungen verwenden dieselbe Ladestelle. Die Fahrzeugposition bleibt auch zwischen den Simulationsschritten auf der Oberfläche.
+4. Mit `tools/Test-Presentation.ps1 -CourierSpacingOnly` den Abstand der Modelle bei gemeinsamen Fahrten und Gegenverkehr prüfen. Die Playerprüfungen laufen auf einem separaten Windows-Desktop.
+
+Der Windows-Build 1.0.39 bestand 263 Kernprüfungen. Der isolierte Player bestätigte 25 Prüfungen zur Versorgung, 190 zum Fahrzeugabstand und 139 zur Kugeloberfläche. Beim Wechsel vom Entladen zur Abfahrt über eine andere Nachbarzelle lagen die Haltepunkte an allen drei geprüften Lagerstandorten weniger als 0,001 Welteinheiten auseinander.

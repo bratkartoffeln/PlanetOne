@@ -92,8 +92,8 @@ namespace PlanetOne.Core
                 Require(u.Traffic==null||!u.Traffic.Docked,"Bodentruppe besitzt einen ungültigen Fahrzeugdockzustand.");
                 if(u.Traffic!=null&&u.Traffic.Yielding)
                 {
-                    var goal=HexGrid.ToWorld(u.Traffic.GoalX,u.Traffic.GoalY);var at=GameSimulation.GroundUnitPosition(u);
-                    Require(Math.Abs(at.X-(u.Traffic.StartX+(goal.X-u.Traffic.StartX)*u.Traffic.Progress))<.000001&&Math.Abs(at.Y-(u.Traffic.StartY+(goal.Y-u.Traffic.StartY)*u.Traffic.Progress))<.000001,"Ausweichweg und Einheitenposition widersprechen sich.");
+                    var expected=GameSimulation.YieldPosition(p.Width,p.Height,u.Traffic);var at=GameSimulation.GroundUnitPosition(u);
+                    Require(Math.Abs(at.X-expected.X)<.000001&&Math.Abs(at.Y-expected.Y)<.000001,"Ausweichweg und Einheitenposition widersprechen sich.");
                 }
             }
             if(p.Id>0)

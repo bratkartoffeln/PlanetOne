@@ -45,6 +45,17 @@ namespace PlanetOne.Runtime
             Require(cargo.Phase==ShipmentPhase.Unloading,"Courier reached the construction apron");
             yield return null;yield return null;
             var unloading=controller.CourierView(cargo.Id);
+            var building=controller.ConstructionView(site.Id);
+            var bay=building.GetComponent<ColonyActivity>().LoadingPoint;
+            Vector3 stop=controller.ShipmentRoadPosition(cargo);
+            var door=System.Array.Find(building.GetComponentsInChildren<RollingDoor>(true),v=>v.name=="Motorgitter");
+            Require(building.Find("Baustellenausstattung/Materialannahme/Abladepalette").gameObject.activeInHierarchy,
+                "The first unloading already has a visible receiving pallet at the site");
+            var physicalDoor=building.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(door.transform.position);
+            var physicalTruck=unloading.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(unloading.position);
+            Require(Vector3.Distance(physicalDoor,physicalTruck)<.42f &&
+                Vector2.Distance(new Vector2(stop.x,stop.z),new Vector2((float)bay.X,(float)bay.Y))<.001f,
+                "Freight stops within unloading reach of the actual model hatch");
             var crate=unloading.Find("Ladebehälter");var bed=crate.localPosition;
             AdvanceSeconds(Definitions.TransferSeconds*.5);yield return null;
             Require(unloading.gameObject.activeInHierarchy && crate.gameObject.activeInHierarchy && (crate.localPosition-bed).magnitude>.12f,
@@ -53,10 +64,25 @@ namespace PlanetOne.Runtime
             Camera.main.orthographicSize=1.6f;controller.CaptureWorld(System.IO.Path.Combine(outputDirectory,"construction-delivery.png"));
             for(int i=0;i<100 && cargo.Phase!=ShipmentPhase.Returning;i++)AdvanceSeconds(Definitions.TickSeconds);
             Require(cargo.Phase==ShipmentPhase.Returning && GameSimulation.CourierDestination(cargo)==cargo.HomeId,"Empty courier returns to its parking depot after construction delivery");
+            Require(Vector3.Distance(controller.ShipmentRoadPosition(cargo),stop)<.001f,
+                "Unloading and the return route share exactly the same dock");
             AdvanceSeconds(.35);yield return null;yield return null;
             Require(controller.CourierView(cargo.Id)!=null && !crate.gameObject.activeSelf,"Empty return has no container");
             yield return Capture("depot-return.png");
-            for(int i=0;i<120 && !site.Built;i++)AdvanceSeconds(1);
+            bool workedAtSite=false;
+            for(int i=0;i<120 && !site.Built;i++)
+            {
+                AdvanceSeconds(1);
+                var builder=p.Shipments.Find(s=>s.TargetId==site.Id && s.Phase==ShipmentPhase.Building);
+                if(builder==null || workedAtSite)continue;
+                yield return null;
+                var work=building.GetComponent<ColonyActivity>().WorkPoint;
+                Vector3 actual=controller.CourierView(builder.Id).position;
+                Require(Vector2.Distance(new Vector2(actual.x,actual.z),new Vector2((float)work.X,(float)work.Y))<.015f,
+                    "The crane works alongside the scaffold inside the construction cell");
+                workedAtSite=true;
+            }
+            Require(workedAtSite,"Observed the working construction vehicle");
             Require(site.Built && !p.Roads[ty*p.Width+tx],"Delivered materials and a builder finish the site without road construction");
             controller.SetView(0);
         }

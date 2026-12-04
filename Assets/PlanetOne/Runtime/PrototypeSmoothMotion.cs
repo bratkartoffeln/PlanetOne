@@ -41,27 +41,77 @@ namespace PlanetOne.Runtime
             }
         }
         private Transform BuildPreviewRoadMesh(int x,int y){return BuildCurvedRoad(x,y,simulation.FindPlanet(openPlanetId));}
+        private void SetServicePoints(Transform building,ColonyActivity activity)
+        {
+            // Door geometry is rigid even where the atlas stretches. Project its
+            // physical threshold back onto the same triangle mesh as the wheels.
+            var door=activity.FreightDoor;
+            Vector3 loading=door==null?building.position+Vector3.back*.22f:
+                door.transform.position+door.transform.forward*(door.FacingSide*.13f);
+            var frame=building.GetComponent<ColonyModelAnchor>().Frame;
+            SimPoint Contact(Vector3 at)
+            {
+                at.y=building.position.y;
+                Vector3 normal=frame.MultiplyPoint3x4(at).normalized;
+                var ray=new Ray(normal*(maximumSurfaceRadius+8),-normal);
+                if(SurfaceHit(ray,out var hit))return new SimPoint(hit.textureCoord.x,hit.textureCoord.y);
+                return new SimPoint(at.x,at.z);
+            }
+            activity.LoadingPoint=Contact(loading);
+            // The material stacks stand on the south side of the scaffold. Keep the
+            // crane at the end of that row, including the first frame after completion.
+            activity.WorkPoint=Contact(building.position+new Vector3(.30f,0,-.34f));
+        }
+
         internal Vector3 ShipmentRoadPosition(ShipmentState shipment)
         {
             var point=GameSimulation.CourierDisplayPosition(shipment);
-            Vector3 position=new Vector3((float)point.X,0,(float)point.Y);
-            if(!GameSimulation.IsConstructionVehicle(shipment) && shipment.Path.Count>1 && (shipment.Traffic==null || !shipment.Traffic.Yielding))
+            int last=shipment.Path.Count-1;
+            if(last>=0 && surfacePlanet!=null && (shipment.Traffic==null || !shipment.Traffic.Yielding))
             {
-                // Vehicles stop on the loading apron in front of the actual endpoint.
-                int last=shipment.Path.Count-1;float d=(float)shipment.DistanceTravelled;
-                float apron=last==1?.38f:.62f;
-                bool start=d<apron;float offset=start?apron-d:apron-(last-d);
-                if(offset>0)
+                double d=shipment.DistanceTravelled;
+                bool start=d<=last*.5;
+                float remaining=(float)Math.Max(0,start?d:last-d);
+                float approach=last==1?.5f:.85f;
+                if(remaining<approach && !(start && shipment.RoadEntryCentered))
                 {
-                    var dock=shipment.Path[start?0:last];var next=shipment.Path[start?1:last-1];
-                    var a=HexGrid.ToWorld(dock.X,dock.Y);var b=HexGrid.ToWorld(next.X,next.Y);
-                    var home=simulation.FindBuilding(shipment.HomeId);
-                    bool parking=home!=null && dock.X==home.X && dock.Y==home.Y &&
-                        (start && shipment.ApproachingSource || !start && shipment.Phase==ShipmentPhase.Returning);
-                    if(!parking)position+=new Vector3((float)(b.X-a.X),0,(float)(b.Y-a.Y))*offset;
+                    var cell=shipment.Path[start?0:last];
+                    var b=BuildingAt(surfacePlanet,cell.X,cell.Y);
+                    if(b!=null && buildingViews.TryGetValue(b.Id,out var model))
+                    {
+                        var rig=model.GetComponent<ColonyActivity>();
+                        var dock=GameSimulation.IsConstructionVehicle(shipment) && b.Id==shipment.TargetId
+                            ?rig.WorkPoint:rig.LoadingPoint;
+                        var neighbor=shipment.Path[last==0?0:start?1:last-1];
+                        point=ApproachServicePoint(cell,neighbor,point,dock,remaining/approach);
+                    }
                 }
             }
-            position.y=ReliefHeight(position.x,position.z)+(AtmosphereSurface?.55f:.055f);return position;
+            var pos=new Vector3((float)point.X,0,(float)point.Y);
+            pos.y=ReliefHeight(pos.x,pos.z)+(AtmosphereSurface?.55f:.055f);
+            return pos;
+        }
+
+        private SimPoint ApproachServicePoint(GridCell cell,GridCell neighbor,SimPoint route,SimPoint dock,float distance)
+        {
+            if(distance<=0)return dock;
+            var center=HexGrid.ToWorld(cell.X,cell.Y);
+            Vector2 Offset(SimPoint at)
+            {
+                var image=PlanetGrid.SurfaceImage(surfacePlanet.Width,surfacePlanet.Height,center,at,out _);
+                return new Vector2((float)(image.X-center.X),(float)(image.Y-center.Y));
+            }
+            Vector2 bay=Offset(dock),lane=Offset(route);
+            // Sweep around the footprint when the road approaches the back of the building.
+            float t=Mathf.SmoothStep(0,1,distance);
+            float angle=Mathf.Atan2(bay.y,bay.x)*Mathf.Rad2Deg;
+            var edge=PlanetGrid.EdgePosition(surfacePlanet.Width,surfacePlanet.Height,cell,neighbor,.25);
+            float bearing=Mathf.Atan2((float)(edge.Y-center.Y),(float)(edge.X-center.X))*Mathf.Rad2Deg;
+            // Keep the side chosen by the road even if passing offsets oscillate about 180 degrees.
+            float sweep=Mathf.DeltaAngle(angle,bearing)+Mathf.DeltaAngle(bearing,Mathf.Atan2(lane.y,lane.x)*Mathf.Rad2Deg);
+            angle=(angle+sweep*t)*Mathf.Deg2Rad;
+            float radius=Mathf.Lerp(bay.magnitude,lane.magnitude,lane.magnitude>=bay.magnitude?distance:distance*distance*distance*distance);
+            return new SimPoint(center.X+Mathf.Cos(angle)*radius,center.Y+Mathf.Sin(angle)*radius);
         }
         private readonly List<ShipmentState> visibleCouriers=new List<ShipmentState>();
         private readonly List<CourierFootprint> drawnCouriers=new List<CourierFootprint>();
@@ -71,12 +121,13 @@ namespace PlanetOne.Runtime
         // ends of a tick do not guarantee clear models halfway through the frame.
         private void SeparateCourierModels()
         {
+            var planet=surfacePlanet;
             visibleCouriers.Sort((a,b)=>
             {
                 int priority=(b.Phase==ShipmentPhase.Building).CompareTo(a.Phase==ShipmentPhase.Building);
                 if(priority!=0)return priority;
-                int progress=b.DistanceTravelled.CompareTo(a.DistanceTravelled);
-                return progress!=0?progress:a.Id.CompareTo(b.Id);
+                // Keep clearance ownership stable when an unloading trip resets its progress.
+                return a.Id.CompareTo(b.Id);
             });
             drawnCouriers.Clear();
             foreach (var shipment in visibleCouriers)
@@ -91,13 +142,16 @@ namespace PlanetOne.Runtime
                 {
                     var a=shipment.Path[edge]; var b=shipment.Path[edge+1];
                     var start=HexGrid.ToWorld(a.X,a.Y);var end=HexGrid.ToWorld(b.X,b.Y);
+                    var at=new SimPoint(basePosition.x,basePosition.y);
+                    start=PlanetGrid.SurfaceImage(planet.Width,planet.Height,at,start,out _);
+                    end=PlanetGrid.SurfaceImage(planet.Width,planet.Height,at,end,out _);
                     heading=new Vector2((float)(end.X-start.X),(float)(end.Y-start.Y)).normalized;
                 }
                 var center=desired;
                 foreach (var other in drawnCouriers)
                 {
                     float gap=size.VisualRadius+other.Radius+.02f;
-                    if ((center-other.Center).sqrMagnitude>=gap*gap) continue;
+                    if ((center-NearbyCourier(center,other.Center)).sqrMagnitude>=gap*gap) continue;
                     // Queue behind a vehicle travelling in the same direction. At crossings
                     // and in counterflow, keep the route heading and separate sideways.
                     bool following=Vector2.Dot(heading,other.Heading)>.85f;
@@ -116,6 +170,13 @@ namespace PlanetOne.Runtime
             }
         }
 
+        private Vector2 NearbyCourier(Vector2 origin,Vector2 other)
+        {
+            var local=PlanetGrid.SurfaceImage(surfacePlanet.Width,surfacePlanet.Height,
+                new SimPoint(origin.x,origin.y),new SimPoint(other.x,other.y),out _);
+            return new Vector2((float)local.X,(float)local.Y);
+        }
+
         private float ClearanceAlong(Vector2 origin,Vector2 axis,float radius)
         {
             // Move to the end of any overlapping model footprint on this ray. Each
@@ -126,7 +187,7 @@ namespace PlanetOne.Runtime
                 float before=offset;
                 foreach(var other in drawnCouriers)
                 {
-                    var delta=other.Center-origin;
+                    var delta=NearbyCourier(origin,other.Center)-origin;
                     float along=Vector2.Dot(delta,axis);
                     float gap=radius+other.Radius+.021f;
                     float square=gap*gap-(delta.sqrMagnitude-along*along);
@@ -165,7 +226,7 @@ namespace PlanetOne.Runtime
         private void UpdateSurfaceMotion(Transform view,Vector3 position)
         {
             var facing=view.GetComponent<MotionFacing>();if(facing==null)facing=view.gameObject.AddComponent<MotionFacing>();
-            facing.MoveTick(position,0,Vector3.up,simulation.State.Tick,MovementInterpolation);
+            facing.MoveTick(position,0,Vector3.up,simulation.State.Tick,MovementInterpolation,surfacePlanet);
         }
         private void SeatOnTerrain(Transform view,bool onFoot)
         {

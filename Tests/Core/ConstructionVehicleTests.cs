@@ -110,7 +110,9 @@ internal static class ConstructionVehicleTests
         Check(workingTicks>20,"Worksite was not observed long enough");
         if(narrowCorridor)
         {
-            Check(!passed,"Tank passed through the working builder without a bypass");
+            Check(passed,"The crane at the building blocked the free neighbouring corridor");
+            Check(HexGrid.FromWorld(start.X,start.Y).Equals(new GridCell(site.X,site.Y)),
+                "Construction started outside the building cell");
             Check(site.Built,"A waiting vehicle interrupted the active construction");
             Balance(p);return;
         }

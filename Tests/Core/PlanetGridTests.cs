@@ -8,6 +8,8 @@ internal static class PlanetGridTests
     {
         run("Five hex expansion matches actual neighbours at the equator and both poles",Topology);
         run("Construction needs a completed friendly anchor at execution as well as in the preview",BuildRadius);
+        run("Folded and periodic edges stay continuous in both travel directions",ContinuousEdges);
+        run("Supply routes choose the shorter spherical arc between open corridors",WeightedRoutes);
         run("Loaded freight, builder and tank cross the atlas seam and resume after saving",SeamTransit);
     }
 
@@ -36,6 +38,61 @@ internal static class PlanetGridTests
             for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
                 Check(PlanetGrid.Within(p.Width,p.Height,sx,sy,x,y,5)==depth.ContainsKey(new GridCell(x,y)),"Build reach disagrees with graph");
         }
+    }
+
+    private static GlobeDirection Direction(PlanetState p,SimPoint at)
+    {return PlanetGeography.Direction(p,at.X,at.Y/HexGrid.RowHeight);}
+
+    private static void ContinuousEdges()
+    {
+        var p=GameSimulation.CreateDefault().FindPlanet(1);
+        for(int x=0;x<p.Width;x++)foreach(int y in new[]{0,1,p.Height-2,p.Height-1})
+        for(int d=0;d<6;d++)
+        {
+            var a=new GridCell(x,y);var b=PlanetGrid.Neighbor(p,x,y,d);
+            if(!PlanetGrid.IsCut(a,b))continue;
+            var before=PlanetGrid.EdgePosition(p.Width,p.Height,a,b,.49999);
+            var after=PlanetGrid.EdgePosition(p.Width,p.Height,a,b,.50001);
+            Check(Direction(p,before).SquaredDistance(Direction(p,after))<1e-8,"Edge midpoint jumps "+x+","+y+" direction "+d);
+            before=PlanetGrid.EdgePosition(p.Width,p.Height,a,b,.43);
+            after=PlanetGrid.EdgePosition(p.Width,p.Height,a,b,.57);
+            var previous=Direction(p,before);
+            for(int i=1;i<=12;i++)
+            {
+                var current=Direction(p,PlanetGrid.SurfaceLerp(p,before,after,i/12.0));
+                Check(previous.SquaredDistance(current)<.00015,"Tick interpolation left the physical edge");
+                previous=current;
+            }
+        }
+    }
+
+    private static void WeightedRoutes()
+    {
+        var sim=GameSimulation.CreateDefault();var p=sim.FindPlanet(1);
+        var source=p.Buildings[0];source.X=8;source.Y=7;
+        var target=InvasionFixture.AddBuilding(sim,1,BuildingKind.Warehouse,0,0);
+        double Length(GridCell a,GridCell b)
+        {
+            var u=Direction(p,HexGrid.ToWorld(a.X,a.Y));var v=Direction(p,HexGrid.ToWorld(b.X,b.Y));
+            return 2*Math.Asin(Math.Sqrt(u.SquaredDistance(v))*.5);
+        }
+        var start=new GridCell(source.X,source.Y);
+        bool challenged=false;
+        for(int d=0;d<6;d++)
+        {
+            var a=PlanetGrid.Neighbor(p,start.X,start.Y,d);
+            var b=PlanetGrid.Neighbor(p,start.X,start.Y,(d+1)%6);
+            var end=PlanetGrid.Neighbor(p,a.X,a.Y,(d+1)%6);
+            for(int i=0;i<p.Terrain.Length;i++)p.Terrain[i]=1;
+            foreach(var cell in new[]{start,a,b,end})p.Terrain[cell.Y*p.Width+cell.X]=0;
+            target.X=end.X;target.Y=end.Y;
+            var path=sim.SupplyPath(1,source.Id,target.Id);
+            double viaA=Length(start,a)+Length(a,end),viaB=Length(start,b)+Length(b,end);
+            Check(path!=null && path.Count==3,"Missing two-edge route");
+            Check(Length(start,path[1])+Length(path[1],end)<=Math.Min(viaA,viaB)+1e-10,"Wrong spherical corridor");
+            challenged|=d<5 && viaA>viaB+1e-5;
+        }
+        Check(challenged,"Fixture must distinguish metric routing from neighbour order");
     }
 
     private static void BuildRadius()

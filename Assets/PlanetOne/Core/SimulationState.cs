@@ -247,6 +247,8 @@ namespace PlanetOne.Core
     public sealed class ShipmentState
     {
         [IgnoreDataMember] internal int ChartWidth, ChartHeight;
+        public ShipmentState() {}
+        public ShipmentState(PlanetState planet) { ChartWidth=planet.Width; ChartHeight=planet.Height; }
         [DataMember(EmitDefaultValue=false)] public long CourierId;
         [DataMember(EmitDefaultValue=false)] public long HomeId;
         [DataMember(EmitDefaultValue=false)] public bool ApproachingSource;
