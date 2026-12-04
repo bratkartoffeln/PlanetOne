@@ -52,7 +52,7 @@ namespace PlanetOne.Runtime
 
         private IEnumerator BuildReliefSteps(PlanetState planet)
         {
-            surfacePlanet=planet;globeRadius=planet.Width*.25f;
+            surfacePlanet=planet;globeRadius=ColonyRadius(planet);
             geography=new PlanetGeography(planet,simulation.State.Seed);
             var surface=BuildPlanetTerrain(planet);while(surface.MoveNext())yield return null;
             surfaceFocus.y=ReliefHeight(surfaceFocus.x,surfaceFocus.z);

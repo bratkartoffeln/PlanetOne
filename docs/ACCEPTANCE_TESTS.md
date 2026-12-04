@@ -543,3 +543,7 @@ Mit `tools/Test-Presentation.ps1 -FlightOnly` den Windows-Player auf einem separ
 Nach jedem Rückflug Fokus und Zoom mit dem Zustand vor dem Anflug vergleichen. Einen begonnenen Ladevorgang durch einen direkten Ansichtswechsel beenden und beide Flugrichtungen mit Esc abkürzen. Der pausierte Spielstand muss beim Vergleich identisch bleiben.
 
 Der Vergleich mit der bisherigen Blende ergab 66 strukturarme Einzelbilder in vier Flügen. Mit Version 1.0.40 waren im selben Test alle 175 ausgewerteten Übergangsbilder erkennbar strukturiert. Auf Aster entfielen 47 Bilder auf den Anflug und 44 auf den Rückflug, auf dem Gasriesen Zephyr 41 und 43. Die niedrigste gemessene Helligkeitsstreuung lag bei 8,91. Die 263 Kernprüfungen bestanden ebenfalls.
+
+Seit 1.0.41 erfasst derselbe Test auch die sichtbare Bewegung. Er vergleicht den Kameraausschnitt in Planetenradien und die Helligkeitsänderung zwischen aufeinanderfolgenden Bildern. Ein Stillstand von 50 ms oder eine Zoomumkehr von mehr als 0,15 Prozent im Übergang lässt die Prüfung fehlschlagen. Auf Zephyr beginnt der Rückflug bei vollständig herausgezoomter Koloniekamera.
+
+Beim Vergleichsbuild blieb der Kameraausschnitt während der vier Übergänge für 284 bis 466 ms stehen. Im Windows-Player 1.0.41 zeigten alle 169 ausgewerteten Übergangsbilder Weltstruktur. Die Messung ergab in beiden Flugrichtungen auf beiden Planeten 0 ms Stillstand und keine Zoomumkehr.
