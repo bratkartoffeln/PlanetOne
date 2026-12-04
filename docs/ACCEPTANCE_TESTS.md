@@ -518,3 +518,11 @@ In Version 1.0.36 bestanden 259 Kernprüfungen, 54 Einzelprüfungen im Oberfläc
 3. Im privaten Testdesktop alle sechs Landschaften aufnehmen. Bewuchs, Eishindernisse, geschichtete Schluchten, Felsgruppen, Inselküsten und Wolkenbänder prüfen. Im Kernlauf die Landflächen der geschlossenen Ozeanwelt über ihre Nachbarfelder verfolgen. Mindestens fünf voneinander getrennte Inseln müssen je acht oder mehr Landwaben enthalten.
 
 Im Windows-Player 1.0.37 wich der gegriffene Punkt auf dem festen Gelände bei allen sechs Ziehversuchen höchstens 0,008 Pixel vom Mauszeiger ab. Auch nach einem langen Zug über den sichtbaren Kugelrand und zurück lag dieselbe Geländestelle wieder unter dem Zeiger. Die Prüfläufe mit `tools/Test-Core.ps1` und `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` bestanden 260 Kernprüfungen und 104 Prüfungen im Windows-Player. Die vier Geschützturmtypen drehten bei der Messung am Kugelgelände frei über der Mauerkrone. [Sechs Planetenlandschaften aus dem Windows-Player](PLANETENLANDSCHAFTEN_1_0_37.jpg)
+
+## TEST-055 · Geografie an den Kartenübergängen
+
+1. Im Kernlauf für zwei Startwerte die umlaufende Karte und beide gefalteten Ränder aller Planeten abtasten. Unterschiedliche Kartenkoordinaten desselben Ortes müssen dieselbe Kugelposition, Höhe und Geländeklasse ergeben. Eine Inselküste muss den umlaufenden Kartenübergang schneiden.
+2. Mit `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` im Windows-Player die gegenüberliegenden Waben über ihre Simulationsnachbarschaft finden. Beide Endpunkte und die Mitte jeder Randkante geometrisch zuordnen. Position, Beleuchtungsnormale, Höhe und Hangneigung beziehungsweise Wassertiefe vergleichen. Die Höhe entlang der Übergänge muss auch auf der Naht variieren.
+3. Asters Kartenrand bei gleichem Blickwinkel mit dem vorherigen Player vergleichen. Für Wald, Wüste, Eis, Fels, Ozean und Gas zusätzlich die Landschaftsansichten kontrollieren. [Bildvergleich aus dem Windows-Player](GELAENDEUEBERGANG_1_0_38.jpg)
+
+Version 1.0.38 bestand 261 Kernprüfungen und 117 Prüfungen im Oberflächenlauf. In 2.816 gerichteten Kantenvergleichen auf sechs Planetentypen einschließlich Wasser- und Wolkenflächen betrug der größte Unterschied bei Position, Normale und Materialwerten jeweils null. Auf Aster überdecken die Stichproben am Übergang 1,91 Höheneinheiten.

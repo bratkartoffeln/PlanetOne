@@ -52,56 +52,17 @@ namespace PlanetOne.Core
             p.AtmosphericHydrogen=PlanetEnvironment.InitialHydrogen(state.Seed,p);
             p.OreRemaining = new int[p.Terrain.Length];
             p.Roads = new bool[p.Terrain.Length];
-            for (int y = 0; y < p.Height; y++)
-                for (int x = 0; x < p.Width; x++)
-                    if ((x < 2 && y < 3) || (x > p.Width-3 && y > p.Height-4) || (x == 12 && y == 2))
-                        p.Terrain[y * p.Width + x] = 1;
+            var geography=new PlanetGeography(p,state.Seed);
+            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
+                p.Terrain[y*p.Width+x]=geography.Terrain(PlanetGeography.Direction(p,x+(y&1)*.5,y));
+            if(!PlanetEnvironment.Airborne(p) && p.Terrain[2*p.Width+12]==0)p.Terrain[2*p.Width+12]=1;
             foreach (var cell in new[] { new GridCell(4, 4), new GridCell(13, 9), new GridCell(3, 10) })
             {
                 int index = cell.Y * p.Width + cell.X;
+                if(p.Terrain[index]==4 || PlanetEnvironment.Airborne(p))continue;
                 p.Terrain[index] = 2;
                 p.OreRemaining[index] = 1800 + (int)((uint)(state.Seed + id * 191 + index) % 401);
             }
-            if(p.Kind==PlanetKind.Ocean)
-                for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
-                    if(PlanetEnvironment.OceanHeight(p,x+(y&1)*.5,y*HexGrid.RowHeight)<=.12){p.Terrain[y*p.Width+x]=4;p.OreRemaining[y*p.Width+x]=0;}
-            if(p.Kind==PlanetKind.Temperate)
-            {
-                // Smooth seeded woodland patches, confined to the existing outer forest zone.
-                // The starting colony, roads and deposits retain their original clear terrain.
-                double WoodlandValue(int gx,int gy)
-                {
-                    unchecked
-                    {
-                        uint hash=(uint)state.Seed^((uint)id*0x9e3779b9u)^((uint)gx*0x85ebca6bu)^((uint)gy*0xc2b2ae35u);
-                        hash^=hash>>16;hash*=0x7feb352du;hash^=hash>>15;hash*=0x846ca68bu;hash^=hash>>16;
-                        return (hash&0xffffffu)/16777215d;
-                    }
-                }
-                double WoodlandNoise(double wx,double wy)
-                {
-                    int gx=(int)Math.Floor(wx),gy=(int)Math.Floor(wy);
-                    double u=wx-gx,v=wy-gy;u=u*u*(3-2*u);v=v*v*(3-2*v);
-                    double a=WoodlandValue(gx,gy)*(1-u)+WoodlandValue(gx+1,gy)*u;
-                    double b=WoodlandValue(gx,gy+1)*(1-u)+WoodlandValue(gx+1,gy+1)*u;
-                    return a*(1-v)+b*v;
-                }
-                for(int y=14;y<p.Height;y++)for(int x=18;x<p.Width;x++)
-                    if(p.Terrain[y*p.Width+x]==0 && WoodlandNoise(x*.16,y*.16)*.7+WoodlandNoise(x*.37+11,y*.37-8)*.3>.51)
-                        p.Terrain[y*p.Width+x]=1;
-            }
-            if(p.Kind==PlanetKind.Rocky || p.Kind==PlanetKind.Ice || p.Kind==PlanetKind.Desert)
-            {
-                for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
-                {
-                    if(x<18 && y<14)continue; // keep the landing zone and its deposits accessible
-                    double belt=PlanetEnvironment.RockBelt(p,state.Seed,x+(y&1)*.5,y);
-                    bool obstacle=p.Kind==PlanetKind.Desert ? Math.Abs(belt)<.075 :
-                        p.Kind==PlanetKind.Ice ? belt>1.17 : belt>.99;
-                    if(obstacle && p.Terrain[y*p.Width+x]==0)p.Terrain[y*p.Width+x]=1;
-                }
-            }
-            if(PlanetEnvironment.Airborne(p)) {Array.Clear(p.Terrain,0,p.Terrain.Length);Array.Clear(p.OreRemaining,0,p.OreRemaining.Length);}
             if (owner != 0)
             {
                 if(!PlanetEnvironment.Airborne(p)) {

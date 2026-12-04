@@ -18,38 +18,8 @@ namespace PlanetOne.Runtime
         // inside a chart, where its six local directions have equal scale.
         internal static Vector3 GlobeNormal(PlanetState p,float wx,float row)
         {
-            float t=(row+.5f)/p.Height;
-            float topOrigin=((p.Height-1)&1)*.5f-.5f;
-            float origin=Mathf.Lerp(-.5f,topOrigin,t);
-            float b=2*t-1;
-            // Each pair of outer half-hex edges shares the same equatorial arc.
-            if(row<0 || row>p.Height-1)
-            {
-                bool north=row>0;int edge=north?p.Height-1:0;
-                float col=wx-(edge&1)*.5f;
-                float halfRow=(2f/3)*(1-Mathf.Abs(col-Mathf.Round(col)));
-                float cap=Mathf.Clamp01(Mathf.Abs(row-edge)/halfRow);
-                float mid=(edge+.5f)/p.Height;
-                origin=Mathf.Lerp(Mathf.Lerp(-.5f,topOrigin,mid),north?topOrigin:-.5f,cap);
-                b=Mathf.Lerp(2*mid-1,north?1:-1,cap);
-            }
-            float strip=4*Mathf.Repeat((wx-origin)/p.Width,1);
-            float side=strip<2?1:-1;
-            float a=strip<2?strip-1:3-strip;
-
-            // Concentric square-to-disk directions keep the corners open. The
-            // elliptical inner disk preserves the nearly regular polar lattice.
-            float r,angle;
-            if(Mathf.Abs(a)>Mathf.Abs(b)){r=a;angle=(Mathf.PI/4)*b/a;}
-            else if(b!=0){r=b;angle=Mathf.PI/2-(Mathf.PI/4)*a/b;}
-            else return new Vector3(0,side,0);
-            float blend=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.38f,.90f,Mathf.Abs(r)));
-            float u=Mathf.Lerp(a*Mathf.Sqrt(1-b*b*.5f),r*Mathf.Cos(angle),blend);
-            float v=Mathf.Lerp(b*Mathf.Sqrt(1-a*a*.5f),r*Mathf.Sin(angle),blend);
-            float radius=Mathf.Sqrt(u*u+v*v);
-            float arc=1.2f*Mathf.Asin(radius/Mathf.Sqrt(2))+.8f*Mathf.Atan(radius);
-            float lift=Mathf.Sin(arc)/radius;
-            return new Vector3(-v*lift,side*Mathf.Cos(arc),u*lift);
+            var n=PlanetGeography.Direction(p,wx,row);
+            return new Vector3((float)n.X,(float)n.Y,(float)n.Z);
         }
 
         private Quaternion cameraSurfaceBasis,grabBasis,grabCameraRotation;
@@ -188,7 +158,7 @@ namespace PlanetOne.Runtime
 
         private void ClearSurfaceGlobe()
         {
-            carriedBasis=null;surfaceWheelTarget=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
+            carriedBasis=null;surfaceWheelTarget=null;geography=null;coastAdjustments=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
             if(globeAir!=null)Destroy(globeAir);globeAir=null;
             ClearSurfaceSight();
             if(sceneCamera!=null)sceneCamera.ResetCullingMatrix();

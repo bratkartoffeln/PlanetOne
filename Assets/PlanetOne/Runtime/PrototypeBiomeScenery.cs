@@ -25,8 +25,11 @@ namespace PlanetOne.Runtime
                     float roll=(float)random.NextDouble();
                     bool dense=terrain==1;
                     bool plants=p.Kind==PlanetKind.Temperate || p.Kind==PlanetKind.Ocean;
-                    if(!dense && (roll>(plants?.29f:.13f) || p.Roads[i] || BuildingAt(p,x,y)!=null))continue;
-                    if(dense && p.Kind==PlanetKind.Desert && (x>=18 || y>=14))continue;
+                    float scattered=p.Kind==PlanetKind.Ocean?.29f:.13f;
+                    if(p.Kind==PlanetKind.Temperate)
+                        scattered=.09f+.55f*(float)geography.Woodland(PlanetGeography.Direction(p,x+(y&1)*.5,y));
+                    if(!dense && (roll>scattered || p.Roads[i] || BuildingAt(p,x,y)!=null))continue;
+                    if(dense && p.Kind==PlanetKind.Desert && geography.Terrain(PlanetGeography.Direction(p,x+(y&1)*.5,y))==1)continue;
                     int count=dense?(plants?3:4):1;
                     for(int k=0;k<count;k++)
                     {

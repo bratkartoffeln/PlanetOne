@@ -101,6 +101,8 @@ Die normale Aufbaukarte besitzt zwei eigene Kolonien und einen neutralen Mond. B
 
 Beim Ziehen mit der rechten Maustaste folgt die gegriffene Geländestelle dem Zeiger. Auf Gasriesen greift man die sichtbare Wolkendecke. Ein kurzer Rechtsklick führt den situationsabhängigen Befehl aus, Strg und Rechtsklick öffnen das Kontextmenü. Die Ausrichtung der Gebäudefundamente, Fahrzeuge und Bauvorschauen folgt dem lokalen Untergrund. Grundfläche und Abmessungen bleiben beim Überqueren einer Kartengrenze erhalten.
 
+Höhenzüge, Senken, Schluchten, Inselküsten und Waldgebiete entstehen aus der Position auf der gesamten Kugel und dem Startwert der Welt. Benachbarte Waben teilen an ihren Übergängen Geländeform und Beleuchtung. Gespeicherte Meeresfelder und bestehende Bauplätze bestimmen beim Laden den örtlichen Küstenverlauf mit.
+
 **SURFACE-012** Ein neuer Bauplatz darf höchstens fünf Wabenschritte von einem fertiggestellten eigenen Gebäude auf derselben Welt entfernt liegen. Baustellen, Ruinen, fremde Gebäude und Gebäude im Rückbau erweitern den Bauradius nicht. Der Abstand zählt gemeinsame Feldkanten. Die tatsächliche Lieferroute kann länger sein. Ein erreichbares Lager und die verfügbaren Baustoffe bleiben Voraussetzung. Ein Gründungsmodul entsteht durch die Landung des Kolonieschiffs.
 
 **SURFACE-002** Die Karte besitzt mehrere glaubwürdige Angriffsoptionen. Gelände beeinflusst Begehbarkeit, Befahrbarkeit, Sicht und Deckung. Eine zufällige Platzierung darf notwendige Zugänge nicht ausschließlich durch unzerstörbare Barrieren sperren.

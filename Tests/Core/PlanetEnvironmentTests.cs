@@ -16,6 +16,7 @@ internal static class PlanetEnvironmentTests
         run("M11 full storage and an exhausted gas band stop extraction without losing a batch",HydrogenLimits);
         run("Cancelled airborne cargo physically returns once without roads",AirRecovery);
         run("Ocean water blocks construction and ground movement while islands remain usable",Water);
+        run("Both atlas folds and the wrap sample one seeded planetary landscape",GeographicContinuity);
         run("Ocean archipelago contains separate islands on the closed navigation grid",Archipelago);
         run("Gas rules reject roads ground mines and invalid saved infrastructure",InvalidGas);
         run("Version nine worlds preserve all existing infrastructure goods and orbit positions",Migration);
@@ -45,6 +46,35 @@ internal static class PlanetEnvironmentTests
         Check(PlanetEnvironment.RadiusEarths(PlanetKind.GasGiant)>7*PlanetEnvironment.RadiusEarths(PlanetKind.Temperate),"Gas radius");
         Check(s.FindPlanet(6).Terrain.Count(t=>t==4)>s.FindPlanet(6).Terrain.Length/2,"Ocean is mostly land");
     }
+    private static void GeographicContinuity()
+    {
+        foreach(int seed in new[]{17,251126})
+        foreach(var p in GameSimulation.CreateDefault(seed).State.Planets)
+        {
+            var geography=new PlanetGeography(p,seed);
+            foreach(int end in new[]{0,p.Height-1})
+            for(int q=0;q<4*p.Width;q++)
+            {
+                double x=q*.25,parity=(end&1)*.5,col=x-parity;
+                double rim=(2.0/3)*(1-Math.Abs(col-Math.Round(col)));
+                double row=end+(end==0?-rim:rim);
+                var a=PlanetGeography.Direction(p,x,row);
+                foreach(var b in new[]{PlanetGeography.Direction(p,p.Width-1+2*parity-x,row),
+                    PlanetGeography.Direction(p,x+p.Width,row)})
+                    Check(a.SquaredDistance(b)<1e-20 && Math.Abs(geography.Elevation(a)-geography.Elevation(b))<1e-8 &&
+                        geography.Terrain(a)==geography.Terrain(b),"Geographic discontinuity on "+p.Name+" at "+x+","+row);
+            }
+            if(p.Kind!=PlanetKind.Ocean)continue;
+            bool wet=false,dry=false;
+            for(int y=0;y<p.Height;y++)
+            {
+                int terrain=p.Terrain[y*p.Width];
+                wet|=terrain==4;dry|=terrain==0;
+            }
+            Check(wet&&dry,"An island shoreline must continue across the chart cut");
+        }
+    }
+
     private static void Archipelago()
     {
         var p=GameSimulation.CreateDefault().FindPlanet(6);

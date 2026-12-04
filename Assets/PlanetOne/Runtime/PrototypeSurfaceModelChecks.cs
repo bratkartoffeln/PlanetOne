@@ -71,6 +71,12 @@ namespace PlanetOne.Runtime
             {
                 var world=game.FindPlanet(id);
                 controller.SetView(id);controller.ResetCameraView();controller.CloseContextPanel();
+                CheckTerrainJoins(world,GameObject.Find("Durchgehendes Relief").GetComponent<MeshFilter>().sharedMesh,true);
+                if(world.Kind==PlanetKind.Ocean || PlanetEnvironment.Airborne(world))
+                {
+                    var shell=GameObject.Find(world.Kind==PlanetKind.Ocean?"Ozean":"Wolkendecke unter den Stationen");
+                    CheckTerrainJoins(world,shell.GetComponent<MeshFilter>().sharedMesh,false);
+                }
                 var scenery=GameObject.Find("Landschaft · "+PlanetEnvironment.Name(world.Kind));
                 if(PlanetEnvironment.Airborne(world))
                     Require(scenery==null && GameObject.Find("Wolkendecke unter den Stationen")!=null,"Gas platforms overlook an uninterrupted cloud layer");
@@ -125,6 +131,46 @@ namespace PlanetOne.Runtime
                 }
                 yield return null;yield return Capture("surface-landscape-"+world.Kind+".png");
                 Require(captureFailure==null,"Landscape captured on "+world.Kind);
+            }
+        }
+
+        private void CheckTerrainJoins(PlanetState p,Mesh mesh,bool solid)
+        {
+            var points=mesh.vertices;var normals=mesh.normals;
+            var attributes=new System.Collections.Generic.List<Vector4>();mesh.GetUVs(0,attributes);
+            float maxGap=0,maxNormal=0,maxAttribute=0,low=float.MaxValue,high=float.MinValue;
+            int edges=0;
+            // Match the physical endpoints independently of the vertex-owner table.
+            // Both folded edges can lead into the same neighbouring cell.
+            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)for(int d=0;d<6;d++)
+            {
+                var raw=HexGrid.Neighbor(x,y,d);
+                if(raw.X>=0 && raw.X<p.Width && raw.Y>=0 && raw.Y<p.Height)continue;
+                var other=PlanetGrid.Neighbor(p,x,y,d);
+                int start=(y*p.Width+x)*19,neighbour=(other.Y*p.Width+other.X)*19,k=(d+5)%6;
+                int a=start+7+2*k,b=start+7+2*((k+1)%6);
+                int otherA=0,otherB=0,otherMid=0;float best=float.MaxValue;
+                for(int j=0;j<6;j++)
+                {
+                    int c=neighbour+7+j*2,e=neighbour+7+2*((j+1)%6);
+                    float direct=Vector3.Distance(points[a],points[c])+Vector3.Distance(points[b],points[e]);
+                    float reverse=Vector3.Distance(points[a],points[e])+Vector3.Distance(points[b],points[c]);
+                    if(Mathf.Min(direct,reverse)>=best)continue;
+                    best=Mathf.Min(direct,reverse);otherA=direct<reverse?c:e;otherB=direct<reverse?e:c;otherMid=c+1;
+                }
+                Compare(a,otherA);Compare(a+1,otherMid);Compare(b,otherB);edges++;
+                low=Mathf.Min(low,attributes[a+1].z);high=Mathf.Max(high,attributes[a+1].z);
+            }
+            Require(edges>p.Width*4 && maxGap<.00002f && maxNormal<.00002f && maxAttribute<.00002f,
+                mesh.name+" on "+p.Name+": "+edges+" chart edge pairs, maximum position/normal/material gap "+
+                maxGap.ToString("G3")+"/"+maxNormal.ToString("G3")+"/"+maxAttribute.ToString("G3"));
+            if(solid && !PlanetEnvironment.Airborne(p))
+                Require(high-low>.38f,"Geography crosses the joins at varying elevations on "+p.Name+" (range "+(high-low).ToString("F2")+")");
+            void Compare(int i,int j)
+            {
+                maxGap=Mathf.Max(maxGap,Vector3.Distance(points[i],points[j]));
+                maxNormal=Mathf.Max(maxNormal,Vector3.Distance(normals[i],normals[j]));
+                maxAttribute=Mathf.Max(maxAttribute,Mathf.Abs(attributes[i].z-attributes[j].z),Mathf.Abs(attributes[i].w-attributes[j].w));
             }
         }
 
