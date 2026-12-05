@@ -370,3 +370,11 @@ Ein beschädigtes Fahrzeug kann per Rechtsklick auf eine stationäre Werkstatt f
 **Ergänzung SPACE-012.** Der kursgeregelte Flug speichert den zweidimensionalen Geschwindigkeitsvektor. Triebwerke beschleunigen, lenken und bremsen mit begrenztem Schub. Stern, Planeten und Monde ziehen fliegende Schiffe mit einer für die Spielskala abgeschwächten Gravitation an. Im orange markierten Nahorbit halten abgestellte Schiffe ihre relative Position zum Planeten oder Mond. Der Autopilot führt einen Anflug am Stern vorbei. In der Korona nimmt die Hülle mit der Simulationszeit Schaden, zur Sternmitte hin stärker. Die Flugvorschau verwendet bekannte Körper und die beobachtete Bewegung sichtbarer Schiffe. Kursänderungen anderer Schiffe können die Prognose ändern.
 
 **Beschriftung und Auswahl.** Linkes Ziehen rahmt Schiffe ein. Umschalt ergänzt die Auswahl. F3 schaltet die anfangs ausgeblendeten Schiffsnamen im System um. Eingeblendete Namen folgen dem gerenderten Modell mit halbtransparentem Hintergrund.
+
+### SPACE-013 · Sprungverbindung
+
+Im Expeditionsszenario verbindet ein Korridor Aster im Helia-System mit Lumen im Vesper-System. Der Startwert bestimmt Bahnen, Gelände und mögliche Asteroidengürtel. Beide Kolonien wirtschaften auch dann weiter, wenn das andere System angezeigt wird. Eine manuelle Pause gilt für die gesamte Partie.
+
+Im Flottenmenü kann ein eigenes mobiles Schiff am Sprunghafen mit vorhandener Ladung oder mit zusätzlich gewählter Hafenware springen. Für den Abflug müssen beide eigenen Tore betriebsfähig sein. Zuladung braucht einen aktiven Hafen mit freiem Bestand und genügend Platz an Bord. Aktive Transport-, Routen- oder Abbauaufträge müssen vorher enden. Bei bestätigtem Abflug gehen die Waren vom Hafen auf dasselbe Schiff über. Während der Reise zeigt das Manifest Fracht und Restzeit. Das Schiff kann in dieser Zeit in keinem System gesehen, beschossen oder neu beauftragt werden.
+
+Nach 240 Simulationsticks erscheint das Schiff im ersten freien Ankunftsplatz am Ziel. Bei belegtem Zielorbit wartet es mit seiner gesamten Ladung im Transit. Ein Frachter entlädt über den regulären Hafenbetrieb. Der Rückweg benutzt dieselbe Verbindung. Jeder Speicherplatz enthält beide Systeme und alle laufenden Sprünge. Nach dem Laden öffnet sich die Karte von Helia.

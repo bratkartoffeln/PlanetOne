@@ -329,7 +329,8 @@ namespace PlanetOne.Core
         public bool IsPlanetKnown(int faction, int planetId)
         { return State.Treaties.Exists(t=>TreatyLive(t)&&t.Terms.Members.Contains(faction)&&t.Terms.PlanetId==planetId) || IsPlanetVisible(faction, planetId) || State.SpaceSightings.Exists(s => s.FactionId == faction && s.PlanetId == planetId); }
         public bool IsShipVisible(int faction, ShipState ship)
-        { return !ship.Destroyed && !ship.Consumed && ship.TransportPhase == TransportPhase.Space && (ship.OwnerId == faction || SpacePointVisible(faction, new SimPoint(ship.X, ship.Y))); }
+          { return !ship.Destroyed && !ship.Consumed && ship.TransportPhase == TransportPhase.Space &&
+                (OtherSystem==null || State.Ships.Contains(ship)) && (ship.OwnerId == faction || SpacePointVisible(faction, new SimPoint(ship.X, ship.Y))); }
         private bool SpacePointVisible(int faction, SimPoint point)
         {
             foreach (var p in State.Planets) if (SharesSensors(faction,p.OwnerId) && Distance(point.X, point.Y, GetOrbitPosition(p.Id)) <= 6) return true;

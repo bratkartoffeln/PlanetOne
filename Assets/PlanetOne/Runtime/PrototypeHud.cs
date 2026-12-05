@@ -97,6 +97,7 @@ namespace PlanetOne.Runtime
             DrawPanel(new Rect(0,0,width,TopHeight));
             float control=UiRowHeight(),top=(TopHeight-control)/2;
             string place=openPlanetId==0?"Sonnensystem":simulation.FindPlanet(openPlanetId).Name;
+            if(openPlanetId==0 && simulation.OtherSystem!=null) place=simulation.SystemName+"-System";
             if(openPlanetId!=0 && HudButton(new Rect(8,top,38,control),"",HudIcon.Back))BeginViewFlight(0);
             float locationX=openPlanetId==0?8:50;
             float locationWidth=Mathf.Clamp(locationX+bodyStyle.CalcSize(new GUIContent(place)).x+50,190,width*.24f);

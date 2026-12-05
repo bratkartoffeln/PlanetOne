@@ -9,11 +9,12 @@ namespace PlanetOne.Core
     /// <summary>Portable JSON snapshot codec. File locations and atomic writes belong to the platform adapter.</summary>
     public static partial class SaveCodec
     {
-        public const int CurrentVersion = 14;
+        public const int CurrentVersion = 15;
         private const int MaximumJsonLength = 4 * 1024 * 1024;
 
         public static string ToJson(GameState state)
         {
+            state = state?.SnapshotRoot ?? state;
             Validate(state);
             using (var stream = new MemoryStream())
             {
@@ -46,6 +47,7 @@ namespace PlanetOne.Core
                     if(state!=null && state.Version==11) MigrateConstructionVehicles(state);
                     if(state!=null && state.Version==12) state.Version=13;
                     if(state!=null && state.Version==13) MigrateAtmosphere(state);
+                    if(state!=null && state.Version==14) state.Version=15;
                     if(state!=null && state.TimeScale==4)state.TimeScale=Definitions.MaximumGameSpeed;
                     if(state!=null&&state.Planets!=null)foreach(var planet in state.Planets)if(planet.Trails==null)planet.Trails=new List<GroundTrailState>();
                     Validate(state);
@@ -59,6 +61,24 @@ namespace PlanetOne.Core
         }
 
         public static void Validate(GameState state)
+        {
+            state = state?.SnapshotRoot ?? state;
+            var entities = new HashSet<long>();
+            var commands = new HashSet<long>();
+            ValidateSystem(state, entities, commands);
+            var other = state.LinkedSystem;
+            if (other != null)
+            {
+                Require(other.LinkedSystem == null && state.JumpFlights != null && other.JumpFlights != null &&
+                    state.Tick == other.Tick && state.NextEntityId == other.NextEntityId &&
+                    state.Paused == other.Paused && state.TimeScale == other.TimeScale && state.Accumulator == other.Accumulator &&
+                    state.PlayerFactionId == other.PlayerFactionId && state.NextCommand==other.NextCommand, "Inkonsistente Sprungverbindung.");
+                ValidateSystem(other, entities, commands);
+            }
+            else Require(state.JumpFlights == null, "Zielsystem der Sprungverbindung fehlt.");
+        }
+
+        private static void ValidateSystem(GameState state, HashSet<long> entityIds, HashSet<long> commandIds)
         {
             Require(state != null, "Spielzustand fehlt.");
             Require(state.Version == CurrentVersion, "Nicht unterstützte Spielstandversion.");
@@ -93,7 +113,15 @@ namespace PlanetOne.Core
                 Require(result != null && result.CommandId > 0 && result.Tick >= 0 && result.Tick <= state.Tick &&
                     !string.IsNullOrEmpty(result.Code), "Ungültige Befehlsrückmeldung.");
             var planetIds = new HashSet<int>();
-            var entityIds = new HashSet<long>();
+            if (state.JumpFlights != null)
+            {
+                Require(state.Planets.Exists(p=>p!=null && p.Id==1) && state.JumpFlights.Count<=4096, "Ungültiger Sprungkorridor.");
+                foreach (var flight in state.JumpFlights)
+                    Require(flight != null && flight.Ship != null && !flight.Ship.Destroyed && !flight.Ship.Consumed &&
+                        flight.Ship.Order==ShipOrder.Hold && flight.Ship.TransportPhase==TransportPhase.Space &&
+                        flight.Ship.Kind!=ShipKind.OrbitalYard && flight.Ship.Freight==null && flight.Ship.Mining==null &&
+                        flight.Departed>=0 && flight.Departed<=state.Tick, "Ungültiger Transitflug.");
+            }
             foreach (var p in state.Planets)
             {
                 Require(p != null && p.Id > 0 && planetIds.Add(p.Id), "Doppelte oder ungültige Planetenkennung.");
@@ -259,7 +287,6 @@ namespace PlanetOne.Core
                     Require(current != null, "Bezugskörper fehlt.");
                 }
             }
-            var commandIds = new HashSet<long>();
             foreach (long id in state.ProcessedCommandIds)
                 Require(id > 0 && id < state.NextCommand && commandIds.Add(id), "Doppelte ausgeführte Befehle.");
             foreach (var command in state.PendingCommands)

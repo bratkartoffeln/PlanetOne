@@ -253,6 +253,12 @@ namespace PlanetOne.Runtime
         }
         private void DrawFleetPanel()
         {
+            if (simulation.OtherSystem!=null)
+            {
+                if (WorkspaceButton("Sprungverbindung · "+simulation.SystemName+" ↔ "+simulation.OtherSystem.SystemName,jumpPanelOpen))
+                    jumpPanelOpen=!jumpPanelOpen;
+                if (jumpPanelOpen) { DrawJumpConnection(); return; }
+            }
             int next=DrawWorkspaceTabs(fleetTask,new[]{"Schiffe","Aufträge","Schiffbau","Abbau"});
             if(next!=fleetTask){fleetTask=next;sidebarScroll=Vector2.zero;}
             GUILayout.Space(12);
@@ -296,6 +302,84 @@ namespace PlanetOne.Runtime
             GUILayout.Space(12); var port=ChoosePort(); if(port==null) return;
             DrawPortProduction(port);
         }
+        private bool jumpPanelOpen;
+        private int jumpResource=(int)ResourceKind.Metal;
+        private string jumpAmount="12";
+
+        internal void OpenJumpConnection()
+        {
+            CloseSessionMenu();
+            if (openPlanetId!=0) SetView(0);
+            if (openPlanetId==0 && selectedShips.Count==0) FocusPlanet(GameSimulation.JumpPortPlanet,false);
+            SetSpaceWorkspace(0); jumpPanelOpen=true;
+        }
+
+        internal void ViewLinkedSystem()
+        {
+            var next=simulation.OtherSystem;
+            if (next==null) return;
+            ReplaceSession(next,0);
+            chosenPort=0; selectedAsteroidId=0; spaceTarget=GameSimulation.JumpPortPlanet;
+            OpenJumpConnection();
+        }
+
+        private void DrawJumpConnection()
+        {
+            var destination=simulation.OtherSystem;
+            WorkspaceHeading(simulation.SystemName+" → "+destination.SystemName,
+                simulation.FindPlanet(GameSimulation.JumpPortPlanet).Name+" → "+destination.FindPlanet(GameSimulation.JumpPortPlanet).Name+
+                " · "+(GameSimulation.JumpTravelTicks*Definitions.TickSeconds).ToString("0")+" s Flugzeit");
+            if (WorkspaceButton(destination.SystemName+" ansehen")) { ViewLinkedSystem(); GUIUtility.ExitGUI(); }
+            DrawJumpFlights(simulation); DrawJumpFlights(destination);
+            WorkspaceHeading("Schiff am Sprunghafen");
+            foreach(var ship in simulation.State.Ships)
+            {
+                if(ship.OwnerId!=PlayerFactionId || ship.Destroyed || ship.Consumed || ship.Kind==ShipKind.OrbitalYard) continue;
+                if(WorkspaceButton(Definitions.Ships[(int)ship.Kind].Name+" #"+ship.Id,selectedShips.Contains(ship.Id)))
+                { SelectShip(ship.Id); panelOpen=true; }
+            }
+            if(selectedShips.Count!=1) { GUILayout.Label("Ein Schiff für den Sprung auswählen.",smallStyle);return; }
+            long actor=selectedShips[0];
+            string error=simulation.JumpError(PlayerFactionId,actor,jumpResource,0);
+            if(error!=null)
+            {
+                GUILayout.Label(error,smallStyle);
+                var ship=simulation.State.Ships.Find(s=>s.Id==actor);
+                if(ship!=null && !simulation.AtPlanetDock(ship,GameSimulation.JumpPortPlanet) && WorkspaceButton("Sprunghafen anfliegen"))
+                    RequestSpaceOrder(CommandKind.FlyShip,actor,planet:GameSimulation.JumpPortPlanet);
+                return;
+            }
+            if(WorkspaceButton("Mit vorhandener Ladung springen"))
+                RequestSpaceOrder(CommandKind.JumpSystem,actor,value:jumpResource);
+            WorkspaceHeading("Zusätzliche Hafenfracht");
+            var names=new string[Definitions.ResourceCount];
+            for(int i=0;i<names.Length;i++) names[i]=Definitions.ResourceName((ResourceKind)i);
+            jumpResource=GUILayout.SelectionGrid(jumpResource,names,3,buttonStyle);
+            GUILayout.BeginHorizontal(); GUILayout.Label("Menge",smallStyle);
+            jumpAmount=GUILayout.TextField(jumpAmount,3,GUILayout.Width(72)); GUILayout.EndHorizontal();
+            int amount;
+            error=int.TryParse(jumpAmount,out amount) && amount>0 ? simulation.JumpError(PlayerFactionId,actor,jumpResource,amount) : "Positive Menge eingeben.";
+            if(error==null)
+            {
+                if(WorkspaceButton(amount+" "+names[jumpResource]+" verladen und springen",true))
+                    RequestSpaceOrder(CommandKind.JumpSystem,actor,value:jumpResource,amount:amount);
+            }
+            else GUILayout.Label(error,smallStyle);
+        }
+
+        private void DrawJumpFlights(GameSimulation origin)
+        {
+            foreach(var flight in origin.State.JumpFlights)
+            {
+                var ship=flight.Ship;
+                if(ship.OwnerId!=PlayerFactionId) continue;
+                double seconds=(GameSimulation.JumpTravelTicks-(origin.State.Tick-flight.Departed))*Definitions.TickSeconds;
+                string eta=seconds>0?Math.Ceiling(seconds)+" s":"wartet auf freien Zielorbit";
+                GUILayout.Label(Definitions.Ships[(int)ship.Kind].Name+" #"+ship.Id+" → "+origin.OtherSystem.SystemName+" · "+eta,bodyStyle);
+                GUILayout.Label("An Bord: "+GoodsText(ship.Cargo),smallStyle);
+            }
+        }
+
         private void DrawPortProduction(BuildingState port)
         {
             GUILayout.Label("SCHIFFBAU",headingStyle);

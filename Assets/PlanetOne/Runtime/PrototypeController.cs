@@ -942,7 +942,7 @@ namespace PlanetOne.Runtime
             if(smokeSavePath==null)return QuickSaveSession();
             try
             {
-                PlanetOne.Platform.SnapshotStore.Save(ActiveSavePath,simulation.State);
+                PlanetOne.Platform.SnapshotStore.Save(ActiveSavePath,simulation.HomeSystem.State);
                 Notify("Spiel gespeichert. F9 lädt diesen Stand.");return true;
             }
             catch(Exception error){Notify("Speichern fehlgeschlagen: "+error.Message);Debug.LogWarning("Speichern: "+error.Message);return false;}

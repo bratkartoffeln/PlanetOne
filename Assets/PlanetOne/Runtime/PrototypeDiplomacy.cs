@@ -271,6 +271,12 @@ namespace PlanetOne.Runtime
         }
         private void DrawGateWorkspace()
         {
+            if(simulation.OtherSystem!=null)
+            {
+                WorkspaceHeading("Sprungverbindung",simulation.SystemName+" ↔ "+simulation.OtherSystem.SystemName);
+                if(WorkspaceButton("Zur Sprungverbindung",true)) OpenJumpConnection();
+                return;
+            }
             GUILayout.Label("SPRUNGTORPROJEKT",headingStyle);
             GUILayout.Label("1 · Elektronik und Sensoren erforschen",bodyStyle);
             GUILayout.Label("Der bauliche Betreiber benötigt beide Technologien.",smallStyle);

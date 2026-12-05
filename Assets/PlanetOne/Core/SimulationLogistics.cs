@@ -21,7 +21,7 @@ namespace PlanetOne.Core
                     int needed = WorkshopPartsNeeded(p,target);
                     if (needed > 0) PlanInput(p,target,(int)ResourceKind.Parts,needed + target.ReservedOutgoing[(int)ResourceKind.Parts]);
                 }
-                if(target.Kind==BuildingKind.JumpGate && !State.GateProjects.Exists(g=>g.BuildingId==target.Id&&g.Complete)) for(int r=0;r<Definitions.ResourceCount;r++) if(Definitions.GateComponents[r]>0)PlanInput(p,target,r,Definitions.GateComponents[r]);
+                if(target.Kind==BuildingKind.JumpGate && OtherSystem==null && !State.GateProjects.Exists(g=>g.BuildingId==target.Id&&g.Complete)) for(int r=0;r<Definitions.ResourceCount;r++) if(Definitions.GateComponents[r]>0)PlanInput(p,target,r,Definitions.GateComponents[r]);
                 if (target.RecruitKind >= 0)
                 {
                     var cost = Definitions.Get((UnitKind)target.RecruitKind).Cost;

@@ -29,7 +29,7 @@ namespace PlanetOne.Runtime
         public bool HasActiveSession {get{return hasSession;}}
         public bool HasSessionConfirmation {get{return pendingSessionAction!=null;}}
         public SessionPage CurrentSessionPage {get{return sessionPage;}}
-        public string ActiveSlotId {get{SessionSlot slot;return sessionSlots.TryGetValue(simulation,out slot)?slot.Id:null;}}
+        public string ActiveSlotId {get{SessionSlot slot;return sessionSlots.TryGetValue(simulation.HomeSystem,out slot)?slot.Id:null;}}
         public string SessionError {get{return sessionError;}}
 
         private void InitializeSessions()
@@ -43,11 +43,11 @@ namespace PlanetOne.Runtime
         public void ConfigureSessionTestPath(string directory,bool titleScreen=false)
         {
             if(!PrototypeSmokeRunner.IsRequested)throw new InvalidOperationException("Only available in explicit smoke mode.");
-            saveSlots=new SaveSlots(directory);smokeSavePath=null;sessionSlots.Remove(simulation);RefreshSlots();
+            saveSlots=new SaveSlots(directory);smokeSavePath=null;sessionSlots.Remove(simulation.HomeSystem);RefreshSlots();
             if(titleScreen){ReplaceSession(GameSimulation.CreateDefault(),0);priorSession=null;hasSession=false;ShowSessionPage(SessionPage.Home);UpdateCamera();}
         }
         private void AssignSlot(string id)
-        {sessionSlots.Remove(simulation);if(id!=null)sessionSlots.Add(simulation,new SessionSlot{Id=id});}
+        {sessionSlots.Remove(simulation.HomeSystem);if(id!=null)sessionSlots.Add(simulation.HomeSystem,new SessionSlot{Id=id});}
         private void RefreshSlots()
         {
             try{slotCatalog=saveSlots.List();}
@@ -84,7 +84,7 @@ namespace PlanetOne.Runtime
         public bool RequestNewSession(int scenario,string seed)
         {
             int parsed;
-            if(scenario<0 || scenario>2){sessionError="Unbekannte Partie.";return false;}
+            if(scenario<0 || scenario>=ScenarioNames.Length){sessionError="Unbekannte Partie.";return false;}
             if(string.IsNullOrWhiteSpace(seed))parsed=Environment.TickCount;
             else if(!int.TryParse(seed,NumberStyles.Integer,CultureInfo.InvariantCulture,out parsed))
             {sessionError="Der Startwert muss eine ganze Zahl zwischen -2147483648 und 2147483647 sein.";return false;}
@@ -95,7 +95,14 @@ namespace PlanetOne.Runtime
         }
         private void StartSession(int scenario,int seed)
         {
-            GameSimulation next=scenario==0?GameSimulation.CreateReferenceScenario(seed):scenario==1?GameSimulation.CreateDiplomacyScenario(seed):GameSimulation.CreateAiScenario(seed);
+            GameSimulation next;
+            switch(scenario)
+            {
+                case 0: next=GameSimulation.CreateReferenceScenario(seed); break;
+                case 1: next=GameSimulation.CreateDiplomacyScenario(seed); break;
+                case 2: next=GameSimulation.CreateAiScenario(seed); break;
+                default: next=GameSimulation.CreateJumpScenario(seed); break;
+            }
             ReplaceSession(next,0);priorSession=null;guidePage=0;ShowSessionPage(SessionPage.Guide);
         }
         private void ReplaceSession(GameSimulation next,int view)
@@ -109,7 +116,7 @@ namespace PlanetOne.Runtime
         {
             if(!hasSession){sessionError="Zuerst eine Partie beginnen oder laden.";return false;}
             try
-            {saveSlots.Save(id,simulation.State,overwrite);AssignSlot(id);sessionError=null;Notify("Gespeichert in "+saveSlots.Inspect(id).Label+". F5 aktualisiert diesen Platz.");RefreshSlots();return true;}
+            {saveSlots.Save(id,simulation.HomeSystem.State,overwrite);AssignSlot(id);sessionError=null;Notify("Gespeichert in "+saveSlots.Inspect(id).Label+". F5 aktualisiert diesen Platz.");RefreshSlots();return true;}
             catch(Exception error){sessionError="Speichern fehlgeschlagen: "+error.Message;Notify(sessionError);return false;}
         }
         public void RequestSaveSessionSlot(string id)
@@ -289,15 +296,16 @@ namespace PlanetOne.Runtime
             EndSessionCard();
             if(priorSession!=null && SessionButton("Zur vorherigen Partie zurück",HudIcon.Back))RestorePreviousSession();
         }
-        private static readonly string[] ScenarioNames={"Drei Kolonien · Empfohlen","Diplomatische Partie","Gegen einen Computer"};
+        private static readonly string[] ScenarioNames={"Drei Kolonien · Empfohlen","Diplomatische Partie","Gegen einen Computer","Sprungverbindung Helia–Vesper"};
         private static readonly string[] ScenarioDescriptions={
             "Ein Spieler, zwei unabhängige KI, drei Startkolonien und zwei Kristallmonde. Friedlicher Anfang; errichte das Sprungtor allein oder gemeinsam.",
             "Drei Fraktionen mit friedlichem Start. Erkunde, handle und schließe Verträge. Ein gemeinsamer Torsieg ist möglich.",
-            "Ein Spieler gegen eine eigenständige KI. Beginn im Krieg; Aufbau und Gegenwehr stehen im Mittelpunkt."};
+            "Ein Spieler gegen eine eigenständige KI. Beginn im Krieg; Aufbau und Gegenwehr stehen im Mittelpunkt.",
+            "Zwei eigene Außenposten, zwei Sprungtore und ein Frachter. Bringe Metall vom Hafen auf Aster nach Lumen im Vesper-System."};
         private void DrawNewSession()
         {
             SessionHeading("Wähle deine Partie",HudIcon.Planet);GUILayout.Space(14);
-            HudIcon[] icons={HudIcon.Planet,HudIcon.Diplomacy,HudIcon.Units};
+            HudIcon[] icons={HudIcon.Planet,HudIcon.Diplomacy,HudIcon.Units,HudIcon.Fleet};
             for(int i=0;i<ScenarioNames.Length;i++)if(SessionButton(ScenarioNames[i],icons[i],newScenario==i))newScenario=i;
             GUILayout.Space(14);BeginSessionCard();
             GUILayout.Label(ScenarioNames[newScenario],headingStyle);GUILayout.Space(8);
@@ -366,6 +374,10 @@ namespace PlanetOne.Runtime
         private void DrawStartGuide(float width)
         {
             SessionHeading("Starthilfe",HudIcon.Info);GUILayout.Space(14);
+            if (simulation.OtherSystem!=null && SessionButton("Zur Sprungverbindung Helia–Vesper",HudIcon.Fleet,true))
+            {
+                OpenJumpConnection();
+            }
             string[] topics={"Orientierung","Versorgung","Raumfahrt","Diplomatie"};
             guidePage=DrawWorkspaceTabs(guidePage,topics,width);
             GUILayout.Space(16);BeginSessionCard();
