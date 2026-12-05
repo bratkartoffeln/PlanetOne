@@ -220,6 +220,7 @@ namespace PlanetOne.Core
             TickSpace();
             if(Metrics!=null)mark=Metrics.Record(SimulationStage.Space,mark);
             TickInvasion();
+            TickCargoRockets();
             FinishSpaceFlightTick();
             TickJointOperations();
             if(Metrics!=null)mark=Metrics.Record(SimulationStage.Invasion,mark);
@@ -313,6 +314,9 @@ namespace PlanetOne.Core
             if (!FactionActive(command.IssuerId)) { Report(command,false,"FactionInactive","Ausgeschiedene Fraktion kann keine Aufträge erteilen."); return; }
             if (command.Kind==CommandKind.BuildShip || command.Kind==CommandKind.BuildWarship || command.Kind==CommandKind.CancelShipBuild)
             { ApplyShipBuild(command); return; }
+            if (command.ActorId != 0 && command.Kind != CommandKind.CancelFreight &&
+                State.Ships.Exists(s => s.Id == command.ActorId && s.OwnerId == command.IssuerId && s.Rocket != null))
+            { Report(command,false,"RocketInService","Zuerst den Raketenumschlag abschließen oder den Frachtauftrag abbrechen."); return; }
             if (command.Kind == CommandKind.JumpSystem) { ApplyJump(command); return; }
             if (OtherSystem != null && command.Kind == CommandKind.Surrender)
             { Report(command,false,"NoOpponent","Die Expedition hat keinen Kriegsgegner."); return; }

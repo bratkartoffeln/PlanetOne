@@ -42,7 +42,7 @@ namespace PlanetOne.Runtime
             catch (Exception exception) { setupFailure = exception; }
             if (setupFailure != null) { Complete(false, setupFailure); yield break; }
 
-            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
+            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-cargoRocketOnly")>=0?RunCargoRocketChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
             while (true)
             {
                 bool hasNext = false;
@@ -54,6 +54,48 @@ namespace PlanetOne.Runtime
                 yield return run.Current;
             }
             Complete(true, null);
+        }
+
+        private IEnumerator RunCargoRocketChecks()
+        {
+            controller.SetMenuVisible(false);controller.StartInvasionFixture();controller.SetSimulationPaused(false);
+            var game=controller.Simulation;
+            var port=game.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+            var yard=game.State.Ships.Find(s=>s.Kind==ShipKind.OrbitalYard);
+            controller.RequestSpaceOrder(CommandKind.BuildWarship,yard.Id,planet:1,value:(int)ShipKind.Corvette);
+            for(int i=0;i<600 && (yard.Rocket==null || yard.Rocket.Manifest[2]==0);i++)game.Step();
+            var flight=yard.Rocket;
+            Require(flight!=null && flight.Manifest[2]>0 && !flight.Loaded,"Mixed yard cargo allocated at pad");
+            controller.SetSimulationPaused(true);controller.SetView(1);controller.CloseContextPanel();controller.FocusRocket(flight);
+            yield return null;yield return null;
+            var model=controller.CargoRocketModel(yard.Id);
+            Require(model!=null && model.Find("Metall")!=null,"Metal containers at surface launchpad");
+            yield return Capture("rocket-01-loading.png");
+            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.40)-flight.Ticks);controller.SetSimulationPaused(true);
+            yield return null;yield return null;
+            Require(model.position.y>controller.SurfaceElevation(port.X,port.Y)+.7f && flight.Loaded,"Loaded rocket lifts above terrain");
+            yield return Capture("rocket-02-ascent.png");
+            controller.SetView(0);controller.CloseContextPanel();controller.FocusRocket(flight);
+            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.59)-flight.Ticks);controller.SetSimulationPaused(true);
+            yield return null;yield return null;
+            Require(yard.Rocket==flight && controller.CargoRocketModel(yard.Id)!=null,"Same consignment approaching orbital dock");
+            yield return Capture("rocket-03-orbit.png");
+            controller.SetSimulationPaused(false);
+            for(int i=0;i<1000 && yard.Rocket!=null;i++)game.Step();
+            var receiver=InvasionFixture.AddShip(game,1,1,ShipKind.Freighter);
+            receiver.Cargo[(int)ResourceKind.Crystals]=9; // isolated inbound cargo fixture
+            for(int i=0;i<1200 && (receiver.Rocket==null || receiver.Rocket.Progress<.35);i++)game.Step();
+            var lander=receiver.Rocket;
+            Require(lander!=null && lander.Descending && lander.Loaded && receiver.Cargo[(int)ResourceKind.Crystals]==0,"Orbiter handed real cargo to descending lander");
+            controller.SetSimulationPaused(true);controller.FocusRocket(lander);
+            yield return null;yield return Capture("rocket-04-descent.png");
+            controller.SetView(1);controller.CloseContextPanel();controller.FocusRocket(lander);
+            controller.SetSimulationPaused(false);game.Step((int)(lander.Duration*.90)-lander.Ticks);controller.SetSimulationPaused(true);
+            yield return null;yield return null;
+            Require(controller.CargoRocketModel(receiver.Id)!=null && port.Inventory[(int)ResourceKind.Crystals]==0,"Lander on the pad before ground receipt");
+            yield return Capture("rocket-05-unloading.png");
+            controller.SetSimulationPaused(false);game.Step(lander.Duration-lander.Ticks);
+            Require(port.Inventory[(int)ResourceKind.Crystals]==9 && receiver.Rocket==null,"Nine crystals entered surface inventory exactly once");
         }
 
         private IEnumerator RunSurfaceEdgeChecks()

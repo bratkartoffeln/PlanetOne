@@ -198,6 +198,8 @@ Ein Auftrag nennt normalerweise ein Paket. Codex erledigt dessen notwendigen Umf
 
 ## M4 Raumansicht, Handel und Forschung
 
+P08/P09 sowie P11/P12 erhalten in 1.0.33 einen gemeinsamen Umschlag zwischen Startrampe, Orbitaldock und Schiff. [LOG-020](GAME_DESIGN.md#log-020--transportraketen-und-frachtlander) und [TEST-050](ACCEPTANCE_TESTS.md#test-050--fracht-zwischen-startrampe-und-orbit) beschreiben Flug, Warenübergabe und Abnahme.
+
 ### P08 Sonnensystem und Ansichtswechsel
 
 - **Status:** Abgeschlossen in 1.0.3. Bezahlter Schiffsbau, freie Flüge, bewegte Ziele, Eskorte, Bewachen, Sensorwissen und eindeutige Koloniegründung. Core-, Grafik- und native Bediennachweise in [M4_NACHWEIS](M4_NACHWEIS.md). **Abhängigkeit:** P02/P05 erfüllt.

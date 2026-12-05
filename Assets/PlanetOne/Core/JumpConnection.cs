@@ -99,11 +99,11 @@ namespace PlanetOne.Core
                 return "Ein eigenes flugfähiges Schiff auswählen.";
             if (JumpGate(owner)==null || OtherSystem.JumpGate(owner)==null) return "Beide Sprungtore müssen in Betrieb sein.";
             if (!AtPlanetDock(ship,JumpPortPlanet)) return "Zuerst den Sprunghafen auf "+FindPlanet(JumpPortPlanet).Name+" anfliegen.";
-            if (ship.Freight!=null || ship.Mining!=null || ship.AutoSupply || State.Routes.Exists(r=>r.ShipId==actor && r.Enabled))
+            if (ship.Rocket!=null || ship.Freight!=null || ship.Mining!=null || ship.AutoSupply || State.Routes.Exists(r=>r.ShipId==actor && r.Enabled))
                 return "Laufenden Transport-, Abbau- oder Routenauftrag zuerst beenden.";
             if (amount<0 || resource<0 || resource>=Definitions.ResourceCount || amount>Definitions.Ships[(int)ship.Kind].Capacity-Total(ship.Cargo))
                 return "Ungültige Ladung oder zu wenig freier Frachtraum.";
-            if (amount>0 && JumpLoadingPort(owner,resource,amount)==null) return "Freie Ware an einem betriebsfähigen eigenen Raumhafen fehlt.";
+            if (amount>0 && JumpLoadingPort(owner,resource,amount)==null) return "Betriebsfähige Startrampe mit freier Ware benötigt.";
             return null;
         }
 
@@ -120,9 +120,17 @@ namespace PlanetOne.Core
             var ship=ActiveShip(command.ActorId);
             if (command.Amount>0)
             {
-                JumpLoadingPort(ship.OwnerId,command.IntValue,command.Amount).Inventory[command.IntValue]-=command.Amount;
-                ship.Cargo[command.IntValue]+=command.Amount;
+                StartRocket(ship,JumpLoadingPort(ship.OwnerId,command.IntValue,command.Amount),RocketMission.Jump,
+                    RocketManifest(command.IntValue,command.Amount));
+                Report(command,true,"JumpLoading","Transportrakete belädt das Sprungschiff.");
+                return;
             }
+            DepartJump(ship);
+            Report(command,true,"JumpDeparted","Sprung nach "+OtherSystem.SystemName+" begonnen.");
+        }
+
+        private void DepartJump(ShipState ship)
+        {
             State.Routes.RemoveAll(r=>r.ShipId==ship.Id);
             foreach (var escort in State.Ships)
                 if (escort.Order==ShipOrder.Escort && escort.EscortId==ship.Id)
@@ -132,7 +140,6 @@ namespace PlanetOne.Core
             ship.VelocityX=0; ship.VelocityY=0; ship.Order=ShipOrder.Hold; ship.Status="Im Sprung";
             State.Ships.Remove(ship);
             State.JumpFlights.Add(new JumpFlight { Ship=ship, Departed=State.Tick });
-            Report(command,true,"JumpDeparted","Sprung nach "+OtherSystem.SystemName+" begonnen.");
         }
 
         private void ArriveJumpFlights()

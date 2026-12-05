@@ -60,9 +60,9 @@ namespace PlanetOne.Core
             foreach(var treaty in State.Treaties)if(TreatyLive(treaty)&&treaty.Terms.Kind==TreatyKind.Trade&&treaty.Terms.Members.Contains(faction))
             {
                 bool payment=treaty.Proposer!=faction;int remaining=payment?treaty.Terms.PaymentAmount-treaty.PaymentDelivered:treaty.Terms.Amount-treaty.Delivered;
-                foreach(var ship in view.Ships)if(ship.Freight!=null&&ship.Freight.TreatyId==treaty.Id&&ship.Freight.PaymentLeg==payment)remaining-=ship.Freight.Amount;
+                remaining-=TradeCargoInTransit(treaty.Id,payment);
                 if(remaining<=0)continue;
-                var available=view.Ships.Find(s=>s.OwnerId==faction&&s.Kind==ShipKind.Freighter&&s.Mining==null&&!ShipPledged(s.Id)&&(s.Freight==null||s.Freight.TreatyId==0));
+                var available=view.Ships.Find(s=>s.OwnerId==faction&&s.Rocket==null&&s.Kind==ShipKind.Freighter&&s.Mining==null&&!ShipPledged(s.Id)&&(s.Freight==null||s.Freight.TreatyId==0));
                 if(available!=null){view.TradeFreighterId=available.Id;break;}
             }
             return view;

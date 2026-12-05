@@ -136,6 +136,7 @@ namespace PlanetOne.Runtime
             HandleWorldInput();
             UpdateViewFlight();
             UpdatePlanetFocus();
+            UpdateCargoRockets();
             UpdateCombatVisuals();
             UpdateOrbitLineWidths();
         }
@@ -260,6 +261,7 @@ namespace PlanetOne.Runtime
 
         private void BuildSpace()
         {
+            cargoDocks.Clear();
             ResetPlanetFocus();
             if (spaceRoot != null) {spaceRoot.gameObject.SetActive(false);Destroy(spaceRoot.gameObject);}
             spaceRoot = new GameObject("Sonnensystem").transform;
@@ -774,6 +776,7 @@ namespace PlanetOne.Runtime
             int stored = 0;
             foreach (int amount in building.Inventory) stored += amount;
             GUILayout.Label("Lager belegt: " + stored + " / " + GameSimulation.StorageCapacity(building), smallStyle);
+            if (building.Kind==BuildingKind.Spaceport)DrawPadManifest(building);
             if (building.ReservedReturnSpace > 0)
                 GUILayout.Label("Für Rückfracht freigehalten: " + building.ReservedReturnSpace, smallStyle);
             if (building.Kind == BuildingKind.Mine)
