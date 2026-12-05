@@ -581,3 +581,13 @@ Mit `tools/Test-Core.ps1` die verbundenen Gewässer mehrerer Startwelten prüfen
 Nach dem Windows-Build mit `tools/Test-Presentation.ps1 -WaterOnly` den vom Kerntest gespeicherten Stand im Player öffnen. Brücke, schwimmendes Boot und Werftkatalog aufnehmen. Für D-091 mit `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` die vier Mondphasen aus TEST-059 aufnehmen und die Scheibenmitte bei nahezu neuem Mond auf sichtbares Restlicht prüfen. Aus beiden Richtungen am selben Spielzeitpunkt die Scheibendurchmesser von Nereid und Khepri mit gleicher Kameraprojektion in Pixeln messen. Der Quotient muss den Weltradien entsprechen. Mit `tools/Test-Presentation.ps1 -SupplyNetworkOnly` den Endpunkt der sichtbaren Fahrspur mit dem tatsächlichen Haltepunkt des abladenden Transporters an der Baustelle vergleichen.
 
 Bei 1440 × 900 Pixeln ergaben die Gegenaufnahmen in 1.0.46 für Khepri 76 Pixel und für Nereid 246 Pixel Durchmesser. Die Mitte des beinahe neuen Mondes erreichte eine normierte Helligkeit von 0,082, bei Vollmond 0,578. Die gemessene Nutzungsspur an der Baustelle endete innerhalb von 0,001 Kartenfeldern am Entladepunkt.
+
+## TEST-062 · Physikalische Planeten- und Mondbahnen
+
+**SPACE-002/003, D-094.** Mit `tools/Test-Core.ps1` Erde–Sonne bei 1 AE und Erde–Mond bei 384.400 km prüfen. Nach Rückrechnung in astronomische Zeit ergeben sich rund 365,26 und 27,3 Tage. Für jede Welt des Standardsystems, der Referenzpartie und beider Sprungsysteme die Umlaufzeit aus der Summe der Gravitationsparameter und der physischen großen Halbachse unabhängig nachrechnen. Die aktuelle Kartenrichtung mit der physischen relativen Position vergleichen. Zu enge und zu weite Mondbahnen müssen beim Laden oder Speichern auch mit mathematisch passender Umlaufzeit scheitern.
+
+Im Standardsystem hat Khepri eine große Halbachse von rund 648.549 km. Ein Nereid-Jahr umfasst rund 10,494 siderische Mondumläufe. Bei Pause und einem Speicher-Lade-Wechsel bleibt die Bahnstellung erhalten. Für alte Spielstände beide verbundenen Systeme am gespeicherten Zeitpunkt einschließlich des angebrochenen Simulationsticks vergleichen.
+
+Nach `tools/Unity.ps1 -Action Build` mit `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` die vier Mondphasen, die Richtung des einfallenden Sternlichts und das sichtbare Größenverhältnis beim wechselseitigen Blick von Mond und Planet im Windows-Player prüfen.
+
+**Geprüft mit 1.0.47.** Alle 268 Core-Tests bestanden. Der isolierte Windows-Player zeigte die vier erwarteten Mondphasen. Mit derselben Kameraeinstellung maß der Test Khepri von Nereid aus mit 76 Pixeln und Nereid von Khepri aus mit 248 Pixeln Durchmesser. Die Beleuchtungsrichtung am Boden stimmte auch auf Khepri mit der physischen Richtung zum Stern überein.

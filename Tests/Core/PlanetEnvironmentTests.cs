@@ -213,7 +213,7 @@ internal static class PlanetEnvironmentTests
         for(int i=0;i<old.Planets.Count;i++)
         {
             var current=migrated.Planets[i];var prior=old.Planets[i];current.Kind=prior.Kind;
-            if(prior.ParentId<0)continue;
+            current.OrbitSemiMajorAxisKm=0;
             double seconds=old.Tick*Definitions.TickSeconds+old.Accumulator;
             var a=OrbitalMotion.Position(prior,seconds);var b=OrbitalMotion.Position(current,seconds);
             Check(Math.Abs(a.X-b.X)+Math.Abs(a.Y-b.Y)<1e-8,"Migration displaced the satellite");

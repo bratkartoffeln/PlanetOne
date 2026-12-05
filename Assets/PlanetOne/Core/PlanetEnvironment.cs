@@ -35,12 +35,27 @@ namespace PlanetOne.Core
                 case PlanetKind.Temperate:return 1; case PlanetKind.Ocean:return 1.25;
                 case PlanetKind.Ice:return .9; default:return 9.5; }
         }
+        // Adopted masses of the game's fictional world archetypes in Earth masses.
+        public static double MassEarths(PlanetKind kind)
+        {
+            switch(kind)
+            {
+                case PlanetKind.Rocky: return .0123;
+                case PlanetKind.Desert: return .55;
+                case PlanetKind.Temperate: return 1;
+                case PlanetKind.Ocean: return 1.65;
+                case PlanetKind.Ice: return .50;
+                case PlanetKind.GasGiant: return 95;
+                default: throw new ArgumentOutOfRangeException(nameof(kind));
+            }
+        }
+
         public static double Albedo(PlanetKind kind)
         {return kind==PlanetKind.Ice?.6:kind==PlanetKind.Ocean?.23:kind==PlanetKind.Rocky?.12:kind==PlanetKind.GasGiant?.5:.3;}
         public static double GreenhouseKelvin(PlanetKind kind)
         {return kind==PlanetKind.Temperate?33:kind==PlanetKind.Ocean?45:kind==PlanetKind.Desert?15:kind==PlanetKind.Ice?12:0;}
         public static double StellarAu(GameState state,PlanetState p)
-        {return (p.ParentId<0?p:state.Planets.Find(w=>w.Id==p.ParentId)).OrbitRadius/UnitsPerAu;}
+        {return (p.ParentId<0?p:state.Planets.Find(w=>w.Id==p.ParentId)).OrbitSemiMajorAxisKm/OrbitalMotion.AuKm;}
         public static double EquilibriumKelvin(GameState state,PlanetState p)
         {return 278.3*Math.Pow(1-Albedo(p.Kind),.25)/Math.Sqrt(StellarAu(state,p));}
         public static double RotationSeconds(PlanetKind kind)

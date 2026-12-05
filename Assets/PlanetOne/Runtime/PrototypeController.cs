@@ -285,7 +285,7 @@ namespace PlanetOne.Runtime
             if (spaceRoot != null) {spaceRoot.gameObject.SetActive(false);Destroy(spaceRoot.gameObject);}
             spaceRoot = new GameObject("Sonnensystem").transform;
             spaceRoot.SetParent(transform, false);
-            planetViews.Clear(); shipViews.Clear(); selectedShips.Clear();
+            skyPositions.Clear();planetViews.Clear(); shipViews.Clear(); selectedShips.Clear();
             if(simulation.FindPlanet(selectedPlanetId)==null || !simulation.IsPlanetKnown(PlayerFactionId,selectedPlanetId))
             {
                 var known=simulation.State.Planets.Find(p=>p.OwnerId==PlayerFactionId) ?? simulation.State.Planets.Find(p=>simulation.IsPlanetKnown(PlayerFactionId,p.Id));
@@ -338,7 +338,9 @@ namespace PlanetOne.Runtime
                 SimPoint point=simulation.OrbitPositionAt(planet.Id,seconds);
                 planetViews[planet.Id].position = SpacePosition(point.X,point.Y);
                 planetViews[planet.Id].rotation=PlanetAxialRotation(planet.Id,seconds,planet.Kind);
-                celestialMaterials[planet.Id].SetVector("_SunDirection",centralStar.position-planetViews[planet.Id].position);
+                var physical=planet.ParentId<0?planetViews[planet.Id].position:SkyPosition(simulation.PhysicalOrbitPositionKmAt(planet.Id,seconds));
+                skyPositions[planet.Id]=physical;
+                celestialMaterials[planet.Id].SetVector("_SunDirection",centralStar.position-physical);
                 if (planet.ParentId > 0)
                 {
                     SimPoint parent=simulation.OrbitPositionAt(planet.ParentId,seconds);

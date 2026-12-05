@@ -10,10 +10,10 @@ internal static class OrbitTests
     {
         run("Kepler ellipse has its central body at a focus and closes after one period", Ellipse);
         run("Kepler motion sweeps equal areas in equal times and speeds up at periapsis", EqualAreas);
-        run("Orbital periods obey the common central mass relation and are substantially slower", Periods);
+        run("Planet and moon periods match gravitational masses, astronomical reference periods and stable satellite distances", Periods);
         run("Kepler state preserves pause and exact save-load continuation", Continuation);
         run("Actual v8 migration preserves every non-orbital value and current world positions", Migration);
-        run("Loading the earlier lunar rate retains the current phase and accelerates only the moon", MoonRate);
+        run("Legacy and linked worlds retain positions at load and use the new orbital clock", MoonRate);
         run("Invalid eccentricity and inconsistent orbital periods are rejected", InvalidOrbits);
     }
     private static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
@@ -44,15 +44,27 @@ internal static class OrbitTests
     }
     private static void Periods()
     {
-        var game=GameSimulation.CreateDiplomacyScenario();double common=0;
-        foreach(var p in game.State.Planets)
+        // Independent Sun-Earth and Earth-Moon reference periods in ordinary days.
+        Check(Math.Abs(OrbitalMotion.PeriodSeconds(149597870.7,OrbitalMotion.SolarGM+OrbitalMotion.EarthGM)*OrbitalMotion.ClockRate/86400-365.256)<.01,"One-AU year");
+        Check(Math.Abs(OrbitalMotion.PeriodSeconds(384400,OrbitalMotion.EarthGM+4902.800118)*OrbitalMotion.ClockRate/86400-27.3)<.1,"Lunar month");
+        var home=GameSimulation.CreateDefault();
+        var khepri=home.FindPlanet(3);var nereid=home.FindPlanet(khepri.ParentId);
+        Check(Math.Abs(khepri.OrbitSemiMajorAxisKm-648549)<1 && Math.Abs(nereid.OrbitPeriodSeconds/khepri.OrbitPeriodSeconds-10.4944)<.0001,"Khepri year/month calibration");
+        var linked=GameSimulation.CreateJumpScenario(305);
+        foreach(var game in new[]{home,GameSimulation.CreateReferenceScenario(),linked,linked.OtherSystem})
+        foreach(var body in game.State.Planets)
         {
-            if(p.ParentId>=0){Check(p.OrbitPeriodSeconds>600,"Moon remains too fast");continue;}
-            double ratio=p.OrbitPeriodSeconds*p.OrbitPeriodSeconds/Math.Pow(p.OrbitRadius,3);
-            if(common==0)common=ratio;Check(Math.Abs(ratio/common-1)<1e-12,"Third law violated");
-            Check(p.OrbitPeriodSeconds>=3600,"Planet remains too fast");
+            var host=game.FindPlanet(body.ParentId);
+            double gm=398600.435507*PlanetEnvironment.MassEarths(body.Kind)+(host==null?132712440041.279419:398600.435507*PlanetEnvironment.MassEarths(host.Kind));
+            double period=body.OrbitPeriodSeconds*OrbitalMotion.ClockRate,axis=body.OrbitSemiMajorAxisKm;
+            Check(Math.Abs(period*period*gm/(4*Math.PI*Math.PI*axis*axis*axis)-1)<1e-10,"Mass or unit mismatch on "+body.Name);
+            if(host==null)continue;
+            Check(OrbitalMotion.FitsSatelliteOrbit(body,host) && host.OrbitPeriodSeconds/body.OrbitPeriodSeconds>6,"Unstable satellite "+body.Name);
+            const double seconds=123.45;
+            var at=game.PhysicalOrbitPositionKmAt(body.Id,seconds);var center=game.PhysicalOrbitPositionKmAt(host.Id,seconds);
+            var chart=OrbitalMotion.Position(body,seconds);
+            Check(Math.Abs((at.X-center.X)/axis-chart.X/body.OrbitRadius)+Math.Abs((at.Y-center.Y)/axis-chart.Y/body.OrbitRadius)<1e-10,"Chart and physical ephemeris disagree");
         }
-        Check(Math.Abs(Math.Pow(OrbitalMotion.Period(6,true)/OrbitalMotion.Period(3,true),2)-8)<1e-12,"Moon period scaling differs");
     }
     private static void Continuation()
     {
@@ -74,7 +86,7 @@ internal static class OrbitTests
         foreach(var p in old.Planets)Check(Distance(OldPosition(old,p),game.GetOrbitPosition(p.Id))<1e-8,"Migration teleported "+p.Name);
         var comparison=SaveCodec.FromJson(SaveCodec.ToJson(migrated));comparison.Version=old.Version;comparison.Asteroids=null;comparison.AsteroidBelts=null;
         for(int i=0;i<old.Planets.Count;i++)
-        {var p=comparison.Planets[i];p.Kind=old.Planets[i].Kind;p.OrbitPhase=old.Planets[i].OrbitPhase;p.OrbitPeriodSeconds=old.Planets[i].OrbitPeriodSeconds;p.OrbitEccentricity=old.Planets[i].OrbitEccentricity;p.OrbitPeriapsis=old.Planets[i].OrbitPeriapsis;}
+        {var p=comparison.Planets[i];p.OrbitSemiMajorAxisKm=0;p.Kind=old.Planets[i].Kind;p.OrbitPhase=old.Planets[i].OrbitPhase;p.OrbitPeriodSeconds=old.Planets[i].OrbitPeriodSeconds;p.OrbitEccentricity=old.Planets[i].OrbitEccentricity;p.OrbitPeriapsis=old.Planets[i].OrbitPeriapsis;}
         foreach(var planet in comparison.Planets){Check(planet.Trails.Count==0,"Migration invented trail wear");planet.Trails=null;
             // V8 had no exploration ledger. Initialization may only import cells covered now.
             foreach(var faction in migrated.Factions)
@@ -89,18 +101,41 @@ internal static class OrbitTests
     }
     private static void MoonRate()
     {
-        var old=GameSimulation.CreateDefault();old.State.Version=19;old.State.Tick=987654;old.State.Accumulator=.037;
-        var moon=old.FindPlanet(3);moon.OrbitPeriodSeconds=21600;
-        double now=old.State.Tick*Definitions.TickSeconds+old.State.Accumulator;
-        var before=old.OrbitPositionAt(3,now);var planet=old.OrbitPositionAt(2,now+60);
-        var loaded=new GameSimulation(SaveCodec.FromJson(RawJson(old.State)));
-        Check(Distance(before,loaded.OrbitPositionAt(3,now))<1e-9 && Distance(planet,loaded.OrbitPositionAt(2,now+60))<1e-9,"Load changed the sky position");
-        var revised=loaded.FindPlanet(3);
-        Check(revised.OrbitPeriodSeconds==16200 && Distance(OrbitalMotion.Position(moon,now+80),
-            OrbitalMotion.Position(revised,now+60))<1e-9,"Expected four thirds of the earlier lunar angular speed");
+        foreach(int version in new[]{19,20})
+        {
+            var old=GameSimulation.CreateJumpScenario(41);
+            double now=987654*Definitions.TickSeconds+.037;
+            foreach(var system in new[]{old,old.OtherSystem})
+            {
+                system.State.Version=version;system.State.Tick=987654;system.State.Accumulator=.037;
+                foreach(var p in system.State.Planets)
+                {
+                    p.OrbitSemiMajorAxisKm=0;
+                    p.OrbitPeriodSeconds=p.ParentId<0?7200*Math.Pow(p.OrbitRadius/10,1.5):
+                        (version==19?21600:16200)*Math.Pow(p.OrbitRadius/3,1.5);
+                }
+            }
+            var loaded=new GameSimulation(SaveCodec.FromJson(RawJson(old.State)));
+            foreach(var system in new[]{old,old.OtherSystem})
+            {
+                var current=system==old?loaded:loaded.OtherSystem;
+                foreach(var p in system.State.Planets)
+                {
+                    Check(Distance(system.OrbitPositionAt(p.Id,now),current.OrbitPositionAt(p.Id,now))<1e-9,"Migration displaced "+p.Name);
+                    if(p.ParentId>=0)Check(current.FindPlanet(p.Id).OrbitPeriodSeconds<p.OrbitPeriodSeconds/5,"Old moon rate retained");
+                }
+            }
+        }
     }
     private static void InvalidOrbits()
     {
+        foreach(double axisKm in new[]{10000.0,1000000.0})
+        {
+            var game=GameSimulation.CreateDefault();var moon=game.FindPlanet(3);
+            moon.OrbitSemiMajorAxisKm=axisKm;moon.OrbitPeriodSeconds=OrbitalMotion.PeriodFor(moon,game.FindPlanet(moon.ParentId));
+            bool rejected=false;try{SaveCodec.ToJson(game.State);}catch(InvalidDataException){rejected=true;}
+            Check(rejected,"Accepted satellite outside physical bounds at "+axisKm+" km");
+        }
         foreach(int kind in new[]{0,1,2})
         {var game=GameSimulation.CreateDefault();var p=game.FindPlanet(1);if(kind==0)p.OrbitEccentricity=1;else if(kind==1)p.OrbitPeriodSeconds*=2;else p.OrbitPeriapsis=double.NaN;bool rejected=false;try{SaveCodec.ToJson(game.State);}catch(InvalidDataException){rejected=true;}Check(rejected,"Malformed orbit accepted");}
     }

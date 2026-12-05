@@ -42,10 +42,13 @@ namespace PlanetOne.Core
             int owner, double radius, double phase, PlanetKind? kind = null)
         {
             var p = new PlanetState { Id = id, Name = name, ParentId = parent, OwnerId = owner,
-                OrbitRadius = radius, OrbitPeriodSeconds = OrbitalMotion.Period(radius, parent >= 0), OrbitPhase = phase,
+                OrbitRadius = radius, OrbitPhase = phase,
                 OrbitEccentricity = parent >= 0 ? 0.04 : id == 1 ? 0.06 : id == 2 ? 0.09 : 0.12,
                 OrbitPeriapsis = parent >= 0 ? 0.3 : (id - 1) * 0.55,
                 Kind = kind ?? PlanetEnvironment.InitialKind(id,parent) };
+            var host=parent<0?null:state.Planets.Find(world=>world.Id==parent);
+            p.OrbitSemiMajorAxisKm=OrbitalMotion.InitialAxisKm(p,host);
+            p.OrbitPeriodSeconds=OrbitalMotion.PeriodFor(p,host);
             var dimensions = PlanetGrid.Dimensions(p.Kind, parent >= 0);
             p.Width = dimensions.X;
             p.Height = dimensions.Y;
@@ -223,13 +226,24 @@ namespace PlanetOne.Core
         }
 
         public SimPoint OrbitPositionAt(int planetId,double seconds)
+        {return OrbitPositionAt(planetId,seconds,false);}
+
+        public SimPoint PhysicalOrbitPositionKmAt(int planetId,double seconds)
+        {return OrbitPositionAt(planetId,seconds,true);}
+
+        private SimPoint OrbitPositionAt(int planetId,double seconds,bool physical)
         {
             PlanetState planet = FindPlanet(planetId);
             if (planet == null) throw new ArgumentException("Unbekannter Himmelskörper.");
             var point = OrbitalMotion.Position(planet, seconds);
+            if(physical)
+            {
+                double kmPerUnit=planet.OrbitSemiMajorAxisKm/planet.OrbitRadius;
+                point.X*=kmPerUnit;point.Y*=kmPerUnit;
+            }
             if (planet.ParentId >= 0)
             {
-                var parent = OrbitPositionAt(planet.ParentId,seconds);
+                var parent = OrbitPositionAt(planet.ParentId,seconds,physical);
                 point.X += parent.X; point.Y += parent.Y;
             }
             return point;
