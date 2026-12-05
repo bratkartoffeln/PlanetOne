@@ -311,6 +311,8 @@ namespace PlanetOne.Core
             if (!State.Factions.Exists(f => f.Id == command.IssuerId))
             { Report(command, false, "UnknownFaction", "Unbekannte Fraktion."); return; }
             if (!FactionActive(command.IssuerId)) { Report(command,false,"FactionInactive","Ausgeschiedene Fraktion kann keine Aufträge erteilen."); return; }
+            if (command.Kind==CommandKind.BuildShip || command.Kind==CommandKind.BuildWarship || command.Kind==CommandKind.CancelShipBuild)
+            { ApplyShipBuild(command); return; }
             if (command.Kind == CommandKind.JumpSystem) { ApplyJump(command); return; }
             if (OtherSystem != null && command.Kind == CommandKind.Surrender)
             { Report(command,false,"NoOpponent","Die Expedition hat keinen Kriegsgegner."); return; }

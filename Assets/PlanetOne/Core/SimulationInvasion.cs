@@ -38,12 +38,6 @@ namespace PlanetOne.Core
             if(c.Kind==CommandKind.CaptureBuilding || c.Kind==CommandKind.RestoreHeadquarters || c.Kind==CommandKind.EstablishBeachhead)
             { ApplyGroundInvasion(p,c); return; }
             if(s==null || s.OwnerId!=c.IssuerId) error="Eigenes aktives Schiff benötigt.";
-            else if(c.Kind==CommandKind.BuildWarship)
-            {
-                if(s.Kind!=ShipKind.OrbitalYard || s.ProductionKind>=0 || c.IntValue<(int)ShipKind.Scout || c.IntValue>=(int)Definitions.Ships.Length) error="Freie Orbitalwerft und gültiger Militärschiffstyp benötigt.";
-                else if(!HasTechnology(c.IssuerId,Definitions.Ships[c.IntValue].Required)) error="Schiffstechnologie fehlt.";
-                else { s.ProductionKind=c.IntValue; s.ProductionProgress=0; s.ProductionPaid=false; }
-            }
             else if(c.Kind==CommandKind.LoadTroop)
             {
                 var u=p.Units.Find(v=>v.Id==c.TargetId);
@@ -196,7 +190,7 @@ namespace PlanetOne.Core
             {yard.ProductionProgress=d.Seconds;yard.Status="Schiff fertig; Werftausflug belegt";return;}
             var weapon=Definitions.SpaceWeapons[yard.ProductionKind];
             State.Ships.Add(new ShipState {Id=State.NextEntityId++,OwnerId=yard.OwnerId,Kind=(ShipKind)yard.ProductionKind,Health=weapon.Health,Ammunition=weapon.Ammo,Crew=d.Crew,X=launch.X,Y=launch.Y,TargetPlanetId=p.Id,Order=ShipOrder.Guard});
-            yard.ProductionKind=-1; yard.ProductionProgress=0; yard.ProductionPaid=false;
+            yard.ProductionKind=NextShipBuild(yard.ShipQueue); yard.ProductionProgress=0; yard.ProductionPaid=false;
         }
         private void TickShipRepair(ShipState s)
         {

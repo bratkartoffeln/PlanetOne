@@ -101,6 +101,9 @@ namespace PlanetOne.Runtime
             controller.SelectBuilding(barracks.Id);
             yield return null;yield return Capture("infantry-production.png");
             var factory=planet.Buildings.Find(b=>b.Kind==BuildingKind.VehicleFactory);
+            // The combat map's east-facing factory apron is hemmed in by housing and troops.
+            // Give this production fixture three free deployment cells for its three stationary outputs.
+            factory.X=3;factory.Y=8;controller.SetView(planet.Id);
             // Production fixture with enough local inventory to fund three sequential jobs.
             factory.Inventory[0]=6;factory.Inventory[2]=34;factory.Inventory[3]=12;
             controller.SetSimulationPaused(false);
@@ -124,7 +127,7 @@ namespace PlanetOne.Runtime
             for(int tick=0;tick<1200 && copyFactory.RecruitKind>=0;tick++)copy.Step();
             Require(copyFactory.RecruitQueue==null && copyFactory.RecruitKind<0 && copyPlanet.Units.Count==start+3 &&
                 copyPlanet.Units[start].Kind==UnitKind.Tank && copyPlanet.Units[start+1].Kind==UnitKind.Artillery &&
-                copyPlanet.Units[start+2].Kind==UnitKind.Tank,"Saved FIFO produces exactly the three ordered units");
+                copyPlanet.Units[start+2].Kind==UnitKind.Tank,"Saved FIFO produces exactly the three ordered units: "+copyFactory.Status+" · "+(copyPlanet.Units.Count-start)+"/3");
             controller.SetSimulationPaused(false);
             Require(controller.RequestConstruction(1,BuildingKind.SolarPlant,4,6),"Submitted solar construction");
             sim.Step();
@@ -153,6 +156,24 @@ namespace PlanetOne.Runtime
             controller.SetView(0);
             Require(sim.IsShipVisible(1,red) && sim.IsShipVisible(1,violet),"Two hostile fleets within scout range");
             yield return null;yield return Capture("radar-space-teams.png");
+            controller.StartInvasionFixture();
+            var shipGame=controller.Simulation;
+            var yard=shipGame.State.Ships.Find(s=>s.Kind==ShipKind.OrbitalYard && s.OwnerId==1);
+            foreach(InterfaceLayout layout in Enum.GetValues(typeof(InterfaceLayout)))
+            {
+                controller.SetInterfaceLayout(layout,false);
+                controller.OpenPresentationSection(1);
+                Require(controller.ShipbuildingVisible,"Direct space construction entry: "+layout);
+                yield return null;yield return Capture("shipbuilding-port-"+layout+".png");
+            }
+            Require(controller.SelectShip(yard.Id) && controller.ShipbuildingVisible,"Selecting the orbital yard opens shipbuilding");
+            controller.SetSimulationPaused(false);
+            yard.Cargo=(int[])Definitions.Ships[(int)ShipKind.Corvette].Cost.Clone();
+            controller.RequestSpaceOrder(CommandKind.BuildWarship,yard.Id,planet:yard.TargetPlanetId,value:(int)ShipKind.Corvette);
+            controller.RequestSpaceOrder(CommandKind.BuildWarship,yard.Id,planet:yard.TargetPlanetId,value:(int)ShipKind.Corvette);
+            shipGame.Step(110);controller.SetSimulationPaused(true);
+            Require(yard.ProductionPaid && yard.ProductionProgress>0 && yard.ShipQueue.Count==1,"Warship progress and repeat order present");
+            yield return null;yield return Capture("shipbuilding-yard-progress.png");
             controller.ConfigurePresentationTestPath(Path.Combine(outputDirectory,"tab-settings.json"));
             controller.SetTextScale(1.4f,false);
             controller.ShowSpacePanel(0);

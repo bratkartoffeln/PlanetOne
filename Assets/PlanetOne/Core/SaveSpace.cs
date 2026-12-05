@@ -41,6 +41,7 @@ namespace PlanetOne.Core
                 buildings.Add(b.Id, b);
                 Require(b.ShipBuildKind >= -1 && b.ShipBuildKind < Definitions.Ships.Length && Finite(b.ShipBuildProgress) && b.ShipBuildProgress >= 0, "Ungültiger Schiffsbau.");
                 Require(b.ShipBuildKind < 0 ? !b.ShipBuildPaid && b.ShipBuildProgress == 0 : b.Kind == BuildingKind.Spaceport && b.Built && !b.Deconstructing, "Schiffsbau ohne Raumhafen.");
+                ValidateShipQueue(b.ShipQueue,b.ShipBuildKind,0,(int)ShipKind.OrbitalYard);
                 if (b.ShipBuildKind >= 0) Require(b.ShipBuildProgress <= Definitions.Ships[b.ShipBuildKind].Seconds && (b.ShipBuildProgress == 0 || b.ShipBuildPaid), "Ungültiger bezahlter Baufortschritt.");
                 Require(b.Supply != null, "Versorgungsregeln fehlen."); Goods(b.Supply.Minimum); Goods(b.Supply.Target); Goods(b.Supply.ExportReserve); Goods(b.Supply.Priority);
                 Require(b.Supply.Replenishing != null && b.Supply.Replenishing.Length == Definitions.ResourceCount, "Nachfüllzustand fehlt.");

@@ -201,7 +201,7 @@ namespace PlanetOne.Runtime
                             ()=>{foreach(var u in damaged)RequestUnitOrder(u.Id,CommandKind.WorkshopService,b.X,b.Y,b.Id);},"Fahrzeuge zum Reparaturplatz schicken");
                     }
                     if(actors.Length>0 && b.Kind==BuildingKind.MilitaryDepot)AddAction(list,"resupply-here","Hier Nachschub holen",HudIcon.Supply,()=>{foreach(long id in actors)RequestUnitOrder(id,CommandKind.ResupplyUnit,b.X,b.Y,b.Id);},"Für ausgewählte Bodeneinheiten");
-                    if(b.Kind==BuildingKind.Spaceport){AddAction(list,"production","Schiffe bauen",HudIcon.Fleet,()=>{chosenPort=b.Id;fleetTask=2;OpenPresentationSection(3);},"Bauaufträge an diesem Raumhafen");AddAction(list,"supply","Fracht und Versorgung",HudIcon.Supply,()=>{chosenPort=b.Id;OpenPresentationSection(5);});}
+                    if(b.Kind==BuildingKind.Spaceport){AddAction(list,"production","Schiffe bauen",HudIcon.Fleet,()=>OpenShipbuilding(false,b.Id),"Bauaufträge an diesem Raumhafen");AddAction(list,"supply","Fracht und Versorgung",HudIcon.Supply,()=>{chosenPort=b.Id;OpenPresentationSection(5);});}
                     else if(b.Kind==BuildingKind.Laboratory)AddAction(list,"production","Forschung öffnen",HudIcon.Research,()=>OpenPresentationSection(4));
                     else if(b.Kind==BuildingKind.Barracks || b.Kind==BuildingKind.VehicleFactory)AddAction(list,"production","Truppen ausbilden",HudIcon.Units,()=>OpenObjectDetails(c),"Rekrutierung an diesem Gebäude");
                     else if(b.Kind==BuildingKind.JumpGate)AddAction(list,"project","Sprungtorprojekt",HudIcon.Diplomacy,()=>OpenPresentationSection(6),"Projekt, Mitglieder und Aktivierung");

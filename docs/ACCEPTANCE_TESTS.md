@@ -456,3 +456,7 @@ Alle vier Bodengeschütztürme zwischen zwei Mauersegmente setzen. Beim vollen S
 4. Im freien Zielorbit Kennung, Besitzer, Besatzung und Ladung mit dem Abflug vergleichen. Die 12 Metall am Hafen von Lumen entladen lassen und mit demselben Schiff zurückkehren. Die beiden bisherigen F05-Siegpfade zusätzlich durchspielen.
 
 Die automatisierten Core-Prüfungen laufen mit `tools/Test-Core.ps1`. Für den Windows-Nachweis zuerst `tools/Unity.ps1 -Action Build`, dann `tools/Test-Presentation.ps1 -SessionUiOnly` ausführen. Die Bilder `m12-departure.png`, `m12-transit.png` und `m12-arrival.png` liegen im jeweiligen Prüflauf unter `TestResults/Presentation`.
+
+## TEST-048 · Schiffbau aus der Systemansicht
+
+In allen drei Layouts Schiffbau öffnen. Einen eigenen Raumhafen wählen und zivile Vorschauen, Rohstoffsymbole und Forschungssperren prüfen. Eine eigene Orbitalwerft auf der Karte anklicken, zweimal eine Korvette bestellen und den ansteigenden Fortschrittsbalken sowie die Auftragszahl prüfen. Rechtsklick entfernt zuerst den letzten wartenden Auftrag desselben Typs. Wird der laufende Auftrag storniert, kehren bereits bezahlte Waren und Besatzung bei ausreichendem Lagerplatz zurück. Während eines Auftrags speichern, laden und bis zur nächsten Ausgabe fortsetzen. Beim Verlust des Hafenanschlusses den wartenden Zustand überprüfen.
