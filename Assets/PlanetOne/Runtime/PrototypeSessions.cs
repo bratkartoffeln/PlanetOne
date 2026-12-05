@@ -20,6 +20,7 @@ namespace PlanetOne.Runtime
         private SessionPage sessionPage;
         private Vector2 sessionScroll;
         private GUIStyle sessionCardStyle;
+        private Texture2D gameIcon;
         private string selectedSaveSlot;
         private bool hasSession, settingsReturnToMenu;
         private string sessionError, seedInput="", pendingTitle, pendingDetail;
@@ -33,6 +34,7 @@ namespace PlanetOne.Runtime
 
         private void InitializeSessions()
         {
+            gameIcon = Resources.Load<Texture2D>("PlanetOneIcon");
             saveSlots=new SaveSlots(Application.persistentDataPath);
             hasSession=PrototypeSmokeRunner.IsRequested;
             if(!hasSession)ShowSessionPage(SessionPage.Home);
@@ -165,6 +167,10 @@ namespace PlanetOne.Runtime
         private void DrawSessionMenu(float width)
         {
             GUILayout.BeginHorizontal();
+            float iconSize = UiRowHeight(48);
+            Rect iconRect = GUILayoutUtility.GetRect(iconSize, iconSize, GUILayout.ExpandWidth(false));
+            GUI.DrawTexture(iconRect, gameIcon, ScaleMode.ScaleToFit);
+            GUILayout.Space(10);
             GUILayout.BeginVertical();
             GUILayout.Label("PLANETONE",titleStyle);
             GUILayout.Label(hasSession?"SPIELMENÜ · PARTIE PAUSIERT":"EINZELSPIELER · DEIN WEG ZU DEN STERNEN",smallStyle);

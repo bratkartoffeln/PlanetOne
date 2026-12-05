@@ -1,4 +1,4 @@
-# PlanetOne
+# <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
 **Raumflug in 1.0.28.** Linkes Ziehen wählt eine Schiffsgruppe, Umschalt ergänzt sie. F3 blendet die Schiffsnamen ein. Grüne Flug- und rote Angriffspfeile zeigen den vorausberechneten Kurs. Schiffe beschleunigen, bremsen und umfliegen die strahlende Sonnenkorona. Im orangefarbenen Nahorbit halten abgestellte Schiffe ihre Position zum jeweiligen Himmelskörper.
 
