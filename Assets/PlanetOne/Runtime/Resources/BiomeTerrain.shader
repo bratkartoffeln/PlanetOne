@@ -50,7 +50,7 @@ Shader "PlanetOne/BiomeTerrain" {
      float band=.5+.5*sin(latitude*36+sin(latitude*13));
      float3 clouds=sampleBiome(float2(radial.x*.31+radial.z*.19+drift,latitude*1.65),float2(1,0));
      col=lerp(float3(.39,.21,.13),float3(.88,.71,.50),smoothstep(.2,.8,band))*(.7+.4*clouds);
-     o.Albedo=0;o.Emission=col*.82;o.Smoothness=0;return;}
+     o.Albedo=col*.94;o.Emission=col*.055;o.Smoothness=0;return;}
    o.Albedo=col;o.Smoothness=_Biome>3.5 && _Biome<4.5?.26:.07;o.Metallic=0;
  }
  ENDCG

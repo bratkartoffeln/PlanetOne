@@ -27,9 +27,18 @@ namespace PlanetOne.Runtime
         private Vector3 grabOrigin,grabDirection;
         private float grabRadius,grabPixelSize,grabSide,focusRadius;
 
+        private Vector2 globePointer,globeDrawn,globeVelocity,lastDragStep;
+        private bool globeMoving;
+        private float stationarySeconds;
+        private bool pointerChanged,heldPointerStill;
+
         private void BeginGlobeGrab(Vector2 pointer)
         {
             surfaceWheelTarget=null;
+            globeMoving=false;
+            globeDrawn=globePointer=pointer;
+            globeVelocity=Vector2.zero;
+            stationarySeconds=0;pointerChanged=false;heldPointerStill=false;
             grabCameraRotation=sceneCamera.transform.rotation;
             grabPixelSize=sceneCamera.orthographicSize*2/sceneCamera.pixelHeight;
             var ray=sceneCamera.ScreenPointToRay(pointer);
@@ -58,7 +67,34 @@ namespace PlanetOne.Runtime
 
         private void DragGlobe(Vector2 pointer)
         {
-            Quaternion turn=Quaternion.FromToRotation(GrabDirection(pointer-spacePanStart),grabDirection);
+            heldPointerStill=pointer==globePointer;
+            if(heldPointerStill)return;
+            globeMoving=true;
+            lastDragStep=pointer-globePointer;
+            globePointer=pointer;
+            stationarySeconds=0;pointerChanged=true;
+        }
+
+        private void ReleaseGlobeGrab(bool stopped)
+        {
+            if(!globeMoving)return;
+            // A stationary release brakes at the pose actually on screen.
+            float flick=Mathf.InverseLerp(.055f,.015f,stationarySeconds);
+            if(stopped || flick<=0){globeMoving=false;return;}
+            var direction=lastDragStep.normalized;
+            float speed=Mathf.Max(0,Vector2.Dot(globeVelocity,direction));
+            globePointer+=direction*Mathf.Min(5,speed*.027f)*flick;
+        }
+
+        internal void AdvanceGlobeGrab(float seconds)
+        {
+            if(!globeMoving || seconds<=0)return;
+            if(!pointerChanged)stationarySeconds+=seconds;
+            pointerChanged=false;
+            globeDrawn=Vector2.SmoothDamp(globeDrawn,globePointer,ref globeVelocity,.075f,Mathf.Infinity,Mathf.Min(seconds,.08f));
+            if((globeDrawn-globePointer).sqrMagnitude<.0004f && globeVelocity.sqrMagnitude<1)
+            {globeDrawn=globePointer;globeVelocity=Vector2.zero;globeMoving=false;}
+            Quaternion turn=Quaternion.FromToRotation(GrabDirection(globeDrawn-spacePanStart),grabDirection);
             carriedBasis=turn*grabBasis;
             var normal=carriedBasis.Value*Vector3.up;
             // Recover continuous chart coordinates for the radar, keyboard and subsequent zoom.
@@ -135,7 +171,13 @@ namespace PlanetOne.Runtime
 
         private void EndPlanetRender(Camera camera)
         {
-            if(camera==sceneCamera)Shader.SetGlobalVector("_PlanetChart",Vector4.zero);
+            if(camera!=sceneCamera)return;
+            Shader.SetGlobalVector("_PlanetChart",Vector4.zero);
+            if(openPlanetId!=0 && surfacePlanet!=null)
+            {
+                UpdateFlareVisibility();
+                if(ColonyFlareVisibility>0)DrawColonyFlare();
+            }
         }
 
         private void CreateSurfaceAtmosphere(PlanetState p)
@@ -158,7 +200,7 @@ namespace PlanetOne.Runtime
 
         private void ClearSurfaceGlobe()
         {
-            carriedBasis=null;surfaceWheelTarget=null;geography=null;coastAdjustments=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
+            globeMoving=false;carriedBasis=null;surfaceWheelTarget=null;geography=null;coastAdjustments=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
             if(globeAir!=null)Destroy(globeAir);globeAir=null;
             ClearSurfaceSight();
             if(sceneCamera!=null)sceneCamera.ResetCullingMatrix();
@@ -199,10 +241,11 @@ namespace PlanetOne.Runtime
                 globeAir.SetFloat("_SurfaceOpacity",.25f+.75f*orbit);
         }
 
-        internal void SetColonyZoom(float zoom){surfaceWheelTarget=null;surfaceZoom=Mathf.Clamp(zoom,3,24);UpdateCamera();}
+        internal void SetColonyZoom(float zoom){globeMoving=false;surfaceWheelTarget=null;surfaceZoom=Mathf.Clamp(zoom,3,24);UpdateCamera();}
 
         internal void ZoomColonyWheel(float steps)
         {
+            globeMoving=false;
             surfaceWheelTarget=Mathf.Clamp((surfaceWheelTarget??surfaceZoom)*Mathf.Pow(.88f,steps),3,24);
         }
 

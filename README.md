@@ -236,7 +236,7 @@ In **Auswahl** lassen sich unvollständige Bauaufträge abbrechen und fertige Ge
 | Linksklick | Planet auswählen, Bauauftrag erteilen oder Gebäude auswählen; Doppelklick/Oberflächenaktion startet die Kamerafahrt |
 | Kurzer Rechtsklick | Auswahl bewegen oder sichtbaren Kriegsgegner angreifen; aktiven Platzierungs-/Zielmodus abbrechen |
 | Strg + Rechtsklick | Objekt-/Zielmenü öffnen; keine automatische Aktion |
-| Rechts ziehen | Kamera verschieben, ohne einen Befehl auszulösen |
+| Rechts ziehen | Im System die Kamera verschieben, auf der Oberfläche den Globus drehen. Während der Bewegung loslassen lässt ihn kurz nachdrehen. Die Maus vor dem Loslassen anhalten hält den Ausschnitt fest. |
 | Escape | Menü schließen oder aktiven Werkzeugmodus abbrechen |
 | Leertaste | Gemeinsame Simulation pausieren oder fortsetzen |
 | Tab | Von der Oberfläche zur Systemansicht wechseln |

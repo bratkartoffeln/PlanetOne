@@ -135,6 +135,7 @@ namespace PlanetOne.Runtime
                     Color color = DiplomaticColor(u.OwnerId);
                     BuildGroundUnitModel(t,u.Kind,color);
                     BindColonyModel(t,true,true);
+                    FitHeadlight(t,!AtmosphereSurface && (u.Kind==UnitKind.Infantry || u.Kind==UnitKind.AntiTank));
                     unitViews[u.Id] = t;
                 }
                 removedUnitViews.Remove(u.Id);

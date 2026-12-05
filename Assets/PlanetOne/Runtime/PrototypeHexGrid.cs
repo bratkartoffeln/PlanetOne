@@ -70,7 +70,7 @@ namespace PlanetOne.Runtime
             }
             try
             {
-                if(openPlanetId==0 && spaceBackdropCamera!=null)Render(spaceBackdropCamera);
+                if(spaceBackdropCamera!=null)Render(spaceBackdropCamera);
                 Render(sceneCamera);
             }
             finally{RenderTexture.active=previous;}

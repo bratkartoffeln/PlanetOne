@@ -63,7 +63,8 @@ namespace PlanetOne.Runtime
             Vector2 dragStart=controller.WorldViewport.center,dragEnd=dragStart+new Vector2(74,27);pending=ground.State.PendingCommands.Count;
             Vector3 beforePan=controller.SurfaceFocus;
             Require(controller.BeginSurfacePan(dragStart),"Ground camera drag starts in the world");controller.ContinueSpacePan(dragEnd);
-            Require(!controller.EndSpacePan(dragEnd)&&!controller.IsCommandMenuOpen&&ground.State.PendingCommands.Count==pending&&Vector3.Distance(beforePan,controller.SurfaceFocus)>.01f,"Ground dragging pans without an accidental move or attack");
+            bool dragCommand=controller.EndSpacePan(dragEnd);SettleGlobeGrab();
+            Require(!dragCommand&&!controller.IsCommandMenuOpen&&ground.State.PendingCommands.Count==pending&&Vector3.Distance(beforePan,controller.SurfaceFocus)>.01f,"Ground dragging pans without an accidental move or attack");
             controller.SetSurfaceFocus(controller.UnitView(enemy.Id).position);yield return null;
             var relation=ground.State.Relations.Find(r=>(r.FirstId==1&&r.SecondId==2)||(r.FirstId==2&&r.SecondId==1));relation.Relation=RelationKind.Peace;
             attackPoint=controller.UnitSelectionScreenRect(enemy.Id,false).center;pending=ground.State.PendingCommands.Count;

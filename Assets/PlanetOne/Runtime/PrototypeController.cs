@@ -48,7 +48,7 @@ namespace PlanetOne.Runtime
         private float spaceZoom = 18f;
         private float surfaceZoom = 8f;
         private float? surfaceWheelTarget;
-        private Light surfaceFill;
+        private Light surfaceFill,systemSun;
         private Vector3 surfaceFocus;
         private int lastScreenWidth;
         private int lastScreenHeight;
@@ -107,13 +107,13 @@ namespace PlanetOne.Runtime
             Camera.onPreCull+=BeginPlanetRender;Camera.onPostRender+=EndPlanetRender;
             sceneCamera.cullingMask = ~((1 << 30) | (1 << 29));
             var sun=new GameObject("Sonnenlicht").AddComponent<Light>();sun.transform.SetParent(transform,false);
-            sun.type=LightType.Directional;sun.intensity=1.35f;sun.color=new Color(1,0.91f,0.79f);sun.transform.rotation=Quaternion.Euler(48,-35,0);sun.shadows=LightShadows.Soft;
+            systemSun=sun;sun.type=LightType.Directional;sun.intensity=1.35f;sun.color=new Color(1,0.91f,0.79f);sun.transform.rotation=Quaternion.Euler(48,-35,0);sun.shadows=LightShadows.Soft;
             // Soft sky fill keeps surveyed geology readable on the hemisphere facing away from the sun.
             surfaceFill=new GameObject("Streulicht über der Kolonie").AddComponent<Light>();
             surfaceFill.transform.SetParent(sceneCamera.transform,false);
             surfaceFill.transform.localRotation=Quaternion.Euler(12,24,0);
             surfaceFill.type=LightType.Directional;surfaceFill.cullingMask=sceneCamera.cullingMask;
-            surfaceFill.color=new Color(.86f,.92f,1);surfaceFill.intensity=.85f;surfaceFill.shadows=LightShadows.None;
+            surfaceFill.color=new Color(.86f,.92f,1);surfaceFill.intensity=.12f;surfaceFill.shadows=LightShadows.None;
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Trilight;RenderSettings.ambientSkyColor=new Color(0.32f,0.39f,0.47f);RenderSettings.ambientEquatorColor=new Color(0.18f,0.20f,0.23f);RenderSettings.ambientGroundColor=new Color(0.11f,0.09f,0.06f);
             QualitySettings.shadows=ShadowQuality.All;QualitySettings.shadowDistance=70;QualitySettings.shadowResolution=ShadowResolution.High;
             var backdrop = new GameObject("Vollbild-Hintergrund").AddComponent<Camera>();
@@ -144,12 +144,14 @@ namespace PlanetOne.Runtime
             else if (openPlanetId != 0 && surfaceRoot!=null) UpdateSurface();
             if (lastScreenWidth != Screen.width || lastScreenHeight != Screen.height || sceneCamera.pixelRect!=WorldViewport) UpdateCamera();
             HandleWorldInput();
+            AdvanceGlobeGrab(Time.unscaledDeltaTime);
             UpdateSurfaceWheel();
             UpdateViewFlight();
             UpdatePlanetFocus();
             UpdateCargoRockets();
             UpdateCombatVisuals();
             UpdateOrbitLineWidths();
+            if(openPlanetId!=0)UpdateSpaceBackdropCamera();
         }
 
         private void OnDestroy()
@@ -165,6 +167,7 @@ namespace PlanetOne.Runtime
             foreach(var material in celestialMaterials.Values)Destroy(material);
             foreach(var icon in hudIcons.Values)Destroy(icon);
             foreach(var portrait in objectPortraits.Values)Destroy(portrait);
+            if(colonyFlare!=null)Destroy(colonyFlare);
             if(starfieldMesh!=null)Destroy(starfieldMesh);if(starfieldMaterial!=null)Destroy(starfieldMaterial);
             if(atmosphereMaterial!=null)Destroy(atmosphereMaterial);if(coronaMaterial!=null)Destroy(coronaMaterial);
             foreach (var material in materials.Values) Destroy(material);
@@ -277,6 +280,7 @@ namespace PlanetOne.Runtime
         {
             cargoDocks.Clear();
             ResetPlanetFocus();
+            if (skyRoot!=null){skyRoot.gameObject.SetActive(false);Destroy(skyRoot.gameObject);}
             if (spaceRoot != null) {spaceRoot.gameObject.SetActive(false);Destroy(spaceRoot.gameObject);}
             spaceRoot = new GameObject("Sonnensystem").transform;
             spaceRoot.SetParent(transform, false);
@@ -295,6 +299,7 @@ namespace PlanetOne.Runtime
                 bool isMoon = planet.ParentId > 0;
                 Transform body = CreateCelestial(planet,spaceRoot,Vector3.zero,PlanetDiameter(planet));
                 planetViews[planet.Id] = body;
+                CreatePlanetSkyPoint(planet);
                 var orbit = MakeLine("Umlaufbahn " + planet.Name, spaceRoot, new Color(0.13f,0.27f,0.36f), 0.018f, true);
                 orbit.positionCount = 96;
                 for (int i = 0; i < 96; i++)
@@ -321,8 +326,8 @@ namespace PlanetOne.Runtime
                 planetViews[planet.Id].gameObject.SetActive(known); orbitViews[planet.Id].gameObject.SetActive(known);
                 SimPoint point = simulation.GetOrbitPosition(planet.Id);
                 planetViews[planet.Id].position = SpacePosition(point.X,point.Y);
-                planetViews[planet.Id].rotation=PlanetAxialRotation(planet.Id,simulation.State.Tick*Definitions.TickSeconds,planet.Kind);
-                celestialMaterials[planet.Id].SetVector("_SunDirection",new Vector4(-(float)point.X,2,-(float)point.Y,0));
+                planetViews[planet.Id].rotation=PlanetAxialRotation(planet.Id,simulation.State.Tick*Definitions.TickSeconds+simulation.State.Accumulator,planet.Kind);
+                celestialMaterials[planet.Id].SetVector("_SunDirection",-planetViews[planet.Id].position);
                 if (planet.ParentId > 0)
                 {
                     SimPoint parent = simulation.GetOrbitPosition(planet.ParentId);
@@ -491,6 +496,7 @@ namespace PlanetOne.Runtime
                     view=new GameObject("Gütertransporter").transform;view.SetParent(surfaceRoot,false);
                     BuildGroundLogisticsModel(view,shipment);
                     BindColonyModel(view,true,true);
+                    FitHeadlight(view,false);
                     shipmentViews[shipment.Id] = view;
                 }
                 obsoleteShipments.Remove(shipment.Id);
@@ -544,8 +550,10 @@ namespace PlanetOne.Runtime
             activity.Flag=root.GetComponentInChildren<ColonyFlag>();
             activity.FreightDoor=Array.Find(activity.Doors,d=>d.name=="Motorgitter") ??
                 Array.Find(activity.Doors,d=>d.name=="Hallentor");
+            var lantern=building.Kind!=BuildingKind.Wall?BuildCourtyardLamp(root):null;
             AttachConstructionVisual(root,building,activity.FreightDoor);
             BindColonyModel(root);
+            if(lantern!=null)root.gameObject.AddComponent<ColonyNightLamp>().Initialize(this,lantern,building,false);
             SetServicePoints(root,activity);
             return root;
         }

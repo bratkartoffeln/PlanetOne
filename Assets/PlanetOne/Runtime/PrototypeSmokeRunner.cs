@@ -215,7 +215,7 @@ namespace PlanetOne.Runtime
                     var pointer=Camera.main.pixelRect.center;
                     Require(controller.BeginSurfacePan(pointer),"Right drag starts on the polar hemisphere");
                     controller.ContinueSpacePan(pointer+Vector2.right*60);
-                    controller.EndSpacePan(pointer+Vector2.right*60);
+                    controller.EndSpacePan(pointer+Vector2.right*60);SettleGlobeGrab();
                     Require((controller.SurfaceFocus-beforePan).sqrMagnitude>.04f && controller.HasPlanetTerrain,"Dragging rotates the globe across the polar surface");
                 }
                 var other=HexGrid.ToWorld(planet.Width-3,planet.Height-5);
@@ -225,6 +225,7 @@ namespace PlanetOne.Runtime
                 Require(controller.HasPlanetTerrain && controller.SurfaceCellAtScreen(Camera.main.pixelRect.center).Equals(new GridCell(planet.Width-3,planet.Height-5)),"Tactical return opens the same hex");
             }
             var groundChecks=CheckPlanetModelsAndGrab();while(groundChecks.MoveNext())yield return groundChecks.Current;
+            var skyChecks=CheckNightSkyAndInertia();while(skyChecks.MoveNext())yield return skyChecks.Current;
             controller.SetView(0);
             Require(controller.CameraYaw==17,"System camera keeps its independent bearing");
         }
@@ -864,7 +865,7 @@ namespace PlanetOne.Runtime
                 yield return Capture("biome-"+world.Kind+".png");Require(captureFailure==null,captureFailure??"Biome captured");
                 string stateBefore=SaveCodec.ToJson(environments.State);var focus=controller.SurfaceFocus;var start=controller.WorldViewport.center;
                 Require(controller.BeginSurfacePan(start),"Right drag starts on the surface: "+world.Kind);
-                controller.ContinueSpacePan(start+new Vector2(-120,-35));controller.EndSpacePan(start+new Vector2(-120,-35));
+                controller.ContinueSpacePan(start+new Vector2(-120,-35));controller.EndSpacePan(start+new Vector2(-120,-35));SettleGlobeGrab();
                 Require(Vector3.Distance(focus,controller.SurfaceFocus)>1,"Right drag moves surface focus: "+world.Kind);
                 Require(SaveCodec.ToJson(environments.State)==stateBefore,"Surface dragging issues no simulation command: "+world.Kind);
                 Require(!controller.BeginSurfacePan(new Vector2(8,Screen.height-8)),"HUD blocks surface drag: "+world.Kind);

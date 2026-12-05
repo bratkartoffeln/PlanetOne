@@ -147,9 +147,9 @@ PlayerSettings:
   vulkanEnableLateAcquireNextImage: 0
   vulkanEnableCommandBufferRecycling: 1
   loadStoreDebugModeEnabled: 0
-  visionOSBundleVersion: 1.0.41
-  tvOSBundleVersion: 1.0.41
-  bundleVersion: 1.0.41
+  visionOSBundleVersion: 1.0.42
+  tvOSBundleVersion: 1.0.42
+  bundleVersion: 1.0.42
   preloadedAssets: []
   metroInputSource: 0
   wsaTransparentSwapchain: 0
@@ -174,11 +174,11 @@ PlayerSettings:
   applicationIdentifier: {}
   buildNumber:
     Standalone: 0
-    VisionOS: 41
-    iPhone: 41
-    tvOS: 41
+    VisionOS: 42
+    iPhone: 42
+    tvOS: 42
   overrideDefaultApplicationIdentifier: 0
-  AndroidBundleVersionCode: 42
+  AndroidBundleVersionCode: 43
   AndroidMinSdkVersion: 25
   AndroidTargetSdkVersion: 0
   AndroidPreferredInstallLocation: 1
