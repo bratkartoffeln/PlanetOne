@@ -56,6 +56,7 @@ namespace PlanetOne.Core
     public sealed class AiWorld
     {
         public PlanetKind Kind;
+        public int AtmosphericHydrogen;
         public int Id, OwnerId, Width, Height, Population, Housing, Workers, WorkersUsed, Energy, EnergyDemand;
         public bool Current;
         public double X, Y;
@@ -75,6 +76,7 @@ namespace PlanetOne.Core
         public List<int> Enemies = new List<int>();
         public List<AiWorld> Worlds = new List<AiWorld>();
         public List<ShipState> Ships = new List<ShipState>();
+        public List<WreckContact> Wrecks = new List<WreckContact>();
     }
     public sealed class AiIntent
     {

@@ -15,8 +15,11 @@ namespace PlanetOne.Runtime
             controller.SetInterfaceLayout(InterfaceLayout.OrbitalBridge);controller.SetTextScale(1);
             controller.StartReferenceScenario();controller.SetSimulationPaused(true);controller.SetView(1);controller.CloseContextPanel();
             foreach(var planet in controller.Simulation.State.Planets)
-                Require(planet.Width==40&&planet.Height==32,"New colony keeps 40 by 32 simulation cells: "+planet.Name);
-            controller.ExportBuildingCatalogue(outputDirectory);
+            {
+                var size=PlanetGrid.Dimensions(planet.Kind,planet.ParentId>=0);
+                Require(planet.Width==size.X && planet.Height==size.Y,"Surface size matches the body radius: "+planet.Name);
+            }
+            controller.ExportModelCatalogue(outputDirectory);
             var renderedModels=new HashSet<string>();
             foreach(BuildingKind kind in Enum.GetValues(typeof(BuildingKind)))
             {
@@ -94,7 +97,7 @@ namespace PlanetOne.Runtime
                 controller.SetSurfaceFocus(new Vector3(planet.Width*.5f,0,planet.Height*.433f));controller.SetOrbitCamera(18,52);
                 Camera.main.orthographicSize=15;yield return null;yield return null;
                 Require(controller.RenderedBuildingCount==planet.Buildings.Count,"Biome view renders the actual colony: "+planet.Kind);
-                yield return Capture("colony-biome-"+planet.Kind+"-40x32.png");Require(captureFailure==null,captureFailure??("Larger natural terrain captured: "+planet.Kind));
+                yield return Capture("colony-biome-"+planet.Kind+"-"+planet.Width+"x"+planet.Height+".png");Require(captureFailure==null,captureFailure??("Larger natural terrain captured: "+planet.Kind));
                 if(PlanetEnvironment.Airborne(planet))
                 {
                     Require(!controller.PreviewConstructionAtCell(null,10,8)&&controller.PlacementPreviewReason.Contains("Frachtdrohnen"),"Atmospheric platforms explicitly reject a road preview");

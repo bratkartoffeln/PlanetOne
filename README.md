@@ -1,4 +1,32 @@
-# PlanetOne
+# <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
+
+**Planetengeografie in 1.0.38.** Höhenzüge, Waldgebiete, Schluchten und Inselküsten setzen sich über die Übergänge der Wabenkarte fort. Die Beleuchtung folgt der gemeinsamen Geländeform bis auf die gegenüberliegende Halbkugel. [Vorher und nachher auf Aster](docs/GELAENDEUEBERGANG_1_0_38.jpg)
+
+**Planetenoberfläche in 1.0.37.** Halte die rechte Maustaste über einer Geländestelle und ziehe sie an die gewünschte Bildschirmposition. Das funktioniert in der Kolonie und beim Blick auf den ganzen Planeten, auch über die Pole hinweg. Das Mausrad regelt den Abstand. Gebäude, Fahrzeuge und ihre Bauvorschauen richten sich nach dem Untergrund und behalten auch an Kartenübergängen ihre Proportionen. Je nach Welt triffst du auf Wälder, Eisblöcke, Sandsteinschluchten, felsige Höhen oder bewachsene Inseln mit Flachwasser. Auf Gasriesen schweben die Stationen über Wolkenbändern. [Bilder der sechs Landschaften](docs/PLANETENLANDSCHAFTEN_1_0_37.jpg) · [Spielregeln](docs/GAME_DESIGN.md#4-kolonie-und-oberfläche)
+
+**M14 · Kampagne in 1.0.34.** Im Startmenü führt **Kampagne und Sonderszenario** zu **Erste Ernte**. Erzeuge auf Aster zwölf Nahrung, dann wird **Konvoi nach Vesper** frei. Bringe dort zwölf Kristalle zum Hafen von Lumen. **Havarie über Aster** lässt sich jederzeit als eigener Bergungsauftrag starten. Der Spielfortschritt und die Restzeit stehen im HUD, freigeschaltete Kapitel bleiben beim Laden älterer Spielstände verfügbar. [Missionsregeln](docs/GAME_DESIGN.md#win-015--kampagne-und-sonderszenario)
+
+**Fuhrpark und Raketen.** Kontrollzentrum und Lager zeigen ihre geparkten und unterwegs befindlichen Transporter. Diese fahren zur Abholung, liefern ab und kehren zum eigenen Parkplatz zurück. An der Startrampe zeigt **Flug ansehen** den höheren Aufstieg mit bodennaher Rauchwolke und verblassendem Kondensstreifen.
+
+**Transportflüge in 1.0.33.** An der Startrampe des Raumhafens setzt ein Verladearm die Container auf die Transportrakete. Die Werft fordert bis zu 24 Einheiten unterschiedlicher Waren für einen Flug an. In der Systemansicht fliegt die Rakete über das Orbitaldock zum empfangenden Schiff. Für Lieferungen an die Kolonie setzt ein Frachtlander mit den Containern auf der Rampe auf. Wähle am Boden den Raumhafen oder klicke im System auf das Dock mit den beiden Solarauslegern. **Flug ansehen** zentriert die Kamera auf den Umschlag. [Spielregeln](docs/GAME_DESIGN.md#log-020--transportraketen-und-frachtlander)
+
+**M13 · Wrackbergung in 1.0.32.** Baue unter **Schiffbau → Orbitalwerft** ein Bergungsschiff. Ein Klick auf das Schiff oder auf ein markiertes Frachtwrack öffnet **Flotte → Bergung**. Wähle Wrack, Zielhafen und Ware. Die Schaltfläche zeigt, wie viel bei dieser Fahrt in den Frachtraum und ins Hafenlager passt. Das Schiff fliegt zum Wrack, birgt die Container und entlädt sie am eigenen Hafen. [Spielregeln](docs/GAME_DESIGN.md#space-014--wrackbergung)
+
+**Schiffbau in 1.0.31.** Im Sonnensystem öffnet **Schiffbau** direkt den Produktionskatalog. **Raumhafen** zeigt zivile Schiffe und die baubare Orbitalwerft. **Orbitalwerft** zeigt die Militärschiffe. Ein Klick auf eine eigene Werft im Orbit öffnet ihren Katalog. Linksklick auf eine Schiffskachel bestellt, Rechtsklick entfernt einen Auftrag dieses Typs. Das Modell, die Kostensymbole und der Fortschritt stehen auf der Kachel. Beim Überfahren erscheinen Mengen, Fehlbestand und Bauzustand.
+
+**M12 · Sprungverbindung Helia–Vesper.** Unter **Neue Partie → Sprungverbindung Helia–Vesper** starten zwei eigene Außenposten und ein Frachter am Hafen von Aster. In der Starthilfe führt **Zur Sprungverbindung Helia–Vesper** direkt zum Flottenmenü. Wähle den Frachter und **12 Metall verladen und springen**. Über **Vesper ansehen** kannst du die Ankunft auf Lumen verfolgen. Nach der Zulieferung per Rakete dauert der Sprung zwölf Simulationssekunden. Anschließend löscht der Frachter seine Ladung am eigenen Hafen. [Spielregeln und Rückflug](docs/GAME_DESIGN.md#space-013--sprungverbindung)
+
+**Raumflug in 1.0.28.** Linkes Ziehen wählt eine Schiffsgruppe, Umschalt ergänzt sie. F3 blendet die Schiffsnamen ein. Grüne Flug- und rote Angriffspfeile zeigen den vorausberechneten Kurs. Schiffe beschleunigen, bremsen und umfliegen die strahlende Sonnenkorona. Im orangefarbenen Nahorbit halten abgestellte Schiffe ihre Position zum jeweiligen Himmelskörper.
+
+**Spieltempo in 1.0.26.** Neue Partien starten mit halber Geschwindigkeit. Unter **Spielmenü → Übersicht → Spielgeschwindigkeit** lässt sich das Tempo in Viertelschritten zwischen 0,25× und 2× einstellen. Der Spielstand merkt sich den Wert. Geschütztürme schwenken vor dem Schuss zum Ziel. Fußtruppen sind auf der Oberfläche halb so groß wie zuvor. Gebäude können gleichzeitig Ware empfangen und versenden. Ein Transporter kann nach dem Entladen direkt eine neue Ladung zum nächsten Gebäude bringen.
+
+**Bodenoperationen in 1.0.23.** Im Fahrzeugwerk lässt sich eine mobile Werkstatt bauen. Im Stand repariert sie beschädigte Fahrzeuge in ihrer Nähe. Panzer können während der Fahrt feuern und hinterlassen kurzlebige Kettenspuren. Die Gebäudeansicht zeigt, wie viele eigene Transporter im Haus oder unterwegs sind. **F3** schaltet auf der Oberfläche Einheitennamen und Ladehinweise ein und aus. [Spielregeln zu Fuhrpark und Gefechtsschäden](docs/GAME_DESIGN.md#log-019--heimatfahrzeuge-und-depotreserve)
+
+**Verkehr und Animationen in 1.0.22.** Transporter verlassen dieselbe Ausfahrt im Abstand von 0,30 Simulationssekunden. Kettenfahrzeuge folgen der Längs- und Querneigung des Bodens. Fußtruppen setzen ihre Füße abwechselnd auf, Ladetüren und Durchfahrtstore reagieren auf Verkehr. Kleine Betriebsleuchten blinken, die Kasernenfahne bewegt sich im Wind. Beobachtete Schüsse, Explosionen und aktive Schiffstriebwerke zeigen Partikel. [Prüfszenario](docs/ACCEPTANCE_TESTS.md#test-045--fahrzeuge-figuren-und-betriebsanimationen)
+
+**Modelle in 1.0.21.** Das Fahrzeugwerk hat ein oranges Montageportal, Frachter tragen einzeln verzurrte Container und Aufklärer haben gepfeilte Flügel. Die Baumenüs zeigen dieselben texturierten 3D-Modelle wie die Spielwelt. [Vorher-nachher-Vergleich aus dem Windows-Player](docs/MODELLE_1_0_21.png)
+
+**M11 · Wasserstoff auf Gasriesen.** Im Szenario „Gegen einen Computer“ kannst du Zephyr mit einem Kolonieschiff besiedeln. Öffne dort **Bauen → Industrie → Gasförderer**. Für 16 Metall und 4 Bauteile entsteht eine schwebende Station. Drohnen liefern den gewonnenen Wasserstoff an Lager und Raumhafen. Der Zielbestand am Hafen ist einstellbar. Für einen schnellen Einstieg zeigt die Prüfkarte „Planetentypen und Luftfracht“ Zephyr mit einer bestehenden Kolonie. [Spielregeln](docs/GAME_DESIGN.md#eco-009--atmosphärische-rohstoffgewinnung)
 
 Die [Roadmap ab M10](docs/IMPLEMENTATION_PLAN.md#roadmap-ab-m10) führt von der Kolonielogistik über Gasförderung und weitere Sternsysteme bis zu Kampagnen und Plattformabnahme. M10 prüft, dass eine Kolonie über frei befahrbares Gelände bauen, produzieren und eine vollständige Referenzpartie bestreiten kann.
 
@@ -208,7 +236,7 @@ In **Auswahl** lassen sich unvollständige Bauaufträge abbrechen und fertige Ge
 | Linksklick | Planet auswählen, Bauauftrag erteilen oder Gebäude auswählen; Doppelklick/Oberflächenaktion startet die Kamerafahrt |
 | Kurzer Rechtsklick | Auswahl bewegen oder sichtbaren Kriegsgegner angreifen; aktiven Platzierungs-/Zielmodus abbrechen |
 | Strg + Rechtsklick | Objekt-/Zielmenü öffnen; keine automatische Aktion |
-| Rechts ziehen | Kamera verschieben, ohne einen Befehl auszulösen |
+| Rechts ziehen | Im System die Kamera verschieben, auf der Oberfläche den Globus drehen. Während der Bewegung loslassen lässt ihn kurz nachdrehen. Die Maus vor dem Loslassen anhalten hält den Ausschnitt fest. |
 | Escape | Menü schließen oder aktiven Werkzeugmodus abbrechen |
 | Leertaste | Gemeinsame Simulation pausieren oder fortsetzen |
 | Tab | Von der Oberfläche zur Systemansicht wechseln |

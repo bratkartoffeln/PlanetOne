@@ -10,6 +10,39 @@ namespace PlanetOne.Core
         {return w.Current && GameSimulation.AtSpaceDock(s,new SimPoint(w.X,w.Y));}
         private static bool HasShip(AiObservation v,ShipKind kind)
         {return v.Ships.Exists(s=>s.OwnerId==v.FactionId&&s.Kind==kind);}
+        private static AiIntent PlanSalvage(AiObservation view)
+        {
+            var wreck = view.Wrecks.Find(w => Array.Exists(w.Available, amount => amount > 0));
+            if (wreck == null || !view.Research.Completed.Contains(Technology.Transport)) return null;
+            var salvager = view.Ships.Find(s => s.OwnerId == view.FactionId && s.Kind == ShipKind.Salvager &&
+                s.Rocket == null && s.Freight == null && !Array.Exists(s.Cargo, amount => amount > 0) && s.Order != ShipOrder.Retreat && s.Order != ShipOrder.Repair);
+            var definition = Definitions.Ships[(int)ShipKind.Salvager];
+            foreach (var world in view.Worlds)
+            {
+                var port = world.Buildings.Find(b => Own(b, view) && b.Kind == BuildingKind.Spaceport && b.Built && GameSimulation.FreeSpace(b) > 0);
+                if (port == null) continue;
+                if (salvager != null)
+                {
+                    int resource = Array.FindIndex(wreck.Available, amount => amount > 0);
+                    return Order("Wrackladung bergen", "Geortete Container an einen eigenen Hafen liefern", new SimCommand {
+                        Kind=CommandKind.SalvageCargo, ActorId=salvager.Id, TargetId=wreck.Id, DestinationId=port.Id,
+                        PlanetId=world.Id, IntValue=resource, Amount=definition.Capacity });
+                }
+                if (HasShip(view, ShipKind.Salvager) || world.Population < definition.Crew + 4 ||
+                    view.Ships.Exists(s => s.OwnerId == view.FactionId && (s.ProductionKind == (int)ShipKind.Salvager ||
+                        s.ShipQueue != null && s.ShipQueue.Contains(ShipKind.Salvager)))) continue;
+                var yard = view.Ships.Find(s => s.OwnerId == view.FactionId && s.Kind == ShipKind.OrbitalYard &&
+                    s.TargetPlanetId == world.Id && s.ProductionKind < 0);
+                if (yard == null) continue;
+                bool affordable = true;
+                for (int r = 0; r < definition.Cost.Length; r++)
+                    if (yard.Cargo[r] + Goods(world, view, r) < definition.Cost[r]) affordable = false;
+                if (affordable) return Order("Bergungsschiff bauen", "Wrackladung in Sensorreichweite", new SimCommand {
+                    Kind=CommandKind.BuildWarship, ActorId=yard.Id, PlanetId=world.Id, IntValue=(int)ShipKind.Salvager });
+            }
+            return null;
+        }
+
         private static AiIntent Expand(AiObservation v,AiState ai)
         {
             if(!v.Research.Completed.Contains(Technology.Transport))return null;
@@ -19,8 +52,8 @@ namespace PlanetOne.Core
                 if(port==null)continue;
                 if(v.Research.Completed.Contains(Technology.Colonization)&&!HasShip(v,ShipKind.ColonyShip)&&v.Worlds.Exists(p=>p.OwnerId==0))
                 {
-                    int[] colonialBudget={48,0,120,40,0,0};
-                    for(int r=0;r<6;r++)if(port.Supply.Target[r]<colonialBudget[r])
+                    int[] colonialBudget={48,0,120,40,0,0,0};
+                    for(int r=0;r<Definitions.ResourceCount;r++)if(port.Supply.Target[r]<colonialBudget[r])
                         return Order("Kolonisierung finanzieren","Kosten der Startladung physisch am Hafen sammeln; Reserven bleiben lokal",new SimCommand {Kind=CommandKind.SetSupplyPolicy,PlanetId=w.Id,TargetId=port.Id,IntValue=r,Minimum=colonialBudget[r]/2,Amount=colonialBudget[r],Reserve=4,X=1});
                 }
                 if(port.ShipBuildKind<0 && w.Population>=20)
@@ -32,7 +65,7 @@ namespace PlanetOne.Core
                     if(build.HasValue)
                     {
                         var cost=Definitions.Ships[(int)build.Value].Cost;bool enough=true;
-                        for(int r=0;r<6;r++)if(Goods(w,v,r)<cost[r]+(r==2?Definitions.AiMetalReserve:r==3?Definitions.AiPartsReserve:0))enough=false;
+                        for(int r=0;r<Definitions.ResourceCount;r++)if(Goods(w,v,r)<cost[r]+(r==2?Definitions.AiMetalReserve:r==3?Definitions.AiPartsReserve:0))enough=false;
                         if(enough)return Order("Raumtransport beschaffen","Reale Baukosten und Besatzung verfügbar",new SimCommand {Kind=CommandKind.BuildShip,PlanetId=w.Id,TargetId=port.Id,IntValue=(int)build.Value},"Kolonisierung vor Angriff, sofern neutraler Standort bekannt");
                     }
                 }
@@ -48,8 +81,8 @@ namespace PlanetOne.Core
                 // Own ports with shortages use actual freight promises; the shared logistics engine reserves goods.
                 if(v.Worlds.Exists(p=>p.OwnerId==v.FactionId&&p.Id!=w.Id)&&!v.Worlds.Exists(p=>p.OwnerId==0))
                 {
-                    int[] targets={32,0,36,16,12,4};
-                    for(int r=0;r<6;r++)if(port.Supply.Target[r]!=targets[r])
+                    int[] targets={32,0,36,16,12,4,w.Kind==PlanetKind.GasGiant?8:0};
+                    for(int r=0;r<Definitions.ResourceCount;r++)if(port.Supply.Target[r]!=targets[r])
                         return Order("Kolonie versorgen","Hafenpuffer für tatsächlichen interplanetaren Bedarf einrichten",new SimCommand {Kind=CommandKind.SetSupplyPolicy,PlanetId=w.Id,TargetId=port.Id,IntValue=r,Minimum=targets[r]/2,Amount=targets[r],Reserve=r==2?20:r==3?8:4,X=1});
                 }
             }
