@@ -157,7 +157,8 @@ namespace PlanetOne.Runtime
         {
             screen=Vector3.zero;
             if(!unitViews.TryGetValue(id,out var view) || !view.gameObject.activeInHierarchy)return false;
-            screen=sceneCamera.WorldToScreenPoint(view.position+Vector3.up*.6f);
+            float height=view.TryGetComponent<InfantryStride>(out _)? .3f : .6f;
+            screen=sceneCamera.WorldToScreenPoint(view.position+Vector3.up*height);
             return screen.z>0 && sceneCamera.pixelRect.Contains(screen);
         }
 
@@ -284,6 +285,9 @@ namespace PlanetOne.Runtime
                 GUILayout.Label("Lieferung eingeplant: "+GoodsText(planned),smallStyle);
         }
 
+        private BuildingState displayedProducer;
+        private long displayedSupplyTick;
+        private int[] displayedSupply;
         private void DrawRecruitment(BuildingState b)
         {
             if (Definitions.IsTower(b.Kind)) GUILayout.Label("Munition: " + b.Ammunition + " / " + Definitions.TowerAmmoCapacity +
@@ -291,9 +295,16 @@ namespace PlanetOne.Runtime
                 "\nReichweite: " + Definitions.GetTower(b.Kind).Range, smallStyle);
             if (!b.Built || b.Deconstructing || (b.Kind != BuildingKind.Barracks && b.Kind != BuildingKind.VehicleFactory)) return;
             GUILayout.Label(Definitions.Get(b.Kind).Name.ToUpperInvariant(),headingStyle);
-            int used=GameSimulation.RecruitmentCount(simulation.FindPlanet(b.PlanetId),b.Kind,PlayerFactionId);
+            var planet=simulation.FindPlanet(b.PlanetId);
+            int used=GameSimulation.RecruitmentCount(planet,b.Kind,PlayerFactionId);
+            if(displayedProducer!=b || displayedSupplyTick!=simulation.State.Tick)
+            {
+                displayedProducer=b;displayedSupplyTick=simulation.State.Tick;
+                displayedSupply=GameSimulation.RecruitmentSupply(planet,b);
+            }
             bool full=used>=Definitions.PlanetRecruitmentLimit;
             GUILayout.Label((b.Kind==BuildingKind.Barracks?"Fußtruppen":"Fahrzeuge")+" · "+used+" / "+Definitions.PlanetRecruitmentLimit+" Aufträge auf diesem Planeten"+(full?" · voll":""),smallStyle);
+            if(b.RecruitKind<0)GUILayout.Label("Warteschlange leer · Einheit zum Bestellen anklicken",smallStyle);
             int columns=ProductionColumns, index=0;
             foreach(UnitKind kind in Enum.GetValues(typeof(UnitKind)))
             {
@@ -302,20 +313,29 @@ namespace PlanetOne.Runtime
                 var def=Definitions.Get(kind);
                 bool active=b.RecruitKind==(int)kind;
                 int waiting=b.RecruitQueue==null?0:b.RecruitQueue.FindAll(v=>v==kind).Count;
-                var missing=LocalShortfall(b,def.Cost,active && b.RecruitPaid);
+                var cost=def.Cost;
+                var missing=new int[cost.Length];
+                bool awaitingDelivery=false;
+                if(!active || !b.RecruitPaid)for(int r=0;r<cost.Length;r++)
+                {
+                    missing[r]=Math.Max(0,cost[r]-displayedSupply[r]);
+                    if(cost[r]>b.Inventory[r]-b.ReservedOutgoing[r])awaitingDelivery=true;
+                }
                 float progress=active?Mathf.Clamp01((float)(b.RecruitProgress/def.Seconds)):0;
                 bool stopped=active && (!b.Operational || !b.Enabled || Array.Exists(missing,n=>n>0) ||
                     (!b.RecruitPaid && simulation.FindPlanet(b.PlanetId).Population-def.Crew<4) || progress>=1);
                 var tile=ProductionRect(columns);
                 string detail=def.Crew+" Bewohner · "+def.Seconds+" s"+(active?"\n"+b.Status:"");
+                if(awaitingDelivery && !stopped && !Array.Exists(missing,n=>n>0))
+                    detail+=active?"\nMaterial wird angeliefert.":"\nMaterial nach Bestellung lieferbar.";
                 detail+="\nLinksklick: +1 · Rechtsklick: −1";
                 if(productionPointerInContent && Event.current.type==EventType.MouseDown && Event.current.button==1 && tile.Contains(Event.current.mousePosition))
                 {
                     RequestRecruitment(b.Id,kind,true);
                     Event.current.Use();
                 }
-                if(ProductionTile(tile,def.Name,UnitPortrait(kind),def.Cost,missing,detail,false,waiting+(active?1:0),
-                    active?(stopped?"Wartet":Mathf.FloorToInt(progress*100)+" %"):"Wartet",progress,stopped,false))
+                if(ProductionTile(tile,def.Name,UnitPortrait(kind),cost,missing,detail,false,waiting+(active?1:0),
+                    active?(stopped?"Wartet":awaitingDelivery?"Anlieferung":Mathf.FloorToInt(progress*100)+" %"):"Wartet",progress,stopped,false))
                     RequestRecruitment(b.Id,kind);
                 if(++index%columns==0)GUILayout.EndHorizontal();
             }

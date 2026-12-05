@@ -1046,9 +1046,9 @@ namespace PlanetOne.Runtime
             return SubmitIntent(new SimCommand { Kind = CommandKind.SetPaused, BoolValue = paused });
         }
 
-        public bool SetSimulationSpeed(int speed)
+        public bool SetSimulationSpeed(double speed)
         {
-            return SubmitIntent(new SimCommand { Kind = CommandKind.SetTimeScale, IntValue = speed });
+            return SubmitIntent(new SimCommand { Kind = CommandKind.SetTimeScale, Speed = speed });
         }
 
         private bool SubmitIntent(SimCommand command)

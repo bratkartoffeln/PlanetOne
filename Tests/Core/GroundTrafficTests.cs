@@ -213,7 +213,7 @@ internal static class GroundTrafficTests
         var convoy=sim.FindPlanet(1).Shipments;
         Check(convoy.FindAll(c=>c.DistanceTravelled>0).Count==1,"Reload lost the depot departure interval");
         sim.Step();
-        Check(convoy.TrueForAll(c=>c.DistanceTravelled>0) && Math.Abs(convoy[0].DistanceTravelled-convoy[1].DistanceTravelled)>.7,"Convoy failed to leave with a headway");
+        Check(convoy.FindAll(c=>c.DistanceTravelled>0).Count==1,"Second return departed before its direction was free");
         sim.Step(120);
         Check(sim.FindPlanet(1).Shipments.Count==0,"Overlapping deliveries failed to finish");
     }

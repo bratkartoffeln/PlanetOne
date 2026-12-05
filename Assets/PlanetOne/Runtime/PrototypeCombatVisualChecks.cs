@@ -108,6 +108,8 @@ namespace PlanetOne.Runtime
             var battery=controller.ConstructionView(tower.Id).Find("Turret");
             var rest=battery.localPosition;
             sim.State.Paused=false;sim.Step();sim.State.Paused=true;yield return null;yield return null;
+            Require(tower.Ammunition==6 && tower.TurretYaw>0 && tower.TurretYaw<90 && Mathf.Abs(Mathf.DeltaAngle(battery.localEulerAngles.y,(float)tower.TurretYaw))<.1f,"Tower visibly traverses before spending ammunition");
+            sim.State.Paused=false;for(int i=0;i<45 && tower.Ammunition==6;i++)sim.Step();sim.State.Paused=true;yield return null;yield return null;
             Require(tower.Ammunition==5 && (battery.localPosition-rest).magnitude>.05f,"Real defensive tower shot recoils the weapon mount");
             var damaged=planet.Units.Find(u=>u.OwnerId==1 && u.Kind==UnitKind.Tank);
             damaged.X=16;damaged.Y=15;damaged.Health=30;tower.Health=32;

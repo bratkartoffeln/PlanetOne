@@ -142,12 +142,13 @@ namespace PlanetOne.Runtime
             if(source)
             {
                 var actor=CombatActor(fact.SourceId,fact.SourceWorld);
-                if(target)SetCombatAim(fact.SourceId,end,fact.TargetWorld,fact.TargetId);
+                bool fixedTower=fact.SourceWorld>0 && buildingViews.ContainsKey(fact.SourceId);
+                if(target && !fixedTower)SetCombatAim(fact.SourceId,end,fact.TargetWorld,fact.TargetId);
                 if(actor!=null)
                 {
                     var turret=actor.Find("Turret");
                     // The first visible shot must leave a barrel facing its observed destination.
-                    if(target && turret!=null)TurnCombatTurret(turret,end,360);
+                    if(target && turret!=null && !fixedTower)TurnCombatTurret(turret,end,360);
                     var muzzle=turret!=null?turret.Find("MuzzlePosition"):actor.Find("MuzzlePosition");
                     if(muzzle!=null)start=muzzle.position;
                     if(fact.SourceWorld>0 && turret!=null)
@@ -220,6 +221,16 @@ namespace PlanetOne.Runtime
             if(openPlanetId>0)
             {
                 var p=simulation.FindPlanet(openPlanetId);
+                foreach(var building in p.Buildings)
+                {
+                    if(!Definitions.IsTower(building.Kind) && building.Kind!=BuildingKind.OrbitalBattery)continue;
+                    if(!buildingViews.TryGetValue(building.Id,out var model) || !model.gameObject.activeInHierarchy)continue;
+                    var pivot=model.Find("Turret");if(pivot==null)continue;
+                    float yaw=(float)building.TurretYaw;
+                    if(building.LastTraverseTick==simulation.State.Tick)
+                        yaw=Mathf.LerpAngle((float)building.PreviousTurretYaw,yaw,MovementInterpolation);
+                    pivot.localRotation=Quaternion.Euler(0,yaw,0);
+                }
                 foreach(var u in p.Units)
                 {
                     if(!u.Destroyed && u.Kind==UnitKind.Tank && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) &&

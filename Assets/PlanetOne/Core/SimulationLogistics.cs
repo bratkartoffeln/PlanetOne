@@ -86,6 +86,27 @@ namespace PlanetOne.Core
             return available;
         }
 
+        public static int[] RecruitmentSupply(PlanetState planet,BuildingState producer)
+        {
+            var supply=new int[Definitions.ResourceCount];
+            int owner=BuildingOwner(planet,producer);
+            for(int r=0;r<supply.Length;r++)
+                supply[r]=Math.Max(0,producer.Inventory[r]-producer.ReservedOutgoing[r])+producer.ReservedIncoming[r];
+            foreach(var source in planet.Buildings)
+            {
+                if(source==producer)continue;
+                bool connected=false;
+                for(int r=0;r<supply.Length;r++)
+                {
+                    int free=FreeSupplyStock(planet,owner,source,r);
+                    if(free==0)continue;
+                    if(!connected && FindPath(planet,source,producer)==null)break;
+                    connected=true;supply[r]+=free;
+                }
+            }
+            return supply;
+        }
+
         private void PlanInput(PlanetState p, BuildingState target, int resource, int desired)
         {
             int needed = Math.Min(desired - target.Inventory[resource] - target.ReservedIncoming[resource], FreeSpace(target));
@@ -106,6 +127,8 @@ namespace PlanetOne.Core
         {
             source.ReservedOutgoing[resource] += amount;
             target.ReservedIncoming[resource] += amount;
+            var pending=planet.Deliveries.Find(o=>o.SourceId==source.Id && o.TargetId==target.Id && (int)o.Resource==resource);
+            if(pending!=null){pending.Amount+=amount;return;}
             planet.Deliveries.Add(new DeliveryOrder { Id = State.NextEntityId++, SourceId = source.Id,
                 TargetId = target.Id, Resource = (ResourceKind)resource, Amount = amount });
         }
@@ -121,22 +144,56 @@ namespace PlanetOne.Core
             for (int i = 0; i < p.Deliveries.Count; i++)
             {
                 var order = p.Deliveries[i];
+                if(CargoDirectionBusy(p,order) || p.Shipments.Exists(s=>s.CourierId!=0 && s.TargetId==order.SourceId &&
+                    (s.Phase==ShipmentPhase.Unloading || s.Phase==ShipmentPhase.InTransit && !s.RouteBlocked &&
+                     ShipmentArrivalDistance(s)-s.DistanceTravelled<=.5)))continue;
                 var source = p.Buildings.Find(b => b.Id == order.SourceId);
                 var target = p.Buildings.Find(b => b.Id == order.TargetId);
                 var path = FindPath(p, source, target);
                 if (path == null) continue;
-                int amount = Math.Min(Definitions.CourierCapacity, order.Amount);
                 BuildingState home;
                 long courier=ChooseCourier(p,source,target,out home);
                 if(courier==0)continue;
                 bool collect=home.Id!=source.Id;
                 if(collect){path=FindPath(p,home,source);if(path==null)continue;}
-                p.Shipments.Add(new ShipmentState { Id = State.NextEntityId++, CourierId=courier,HomeId=home.Id,ApproachingSource=collect,SourceId = source.Id,
-                    TargetId = target.Id, Resource = order.Resource, Amount = amount, Path = path,
-                    Phase = ShipmentPhase.Loading, Airborne=PlanetEnvironment.Airborne(p), Traffic=new GroundTrafficState{Docked=true} });
-                order.Amount -= amount;
-                if (order.Amount == 0) { p.Deliveries.RemoveAt(i); i--; }
+                var trip=new ShipmentState { Id=State.NextEntityId++,CourierId=courier,HomeId=home.Id,Airborne=PlanetEnvironment.Airborne(p) };
+                BeginCargoLeg(trip,order,path,collect);
+                p.Shipments.Add(trip);
+                if(order.Amount==0){p.Deliveries.RemoveAt(i);i--;}
             }
+        }
+
+        private static bool CargoDirectionBusy(PlanetState planet,DeliveryOrder order)
+        {
+            return planet.Shipments.Exists(s=>s.Amount>0 && !IsConstructionVehicle(s) &&
+                (s.SourceId==order.SourceId || s.TargetId==order.TargetId));
+        }
+
+        private static void BeginCargoLeg(ShipmentState trip,DeliveryOrder order,List<GridCell> path,bool collect)
+        {
+            trip.SourceId=order.SourceId;trip.TargetId=order.TargetId;trip.Resource=order.Resource;
+            trip.Amount=Math.Min(order.Amount,Definitions.CourierCapacity);order.Amount-=trip.Amount;
+            trip.Path=path;trip.DistanceTravelled=0;trip.Phase=ShipmentPhase.Loading;trip.PhaseProgress=0;
+            trip.ApproachingSource=collect;trip.RouteBlocked=false;trip.RoadEntryCentered=false;trip.PassingOffset=0;
+            trip.Traffic=new GroundTrafficState{Docked=true};
+        }
+
+        private bool CollectAtDelivery(PlanetState planet,ShipmentState trip,BuildingState dock)
+        {
+            if(trip.CourierId==0 || dock.Destroyed)return false;
+            // Orders already hold both reservations and are sorted by dispatch priority.
+            for(int i=0;i<planet.Deliveries.Count;i++)
+            {
+                var order=planet.Deliveries[i];
+                if(order.SourceId!=dock.Id || CargoDirectionBusy(planet,order))continue;
+                var destination=planet.Buildings.Find(b=>b.Id==order.TargetId);
+                var path=FindPath(planet,dock,destination);
+                if(path==null)continue;
+                BeginCargoLeg(trip,order,path,false);
+                if(order.Amount==0)planet.Deliveries.RemoveAt(i);
+                return true;
+            }
+            return false;
         }
 
         private static int DeliveryPriority(PlanetState p, DeliveryOrder order)
@@ -227,6 +284,7 @@ namespace PlanetOne.Core
                         target.ReservedIncoming[resource] -= shipment.Amount;
                         source.ReservedReturnSpace -= shipment.Amount;
                         shipment.Amount = 0;
+                        if(CollectAtDelivery(p,shipment,target))break;
                         if(shipment.HomeId==target.Id || shipment.HomeId==0 && (source.Deconstructing || source.Destroyed)){p.Shipments.RemoveAt(i);break;}
                         shipment.Phase = ShipmentPhase.Returning;
                         shipment.Path.Reverse(); shipment.DistanceTravelled = 0; shipment.PhaseProgress = 0;
@@ -263,6 +321,9 @@ namespace PlanetOne.Core
                 var first=shipment.Path[0];
                 exit=planet.Buildings.Find(b=>b.X==first.X && b.Y==first.Y && !b.Destroyed);
                 if(exit!=null && State.Tick<exit.NextCourierExitTick)return;
+                if(!IsConstructionVehicle(shipment) && planet.Shipments.Exists(other=>other!=shipment && !IsConstructionVehicle(other) &&
+                    !GroundCourierDocked(other) && (CourierDestination(other)==CourierDestination(shipment) ||
+                    other.Path.Count>0 && other.Path[0].Equals(first))))return;
             }
             double next=Math.Min(ShipmentArrivalDistance(shipment),shipment.DistanceTravelled+Definitions.CourierSpeed*Definitions.TickSeconds);
             double desired=!shipment.Airborne && PassingTraffic(planet,shipment)?RoadLaneOffset:0;

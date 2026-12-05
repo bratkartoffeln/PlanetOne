@@ -69,6 +69,8 @@ namespace PlanetOne.Runtime
                     var model=models[i];var size=model.GetComponent<VehicleModelSize>();
                     float yawRadius=ModelYawRadius(model,true),envelope=PrototypeController.ModelMotionRadius(model,true,!gas);
                     Require(size!=null && yawRadius>0 && envelope<=size.VisualRadius+.00001f,"Real "+(gas?"gas":"land")+" model including moving parts fits its visual envelope: "+names[i]);
+                    if(!gas && (names[i]=="Infantry" || names[i]=="AntiTank"))
+                        Require(size.PreferredScale==.5f && size.VisualRadius==(names[i]=="Infantry"?.18f:.19f),"Foot soldier is displayed at half size: "+names[i]);
                     if(!gas&&(names[i]=="Kurier"||names[i]=="Baufahrzeug"))
                         Require(envelope<GameSimulation.RoadLaneOffset&&size.VisualRadius>.2f,
                             "Restored full-size model leaves space for opposing traffic: "+names[i]);

@@ -29,7 +29,7 @@ internal static class CoreTests
         Run("Invalid snapshots fail without partial recovery", InvalidSaves);
         Run("Moon orbit remains relative to its moving planet", MoonOrbit);
         Run("Faction commands share validation and structured feedback", FactionPermissions);
-        Run("Session commands pause safely and 1x 2x 4x run the same world", SessionCommands);
+        Run("Quarter, half and double speed advance the same world and respect pause", SessionCommands);
         Run("Construction capacity respects priorities and unspent material", ConstructionCapacity);
         ConstructionVehicleTests.Register(Run);
         SupplyNetworkTests.Register(Run);
@@ -40,7 +40,7 @@ internal static class CoreTests
         Run("Cancellation before collection releases every reservation", CancelUnloadedConstruction);
         Run("Cancellation returns loaded cargo physically and survives save load", CancelLoadedConstruction);
         Run("Demolition recovers declared material without teleportation", DemolitionRecovery);
-        Run("Four returning cargo loads cannot deadlock at a full source", FullSourceRecovery);
+        Run("Cancelling four orders recovers loaded cargo and queued reservations at a full source", FullSourceRecovery);
         Run("Version 1 migration preserves stocks ids and returning couriers", LegacyMigration);
         Run("Original prototype v1 save migrates without losing real state", ActualLegacyFixture);
         Run("Twenty minute colony sustains population and pays expansion from local production", SustainableColony);
@@ -89,7 +89,7 @@ internal static class CoreTests
         var a = GameSimulation.CreateDefault(7); var b = GameSimulation.CreateDefault(7);
         for (int i = 0; i < 600; i++) a.Advance(1.0 / 60);
         for (int i = 0; i < 100; i++) b.Advance(0.1);
-        Assert(a.State.Tick == 200 && b.State.Tick == 200, "Frame grouping changed ticks.");
+        Assert(a.State.Tick == 100 && b.State.Tick == 100, "Frame grouping changed half-speed ticks.");
         Assert(Math.Abs(a.GetOrbitPosition(1).X - b.GetOrbitPosition(1).X) < 1e-9, "Orbit differs.");
     }
 
@@ -354,9 +354,13 @@ internal static class CoreTests
     {
         var a = GameSimulation.CreateDefault(19); var b = GameSimulation.CreateDefault(19); var c = GameSimulation.CreateDefault(19);
         BuildChain(a); BuildChain(b); BuildChain(c);
-        Command(b, CommandKind.SetTimeScale, value: 2); Command(c, CommandKind.SetTimeScale, value: 4);
+        Assert(a.State.TimeScale==.5,"New game did not start at half speed");
+        b.Enqueue(new SimCommand{Id=b.NextCommandId(),Kind=CommandKind.SetTimeScale,Speed=.25});
+        Command(c,CommandKind.SetTimeScale,value:2);
+        Command(c,CommandKind.SetTimeScale,value:4);
+        Assert(c.State.TimeScale==2 && b.State.TimeScale==.25,"Session speed limits");
         for (int i = 0; i < 1200; i++) a.Advance(0.05);
-        for (int i = 0; i < 600; i++) b.Advance(0.05);
+        for (int i = 0; i < 2400; i++) b.Advance(0.05);
         for (int i = 0; i < 300; i++) c.Advance(0.05);
         Assert(a.State.Tick == b.State.Tick && b.State.Tick == c.State.Tick, "Game speed changed simulated duration.");
         for (int r = 0; r < Definitions.ResourceCount; r++)
@@ -524,9 +528,9 @@ internal static class CoreTests
         var sim = GameSimulation.CreateDefault(); var p = sim.FindPlanet(1);
         for (int x = 10; x <= 13; x++) Build(sim, BuildingKind.SolarPlant, x, 5);
         sim.Step(10);
-        Assert(p.Shipments.Count == 4 && p.Shipments.TrueForAll(s => s.Phase == ShipmentPhase.InTransit), "Expected four loaded couriers.");
+        Assert(p.Shipments.Count==1 && p.Shipments[0].Phase==ShipmentPhase.InTransit && p.Deliveries.Count>0,"Expected one loaded courier and queued orders.");
         var hq = p.Buildings[0];
-        Assert(hq.ReservedReturnSpace == 20, "Loaded cargo has no guaranteed return capacity.");
+        Assert(hq.ReservedReturnSpace==p.Shipments[0].Amount && hq.ReservedReturnSpace>0,"Loaded cargo has no guaranteed return capacity.");
         // Explicit capacity fixture: other stock fills every unreserved source slot.
         int nonFood = 0; for (int r = 1; r < Definitions.ResourceCount; r++) nonFood += hq.Inventory[r];
         hq.Inventory[0] = GameSimulation.StorageCapacity(hq) - hq.ReservedReturnSpace - nonFood;

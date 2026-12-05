@@ -112,7 +112,7 @@ namespace PlanetOne.Runtime
             string[] values={(power>0?"+":"")+power,stock[2].ToString(),stock[3].ToString(),stock[0].ToString(),stock[4].ToString(),stock[(int)ResourceKind.Hydrogen].ToString()};
             HudIcon[] icons={HudIcon.Energy,HudIcon.Metal,HudIcon.Parts,HudIcon.Food,HudIcon.Crystal,HudIcon.Hydrogen};
             int count=AtmosphereSurface || stock[(int)ResourceKind.Hydrogen]>0?names.Length:names.Length-1;
-            string pauseCaption=simulation.State.Paused?"Weiter":"Pause",speedCaption=simulation.State.TimeScale+"×";
+            string pauseCaption=simulation.State.Paused?"Weiter":"Pause",speedCaption=GameSpeedCaption;
             float pauseWidth=Mathf.Max(108,bodyStyle.CalcSize(new GUIContent(pauseCaption)).x+50);
             float speedWidth=Mathf.Max(48,buttonStyle.CalcSize(new GUIContent(speedCaption)).x+12);
             float right=width-(pauseWidth+speedWidth+40+40+18)-8;
@@ -134,7 +134,8 @@ namespace PlanetOne.Runtime
             }
             if(HudButton(new Rect(right,top,pauseWidth,control),pauseCaption,simulation.State.Paused?HudIcon.Play:HudIcon.Pause,simulation.State.Paused))TogglePause();
             float speedX=right+pauseWidth+6;
-            if(Button(new Rect(speedX,top,speedWidth,control),speedCaption,false))SetSimulationSpeed(simulation.State.TimeScale==1?2:1);
+            if(Button(new Rect(speedX,top,speedWidth,control),speedCaption,false))
+                SetSimulationSpeed(simulation.State.TimeScale<.5?.5:simulation.State.TimeScale<1?1:simulation.State.TimeScale<2?2:.25);
             if(HudButton(new Rect(speedX+speedWidth+6,top,40,control),"",HudIcon.Settings))SetSettingsVisible(true);
             if(HudButton(new Rect(speedX+speedWidth+52,top,40,control),"",HudIcon.Menu))SetMenuVisible(true);
         }

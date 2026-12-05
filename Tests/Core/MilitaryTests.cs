@@ -247,7 +247,12 @@ internal static class MilitaryTests
         var enemy = Unit(s, UnitKind.Tank, 2, 11, 5); enemy.Ammunition = 0;
         // Isolated firing window: existing local ammunition, no further raw inputs.
         p.Buildings[0].Inventory[3] = 0; depot.Inventory[3] = 0;
-        s.Step(100); Check(tower.Ammunition == 0, "Tower did not spend reserve"); double health = enemy.Health; s.Step(200);
+        s.Step(8);
+        Check(tower.TurretYaw>0 && tower.TurretYaw<90 && tower.Ammunition==3,"Tower fired before turning towards its target");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        s.Step(92);resumed.Step(92);
+        Check(SaveCodec.ToJson(s.State)==SaveCodec.ToJson(resumed.State),"Saving mid-turn changed tower heading or shot timing");
+        Check(tower.Ammunition == 0, "Tower did not spend reserve"); double health = enemy.Health; s.Step(200);
         Check(enemy.Health == health, "Tower fired without ammunition");
         LogisticsBarrier.Ring(p,tower.X,tower.Y);
         tower.Inventory[0] = 0; tower.Inventory[3] = 0; tower.Ammunition = 2; tower.EnergyStored = 2; s.Step();
