@@ -19,7 +19,9 @@ namespace PlanetOne.Runtime
             }
             catalogueFill.transform.rotation=camera.transform.rotation*Quaternion.Euler(12,30,0);
             catalogueFill.enabled=true;
-            try{camera.Render();}finally{catalogueFill.enabled=false;}
+            var sunRotation=systemSun.transform.rotation;
+            try{systemSun.transform.rotation=Quaternion.Euler(48,-35,0);camera.Render();}
+            finally{systemSun.transform.rotation=sunRotation;catalogueFill.enabled=false;}
         }
         private readonly Dictionary<string,Material> artMaterials=new Dictionary<string,Material>();
         private readonly Dictionary<BuildingKind,Texture2D> buildingIcons=new Dictionary<BuildingKind,Texture2D>();

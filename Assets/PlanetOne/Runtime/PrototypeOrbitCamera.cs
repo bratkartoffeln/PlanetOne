@@ -28,7 +28,7 @@ namespace PlanetOne.Runtime
         internal Transform UnitView(long id){return unitViews[id];}
         internal Transform ShipView(long id){return shipViews[id];}
         public void SetOrbitCamera(float yaw,float pitch)
-        {CancelPlanetFocus();cameraYaw=Mathf.Repeat(yaw,360);cameraPitch=Mathf.Clamp(pitch,30,80);UpdateCamera();}
+        {globeMoving=false;CancelPlanetFocus();cameraYaw=Mathf.Repeat(yaw,360);cameraPitch=Mathf.Clamp(pitch,30,80);UpdateCamera();}
         private void HandleOrbitCamera()
         {
             float turn=Input.GetKey(KeyCode.Q)?-1:Input.GetKey(KeyCode.E)?1:0;
@@ -42,7 +42,7 @@ namespace PlanetOne.Runtime
         public void SetSurfaceFocus(Vector3 focus)
         {
             var p=simulation.FindPlanet(openPlanetId);if(p==null)return;
-            carriedBasis=null;
+            globeMoving=false;carriedBasis=null;
             float x=Mathf.Repeat(focus.x,p.Width),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
             followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceFocus=new Vector3(x,ReliefHeight(x,z),z);UpdateCamera();
@@ -95,14 +95,17 @@ namespace PlanetOne.Runtime
         public bool EndSpacePan(Vector2 screenPoint)
         {
             if(!spacePanCaptured)return false;
+            bool stopped=heldPointerStill && screenPoint==globePointer;
             ContinueSpacePan(screenPoint);
             bool click=!spacePanDragged && !spacePanCancelledTarget;
             bool contextMenu=spacePanContextMenu;
             if(openPlanetId!=0 && !spacePanDragged && spacePanCancelledTarget){CancelPlacement();militaryTargetMode=null;}
-            CancelSpacePan();
+            bool release=HasPlanetTerrain && spacePanDragged;
+            if(release)ReleaseGlobeGrab(stopped);
+            CancelSpacePan(release);
             return click && (contextMenu?OpenContextMenuAtScreen(screenPoint):IssueDefaultOrderAtScreen(screenPoint));
         }
-        private void CancelSpacePan(){spacePanCaptured=false;spacePanDragged=false;spacePanCancelledTarget=false;spacePanContextMenu=false;}
+        private void CancelSpacePan(bool preserveCoast=false){if(!preserveCoast)globeMoving=false;spacePanCaptured=false;spacePanDragged=false;spacePanCancelledTarget=false;spacePanContextMenu=false;}
         private bool HandleSpacePanInput()
         {
             if(settingsOpen || menuOpen){CancelSpacePan();return false;}

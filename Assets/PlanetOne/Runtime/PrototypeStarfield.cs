@@ -5,6 +5,10 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeController
     {
+        private const float SkyUnitsPerAu=(float)PlanetOne.Core.PlanetEnvironment.UnitsPerAu*SpaceDistanceScale;
+        private Transform skyRoot,planetPointRoot;
+        private readonly System.Collections.Generic.Dictionary<int,Renderer> planetSkyPoints=new System.Collections.Generic.Dictionary<int,Renderer>();
+        private readonly MaterialPropertyBlock skyPointStyle=new MaterialPropertyBlock();
         private Camera spaceBackdropCamera;
         private Mesh starfieldMesh;
         private Material starfieldMaterial;
@@ -15,15 +19,21 @@ namespace PlanetOne.Runtime
         private void BuildSpaceBackdrop()
         {
             // The universe stays fixed in world space. Only the observer moves and turns.
-            nebulaView=MakePrimitive(PrimitiveType.Sphere,"Sternennebel",spaceRoot,Vector3.zero,Vector3.one*44000,Color.white);
+            skyRoot=new GameObject("Systemhimmel").transform;
+            skyRoot.SetParent(transform,false);
+            planetPointRoot=new GameObject("Wandelsterne").transform;
+            planetPointRoot.SetParent(skyRoot,false);
+            planetPointRoot.gameObject.SetActive(false);
+            planetSkyPoints.Clear();
+            nebulaView=MakePrimitive(PrimitiveType.Sphere,"Sternennebel",skyRoot,Vector3.zero,Vector3.one*44000,Color.white);
             nebulaView.gameObject.layer=29;
             var skyRenderer=nebulaView.GetComponent<Renderer>();skyRenderer.shadowCastingMode=ShadowCastingMode.Off;skyRenderer.receiveShadows=false;
             if(starfieldMesh==null)CreateStarfieldMesh();
-            var stars=new GameObject("Sterne in unterschiedlichen Entfernungen");stars.transform.SetParent(spaceRoot,false);stars.layer=29;
+            var stars=new GameObject("Sterne in unterschiedlichen Entfernungen");stars.transform.SetParent(skyRoot,false);stars.layer=29;
             stars.AddComponent<MeshFilter>().sharedMesh=starfieldMesh;
             var renderer=stars.AddComponent<MeshRenderer>();renderer.sharedMaterial=starfieldMaterial;
             renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
-            var cameraObject=new GameObject("Perspektivische Hintergrundkamera");cameraObject.transform.SetParent(spaceRoot,false);
+            var cameraObject=new GameObject("Perspektivische Hintergrundkamera");cameraObject.transform.SetParent(skyRoot,false);
             spaceBackdropCamera=cameraObject.AddComponent<Camera>();spaceBackdropCamera.depth=sceneCamera.depth-1;
             spaceBackdropCamera.cullingMask=1<<29;spaceBackdropCamera.clearFlags=CameraClearFlags.SolidColor;
             spaceBackdropCamera.backgroundColor=new Color(0.002f,0.004f,0.009f);
@@ -57,13 +67,109 @@ namespace PlanetOne.Runtime
             starfieldMaterial=new Material(Resources.Load<Shader>("BackgroundStars"));
         }
 
+        private void CreatePlanetSkyPoint(PlanetOne.Core.PlanetState planet)
+        {
+            var point=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            point.name=planet.Name;point.layer=29;point.transform.SetParent(planetPointRoot,false);
+            var collider=point.GetComponent<Collider>();collider.enabled=false;Destroy(collider);
+            var renderer=point.GetComponent<Renderer>();renderer.sharedMaterial=starfieldMaterial;
+            renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
+            planetSkyPoints.Add(planet.Id,renderer);
+        }
+
+        private Material colonyFlare;
+        private Vector2 flarePosition;
+
+        private void DrawColonyFlare()
+        {
+            if(colonyFlare==null)colonyFlare=new Material(Resources.Load<Shader>("ColonyLensFlare"));
+            colonyFlare.SetVector("_ColonyFlare",new Vector4(flarePosition.x,flarePosition.y,ColonyFlareVisibility,sceneCamera.aspect));
+            if(!colonyFlare.SetPass(0))return;
+            GL.PushMatrix();
+            GL.LoadOrtho();
+            GL.Begin(GL.QUADS);
+            GL.TexCoord2(0,0);GL.Vertex3(0,0,0);
+            GL.TexCoord2(1,0);GL.Vertex3(1,0,0);
+            GL.TexCoord2(1,1);GL.Vertex3(1,1,0);
+            GL.TexCoord2(0,1);GL.Vertex3(0,1,0);
+            GL.End();
+            GL.PopMatrix();
+        }
+
+        internal Vector3 ColonySunDirection {get;private set;}
+        internal float ColonyFlareVisibility {get;private set;}
+
         private void UpdateSpaceBackdropCamera()
         {
-            sceneCamera.clearFlags=openPlanetId==0?CameraClearFlags.Depth:CameraClearFlags.SolidColor;
             if(spaceBackdropCamera==null)return;
-            spaceBackdropCamera.enabled=openPlanetId==0;
-            spaceBackdropCamera.transform.SetPositionAndRotation(sceneCamera.transform.position,sceneCamera.transform.rotation);
+            sceneCamera.clearFlags=CameraClearFlags.Depth;
             spaceBackdropCamera.pixelRect=sceneCamera.pixelRect;
+            bool colony=openPlanetId!=0 && surfacePlanet!=null;
+            if(planetPointRoot.gameObject.activeSelf!=colony)planetPointRoot.gameObject.SetActive(colony);
+            if(!colony)
+            {
+                spaceBackdropCamera.transform.SetPositionAndRotation(sceneCamera.transform.position,sceneCamera.transform.rotation);
+                systemSun.transform.rotation=Quaternion.Euler(48,-35,0);
+                Shader.SetGlobalVector("_ColonySkySun",Vector4.zero);
+                Shader.SetGlobalFloat("_SkyDaylight",0);
+                ColonyFlareVisibility=0;
+                return;
+            }
+
+            var body=planetViews[openPlanetId];
+            var observer=body.position;
+            var sunward=-observer.normalized;
+            ColonySunDirection=Quaternion.Inverse(body.rotation)*sunward;
+            systemSun.transform.rotation=Quaternion.LookRotation(-ColonySunDirection);
+            Shader.SetGlobalVector("_ColonySunDirection",ColonySunDirection);
+            spaceBackdropCamera.transform.SetPositionAndRotation(observer,body.rotation*sceneCamera.transform.rotation);
+            float elevation=Vector3.Dot(cameraSurfaceBasis*Vector3.up,ColonySunDirection);
+            float daylight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.16f,.26f,elevation));
+            Shader.SetGlobalFloat("_SkyDaylight",daylight*(surfacePlanet.Kind==PlanetOne.Core.PlanetKind.Rocky?.24f:1));
+            float sunRadius=Mathf.Max(.0022f,.00465f*SkyUnitsPerAu/Mathf.Max(.01f,observer.magnitude));
+            Shader.SetGlobalVector("_ColonySkySun",new Vector4(sunward.x,sunward.y,sunward.z,sunRadius));
+            UpdatePlanetSkyPoints(observer);
+        }
+
+        private void UpdateFlareVisibility()
+        {
+            var sunScreen=spaceBackdropCamera.WorldToViewportPoint(Vector3.zero);
+            // Off-screen captures can have a different aspect from the HUD viewport.
+            sunScreen.x=.5f+(sunScreen.x-.5f)*spaceBackdropCamera.aspect/sceneCamera.aspect;
+            flarePosition=sunScreen;
+            ColonyFlareVisibility=0;
+            if(sunScreen.z>0 && sunScreen.x>0 && sunScreen.x<1 && sunScreen.y>0 && sunScreen.y<1)
+            {
+                // Both cameras share a viewport. Test the actual terrain at the position of the stellar disc.
+                var ray=sceneCamera.ViewportPointToRay(sunScreen);
+                bool hidden=SurfaceHit(ray,out _) || cloudCollider!=null && cloudCollider.Raycast(ray,out _,300);
+                float border=Mathf.Min(Mathf.Min(sunScreen.x,1-sunScreen.x),Mathf.Min(sunScreen.y,1-sunScreen.y));
+                if(!hidden)ColonyFlareVisibility=Mathf.SmoothStep(0,1,Mathf.Clamp01(border*12));
+            }
+        }
+
+        private void UpdatePlanetSkyPoints(Vector3 observer)
+        {
+            foreach(var p in simulation.State.Planets)
+            {
+                var point=planetSkyPoints[p.Id];
+                point.enabled=p.Id!=openPlanetId && simulation.IsPlanetKnown(PlayerFactionId,p.Id);
+                if(!point.enabled)continue;
+                var position=planetViews[p.Id].position;
+                var offset=position-observer;
+                float distanceAu=Mathf.Max(.0001f,offset.magnitude/SkyUnitsPerAu);
+                const float skyDistance=400;
+                point.transform.position=observer+offset.normalized*skyDistance;
+                float phase=.5f+.5f*Vector3.Dot(-position.normalized,-offset.normalized);
+                float size=(float)PlanetOne.Core.PlanetEnvironment.RadiusEarths(p.Kind);
+                // Keep subpixel discs identifiable. Nearer/larger bodies receive the larger angular footprint.
+                float radius=skyDistance*Mathf.Clamp(.0022f+.0026f*Mathf.Sqrt(size/distanceAu),.0025f,.024f);
+                skyPointStyle.SetFloat("_BodyRadius",radius);
+                var tint=p.Kind==PlanetOne.Core.PlanetKind.GasGiant || p.Kind==PlanetOne.Core.PlanetKind.Desert?
+                    new Color(1,.80f,.58f):new Color(.73f,.86f,1);
+                skyPointStyle.SetColor("_BodyTint",tint*(.48f+.52f*phase));
+                point.SetPropertyBlock(skyPointStyle);
+            }
         }
 
         internal static Quaternion PlanetAxialRotation(int id,double seconds,PlanetOne.Core.PlanetKind kind=PlanetOne.Core.PlanetKind.Temperate)

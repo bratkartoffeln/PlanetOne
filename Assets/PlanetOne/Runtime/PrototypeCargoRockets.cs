@@ -299,7 +299,7 @@ namespace PlanetOne.Runtime
             }
             else if(openPlanetId==flight.PlanetId)
             {
-                carriedBasis=null;surfaceZoom=2.7f;
+                globeMoving=false;carriedBasis=null;surfaceZoom=2.7f;
                 SetSurfaceFocus(SurfacePosition(port.X,0,port.Y));
                 followedLaunch=flight;
             }

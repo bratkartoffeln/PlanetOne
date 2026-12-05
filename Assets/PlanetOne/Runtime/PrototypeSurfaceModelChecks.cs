@@ -44,6 +44,7 @@ namespace PlanetOne.Runtime
                     foreach(var offset in new[]{new Vector2(48,-23),new Vector2(-32,26),Vector2.zero})
                     {
                         controller.ContinueSpacePan(start+offset);
+                        SettleGlobeGrab();
                         var pixel=(Vector2)camera.WorldToScreenPoint(hit.point);
                         slip=Mathf.Max(slip,Vector2.Distance(pixel,start+offset));
                     }
@@ -63,9 +64,9 @@ namespace PlanetOne.Runtime
                 !terrainFar.Raycast(cameraFar.ScreenPointToRay(outer),out _,300) && controller.BeginSurfacePan(inner),
                 "Long grab begins near the limb and ends outside the disc");
             var pose=cameraFar.transform.rotation;
-            controller.ContinueSpacePan(outer);
+            controller.ContinueSpacePan(outer);SettleGlobeGrab();
             Require(Quaternion.Angle(pose,cameraFar.transform.rotation)>20,"Crossing the silhouette continues rotating the globe");
-            controller.ContinueSpacePan(inner);controller.EndSpacePan(inner);
+            controller.ContinueSpacePan(inner);SettleGlobeGrab();controller.EndSpacePan(inner);
             Require(Vector2.Distance(cameraFar.WorldToScreenPoint(edge.point),inner)<.65f,"Re-entering the disc restores the same visible landmark");
 
             foreach(int id in new[]{1,2,3,5,6,7})
@@ -126,13 +127,18 @@ namespace PlanetOne.Runtime
                     var clouds=GameObject.Find("Wolkendecke unter den Stationen").GetComponent<MeshCollider>();
                     Require(clouds.Raycast(Camera.main.ScreenPointToRay(start),out var contact,300) && controller.BeginSurfacePan(start),
                         "Grab lands on the visible clouds beneath the station");
-                    controller.ContinueSpacePan(end);
+                    controller.ContinueSpacePan(end);SettleGlobeGrab();
                     Require(Vector2.Distance(Camera.main.WorldToScreenPoint(contact.point),end)<.65f,"Cloud landmark follows the hand");
                     controller.EndSpacePan(end);
                 }
                 yield return null;yield return Capture("surface-landscape-"+world.Kind+".png");
                 Require(captureFailure==null,"Landscape captured on "+world.Kind);
             }
+        }
+
+        private void SettleGlobeGrab()
+        {
+            for(int i=0;i<45;i++)controller.AdvanceGlobeGrab(1f/60);
         }
 
         private void CheckTerrainJoins(PlanetState p,Mesh mesh,bool solid)
