@@ -180,9 +180,11 @@ namespace PlanetOne.Runtime
                 foreach(float zoom in new[]{3f,6.2f,9.9f,10f,10.1f,16f,24f})
                 {
                     controller.SetColonyZoom(zoom);yield return null;
+                    var pickedCenter=controller.SurfaceCellAtScreen(Camera.main.pixelRect.center);
                     Require(terrain.gameObject.activeInHierarchy && terrain==GameObject.Find("Durchgehendes Relief").GetComponent<MeshCollider>() &&
-                        (existing==null || existing.gameObject.activeInHierarchy) &&
-                        controller.SurfaceCellAtScreen(Camera.main.pixelRect.center).Equals(new GridCell(x,y)),"Zoom keeps the original terrain and colony models active at "+zoom);
+                        (existing==null || existing.gameObject.activeInHierarchy) && pickedCenter.Equals(new GridCell(x,y)),
+                        "Zoom keeps the original terrain and colony models active on "+planet.Name+" at "+zoom+
+                        " (centre "+pickedCenter.X+","+pickedCenter.Y+", expected "+x+","+y+")");
                 }
                 if(colony!=null)
                 {

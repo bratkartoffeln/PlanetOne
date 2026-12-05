@@ -89,10 +89,9 @@ namespace PlanetOne.Runtime
             Require(brighter>50,"Night lighting brightens rendered surfaces ("+brighter+" quarter-sampled pixels)");
 
             game.State.Tick=initial;yield return null;controller.SetColonyZoom(24);
-            var host=controller.CelestialView(1);
-            var neighbour=controller.CelestialView(2);
+            var neighbour=PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(2,game.State.Tick*Definitions.TickSeconds+game.State.Accumulator));
             var marker=GameObject.Find("Wandelsterne").transform.Find(game.FindPlanet(2).Name);
-            Require(Vector3.Angle(marker.position-host.position,neighbour.position-host.position)<.05f &&
+            Require(Vector3.Angle(marker.position-sky.transform.position,neighbour-sky.transform.position)<.05f &&
                 !GameObject.Find("Wandelsterne").transform.Find(world.Name).GetComponent<Renderer>().enabled,
                 "Sky marker follows the current relative orbit and excludes the observer");
             bool occulted=false,flare=false;

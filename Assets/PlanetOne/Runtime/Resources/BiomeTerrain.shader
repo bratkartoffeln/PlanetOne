@@ -15,7 +15,8 @@ Shader "PlanetOne/BiomeTerrain" {
  float hash(float2 p){return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453);}
  float noise(float2 p){float2 q=floor(p),f=frac(p);f=f*f*(3-2*f);return lerp(lerp(hash(q),hash(q+float2(1,0)),f.x),lerp(hash(q+float2(0,1)),hash(q+1),f.x),f.y);}
  #include "SurfaceEdgeFog.cginc"
- void surf(Input i,inout SurfaceOutputStandard o) {
+ #include "TerrainOrbitAlbedo.cginc"
+ void localSurface(Input i,inout SurfaceOutputStandard o) {
    float3 wp=i.worldPos,radial=normalize(wp);
    float slope=i.terrain.w,height=i.terrain.z;
    float3 weights=pow(abs(radial),4);weights/=max(.001,weights.x+weights.y+weights.z);
@@ -45,9 +46,7 @@ Shader "PlanetOne/BiomeTerrain" {
      col=lerp(snow,float3(.30,.53,.64)*(.8+.25*patch),cliff*.72);
    }
    if(_Solar>.5){
-     float2 globeUV=float2(atan2(radial.x,radial.z)/6.2831853+.5,asin(clamp(radial.y,-1,1))/3.14159265+.5);
-     float2 dx=ddx(globeUV),dy=ddy(globeUV);dx.x-=round(dx.x);dy.x-=round(dy.x);
-     float3 mapped=tex2Dgrad(_WorldMap,globeUV,dx,dy).rgb;
+     float3 mapped=SamplePlanetMap(_WorldMap,PlanetUV(radial),1,0);
      bool clouds=abs(_Biome-5)<.2 || abs(_Biome-12)<.2;
      float relief=clouds?(.92+.09*noise(uv*.12+_PlanetOneSeconds*.004)):(.80+.20*grain+.14*patch);
      float3 local=mapped*relief;
@@ -67,6 +66,7 @@ Shader "PlanetOne/BiomeTerrain" {
        _Biome<3.5?float3(.35,.43,.27):float3(.71,.81,.86);
    o.Albedo=SurveyAlbedo(i.terrain.xy,col,coarse*(.87+.22*macro));o.Smoothness=_Biome>3.5 && _Biome<4.5?.26:.07;o.Metallic=0;
  }
+ void surf(Input i,inout SurfaceOutputStandard o){localSurface(i,o);BlendOrbitAlbedo(i.worldPos,o);}
  ENDCG
  } Fallback "Diffuse"
 }

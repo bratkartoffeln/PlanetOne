@@ -25,7 +25,14 @@ namespace PlanetOne.Runtime
             }
             if(Definitions.IsTower(kind))
             {
-                foreach(var end in ends)WallArm(root,center,Vector3.ProjectOnPlane(end,Vector3.up).normalized*.28f,end);
+                // The tower has a rigid physical footprint; chart units stretch across the globe.
+                var foot=TerrainPoint(center);
+                foreach(var end in ends)
+                {
+                    float reach=Vector3.ProjectOnPlane(TerrainPoint(center+end)-foot,foot.normalized).magnitude;
+                    float fraction=Mathf.Min(.9f,.23f/Mathf.Max(.001f,reach));
+                    WallArm(root,center,end*fraction,end);
+                }
                 return;
             }
             if(ends.Count==0 && kind==BuildingKind.Wall){ends.Add(Vector3.right*.42f);ends.Add(Vector3.left*.42f);}

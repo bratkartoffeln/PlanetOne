@@ -166,6 +166,14 @@ namespace PlanetOne.Runtime
         private void BeginPlanetRender(Camera camera)
         {
             if(camera!=sceneCamera || surfacePlanet==null || openPlanetId==0)return;
+            var orbit=celestialMaterials[surfacePlanet.Id];
+            Shader.SetGlobalTexture("_GroundOrbitMap",orbit.mainTexture);
+            Shader.SetGlobalTexture("_GroundRingMap",orbit.GetTexture("_RingMap"));
+            Shader.SetGlobalVector("_GroundRings",orbit.GetVector("_Rings"));
+            Shader.SetGlobalFloat("_GroundOrbitRow",orbit.GetFloat("_Row"));
+            Shader.SetGlobalFloat("_GroundOrbitWhole",orbit.GetFloat("_WholeMap"));
+            float farMap=.68f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(10,24,surfaceZoom));
+            Shader.SetGlobalFloat("_GroundOrbitBlend",Mathf.Lerp(1,farMap,GroundApproach));
             Shader.SetGlobalFloat("_SurveyDetail",1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(8,21,surfaceZoom)));
             Shader.SetGlobalVector("_PlanetChart",new Vector4(surfacePlanet.Width,surfacePlanet.Height,globeRadius,ReliefScale));
         }
@@ -183,6 +191,8 @@ namespace PlanetOne.Runtime
 
         private void CreateSurfaceAtmosphere(PlanetState p)
         {
+            var rings=AddPlanetRings(p,surfaceRoot);
+            if(rings!=null)rings.localScale=Vector3.one*(2*globeRadius);
             if(PlanetEnvironment.HasAtmosphere(p.Kind))
             {
                 var shell=GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -210,12 +220,19 @@ namespace PlanetOne.Runtime
         private const float DefaultColonyZoom=6.2f;
         internal static float ColonyRadius(PlanetState planet){return planet.Width*.25f;}
 
-        private static float SurfaceOrthoSize(float radius,float zoom)
+        private static float SurfaceOrthoSize(PlanetState planet,float zoom)
         {
+            float radius=ColonyRadius(planet);
             float farSize=radius*1.30f;
             float t=Mathf.InverseLerp(3,24,zoom);
             float exponent=Mathf.Clamp(21/(farSize-2.7f),.8f,4);
-            return Mathf.Lerp(2.7f,farSize,1-Mathf.Pow(1-t,exponent));
+            float size=Mathf.Lerp(2.7f,farSize,1-Mathf.Pow(1-t,exponent));
+            if(planet.Solar!=null)
+            {
+                float extent=(float)(RingBoundsKm(planet.SolarCatalogueId).y/planet.Solar.RadiusKm)*radius;
+                size+=Mathf.Max(0,extent*1.08f-farSize)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(14,24,zoom));
+            }
+            return size;
         }
 
         private void AimSurfaceCamera(PlanetState p)
@@ -232,8 +249,16 @@ namespace PlanetOne.Runtime
             float level=seaVertices!=null?Mathf.Max(0,chart.y):chart.y;
             if(!carriedBasis.HasValue)focusRadius=globeRadius+level*ReliefScale;
             var target=cameraSurfaceBasis*Vector3.up*focusRadius;
-            sceneCamera.transform.SetPositionAndRotation(target-rotation*Vector3.forward*(globeRadius+30),rotation);
-            sceneCamera.orthographicSize=viewFlightActive?flightSpan*globeRadius:SurfaceOrthoSize(globeRadius,surfaceZoom);
+            if(viewFlightActive)
+            {
+                rotation=Quaternion.Slerp(Quaternion.Inverse(planetViews[p.Id].rotation)*SystemCameraRotation,rotation,GroundApproach);
+                target*=GroundApproach;
+            }
+            float distance=globeRadius+30;
+            if(p.Solar!=null)
+                distance=Mathf.Max(distance,(float)(RingBoundsKm(p.SolarCatalogueId).y/p.Solar.RadiusKm)*globeRadius+10);
+            sceneCamera.transform.SetPositionAndRotation(target-rotation*Vector3.forward*distance,rotation);
+            sceneCamera.orthographicSize=viewFlightActive?flightSpan*globeRadius:SurfaceOrthoSize(p,surfaceZoom);
             // Unity culls model bounds before their vertex shaders place them
             // on the sphere. Include both the authoring chart and the rendered body.
             float extent=p.Width+24;

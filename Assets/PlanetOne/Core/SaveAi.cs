@@ -28,7 +28,7 @@ namespace PlanetOne.Core
                 Require(op.TargetPlanetId==0||state.Planets.Exists(p=>p.Id==op.TargetPlanetId),"Unbekanntes KI-Ziel.");
                 Require(op.RejectedLandings!=null&&op.RejectedLandings.Count<=4096,"Ungültige gesperrte KI-Landeflächen.");
                 var rejectedCells=new HashSet<string>();
-                foreach(var c in op.RejectedLandings)Require(c.X>=0&&c.Y>=0&&c.X<128&&c.Y<128&&rejectedCells.Add(c.X+":"+c.Y),"Ungültige oder doppelte gesperrte Landefläche.");
+                foreach(var c in op.RejectedLandings)Require(c.X>=0&&c.Y>=0&&c.X<PlanetGrid.MaximumDimension&&c.Y<PlanetGrid.MaximumDimension&&rejectedCells.Add(c.X+":"+c.Y),"Ungültige oder doppelte gesperrte Landefläche.");
                 Require(op.HomePlanetId==0||state.Planets.Exists(p=>p.Id==op.HomePlanetId),"Unbekannte KI-Rückzugsbasis.");
                 if(op.LandingChosen){var p=state.Planets.Find(w=>w.Id==op.TargetPlanetId);Require(p!=null&&op.LandingX>=0&&op.LandingY>=0&&op.LandingX<p.Width&&op.LandingY<p.Height,"Ungültiger KI-Landeort.");}
                 foreach(long id in op.Ships)

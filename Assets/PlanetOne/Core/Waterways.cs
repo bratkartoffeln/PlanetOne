@@ -72,8 +72,8 @@ namespace PlanetOne.Core
                 var a=course[leg];var b=course[leg+1];
                 for(int sample=0;sample<=4;sample++)
                 {
-                    double t=sample*.25,lon=(a.X+(b.X-a.X)*t)*Math.PI/180,lat=(a.Y+(b.Y-a.Y)*t)*Math.PI/180;
-                    var site=new GlobeDirection(Math.Cos(lat)*Math.Sin(lon),Math.Sin(lat),Math.Cos(lat)*Math.Cos(lon));
+                    double t=sample*.25;
+                    var site=EarthCoasts.DirectionAt(a.X+(b.X-a.X)*t,a.Y+(b.Y-a.Y)*t);
                     double nearest=double.MaxValue;int cell=0;
                     for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
                     {

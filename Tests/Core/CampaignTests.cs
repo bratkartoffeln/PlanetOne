@@ -38,7 +38,22 @@ internal static class CampaignTests
             Check(g.IsPlanetKnown(1,p.Id) && p.OwnerId==(id==1?1:0),"Catalogue disclosed ownership or granted extra colonies");
             if(p.ParentId>0)Check(body.RadiusKm*2>=1500 && OrbitalMotion.FitsSatelliteOrbit(p,g.FindPlanet(p.ParentId)),"Invalid satellite");
         }
+        double lastYear=0;
+        foreach(int id in new[]{2,3,1,4,5,6,7,8})
+        {
+            var planet=g.FindPlanet(id);
+            Check(planet.OrbitPeriodSeconds>lastYear,"Inner planet does not overtake its outer neighbour: "+planet.Name);
+            lastYear=planet.OrbitPeriodSeconds;
+        }
         var earth=g.FindPlanet(1);
+        Check(earth.Width*earth.Height==3*48*28,"Earth did not triple its surface cells");
+        // North-up, looking toward Greenwich: the Sahara is on the eastern (right) side, the Atlantic on the west.
+        double Coverage(double degrees)
+        {
+            double angle=(degrees+45)*Math.PI/180,lat=20*Math.PI/180;
+            return EarthCoasts.Coverage(new GlobeDirection(Math.Cos(lat)*Math.Sin(angle),Math.Sin(lat),-Math.Cos(lat)*Math.Cos(angle)));
+        }
+        Check(Coverage(15)>.95 && Coverage(-35)<.05,"Mirrored Earth coastlines");
         Check(Math.Abs(earth.OrbitPeriodSeconds-7200)<1 && Math.Abs(g.FindPlanet(9).OrbitPeriodSeconds*OrbitalMotion.ClockRate/86400-27.3)<.1,"Earth or Moon period");
         Check(earth.Terrain[6*earth.Width+8]==0 && earth.Terrain[5*earth.Width+10]==0,"HQ or farm on blocked ground");
         int water=Array.FindAll(earth.Terrain,Waterways.IsWater).Length;

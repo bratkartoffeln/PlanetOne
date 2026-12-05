@@ -162,7 +162,8 @@ namespace PlanetOne.Runtime
             ReleaseFlightImage();
             ClearSurfaceGlobe();
             if (hexMesh != null) Destroy(hexMesh);
-            if(saturnRingMesh!=null)Destroy(saturnRingMesh);if(saturnRingMaterial!=null)Destroy(saturnRingMaterial);
+            foreach(var ring in ringMeshes.Values)Destroy(ring);
+            foreach(var ring in ringMaterials.Values)Destroy(ring);
             foreach(var material in biomeMaterials.Values)Destroy(material);
             foreach(var mesh in beltDustMeshes)Destroy(mesh);if(beltDustMaterial!=null)Destroy(beltDustMaterial);
             foreach(var mesh in modelMeshes.Values)Destroy(mesh);
@@ -171,6 +172,7 @@ namespace PlanetOne.Runtime
             foreach(var portrait in objectPortraits.Values)Destroy(portrait);
             if(unknownOrbitMaterial!=null)Destroy(unknownOrbitMaterial);
             if(colonyFlare!=null)Destroy(colonyFlare);
+            if(colonySunMaterial!=null)Destroy(colonySunMaterial);
             if(starfieldMesh!=null)Destroy(starfieldMesh);if(starfieldMaterial!=null)Destroy(starfieldMaterial);
             if(atmosphereMaterial!=null)Destroy(atmosphereMaterial);if(coronaMaterial!=null)Destroy(coronaMaterial);
             foreach (var material in materials.Values) Destroy(material);
@@ -342,9 +344,20 @@ namespace PlanetOne.Runtime
                 if(orbit.sharedMaterial!=style)orbit.sharedMaterial=style;
                 SimPoint point=simulation.OrbitPositionAt(planet.Id,seconds);
                 planetViews[planet.Id].position = SpacePosition(point.X,point.Y);
-                planetViews[planet.Id].rotation=PlanetAxialRotation(planet,seconds);
-                var physical=planet.ParentId<0?planetViews[planet.Id].position:SkyPosition(simulation.PhysicalOrbitPositionKmAt(planet.Id,seconds));
+                var rotation=PlanetAxialRotation(planet,seconds);
+                var physical=SkyPosition(simulation.PhysicalOrbitPositionKmAt(planet.Id,seconds));
+                if(planet.ParentId>0 && planet.Solar!=null)
+                {
+                    var host=simulation.FindPlanet(planet.ParentId);
+                    var centre=SkyPosition(simulation.PhysicalOrbitPositionKmAt(host.Id,seconds));
+                    var plane=MoonSkyPlane(planet.Solar,host.Solar);
+                    physical=centre+plane*(physical-centre);
+                    rotation=plane*rotation;
+                }
+                planetViews[planet.Id].rotation=rotation;
                 skyPositions[planet.Id]=physical;
+                if(ringMaterials.TryGetValue(planet.SolarCatalogueId,out var rings))
+                    rings.SetVector("_LocalSun",planetViews[planet.Id].InverseTransformDirection((centralStar.position-physical).normalized));
                 celestialMaterials[planet.Id].SetVector("_SunDirection",centralStar.position-physical);
                 if (planet.ParentId > 0)
                 {
@@ -605,7 +618,7 @@ namespace PlanetOne.Runtime
             surfaceFill.enabled=openPlanetId!=0;
             if (openPlanetId == 0)
             {
-                sceneCamera.transform.position = spaceFocus+Quaternion.Euler(Mathf.Clamp(cameraPitch-15,25,70),cameraYaw,0)*new Vector3(0,0,-Mathf.Max(300,spaceZoom*3));
+                sceneCamera.transform.position = spaceFocus+SystemCameraRotation*new Vector3(0,0,-Mathf.Max(300,spaceZoom*3));
                 sceneCamera.transform.LookAt(spaceFocus);
                 sceneCamera.orthographicSize = spaceZoom;
             }

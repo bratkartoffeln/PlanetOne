@@ -427,9 +427,17 @@ namespace PlanetOne.Core
                 agent.Unit.Path.Clear();agent.Unit.PathDistance=0;
                 var unit=agent.Unit;
                 var assigned=new GridCell(unit.GoalX,unit.GoalY);
-                bool leftAssignedCell=HexGrid.FromWorld(traffic.StartX,traffic.StartY).Equals(assigned) &&
-                    GroundKnownCellFree(planet,unit,assigned.X,assigned.Y);
-                if(unit.Order==UnitOrder.Hold && (unit.InfantrySlot>0 || leftAssignedCell))unit.Order=UnitOrder.Move;
+                if(unit.Order==UnitOrder.Hold && HexGrid.FromWorld(traffic.StartX,traffic.StartY).Equals(assigned))
+                {
+                    bool standFree=GroundKnownCellFree(planet,unit,assigned.X,assigned.Y);
+                    // A formation vehicle may already have yielded to a second vehicle crossing its saved stand.
+                    bool passingVehicle=!standFree && !FootSoldier(unit) && planet.Units.Exists(other=>
+                        other.OwnerId==unit.OwnerId && !other.Destroyed && other.Order==UnitOrder.Move &&
+                        other.Traffic!=null && other.Traffic.Yielding && HexGrid.CellAt(other.X,other.Y).Equals(assigned) &&
+                        (other.GoalX!=assigned.X || other.GoalY!=assigned.Y));
+                    if(standFree || passingVehicle)unit.Order=UnitOrder.Move;
+                }
+                if(unit.Order==UnitOrder.Hold && unit.InfantrySlot>0)unit.Order=UnitOrder.Move;
                 agent.Unit.Status="Setzt ursprünglichen Auftrag fort";
             }
             else

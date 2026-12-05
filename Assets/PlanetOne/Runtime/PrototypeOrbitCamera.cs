@@ -18,6 +18,7 @@ namespace PlanetOne.Runtime
             get{return openPlanetId==0?systemPitch:surfacePitch;}
             set{if(openPlanetId==0)systemPitch=value;else surfacePitch=value;}
         }
+        private Quaternion SystemCameraRotation {get{return Quaternion.Euler(Mathf.Clamp(systemPitch-15,25,70),systemYaw,0);}}
         private float WorldCameraYaw {get{return openPlanetId==0?systemYaw:surfaceYaw+HexHeadingOffset;}}
         private Vector3 spaceFocus;
         private Vector2 spacePanStart, spacePanLast;
