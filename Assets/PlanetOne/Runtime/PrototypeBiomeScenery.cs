@@ -21,7 +21,7 @@ namespace PlanetOne.Runtime
                 for(int x=0;x<p.Width;x++)
                 {
                     int i=y*p.Width+x,terrain=p.Terrain[i];
-                    if(terrain==4 || terrain==2 || terrain==3)continue;
+                    if(Waterways.IsWater(terrain) || terrain==2 || terrain==3)continue;
                     float roll=(float)random.NextDouble();
                     bool dense=terrain==1;
                     bool plants=p.Kind==PlanetKind.Temperate || p.Kind==PlanetKind.Ocean;
@@ -37,7 +37,7 @@ namespace PlanetOne.Runtime
                         float dist=dense?(float)random.NextDouble()*.38f:.37f;
                         float wx=x+(y&1)*.5f+Mathf.Cos(angle)*dist,wz=y*RowHeight+Mathf.Sin(angle)*dist;
                         var at=new Vector3(wx,ReliefHeight(wx,wz),wz);
-                        if(p.Kind==PlanetKind.Ocean && at.y<.10f)continue;
+                        if(Waterways.WetWorld(p.Kind) && at.y<.10f)continue;
                         var frame=ColonyModelFrame(at,Quaternion.identity,false,false);
                         float size=(dense?.64f:.16f)*(1+(float)random.NextDouble()*.65f);
                         batch.Place(frame*Matrix4x4.TRS(at,Quaternion.Euler(0,angle*Mathf.Rad2Deg,0),Vector3.one*size),new Vector2(wx,wz),roll);

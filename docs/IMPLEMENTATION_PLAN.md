@@ -160,12 +160,15 @@ Ein Auftrag nennt normalerweise ein Paket. Codex erledigt dessen notwendigen Umf
 
 ### P04 Gelände, Bau und lokale Wege
 
+- **Gewässer in 1.0.46.** Erdähnliche Welten erhalten Seen und Flüsse. Das Bauprogramm enthält Küstenwerft und Flussbrücke mit regulärer Belieferung und Rückbau. [TEST-061](ACCEPTANCE_TESTS.md#test-061--gewässer-werft-und-brückenverkehr)
+
 - **Status:** Technisch abgeschlossen in 1.0.1 nach T-006: Platzierung, Materialanlieferung, zwei priorisierte Bauplätze, Straßenabbau, Umleitung, Unterbrechung und Reparatur sowie Abbruch/Rückbau. Der zusätzliche physische Maustest bleibt separat offen. **Abhängigkeit:** P03 abgeschlossen.
 - **Module:** Oberfläche, Gebäude, Bauaufträge, Navigation, Eingabe.
 - **Umfang:** Eine überschaubare Kolonieregion mit bebaubaren und gesperrten Bereichen; Platzierungsvorschau, Bauzeit, Materialbedarf, Lager, Straßen und lokale Transportverbindungen. Zunächst lesbare Platzhaltergrafik verwenden.
 - **Erweiterung in 1.0.35:** Die Region umfasst beide Halbkugeln. Platzierung, Wegfindung, Logistik, Sensoren und Speichern verwenden die geschlossene Karte. Die Kolonie wächst schrittweise im Umkreis von fünf Waben um vorhandene Gebäude. [Abnahme TEST-052](ACCEPTANCE_TESTS.md#test-052--geschlossene-planetenkarte-und-kolonieausdehnung)
 - **Darstellung in 1.0.36.** Die Kamera fährt vom Koloniegelände bis zur ganzen Kugel zurück. Geländeauswahl, Gebäudeauswahl und Radarausschnitt folgen dabei der sichtbaren Oberfläche. [Abnahme TEST-053](ACCEPTANCE_TESTS.md#test-053--durchgehendes-kugelterrain-und-sensornebel)
 - **Darstellung und Bedienung in 1.0.37.** Bauvorschau, Koloniemodelle und Auswahl verwenden dieselbe lokale Ausrichtung. Im Gelände sind Wald, Eis, Fels, Schluchten und Inselküsten erkennbar. [Abnahme TEST-054](ACCEPTANCE_TESTS.md#test-054--modellform-biome-und-globusnavigation)
+- **Mondbahn und Größenverhältnis in 1.0.46.** Der Bahnumlauf von Khepri dauert viereinhalb Simulationsstunden. In beiden Blickrichtungen zwischen Mond und Mutterplanet folgen die Scheiben am Himmel demselben Maßstab. [Abnahme TEST-061](ACCEPTANCE_TESTS.md#test-061--gewässer-werft-und-brückenverkehr)
 - **Sonnenscheibe in 1.0.44.** Die Sonnenansicht vom Gelände folgt D-088. [Abnahme TEST-059](ACCEPTANCE_TESTS.md#test-059--erkundung-sonnenrichtung-und-mondphasen)
 - **Erkundung und Himmelskörper in 1.0.43 (P04/P06).** Dauerhaft kartiertes Gelände und aktuelle Sensorsicht sind getrennt. Der Koloniehimmel zeigt rotierende, vom Zentralstern beleuchtete Planeten und Monde an ihren aktuellen Bahnpositionen. [Abnahme TEST-059](ACCEPTANCE_TESTS.md#test-059--erkundung-sonnenrichtung-und-mondphasen)
 - **Globusnavigation und Nachtbeleuchtung in 1.0.42.** Der gegriffene Punkt folgt der Maus mit kurzer Trägheit. Der Nachlauf hängt von der Bewegung beim Loslassen ab. Der rotierende Systemhimmel bestimmt den lokalen Sonnenstand und die Nachtbeleuchtung. [Abnahme TEST-058](ACCEPTANCE_TESTS.md#test-058--drehimpuls-systemhimmel-und-nachtlicht)
@@ -186,6 +189,8 @@ Ein Auftrag nennt normalerweise ein Paket. Codex erledigt dessen notwendigen Umf
 ## M3 Bodengefechte und Tower Defense
 
 ### P06 Bewegliche Bodentruppen und Sicht
+
+- **Wasserfahrzeuge in 1.0.46.** Das Aufklärungsboot läuft aus der Küstenwerft aus und folgt Wasserwegen. Über einer Brückendurchfahrt kann sich gleichzeitig eine Bodeneinheit bewegen. Die Sichtregeln der Kolonie gelten auch für Boote.
 
 - **Status:** Abgeschlossen in 1.0.2. Reguläre Rekrutierung, sechs Bodenrollen, Bewegung, Sicht, Deckung, Angriff, Halten und Rückzug; Core-, Grafik- und echte Bediennachweise in [M3_NACHWEIS](M3_NACHWEIS.md). **Abhängigkeit:** P05 erfüllt.
 - **Module:** Bodennavigation, Auswahl, Befehle, Sicht, Kampf, Einheitenproduktion.

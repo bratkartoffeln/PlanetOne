@@ -8,7 +8,7 @@ namespace PlanetOne.Runtime
         // Each definition has its own silhouette. Shared materials and small details keep the colony coherent.
         private void BuildColonyModel(Transform root,BuildingKind kind)
         {
-            if(!IsFortification(kind))MakeHex("Fundament",root,new Vector3(0,.025f,0),new Vector3(.91f,.05f,.91f),Steel);
+            if(!IsFortification(kind) && kind!=BuildingKind.Bridge && kind!=BuildingKind.Shipyard)MakeHex("Fundament",root,new Vector3(0,.025f,0),new Vector3(.91f,.05f,.91f),Steel);
             if(kind==BuildingKind.VehicleFactory || kind==BuildingKind.Barracks || kind==BuildingKind.Workshop)
             {
                 root=ColonyGroup(root,"Hallenzufahrt",Vector3.zero);
@@ -16,6 +16,8 @@ namespace PlanetOne.Runtime
             }
             switch(kind)
             {
+                case BuildingKind.Shipyard:BuildCoastalYard(root);break;
+                case BuildingKind.Bridge:BuildRiverBridge(root);break;
                 case BuildingKind.Headquarters:ColonyHeadquarters(root);break;
                 case BuildingKind.Mine:ColonyMine(root,false);break;
                 case BuildingKind.CrystalMine:ColonyMine(root,true);break;

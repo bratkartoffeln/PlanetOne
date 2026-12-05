@@ -35,10 +35,17 @@ namespace PlanetOne.Runtime
             {
                 float t=i/(float)segments;Vector3 point=RoadBend(a,center,b,t);
                 Vector3 tangent=2*((1-t)*(center-a)+t*(b-center));if(tangent.sqrMagnitude<.00001f)tangent=b-a;
-                var side=Vector3.Cross(Vector3.up,tangent.normalized)*width;Vector3 left=point-side,right=point+side;
-                left.y=ReliefHeight(left.x,left.z)+clearance;right.y=ReliefHeight(right.x,right.z)+clearance;vertices.Add(left);vertices.Add(right);
-                if(i<segments){int n=first+i*2;indices.AddRange(new[]{n,n+2,n+1,n+1,n+2,n+3});}
+                AddRibbonSection(vertices,indices,point,tangent,width,clearance,first,i,segments);
             }
+        }
+        private void AddRibbonSection(List<Vector3> vertices,List<int> indices,Vector3 point,Vector3 tangent,
+            float width,float clearance,int first,int index,int segments)
+        {
+            var side=Vector3.Cross(Vector3.up,tangent.normalized)*width;
+            Vector3 left=point-side,right=point+side;
+            left.y=ReliefHeight(left.x,left.z)+clearance;right.y=ReliefHeight(right.x,right.z)+clearance;
+            vertices.Add(left);vertices.Add(right);
+            if(index<segments){int n=first+index*2;indices.AddRange(new[]{n,n+2,n+1,n+1,n+2,n+3});}
         }
         private Transform BuildPreviewRoadMesh(int x,int y){return BuildCurvedRoad(x,y,simulation.FindPlanet(openPlanetId));}
         private void SetServicePoints(Transform building,ColonyActivity activity)
@@ -165,7 +172,7 @@ namespace PlanetOne.Runtime
                 size.DisplayOffset=center-basePosition;
                 if(size.DisplayOffset.sqrMagnitude>.00000001f)
                     view.position=new Vector3(center.x,ReliefHeight(center.x,center.y)+(AtmosphereSurface?.55f:.055f),center.y);
-                if(!AtmosphereSurface)SeatOnTerrain(view,false);
+                if(!AtmosphereSurface){SeatOnTerrain(view,false);LiftToBridgeDeck(view);}
                 drawnCouriers.Add(new CourierFootprint{Center=center,Heading=heading,Radius=size.VisualRadius});
             }
         }

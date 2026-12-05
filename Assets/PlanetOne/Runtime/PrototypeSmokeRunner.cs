@@ -42,7 +42,8 @@ namespace PlanetOne.Runtime
             catch (Exception exception) { setupFailure = exception; }
             if (setupFailure != null) { Complete(false, setupFailure); yield break; }
 
-            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-performanceOnly")>=0 ? RunPerformanceChecks() :
+            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-waterOnly")>=0 ? RunWaterChecks() :
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-performanceOnly")>=0 ? RunPerformanceChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-balanceOnly")>=0 ? RunBalanceChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-flightOnly")>=0?RunFlightVisibilityChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-campaignOnly")>=0?RunCampaignChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-cargoRocketOnly")>=0?RunCargoRocketChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
             while (true)

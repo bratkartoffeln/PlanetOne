@@ -73,6 +73,7 @@ namespace PlanetOne.Runtime
         }
         // Nested rings share vertices inside each cell. At a chart cut the two
         // sides retain their texture coordinates and meet at the same 3D edge.
+        private static bool ArrayHasWater(PlanetState p){return System.Array.Exists(p.Terrain,Waterways.IsWater);}
         private IEnumerator BuildPlanetTerrain(PlanetState p)
         {
             int cells=p.Width*p.Height;
@@ -80,7 +81,7 @@ namespace PlanetOne.Runtime
             var positions=new Vector3[cells*VerticesPerTerrainCell];
             var chart=new Vector4[positions.Length];
             var triangles=new int[cells*TrianglesPerTerrainCell*3];
-            bool ocean=p.Kind==PlanetKind.Ocean,gas=PlanetEnvironment.Airborne(p);
+            bool ocean=p.Kind==PlanetKind.Ocean || p.Kind==PlanetKind.Temperate && ArrayHasWater(p),gas=PlanetEnvironment.Airborne(p);
             var layer=ocean || gas?new Vector3[positions.Length]:null;
             var layerChart=layer==null?null:new Vector4[positions.Length];
             var owners=new int[positions.Length];
@@ -124,7 +125,7 @@ namespace PlanetOne.Runtime
                         // A loaded colony keeps its saved coast. Spread any adjustment to
                         // the surrounding mesh through the same shared vertices as the relief.
                         float baseHeight=heights[first];
-                        float correction=p.Terrain[cell]==4?Mathf.Min(0,-.15f-baseHeight):Mathf.Max(0,.15f-baseHeight);
+                        float correction=Waterways.IsWater(p.Terrain[cell])?Mathf.Min(0,(p.Kind==PlanetKind.Temperate?-.85f:-.15f)-baseHeight):Mathf.Max(0,.15f-baseHeight);
                         coastOffsets[owner]+=correction;coastCounts[owner]++;
                     }
                 }

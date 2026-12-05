@@ -56,6 +56,13 @@ namespace PlanetOne.Runtime
             Require(Vector3.Distance(physicalDoor,physicalTruck)<.42f &&
                 Vector2.Distance(new Vector2(stop.x,stop.z),new Vector2((float)bay.X,(float)bay.Y))<.001f,
                 "Freight stops within unloading reach of the actual model hatch");
+            var access=controller.TrailMeshAt(p,site.X,site.Y);
+            Require(access!=null,"Completed delivery leaves a trail inside the building hex");
+            var trace=access.uv2;
+            var end=(trace[0]+trace[1])*.5f;
+            var endImage=PlanetGrid.SurfaceImage(p.Width,p.Height,bay,new SimPoint(end.x,end.y),out _);
+            Require(System.Math.Abs(endImage.X-bay.X)+System.Math.Abs(endImage.Y-bay.Y)<.001,
+                "The worn approach ends at the truck's actual unloading threshold");
             var crate=unloading.Find("Ladebehälter");var bed=crate.localPosition;
             AdvanceSeconds(Definitions.TransferSeconds*.5);yield return null;
             Require(unloading.gameObject.activeInHierarchy && crate.gameObject.activeInHierarchy && (crate.localPosition-bed).magnitude>.12f,

@@ -22,7 +22,7 @@ namespace PlanetOne.Core
             if(target==null&&PlanetEnvironment.BlocksGround(p.Terrain[y*p.Width+x])){error="Der Zielbauplatz ist nicht frei.";return null;}
             int start=source.Y*p.Width+source.X,finish=y*p.Width+x;
             var previous=new int[p.Roads.Length];for(int i=0;i<previous.Length;i++)previous[i]=-1;
-            var occupied=new HashSet<int>();foreach(var b in p.Buildings)if(!b.Destroyed)occupied.Add(b.Y*p.Width+b.X);
+            var occupied=new HashSet<int>();var bridges=new HashSet<int>();foreach(var b in p.Buildings)if(!b.Destroyed){if(Waterways.OpenBridge(b))bridges.Add(b.Y*p.Width+b.X);else occupied.Add(b.Y*p.Width+b.X);}
             var queue=new Queue<int>();queue.Enqueue(start);previous[start]=start;
             while(queue.Count>0&&previous[finish]<0)
             {
@@ -31,7 +31,7 @@ namespace PlanetOne.Core
                 {
                     var cell=PlanetGrid.Neighbor(p,at%p.Width,at/p.Width,d);if(!Inside(p,cell.X,cell.Y))continue;
                     int next=cell.Y*p.Width+cell.X;
-                    if(previous[next]>=0||next!=finish&&(p.Terrain[next]!=0||occupied.Contains(next)))continue;
+                    if(previous[next]>=0||next!=finish&&((p.Terrain[next]!=0&&!bridges.Contains(next))||occupied.Contains(next)) || (bridges.Contains(at)||bridges.Contains(next))&&!GateEdgeOpen(p,new GridCell(at%p.Width,at/p.Width),cell))continue;
                     previous[next]=at;queue.Enqueue(next);
                 }
             }

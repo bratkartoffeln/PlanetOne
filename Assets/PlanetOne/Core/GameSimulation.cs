@@ -56,11 +56,12 @@ namespace PlanetOne.Core
             var geography=new PlanetGeography(p,state.Seed);
             for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
                 p.Terrain[y*p.Width+x]=geography.Terrain(PlanetGeography.Direction(p,x+(y&1)*.5,y));
+            Waterways.Generate(p,state.Seed);
             if(!PlanetEnvironment.Airborne(p) && p.Terrain[2*p.Width+12]==0)p.Terrain[2*p.Width+12]=1;
             foreach (var cell in new[] { new GridCell(4, 4), new GridCell(13, 9), new GridCell(3, 10) })
             {
                 int index = cell.Y * p.Width + cell.X;
-                if(p.Terrain[index]==4 || PlanetEnvironment.Airborne(p))continue;
+                if(Waterways.IsWater(p.Terrain[index]) || PlanetEnvironment.Airborne(p))continue;
                 p.Terrain[index] = 2;
                 p.OreRemaining[index] = 1800 + (int)((uint)(state.Seed + id * 191 + index) % 401);
             }
@@ -244,12 +245,20 @@ namespace PlanetOne.Core
         {
             PlanetState p = FindPlanet(planetId);
             if (!State.Factions.Exists(f => f.Id == factionId)) return "Unbekannte Fraktion.";
-            string error = ValidateCell(p, x, y, factionId);
+            string error = ValidateCell(p, x, y, factionId, kind==BuildingKind.Bridge);
             if (error != null) return error;
             if (!Enum.IsDefined(typeof(BuildingKind), kind) || kind == BuildingKind.Headquarters)
                 return "Dieser Gebäudetyp kann hier nicht gebaut werden.";
             if(!PlanetEnvironment.AllowsBuilding(p.Kind,kind))
+            {
+                if(kind==BuildingKind.Shipyard || kind==BuildingKind.Bridge)
+                    return "Diese Infrastruktur benötigt eine Welt mit flüssigem Oberflächenwasser.";
                 return kind==BuildingKind.GasExtractor ? "Gasförderer benötigen einen Gasriesen." : "Gasstationen besitzen keinen festen Boden für Minen, Mauern oder Straßentore. Metall und Erz per Raumfracht importieren.";
+            }
+            if(kind==BuildingKind.Bridge && Waterways.BridgeAxis(p,x,y)<0)
+                return "Die Brücke braucht einen schmalen Fluss mit zwei gegenüberliegenden befahrbaren Ufern.";
+            if(kind==BuildingKind.Shipyard && Waterways.ShoreDirection(p,x,y)<0)
+                return "Die Küstenwerft benötigt einen Landbauplatz direkt am Wasser.";
             string technologyError = BuildingTechnologyError(kind, factionId);
             if (technologyError != null) return technologyError;
             int index = y * p.Width + x;
@@ -277,7 +286,7 @@ namespace PlanetOne.Core
             return shortages.Count == 0 ? null : "Am Bauplatz fehlen: " + string.Join(", ",shortages);
         }
 
-        private static string ValidateCell(PlanetState p, int x, int y, int factionId)
+        private static string ValidateCell(PlanetState p, int x, int y, int factionId, bool bridge=false)
         {
             if (p == null) return "Unbekannter Planet.";
             if (p.OwnerId == 0 || p.OwnerId != factionId) return "Keine eigene Kolonie an diesem Ort.";
@@ -289,7 +298,7 @@ namespace PlanetOne.Core
                 if (p.Kind==PlanetKind.Temperate) return "Dichter Bewuchs oder Fels versperrt den Bauplatz.";
                 return "Fels ist nicht bebaubar.";
             }
-            if (p.Terrain[y * p.Width + x] == 4) return "Offenes Wasser ist nicht bebaubar. Einen Inselbauplatz wählen.";
+            if (Waterways.IsWater(p.Terrain[y*p.Width+x]) && !bridge) return "Hier ist Wasser. Einen Bauplatz am Ufer wählen.";
             if (p.Buildings.Exists(b => b.X == x && b.Y == y)) return "Die Baufläche ist bereits belegt.";
             return null;
         }

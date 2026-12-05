@@ -4,7 +4,7 @@ using System.Runtime.Serialization;
 
 namespace PlanetOne.Core
 {
-    public enum UnitKind { Infantry, AntiTank, Tank, Artillery, Engineer, AntiAir, MobileWorkshop }
+    public enum UnitKind { Infantry, AntiTank, Tank, Artillery, Engineer, AntiAir, MobileWorkshop, SurveyBoat }
     public enum UnitOrder { Hold, Move, Attack, Retreat, Bombard, Resupply, Repair, WorkshopService }
     public enum TargetLayer { Ground, LandingTransition, Space }
 
@@ -119,7 +119,8 @@ namespace PlanetOne.Core
             new UnitDefinition("Mobile Artillerie", 10, 4, 2, 2, 9, 75, 1.1, 9, 3.5, 38, 8, 2.5, true),
             new UnitDefinition("Pionier und Versorgung", 6, 3, 2, 1, 6, 85, 1.8, 2, 5, 3, 8, 1.5),
             new UnitDefinition("Mobile Flugabwehr", 8, 3, 2, 1, 7, 90, 1.6, 6, 7, 25, 16, 1.2, false, true),
-            new UnitDefinition("Mobile Werkstatt", 10, 8, 2, 2, 9, 130, 1.45, 0, 5, 0, 0, 1)
+            new UnitDefinition("Mobile Werkstatt", 10, 8, 2, 2, 9, 130, 1.45, 0, 5, 0, 0, 1),
+            new UnitDefinition("Aufklärungsboot", 9, 3, 2, 1, 7, 85, 2.3, 0, 8, 0, 0, 1)
         };
         public static UnitDefinition Get(UnitKind kind)
         {
@@ -129,7 +130,9 @@ namespace PlanetOne.Core
         public static bool IsTower(BuildingKind kind)
         { return kind >= BuildingKind.GunTower && kind <= BuildingKind.ArtilleryTower; }
         public static BuildingKind Producer(UnitKind kind)
-        { return kind == UnitKind.Infantry || kind == UnitKind.AntiTank ? BuildingKind.Barracks : BuildingKind.VehicleFactory; }
+        { return kind==UnitKind.SurveyBoat ? BuildingKind.Shipyard : kind == UnitKind.Infantry || kind == UnitKind.AntiTank ? BuildingKind.Barracks : BuildingKind.VehicleFactory; }
+        public static bool RecruitsUnits(BuildingKind kind)
+        {return kind==BuildingKind.Barracks || kind==BuildingKind.VehicleFactory || kind==BuildingKind.Shipyard;}
         public static bool CanRepair(UnitKind kind)
         { return kind == UnitKind.Engineer || kind == UnitKind.MobileWorkshop; }
         public static int DamageStage(double health, double maximum)

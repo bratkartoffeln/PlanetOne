@@ -56,8 +56,12 @@ namespace PlanetOne.Core
 
         public bool CanTraverse(PlanetState p, int faction, UnitKind kind, int x, int y, long unitId=0)
         {
-            if (!Inside(p, x, y) || PlanetEnvironment.BlocksGround(p.Terrain[y * p.Width + x]) || LandingBlocksGround(p,x,y)) return false;
+            if (!Inside(p,x,y) || LandingBlocksGround(p,x,y))return false;
+            int terrain=p.Terrain[y*p.Width+x];
+            if(kind==UnitKind.SurveyBoat)return Waterways.IsWater(terrain);
+            if(terrain==1)return false;
             var building = p.Buildings.Find(b => b.X == x && b.Y == y && !b.Destroyed);
+            if(Waterways.IsWater(terrain))return Waterways.OpenBridge(building);
             if (building == null) return true;
             if (building.Kind == BuildingKind.Gate && building.Built && !building.Deconstructing)
                 return faction == BuildingOwner(p,building) || State.Evacuations.Exists(e=>e.Guest==faction&&e.PlanetId==p.Id&&e.UntilTick>State.Tick&&e.Units.Contains(unitId)) || (!AtWar(faction, BuildingOwner(p,building)) && (HasAccess(faction,BuildingOwner(p,building),p.Id,AccessRight.MilitaryTransit) || p.GatePermissions.Exists(g => g.GateId == building.Id && g.FactionId == faction)));
@@ -73,7 +77,7 @@ namespace PlanetOne.Core
             var claimed = new HashSet<int>();
             foreach (var other in planet.Units)
             {
-                if (other.Id == unit.Id || other.Destroyed || other.OwnerId != unit.OwnerId || other.Layer != TargetLayer.Ground) continue;
+                if ((other.Kind==UnitKind.SurveyBoat)!=(unit.Kind==UnitKind.SurveyBoat) || other.Id == unit.Id || other.Destroyed || other.OwnerId != unit.OwnerId || other.Layer != TargetLayer.Ground) continue;
                 if (other.Order == UnitOrder.Move)
                     claimed.Add(other.GoalY * planet.Width + other.GoalX);
             }
@@ -98,7 +102,7 @@ namespace PlanetOne.Core
                 for (int d=0; d<6; d++)
                 {
                     var next = PlanetGrid.Neighbor(planet,cell.X,cell.Y,d);
-                    if (Inside(planet,next.X,next.Y) && GateEdgeOpen(planet,cell,next) && seen.Add(next.Y * planet.Width + next.X) &&
+                    if (Inside(planet,next.X,next.Y) && GateEdgeOpen(planet,cell,next,unit.Kind==UnitKind.SurveyBoat) && seen.Add(next.Y * planet.Width + next.X) &&
                         CanTraverse(planet,unit.OwnerId,unit.Kind,next.X,next.Y,unit.Id)) queue.Enqueue(next);
                 }
             }
@@ -116,7 +120,7 @@ namespace PlanetOne.Core
                 (!Target(p,u.TargetId,out targetX,out targetY,out targetOwner,out targetLayer)||!CanSeeEntity(p,u.OwnerId,u.TargetId)))return null;
             var weapon=Definitions.Get(u.Kind);
             if(avoidTraffic&&!adjacent)foreach(var other in p.Units)
-                if(other.Id!=u.Id&&!other.Destroyed&&other.Layer==TargetLayer.Ground&&other.Order==UnitOrder.Hold&&(other.OwnerId==u.OwnerId||CanSeeEntity(p,u.OwnerId,other.Id))&&HexGrid.Distance(other.X,other.Y,x,y)<GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind))
+                if((other.Kind==UnitKind.SurveyBoat)==(u.Kind==UnitKind.SurveyBoat) && other.Id!=u.Id&&!other.Destroyed&&other.Layer==TargetLayer.Ground&&other.Order==UnitOrder.Hold&&(other.OwnerId==u.OwnerId||CanSeeEntity(p,u.OwnerId,other.Id))&&HexGrid.Distance(other.X,other.Y,x,y)<GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind))
                     arrivalRadius=Math.Max(arrivalRadius,(int)Math.Ceiling(GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind)));
 
             // Positions and visibility cannot change during this search. Snapshot them once.
@@ -125,7 +129,7 @@ namespace PlanetOne.Core
             if (avoidTraffic)
                 foreach (var agent in GroundAgents(p))
                 {
-                    if (agent.Id == u.Id) continue;
+                    if (agent.Id == u.Id || agent.Afloat!=(u.Kind==UnitKind.SurveyBoat)) continue;
                     var at = HexGrid.FromWorld(agent.Position.X,agent.Position.Y);
                     if (agent.Owner != u.OwnerId && !(agent.Unit != null ? CanSeeEntity(p,u.OwnerId,agent.Id) : IsCellVisible(p,u.OwnerId,at.X,at.Y))) continue;
                     occupied.Add(at.Y*p.Width+at.X);
@@ -143,7 +147,7 @@ namespace PlanetOne.Core
             bool Passable(int at,GridCell n,int direction)
             {
                 var from=new GridCell(at%p.Width,at/p.Width);
-                if(occupied.Contains(n.Y*p.Width+n.X) || !GateEdgeOpen(p,from,n) ||
+                if(occupied.Contains(n.Y*p.Width+n.X) || !GateEdgeOpen(p,from,n,u.Kind==UnitKind.SurveyBoat) ||
                     !CanTraverse(p,u.OwnerId,u.Kind,n.X,n.Y,u.Id))return false;
                 if(avoidTraffic)
                 {
@@ -295,6 +299,8 @@ namespace PlanetOne.Core
             }
             if (order != UnitOrder.Hold && !Inside(p, x, y))
             { Report(c, false, "InvalidPosition", "Ziel liegt außerhalb der Oberfläche."); return; }
+            if((order==UnitOrder.Move || order==UnitOrder.Retreat) && u.Kind==UnitKind.SurveyBoat && !Waterways.IsWater(p.Terrain[y*p.Width+x]))
+            { Report(c,false,"WaterRequired","Das Aufklärungsboot benötigt ein Ziel auf dem Wasser."); return; }
             if(u.Traffic!=null&&u.Traffic.Yielding){u.Traffic.Yielding=false;u.Traffic.YieldForId=0;u.Traffic.Progress=0;}
             bool holdStand=order==UnitOrder.Hold && u.InfantrySlot>0;
             if(!holdStand)u.InfantrySlot=0;
@@ -375,9 +381,10 @@ namespace PlanetOne.Core
             if (b.RecruitProgress + 0.000001 < d.Seconds) return;
 
             // The east-facing gate serves the three cells in front of the apron.
-            foreach (int direction in DepartureDirections)
+            bool boat=kind==UnitKind.SurveyBoat;
+            foreach (int direction in boat?LaunchDirections:DepartureDirections)
             {
-                var neighbor = HallApproach(p,b,direction); int x = neighbor.X, y = neighbor.Y;
+                var neighbor = boat?PlanetGrid.Neighbor(p,b.X,b.Y,direction):HallApproach(p,b,direction); int x = neighbor.X, y = neighbor.Y;
                 if (!GroundCellAvailable(p,p.OwnerId,kind,x,y)) continue;
                 int spareParts = kind == UnitKind.MobileWorkshop ? Definitions.WorkshopStarterParts : 0;
                 p.ConsumedTotals[(int)ResourceKind.Parts] -= spareParts;
@@ -390,6 +397,7 @@ namespace PlanetOne.Core
             b.Status = "Ausgang durch Einheiten oder Gebäude blockiert";
         }
 
+        private static readonly int[] LaunchDirections={0,1,2,3,4,5};
         private static readonly int[] DepartureDirections = { 0, 1, 5 };
 
         private static GridCell HallApproach(PlanetState p,BuildingState hall,int direction)
@@ -593,7 +601,7 @@ namespace PlanetOne.Core
                 { if (u.Order == UnitOrder.Move || u.Order == UnitOrder.Retreat) u.Order = UnitOrder.Hold; u.Status = "Ziel erreicht"; return; }
             }
             int index = Math.Min((int)u.PathDistance, u.Path.Count - 2); var next = u.Path[index + 1];
-            if (!CanTraverse(p, u.OwnerId, u.Kind, next.X, next.Y,u.Id) || !u.DirectPath && !GateEdgeOpen(p,u.Path[index],next))
+            if (!CanTraverse(p, u.OwnerId, u.Kind, next.X, next.Y,u.Id) || !u.DirectPath && !GateEdgeOpen(p,u.Path[index],next,u.Kind==UnitKind.SurveyBoat))
             { if (u.DirectPath || u.PathDistance == index) { u.RecenterToCell=u.DirectPath;u.Path.Clear(); u.PathDistance = 0; } u.Status = "Weg blockiert"; return; }
             double speed = Definitions.GroundSpeed(u);
             if(u.DirectPath)

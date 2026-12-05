@@ -27,6 +27,12 @@ namespace PlanetOne.Runtime
         {
             Vector3 at=SurfacePosition(x,0,y);
             root.localPosition=at;
+            if(kind==BuildingKind.Bridge || kind==BuildingKind.Shipyard)
+            {
+                int d=kind==BuildingKind.Bridge?Waterways.BridgeAxis(surfacePlanet,x,y):Waterways.ShoreDirection(surfacePlanet,x,y);
+                root.localRotation=Quaternion.Euler(0,90-60*Mathf.Max(0,d),0);
+                if(kind==BuildingKind.Bridge)return;
+            }
             if(IsFortification(kind) || AtmosphereSurface)return;
             var frame=ColonyModelFrame(at,Quaternion.identity,false,false);
             Vector3 up=frame.MultiplyVector(Vector3.up),radial=GlobeNormal(surfacePlanet,at.x,at.z/RowHeight);

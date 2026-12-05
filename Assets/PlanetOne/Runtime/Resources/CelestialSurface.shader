@@ -30,7 +30,10 @@ Shader "PlanetOne/CelestialSurface" {
  float3 land=samplePlanet(uv);
  float light=dot(n,normalize(_SunDirection.xyz));
  if(_ColonySkyBody>.5){
-   float3 lit=land*(.032+1.35*saturate(light));
+   // Soft reflected skylight reveals surface detail on the night hemisphere.
+   float facing=saturate(dot(n,normalize(_WorldSpaceCameraPos-i.world)));
+   float3 reflected=(.035+.10*land)*float3(.72,.86,1)*(.72+.28*facing);
+   float3 lit=reflected + land*1.35*saturate(light);
    return fixed4(lerp(lit,float3(.068,.13,.21),.30*_SkyDaylight),1);
  }
  float day=smoothstep(-0.18,0.7,light);

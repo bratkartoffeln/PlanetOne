@@ -58,6 +58,7 @@ internal static class CoreTests
         OrbitTests.Register(Run);
         JumpConnectionTests.Register(Run);
         PlanetEnvironmentTests.Register(Run);
+        WaterwayTests.Register(Run);
         AsteroidTests.Register(Run);
         SnapshotStoreTests.Register(Run);
         SaveSlotTests.Register(Run);

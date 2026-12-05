@@ -467,7 +467,6 @@ namespace PlanetOne.Runtime
         {
             PlanetState planet = simulation.FindPlanet(openPlanetId);
             RefreshSurfaceSight(planet);
-            UpdateGroundTrails(planet);
             obsoleteBuildings.Clear();
             foreach (long id in buildingViews.Keys) obsoleteBuildings.Add(id);
             foreach (BuildingState building in planet.Buildings)
@@ -500,6 +499,7 @@ namespace PlanetOne.Runtime
                 buildingViews.Remove(id);
                 if (selectedBuildingId == id) selectedBuildingId = 0;
             }
+            UpdateGroundTrails(planet);
             visibleCouriers.Clear();
             obsoleteShipments.Clear();
             foreach (long id in shipmentViews.Keys) obsoleteShipments.Add(id);
@@ -553,6 +553,7 @@ namespace PlanetOne.Runtime
             else
             {
                 PopulateBuildingModel(root,building.Kind);
+                if(building.Kind==BuildingKind.Bridge)FitBridgeBanks(root,building.X,building.Y);
                 if(building.X==simulation.FindPlanet(openPlanetId).Width-1 && root.Find("Hallenzufahrt") is Transform entrance)
                     entrance.localRotation=Quaternion.Euler(0,-90,0);
                 if(Definitions.IsTower(building.Kind))
@@ -568,7 +569,7 @@ namespace PlanetOne.Runtime
             activity.Flag=root.GetComponentInChildren<ColonyFlag>();
             activity.FreightDoor=Array.Find(activity.Doors,d=>d.name=="Motorgitter") ??
                 Array.Find(activity.Doors,d=>d.name=="Hallentor");
-            var lantern=building.Kind!=BuildingKind.Wall?BuildCourtyardLamp(root):null;
+            var lantern=building.Kind!=BuildingKind.Wall && building.Kind!=BuildingKind.Bridge?BuildCourtyardLamp(root):null;
             AttachConstructionVisual(root,building,activity.FreightDoor);
             BindColonyModel(root);
             if(lantern!=null)root.gameObject.AddComponent<ColonyNightLamp>().Initialize(this,lantern,building,false);
@@ -580,7 +581,7 @@ namespace PlanetOne.Runtime
         {
             BuildDetailedModel(root,kind);
             if(!IsFortification(kind) && kind!=BuildingKind.Workshop && kind!=BuildingKind.Warehouse &&
-                kind!=BuildingKind.Spaceport && kind!=BuildingKind.VehicleFactory)
+                kind!=BuildingKind.Spaceport && kind!=BuildingKind.VehicleFactory && kind!=BuildingKind.Bridge && kind!=BuildingKind.Shipyard)
             {
                 // A service hatch on the apron also serves freestanding plants and towers.
                 var hatch=ColonyGroup(root,"Versorgungsschleuse",new Vector3(0,.10f,-.32f));
@@ -819,7 +820,7 @@ namespace PlanetOne.Runtime
         {
             if(GameSimulation.BuildingOwner(simulation.FindPlanet(building.PlanetId),building)!=PlayerFactionId)
             { GUILayout.Label(Definitions.Get(building.Kind).Name+" · fremde Anlage",headingStyle);GUILayout.Label("Mit Infanterie vor Ort sichern.",bodyStyle);return; }
-            bool factory=building.Built && !building.Deconstructing && (building.Kind==BuildingKind.VehicleFactory || building.Kind==BuildingKind.Barracks);
+            bool factory=building.Built && !building.Deconstructing && Definitions.RecruitsUnits(building.Kind);
             if(factory)DrawRecruitment(building);
             if(building.Built && !building.Deconstructing && building.Kind==BuildingKind.Spaceport)DrawPortProduction(building);
             DrawSupplyControls();
@@ -1063,7 +1064,7 @@ namespace PlanetOne.Runtime
                 showingSpacePanel=false;showingDiplomacy=false;showingMilitary=false;presentationSection=1;
                 selectedBuildingId = id;
                 if(GameSimulation.BuildingOwner(planet,building)==PlayerFactionId && building.Built && !building.Deconstructing &&
-                    (building.Kind==BuildingKind.VehicleFactory || building.Kind==BuildingKind.Barracks || building.Kind==BuildingKind.Spaceport))
+                    (Definitions.RecruitsUnits(building.Kind) || building.Kind==BuildingKind.Spaceport))
                 {panelOpen=true;contextOpen=false;UpdateCamera();}
                 showingDetails = true;
                 sidebarScroll = Vector2.zero;

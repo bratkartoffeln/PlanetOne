@@ -23,6 +23,7 @@ namespace PlanetOne.Core
             public UnitState Unit;public ShipmentState Shipment;
             public long Id {get{return Unit!=null?Unit.Id:Shipment.Id;}}
             public bool Cargo {get{return Shipment!=null;}}
+            public bool Afloat {get{return Unit!=null && Unit.Kind==UnitKind.SurveyBoat;}}
             public int Owner;public double Radius;public SimPoint Position;
             public GroundTrafficState Traffic
             {
@@ -30,7 +31,7 @@ namespace PlanetOne.Core
                 set{if(Unit!=null)Unit.Traffic=value;else Shipment.Traffic=value;}
             }
         }
-        private struct GroundSweep {public bool Cargo;public int Planet;public long Id;public double Radius;public SimPoint From,To;}
+        private struct GroundSweep {public bool Cargo,Afloat;public int Planet;public long Id;public double Radius;public SimPoint From,To;}
         private readonly List<GroundSweep> groundSweeps=new List<GroundSweep>();
         private long groundSweepTick=-1;
         public static double GroundUnitRadius(UnitKind kind)
@@ -176,7 +177,7 @@ namespace PlanetOne.Core
         }
         private static bool BlocksGroundSegment(PlanetState planet,GroundAgent mover,SimPoint destination,GroundAgent other)
         {
-            if (mover.Cargo && other.Cargo) return false;
+            if (mover.Afloat!=other.Afloat || mover.Cargo && other.Cargo) return false;
             var occupied=PlanetGrid.SurfaceImage(planet.Width,planet.Height,mover.Position,other.Position,out _);
             double distance=GroundPointSegmentDistance(occupied,mover.Position,destination);
             if (distance < mover.Radius+other.Radius-GroundTrafficTolerance) return true;
@@ -222,7 +223,7 @@ namespace PlanetOne.Core
             // Give a committed cooperative maneuver its complete remaining corridor. Without this,
             // another actor can enter halfway through and two individually safe maneuvers deadlock.
             foreach(var other in GroundAgents(planet))
-                if(!(mover.Cargo&&other.Cargo)&&other.Id!=mover.Id&&other.Traffic!=null&&other.Traffic.Yielding&&other.Traffic.Progress<1)
+                if(mover.Afloat==other.Afloat && !(mover.Cargo&&other.Cargo)&&other.Id!=mover.Id&&other.Traffic!=null&&other.Traffic.Yielding&&other.Traffic.Progress<1)
                 {
                     var position=PlanetGrid.SurfaceImage(planet.Width,planet.Height,mover.Position,other.Position,out _);
                     var finish=PlanetGrid.SurfaceImage(planet.Width,planet.Height,position,HexGrid.ToWorld(other.Traffic.GoalX,other.Traffic.GoalY),out _);
@@ -244,7 +245,7 @@ namespace PlanetOne.Core
                 }
             foreach(var sweep in groundSweeps)
             {
-                if(mover.Cargo&&sweep.Cargo || sweep.Planet!=planet.Id || sweep.Id==mover.Id)continue;
+                if(mover.Afloat!=sweep.Afloat || mover.Cargo&&sweep.Cargo || sweep.Planet!=planet.Id || sweep.Id==mover.Id)continue;
                 var a=PlanetGrid.SurfaceImage(planet.Width,planet.Height,mover.Position,sweep.From,out _);
                 var b=PlanetGrid.SurfaceImage(planet.Width,planet.Height,a,sweep.To,out _);
                 if(GroundSegmentDistance(mover.Position,destination,a,b)<mover.Radius+sweep.Radius-GroundTrafficTolerance)return false;
@@ -252,7 +253,7 @@ namespace PlanetOne.Core
             return true;
         }
         private void RecordGroundMove(PlanetState planet,GroundAgent mover,SimPoint destination)
-        {PrepareGroundSweeps();groundSweeps.Add(new GroundSweep{Cargo=mover.Cargo,Planet=planet.Id,Id=mover.Id,Radius=mover.Radius,From=mover.Position,To=destination});if(mover.Traffic!=null)mover.Traffic.WaitTicks=0;}
+        {PrepareGroundSweeps();groundSweeps.Add(new GroundSweep{Cargo=mover.Cargo,Afloat=mover.Afloat,Planet=planet.Id,Id=mover.Id,Radius=mover.Radius,From=mover.Position,To=destination});if(mover.Traffic!=null)mover.Traffic.WaitTicks=0;}
         public bool GroundCellAvailable(PlanetState planet,int faction,UnitKind kind,int x,int y,long except=0)
         {
             if(!CanTraverse(planet,faction,kind,x,y,except))return false;
@@ -266,7 +267,7 @@ namespace PlanetOne.Core
             // a vehicle already at that entrance from backing fully inside to clear the way.
             if(mover.Shipment!=null&&planet.Buildings.Exists(b=>b.Built&&(b.Id==mover.Shipment.SourceId||b.Id==mover.Shipment.TargetId)&&Distance(target.X,target.Y,HexGrid.ToWorld(b.X,b.Y).X,HexGrid.ToWorld(b.X,b.Y).Y)<GroundTrafficTolerance))return true;
             foreach(var other in GroundAgents(planet))
-                if(!(mover.Cargo&&other.Cargo)&&other.Id!=mover.Id&&other.Traffic!=null&&other.Traffic.Yielding)
+                if(mover.Afloat==other.Afloat && !(mover.Cargo&&other.Cargo)&&other.Id!=mover.Id&&other.Traffic!=null&&other.Traffic.Yielding)
                 {var goal=HexGrid.ToWorld(other.Traffic.GoalX,other.Traffic.GoalY);if(Distance(target.X,target.Y,goal.X,goal.Y)<mover.Radius+other.Radius-GroundTrafficTolerance)return false;}
             return true;
         }
@@ -275,7 +276,7 @@ namespace PlanetOne.Core
             var probe=UnitAgent(unit);probe.Position=HexGrid.ToWorld(x,y);
             foreach(var other in GroundAgents(planet))
             {
-                if(other.Id==unit.Id)continue;
+                if(other.Id==unit.Id || other.Afloat!=probe.Afloat)continue;
                 if(other.Owner!=unit.OwnerId && (other.Unit!=null?!CanSeeEntity(planet,unit.OwnerId,other.Id):!IsCellVisible(planet,unit.OwnerId,HexGrid.FromWorld(other.Position.X,other.Position.Y).X,HexGrid.FromWorld(other.Position.X,other.Position.Y).Y)))continue;
                 var occupied=HexGrid.FromWorld(other.Position.X,other.Position.Y);
                 if(occupied.X==x&&occupied.Y==y)return false;
@@ -291,7 +292,7 @@ namespace PlanetOne.Core
         {
             if(agent.Unit!=null)return CanTraverse(planet,agent.Owner,agent.Unit.Kind,x,y,agent.Id);
             bool rejoining=agent.Traffic!=null&&agent.Traffic.Yielding&&agent.Traffic.YieldForId==agent.Id;
-            return Inside(planet,x,y)&&!PlanetEnvironment.BlocksGround(planet.Terrain[y*planet.Width+x])&&!planet.Buildings.Exists(b=>!b.Destroyed&&b.X==x&&b.Y==y&&!((b.Built||rejoining)&&(b.Id==agent.Shipment.SourceId||b.Id==agent.Shipment.TargetId||b.Id==agent.Shipment.HomeId)))&&!LandingBlocksGround(planet,x,y);
+            return (CargoCellOpen(planet,x,y) || Inside(planet,x,y)&&!PlanetEnvironment.BlocksGround(planet.Terrain[y*planet.Width+x])&&!planet.Buildings.Exists(b=>!b.Destroyed&&b.X==x&&b.Y==y&&!((b.Built||rejoining)&&(b.Id==agent.Shipment.SourceId||b.Id==agent.Shipment.TargetId||b.Id==agent.Shipment.HomeId))))&&!LandingBlocksGround(planet,x,y);
         }
         private bool CourierYieldReachable(PlanetState planet,GroundAgent agent,GridCell cell)
         {
@@ -306,7 +307,7 @@ namespace PlanetOne.Core
             int samples=Math.Max(1,(int)Math.Ceiling(Distance(agent.Position.X,agent.Position.Y,local.X,local.Y)/.15));
             var start=HexGrid.FromWorld(agent.Position.X,agent.Position.Y);
             for(int i=1;i<=samples;i++)
-            {var point=PlanetGrid.SurfaceLerp(planet,agent.Position,to,i/(double)samples);var cell=HexGrid.FromWorld(point.X,point.Y);if(cell.X==start.X&&cell.Y==start.Y)continue;if(!GateEdgeOpen(planet,start,cell) || !YieldCellLegal(planet,agent,cell.X,cell.Y))return false;start=cell;}
+            {var point=PlanetGrid.SurfaceLerp(planet,agent.Position,to,i/(double)samples);var cell=HexGrid.FromWorld(point.X,point.Y);if(cell.X==start.X&&cell.Y==start.Y)continue;if(!GateEdgeOpen(planet,start,cell,agent.Afloat) || !YieldCellLegal(planet,agent,cell.X,cell.Y))return false;start=cell;}
             return true;
         }
         private bool StartYield(PlanetState planet,GroundAgent requester,GroundAgent blocker,HashSet<long> visited,int depth)

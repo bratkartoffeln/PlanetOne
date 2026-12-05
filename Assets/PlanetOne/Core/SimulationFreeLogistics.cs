@@ -39,16 +39,18 @@ namespace PlanetOne.Core
             }
             return axis;
         }
-        public static bool GateEdgeOpen(PlanetState p,GridCell a,GridCell b)
+        public static bool GateEdgeOpen(PlanetState p,GridCell a,GridCell b,bool afloat=false)
         {
             if(a.X==b.X && a.Y==b.Y)return true;
             foreach(var gate in p.Buildings)
             {
-                if(gate.Kind!=BuildingKind.Gate || gate.Destroyed || !gate.Built || gate.Deconstructing)continue;
+                bool bridge=gate.Kind==BuildingKind.Bridge && !afloat;
+                if(gate.Destroyed || !bridge && (gate.Kind!=BuildingKind.Gate || !gate.Built || gate.Deconstructing))continue;
                 bool from=a.X==gate.X && a.Y==gate.Y;
                 if(!from && (b.X!=gate.X || b.Y!=gate.Y))continue;
                 var other=from?b:a;
-                int axis=GatePassage(FortificationMask(p,gate.X,gate.Y,BuildingOwner(p,gate)));
+                int axis=bridge?Waterways.BridgeAxis(p,gate.X,gate.Y):GatePassage(FortificationMask(p,gate.X,gate.Y,BuildingOwner(p,gate)));
+                if(axis<0)return false;
                 var first=PlanetGrid.Neighbor(p,gate.X,gate.Y,axis);var second=PlanetGrid.Neighbor(p,gate.X,gate.Y,axis+3);
                 if(!(first.X==other.X && first.Y==other.Y || second.X==other.X && second.Y==other.Y))return false;
             }
@@ -67,7 +69,7 @@ namespace PlanetOne.Core
             long hash=17;
             unchecked
             {
-                foreach(int terrain in p.Terrain)hash=hash*31+(PlanetEnvironment.BlocksGround(terrain)?1:0);
+                foreach(int terrain in p.Terrain)hash=hash*31+terrain;
                 foreach(var b in p.Buildings)if(!b.Destroyed)hash=hash*31+b.X*103+b.Y*13+(int)b.Kind+(b.Built?1024:0)+(b.Deconstructing?2048:0)+BuildingOwner(p,b)*8192;
             }
             var cache=cargoRoutes.GetValue(p,_=>new CargoRoutes());
@@ -76,11 +78,22 @@ namespace PlanetOne.Core
             foreach(var g in p.Buildings)if(g.Kind==BuildingKind.Gate && g.Built && !g.Destroyed && !g.Deconstructing)
                 cache.Passage[g.Y*p.Width+g.X]=1+GatePassage(FortificationMask(p,g.X,g.Y,BuildingOwner(p,g)));
             for(int i=0;i<p.Terrain.Length;i++)cache.Blocked[i]=PlanetEnvironment.BlocksGround(p.Terrain[i]);
-            foreach(var b in p.Buildings)if(!b.Destroyed&&!(b.Kind==BuildingKind.Gate&&b.Built&&!b.Deconstructing&&BuildingOwner(p,b)==p.OwnerId))cache.Blocked[b.Y*p.Width+b.X]=true;
+            foreach(var b in p.Buildings)
+            {
+                if(b.Destroyed)continue;
+                int index=b.Y*p.Width+b.X;
+                if(b.Kind==BuildingKind.Bridge)cache.Passage[index]=1;
+                cache.Blocked[index]=!Waterways.OpenBridge(b) && !(b.Kind==BuildingKind.Gate && b.Built && !b.Deconstructing && BuildingOwner(p,b)==p.OwnerId);
+            }
             return cache;
         }
         private static bool CargoCellOpen(PlanetState p,int x,int y)
-        {return Inside(p,x,y)&&!PlanetEnvironment.BlocksGround(p.Terrain[y*p.Width+x])&&!p.Buildings.Exists(b=>!b.Destroyed&&b.X==x&&b.Y==y&&!(b.Kind==BuildingKind.Gate&&b.Built&&!b.Deconstructing&&BuildingOwner(p,b)==p.OwnerId));}
+        {
+            if(!Inside(p,x,y))return false;
+            var b=p.Buildings.Find(v=>!v.Destroyed && v.X==x && v.Y==y);
+            return b==null ? !PlanetEnvironment.BlocksGround(p.Terrain[y*p.Width+x]) :
+                Waterways.OpenBridge(b) || b.Kind==BuildingKind.Gate && b.Built && !b.Deconstructing && BuildingOwner(p,b)==p.OwnerId;
+        }
         private static List<GridCell> FreeCargoPath(PlanetState p,BuildingState source,BuildingState target)
         {
             if(source==null||target==null||!Inside(p,source.X,source.Y)||!Inside(p,target.X,target.Y))return null;

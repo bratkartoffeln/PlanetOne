@@ -120,6 +120,7 @@ namespace PlanetOne.Runtime
 
         private void BuildVehicleModel(Transform root,UnitKind kind,Color faction,bool courier=false)
         {
+            if(!courier && kind==UnitKind.SurveyBoat){BuildSurveyBoat(root,faction);return;}
             if(AtmosphereSurface){BuildAirVehicle(root,kind,faction,courier);return;}
             if(!courier && (kind==UnitKind.Infantry || kind==UnitKind.AntiTank))
             {

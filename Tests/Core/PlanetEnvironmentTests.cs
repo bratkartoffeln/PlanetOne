@@ -191,7 +191,7 @@ internal static class PlanetEnvironmentTests
         var s=Founded(6);var p=s.FindPlanet(6);int i=Array.FindIndex(p.Terrain,t=>t==4);
         Check(!Cmd(s,CommandKind.PlaceRoad,6,i%p.Width,i/p.Width),"Road on water");
         Check(s.ValidatePlacement(6,BuildingKind.Warehouse,i%p.Width,i/p.Width)!=null,"Building on water");
-        foreach(UnitKind kind in Enum.GetValues(typeof(UnitKind)))Check(!s.CanTraverse(p,1,kind,i%p.Width,i/p.Width),"Ground unit crosses water");
+        foreach(UnitKind kind in Enum.GetValues(typeof(UnitKind)))Check(s.CanTraverse(p,1,kind,i%p.Width,i/p.Width)==(kind==UnitKind.SurveyBoat),"Only boats can navigate open water");
         Check(s.ValidatePlacement(6,BuildingKind.SolarPlant,10,5)==null,"Starting island cannot expand");
     }
     private static void InvalidGas()
@@ -209,7 +209,16 @@ internal static class PlanetEnvironmentTests
         using(var stream=new MemoryStream(Encoding.UTF8.GetBytes(json)))old=(GameState)new DataContractJsonSerializer(typeof(GameState)).ReadObject(stream);
         Check(old.Version==9,"Not a genuine V9 fixture");var migrated=SaveCodec.FromJson(json);
         Check(migrated.Version==SaveCodec.CurrentVersion && migrated.Planets[0].Kind==PlanetKind.Temperate,"No migration");
-        migrated.Asteroids=null;migrated.AsteroidBelts=null;migrated.Version=9;for(int i=0;i<old.Planets.Count;i++)migrated.Planets[i].Kind=old.Planets[i].Kind;
+        migrated.Asteroids=null;migrated.AsteroidBelts=null;migrated.Version=9;
+        for(int i=0;i<old.Planets.Count;i++)
+        {
+            var current=migrated.Planets[i];var prior=old.Planets[i];current.Kind=prior.Kind;
+            if(prior.ParentId<0)continue;
+            double seconds=old.Tick*Definitions.TickSeconds+old.Accumulator;
+            var a=OrbitalMotion.Position(prior,seconds);var b=OrbitalMotion.Position(current,seconds);
+            Check(Math.Abs(a.X-b.X)+Math.Abs(a.Y-b.Y)<1e-8,"Migration displaced the satellite");
+            current.OrbitPeriodSeconds=prior.OrbitPeriodSeconds;current.OrbitPhase=prior.OrbitPhase;
+        }
         foreach(var planet in migrated.Planets){Check(planet.Trails.Count==0,"Migration invented trail wear");planet.Trails=null;}
         Check(WithEmptyHydrogenSlots(Raw(old))==Raw(migrated),"Legacy world resized or existing state changed");
     }
