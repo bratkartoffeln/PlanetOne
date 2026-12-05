@@ -61,6 +61,39 @@ namespace PlanetOne.Runtime
                 Require(samples[1]>.01f,"Seam correction retains actual surface texture contrast: "+world.Kind);
             }
             controller.CancelPlanetFocus();
+            Require(controller.ClickWorldListEntry(first) && controller.ClickWorldListEntry(first) &&
+                controller.IsViewTransitioning,"Double-clicking a list row starts its terrain flight");
+            while(controller.IsViewTransitioning)yield return null;
+            Require(controller.OpenPlanetId==first,"List flight lands on the chosen surface");
+            var pixel=controller.SurfaceScreenPoint(10,6);
+            controller.PreviewConstructionAtCell(BuildingKind.Warehouse,10,6);
+            var field=controller.PickBuildSite(pixel);var firstSite=controller.PlacementSite;
+            Require(field.X>=0 && firstSite!=null && controller.HandleShortcut(KeyCode.R),"R rotates a snapped building preview");
+            var sameField=controller.PickBuildSite(pixel);var rotated=controller.PlacementSite;
+            Require(field.Equals(sameField) && firstSite.OffsetX==rotated.OffsetX && firstSite.OffsetZ==rotated.OffsetZ &&
+                rotated.Yaw==(firstSite.Yaw+60)%360 && controller.HandleShortcut(KeyCode.T),"Clockwise 60 degree rotation keeps the foundation on its field");
+            controller.PickBuildSite(pixel);
+            Require(controller.PlacementSite.Yaw==firstSite.Yaw,"T rotates the preview back by 60 degrees");
+            controller.EndConstructionPreview();
+            Require(controller.ClickWorldListEntry(second) && controller.ClickWorldListEntry(second),
+                "Another surface can be selected before the list closes");
+            float widest=0;
+            bool leftSource=false,centeredTarget=false;
+            deadline=Time.realtimeSinceStartup+30;
+            while(controller.IsViewTransitioning && Time.realtimeSinceStartup<deadline)
+            {
+                if(controller.OpenPlanetId==0)
+                {
+                    widest=Mathf.Max(widest,Camera.main.orthographicSize);
+                    leftSource|=Vector3.Distance(controller.SpaceFocus,controller.CelestialView(first).position)<.01f;
+                    centeredTarget|=Vector3.Distance(controller.SpaceFocus,controller.CelestialView(second).position)<.01f;
+                }
+                yield return null;
+            }
+            float radius=.5f*Mathf.Max(controller.CelestialView(first).localScale.x,controller.CelestialView(second).localScale.x);
+            Require(leftSource && centeredTarget && widest<=2*radius && controller.OpenPlanetId==second,
+                "Transfer centers both bodies, stays in close framing and lands on the requested surface");
+            controller.SetView(0);
         }
 
         // Render the true shader with the cut meridian facing the camera, not a CPU

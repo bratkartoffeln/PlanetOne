@@ -76,7 +76,7 @@ namespace PlanetOne.Core
                     var a = u.Path[i]; var b = u.Path[Math.Min(i + 1, u.Path.Count - 1)]; double t = u.PathDistance - i;
                     if(u.DirectPath)
                     {
-                        var expected=i+1<u.Path.Count?GameSimulation.DirectGroundPosition(u,i,t):HexGrid.ToWorld(a.X,a.Y);
+                        var expected=i+1<u.Path.Count?GameSimulation.DirectGroundPosition(p,u,i,t):HexGrid.ToWorld(a.X,a.Y);
                         var at=HexGrid.ToWorld(u.X,u.Y);
                         Require(Math.Abs(at.X-expected.X)<.000001&&Math.Abs(at.Y-expected.Y)<.000001,"Direkter Bodenweg und Position widersprechen sich.");
                     }
@@ -118,7 +118,8 @@ namespace PlanetOne.Core
                 var owners=new HashSet<int>();
                 foreach(var map in p.Surveys)
                     Require(map!=null && factions.Contains(map.FactionId) && owners.Add(map.FactionId) &&
-                        map.Cells!=null && map.Cells.Length==(p.Terrain.Length+7)/8,"Ungültige Erkundungskarte.");
+                        map.Cells!=null && map.Cells.Length==(p.Terrain.Length+7)/8 &&
+                        (map.GeographicCells==null || map.GeographicCells.Length==(GeodesicGrid.For(p).Count+7)/8),"Ungültige Erkundungskarte.");
             }
             var sightings = new HashSet<string>();
             foreach (var s in p.Sightings)

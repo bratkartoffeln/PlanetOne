@@ -43,7 +43,9 @@ public static class PlanetOneIsolatedDesktop {
  }
 }
 '@
-$arguments='-planetOneSmoke -screen-width '+$Width+' -screen-height '+$Height+' -screen-fullscreen 0 -force-d3d11 -smokeOutput "'+$outputDirectory+'" -logFile "'+(Join-Path $outputDirectory 'player.log')+'"'
+# An invisible desktop can throttle DXGI flip presentation to four frames per second.
+# Retain a real D3D11 window and IMGUI while presenting test frames through BitBlt.
+$arguments='-force-d3d11-bitblt-model -planetOneSmoke -screen-width '+$Width+' -screen-height '+$Height+' -screen-fullscreen 0 -force-d3d11 -smokeOutput "'+$outputDirectory+'" -logFile "'+(Join-Path $outputDirectory 'player.log')+'"'
 if($WaterOnly){
  if(-not $ReferenceSave){$ReferenceSave=Join-Path $projectRoot 'TestResults\Reference\waterways.json'}
  $arguments+=' -waterOnly'
@@ -70,11 +72,13 @@ try {
  $finished=$false
  # The expanded full suite includes three layouts, model hulls and both reference
  # performance stages. Individual performance budgets remain checked in the player.
- for($i=0;$i -lt 36;$i++){
+ $fullSuite = -not ($PSBoundParameters.Keys -like '*Only')
+ $waitIntervals = if ($fullSuite) { 120 } else { 36 }
+ for($i=0;$i -lt $waitIntervals;$i++){
   if([PlanetOneIsolatedDesktop]::Wait()){$finished=$true;break}
   Write-Output 'Isolierter GUI-Test laeuft; Arbeitsdesktop bleibt unveraendert.'
  }
- if(-not $finished){throw 'Isolierter GUI-Test nach 360 Sekunden beendet.'}
+ if(-not $finished){throw ('Isolierter GUI-Test nach '+($waitIntervals*10)+' Sekunden beendet.')}
  if([PlanetOneIsolatedDesktop]::ExitCode() -ne 0){throw ('Player fehlgeschlagen: '+$outputDirectory)}
  $report=Join-Path $outputDirectory 'smoke-result.txt'
  if(-not (Test-Path -LiteralPath $report)){throw 'Player lieferte kein Pruefprotokoll.'}

@@ -77,7 +77,7 @@ namespace PlanetOne.Runtime
                         active&=target!=null||building!=null;
                         visible=simulation.CanSeeEntity(planet,PlayerFactionId,command.TargetId);
                         if(visible&&target!=null)end=SurfacePosition(target.X,.3f,target.Y);
-                        else if(visible&&building!=null)end=SurfacePosition(building.X,.3f,building.Y);
+                        else if(visible&&building!=null)end=BuildingPosition(building,.3f);
                     }
                 }
                 foreach(var fact in simulation.CombatPresentationEvents)

@@ -58,6 +58,18 @@ namespace PlanetOne.Runtime
                     "Catalogue and global albedo available for "+world.Name);
             }
             Require(controller.CelestialView(6).Find("Saturnringe")!=null,"Saturn displays its ring system");
+            var lunarBody=controller.Simulation.FindPlanet(9);
+            var zeroMeridian=new Vector3(1,0,-1).normalized;
+            for(int i=0;i<32;i++)
+            {
+                double t=lunarBody.OrbitPeriodSeconds*i/32;
+                var pos=OrbitalMotion.Position(lunarBody,t);
+                var earthward=new Vector3(-(float)pos.X,0,-(float)pos.Y).normalized;
+                var rotation=PrototypeController.PlanetAxialRotation(lunarBody,t);
+                Require(Vector3.Angle(rotation*zeroMeridian,earthward)<10 &&
+                    Mathf.Abs(Vector3.Angle(rotation*Vector3.up,Vector3.up)-6.68f)<.01f,
+                    "Lunar near side and inclined pole track mean Earth through a full orbit");
+            }
             controller.FocusPlanet(8,false);var neptune=controller.CelestialView(8).position;
             controller.SetSpaceFocus(neptune);
             Require(Vector3.Distance(neptune,controller.SpaceFocus)<.01f,"Camera can pan to Neptune outside the old system limit");
@@ -95,7 +107,8 @@ namespace PlanetOne.Runtime
                 yield return Capture("campaign-sol-"+world.Name+".png");
             }
             controller.SetView(1);controller.SetSimulationPaused(false);
-            Require(controller.RequestConstruction(1,BuildingKind.Farm,10,5),"Place the first hydroponics farm");
+            var hq=game.FindPlanet(1).Buildings[0];
+            Require(controller.RequestConstruction(1,BuildingKind.Farm,hq.X+2,hq.Y-1),"Place the first hydroponics farm");
             game.Step(45);controller.SetSimulationPaused(true);yield return null;
             Require(controller.SaveSessionSlot("slot-1") && controller.LoadSessionSlot("slot-1"),"Mid-construction campaign slot can be restored");
             game=controller.Simulation;controller.SetSimulationPaused(false);

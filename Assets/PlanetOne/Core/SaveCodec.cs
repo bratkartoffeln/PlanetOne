@@ -10,7 +10,7 @@ namespace PlanetOne.Core
     public static partial class SaveCodec
     {
         public const int CurrentVersion = 22;
-        private const int MaximumJsonLength = 4 * 1024 * 1024;
+        private const int MaximumJsonLength = 16 * 1024 * 1024;
 
         // Before 1.0.39, a working builder stopped .78 cells short and a folded
         // edge could use different midpoints on its two halves. Recognise only
@@ -228,6 +228,7 @@ namespace PlanetOne.Core
                     Require(solar!=null && solar.Id==p.Id && solar.Kind==p.Kind && solar.Parent==p.ParentId &&
                         Math.Abs(p.OrbitSemiMajorAxisKm/solar.AxisKm-1)<1e-9,"Ungültige Welt des Sonnensystems.");
                 }
+                p.TerrainSeed=state.Seed;
                 Require(Enum.IsDefined(typeof(PlanetKind),p.Kind),"Ungültiger Planetentyp.");
                 Require(p.AtmosphericHydrogen>=0 && p.AtmosphericHydrogen<=PlanetEnvironment.InitialHydrogen(state.Seed,p),"Ungültiger atmosphärischer Fördervorrat.");
                 Require(Finite(p.OrbitRadius) && p.OrbitRadius > 0 && Finite(p.OrbitPeriodSeconds) &&
@@ -263,8 +264,17 @@ namespace PlanetOne.Core
                 {
                     Require(b != null && b.Id > 0 && entityIds.Add(b.Id) && b.PlanetId == p.Id,
                         "Ungültige Gebäudekennung.");
-                    Require(b.X >= 0 && b.Y >= 0 && b.X < p.Width && b.Y < p.Height &&
-                        cells.Add(b.Y * p.Width + b.X), "Überlappende oder ungültige Gebäude.");
+                    Require(b.X >= 0 && b.Y >= 0 && b.X < p.Width && b.Y < p.Height, "Überlappende oder ungültige Gebäude.");
+                    Require(b.Site==null || (b.Site.AutomaticApproach ? b.Site.OnGrid(p,b.X,b.Y) : b.Site.Valid(b.X,b.Y)),"Ungültige Fundamentposition.");
+                    if(!cells.Add(b.Y*p.Width+b.X))
+                    {
+                        var shape=new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site);
+                        foreach(var previous in buildings.Values)
+                            if(previous.X==b.X && previous.Y==b.Y)
+                                Require((b.Site!=null || previous.Site!=null) &&
+                                    !shape.Overlaps(new SurfaceSite.Footprint(p,previous.Kind,b.X,b.Y,previous.Site)),
+                                    "Überlappende Fundamente.");
+                    }
                     Require(Enum.IsDefined(typeof(BuildingKind), b.Kind), "Unbekannter Gebäudetyp.");
                     Require(PlanetEnvironment.AllowsBuilding(p.Kind,b.Kind),"Gebäude für diesen Planetentyp ungeeignet.");
                     Require(b.Priority >= 0 && b.Priority <= 2 && b.CapacityOverride >= 0 && b.CapacityOverride <= 4096 &&
@@ -286,7 +296,6 @@ namespace PlanetOne.Core
                     Require(used <= GameSimulation.StorageCapacity(b), "Überbuchtes Lager.");
                     buildings.Add(b.Id, b);
                 }
-                ValidateMilitary(state, p, factionIds, entityIds);
                 var expectedOutgoing = new Dictionary<long, int[]>();
                 var expectedIncoming = new Dictionary<long, int[]>();
                 var expectedReturn = new Dictionary<long, int>();
@@ -305,7 +314,18 @@ namespace PlanetOne.Core
                 var staffedSites = new HashSet<long>();
                 foreach (var shipment in p.Shipments)
                 {
-                    if (shipment != null) { shipment.ChartWidth=p.Width; shipment.ChartHeight=p.Height; }
+                    if (shipment != null)
+                    {
+                        shipment.World=p; shipment.ChartWidth=p.Width; shipment.ChartHeight=p.Height;
+                        if(shipment.Lane!=null && shipment.SampledPath==shipment.Path && shipment.Path.Count>0 &&
+                            shipment.SampledStart.Equals(shipment.Path[0]))
+                        {
+                            Require(shipment.Lane.Length==shipment.Path.Count,"Ungültige Fahrlinie.");
+                            foreach(var point in shipment.Lane)
+                                Require(Finite(point.X) && Finite(point.Y) && point.X>=-1 && point.X<=p.Width+1 &&
+                                    point.Y>=-1 && point.Y<=p.Height*HexGrid.RowHeight+1,"Ungültiger Punkt der Fahrlinie.");
+                        }
+                    }
                     Require(shipment != null && shipment.Id > 0 && entityIds.Add(shipment.Id) &&
                         Enum.IsDefined(typeof(ShipmentPhase), shipment.Phase), "Ungültiger Transport.");
                     if(shipment.CourierId!=0)Require(deployed.Add(shipment.CourierId) && buildings.ContainsKey(shipment.HomeId) &&
@@ -358,6 +378,8 @@ namespace PlanetOne.Core
                     if (shipment.Phase == ShipmentPhase.InTransit || shipment.Phase == ShipmentPhase.Unloading)
                         expectedReturn[shipment.SourceId] += shipment.Amount;
                 }
+                // Collision checks need the restored planet and lane of each courier.
+                ValidateMilitary(state, p, factionIds, entityIds);
                 AddSpaceReservations(state, p, expectedOutgoing, expectedIncoming, expectedReturn);
                 foreach (var b in p.Buildings)
                 {
