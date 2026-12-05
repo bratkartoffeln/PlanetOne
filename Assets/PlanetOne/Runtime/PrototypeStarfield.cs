@@ -6,7 +6,8 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private const float SkyUnitsPerAu=(float)PlanetOne.Core.PlanetEnvironment.UnitsPerAu*SpaceDistanceScale;
-        private const float ColonySkyMagnification=2;
+        private const float ColonySunMagnification=4;
+        private const float ColonyBodyMagnification=2;
         private Transform skyRoot,planetPointRoot;
         private readonly System.Collections.Generic.Dictionary<int,Renderer> planetSkyPoints=new System.Collections.Generic.Dictionary<int,Renderer>();
         private readonly MaterialPropertyBlock skyPointStyle=new MaterialPropertyBlock();
@@ -131,7 +132,7 @@ namespace PlanetOne.Runtime
             float elevation=Vector3.Dot(cameraSurfaceBasis*Vector3.up,ColonySunDirection);
             float daylight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.16f,.26f,elevation));
             Shader.SetGlobalFloat("_SkyDaylight",daylight*(surfacePlanet.Kind==PlanetOne.Core.PlanetKind.Rocky?.24f:1));
-            float sunRadius=ColonySkyMagnification*Mathf.Max(.0022f,.00465f*SkyUnitsPerAu/Mathf.Max(.01f,toStar.magnitude));
+            float sunRadius=ColonySunMagnification*Mathf.Max(.0022f,.00465f*SkyUnitsPerAu/Mathf.Max(.01f,toStar.magnitude));
             Shader.SetGlobalVector("_ColonySkySun",new Vector4(sunward.x,sunward.y,sunward.z,sunRadius));
             UpdatePlanetSkyPoints(observer,toStar,sunRadius);
         }
@@ -173,7 +174,7 @@ namespace PlanetOne.Runtime
                 bool localMoon=p.ParentId==openPlanetId;
                 if(localMoon)
                     angularRadius=Mathf.Max(angularRadius,.5f*PlanetDiameter(p)/offset.magnitude);
-                angularRadius*=ColonySkyMagnification;
+                angularRadius*=ColonyBodyMagnification;
                 point.transform.localScale=Vector3.one*(2*skyDistance*angularRadius);
                 if(offset.sqrMagnitude<observerToStar.sqrMagnitude)
                 {
