@@ -81,7 +81,7 @@ namespace PlanetOne.Core
                 // Own ports with shortages use actual freight promises; the shared logistics engine reserves goods.
                 if(v.Worlds.Exists(p=>p.OwnerId==v.FactionId&&p.Id!=w.Id)&&!v.Worlds.Exists(p=>p.OwnerId==0))
                 {
-                    int[] targets={32,0,36,16,12,4,w.Kind==PlanetKind.GasGiant?8:0};
+                    int[] targets={32,0,36,16,12,4,PlanetEnvironment.Airborne(w.Kind)?8:0};
                     for(int r=0;r<Definitions.ResourceCount;r++)if(port.Supply.Target[r]!=targets[r])
                         return Order("Kolonie versorgen","Hafenpuffer für tatsächlichen interplanetaren Bedarf einrichten",new SimCommand {Kind=CommandKind.SetSupplyPolicy,PlanetId=w.Id,TargetId=port.Id,IntValue=r,Minimum=targets[r]/2,Amount=targets[r],Reserve=r==2?20:r==3?8:4,X=1});
                 }

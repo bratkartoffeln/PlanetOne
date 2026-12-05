@@ -25,6 +25,7 @@ namespace PlanetOne.Runtime
             Action start=()=>
             {
                 var next=GameSimulation.CreateMission(id,14000+(int)id);
+                if(id==MissionId.FirstHarvest)selectedPlanetId=1;
                 ReplaceSession(next,0); priorSession=null; reportedMission=null;
                 ShowSessionPage(SessionPage.Guide);
             };
@@ -91,10 +92,11 @@ namespace PlanetOne.Runtime
             SessionHeading(definition.Name,HudIcon.Planet);
             GUILayout.Space(12); BeginSessionCard();
             GUILayout.Label(active?"Missionsauftrag":won?"Mission erfüllt":"Missionszeit abgelaufen",headingStyle);
-            if(active)GUILayout.Label(definition.Briefing,bodyStyle);
+            if(active)GUILayout.Label(state.Mission==MissionId.FirstHarvest && simulation.FindPlanet(1).Solar==null?
+                "Baue eine Hydroponik in der Startkolonie und erzeuge zwölf Nahrung.":definition.Briefing,bodyStyle);
             GUILayout.Space(10); GUILayout.Label(MissionStatus(),headingStyle);
             if (progressError!=null) GUILayout.Label(progressError,bodyStyle);
-            if (active && SessionButton(state.Mission==MissionId.FirstHarvest?"Zum Baukatalog auf Aster":
+            if (active && SessionButton(state.Mission==MissionId.FirstHarvest?"Zum Baukatalog · "+simulation.FindPlanet(1).Name:
                 state.Mission==MissionId.VesperConvoy?"Zur Sprungverbindung":"Zur Wrackbergung",HudIcon.Play,true))
             {
                 CloseSessionMenu();

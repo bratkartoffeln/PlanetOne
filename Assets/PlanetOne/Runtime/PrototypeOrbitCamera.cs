@@ -47,10 +47,18 @@ namespace PlanetOne.Runtime
             followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceFocus=new Vector3(x,ReliefHeight(x,z),z);UpdateCamera();
         }
+        internal void ZoomSystem(float steps)
+        {
+            CancelPlanetFocus();
+            spaceZoom=Mathf.Clamp(spaceZoom*Mathf.Pow(.85f,steps),.25f,Mathf.Max(200f,spaceExtent*1.1f));
+            UpdateCamera();
+        }
+
         public void SetSpaceFocus(Vector3 focus)
         {
             CancelPlanetFocus();
-            spaceFocus=new Vector3(Mathf.Clamp(focus.x,-250,250),Mathf.Clamp(focus.y,-8,8),Mathf.Clamp(focus.z,-250,250));
+            float reach=Mathf.Max(250,spaceExtent*1.15f);
+            spaceFocus=new Vector3(Mathf.Clamp(focus.x,-reach,reach),Mathf.Clamp(focus.y,-8,8),Mathf.Clamp(focus.z,-reach,reach));
             UpdateCamera();
         }
         public bool BeginSpacePan(Vector2 screenPoint,bool contextMenu=false)

@@ -7,6 +7,7 @@ internal static class CampaignTests
 {
     internal static void Register(Action<string,Action> run)
     {
+        run("Solar campaign starts with the eight planets, the ten large moons and matching landscapes",SolarSystem);
         run("M14 harvest pays for construction, survives load and unlocks the convoy",Harvest);
         run("M14 convoy wins only on the physical receipt in Vesper",Convoy);
         run("M14 standalone recovery, deadline, restart and permanent chapter access",Recovery);
@@ -21,6 +22,40 @@ internal static class CampaignTests
         long tick=g.State.Tick;
         g.Step(5);
         Check(g.State.Tick==tick && Resume(g).State.MissionResult==MissionResult.Won,"Result changed after victory");
+    }
+
+    private static void SolarSystem()
+    {
+        var g=GameSimulation.CreateMission(MissionId.FirstHarvest,14001);
+        string[] names={"Erde","Merkur","Venus","Mars","Jupiter","Saturn","Uranus","Neptun","Mond","Io","Europa",
+            "Ganymed","Kallisto","Rhea","Titan","Titania","Oberon","Triton"};
+        Check(g.State.Planets.Count==names.Length && g.SystemName=="Sol","Wrong world count or system name");
+        int[] parents={1,5,5,5,5,6,6,7,7,8};
+        for(int id=1;id<=names.Length;id++)
+        {
+            var p=g.FindPlanet(id);var body=p.Solar;
+            Check(body!=null && p.Name==names[id-1] && p.ParentId==(id<=8?-1:parents[id-9]),"Wrong catalogue entry "+id);
+            Check(g.IsPlanetKnown(1,p.Id) && p.OwnerId==(id==1?1:0),"Catalogue disclosed ownership or granted extra colonies");
+            if(p.ParentId>0)Check(body.RadiusKm*2>=1500 && OrbitalMotion.FitsSatelliteOrbit(p,g.FindPlanet(p.ParentId)),"Invalid satellite");
+        }
+        var earth=g.FindPlanet(1);
+        Check(Math.Abs(earth.OrbitPeriodSeconds-7200)<1 && Math.Abs(g.FindPlanet(9).OrbitPeriodSeconds*OrbitalMotion.ClockRate/86400-27.3)<.1,"Earth or Moon period");
+        Check(earth.Terrain[6*earth.Width+8]==0 && earth.Terrain[5*earth.Width+10]==0,"HQ or farm on blocked ground");
+        int water=Array.FindAll(earth.Terrain,Waterways.IsWater).Length;
+        Check(water>earth.Terrain.Length*.55 && water<earth.Terrain.Length*.82,"Earth lacks oceans and continents");
+        Check(g.State.AsteroidBelts.Count==1 && g.State.Asteroids.Count>0 && g.State.AsteroidBelts[0].InnerRadius>g.FindPlanet(4).OrbitRadius &&
+            g.State.AsteroidBelts[0].OuterRadius<g.FindPlanet(5).OrbitRadius,"Main belt outside Mars-Jupiter gap");
+        foreach(int id in new[]{5,6,7,8}){var p=g.FindPlanet(id);Check(PlanetEnvironment.Airborne(p) && p.AtmosphericHydrogen>0 &&
+            Array.TrueForAll(p.Terrain,t=>t==0) && !PlanetEnvironment.AllowsBuilding(p.Kind,BuildingKind.Mine),"Giant has solid ground");}
+        var triton=g.FindPlanet(18);var a=OrbitalMotion.Position(triton,0);var b=OrbitalMotion.Position(triton,1);
+        Check(a.X*b.Y-a.Y*b.X<0,"Triton orbit must be retrograde");
+        Check(!g.IsPlanetVisible(1,8) && !g.IsCellVisible(g.FindPlanet(8),1,8,6),"Catalogue revealed tactical intelligence");
+        var probe=g.SpawnScenarioShip(1,1,ShipKind.Freighter);
+        g.Enqueue(new SimCommand {Id=g.NextCommandId(),Kind=CommandKind.MoveShipPosition,ActorId=probe.Id,PlanetId=1,X=300,Y=4});
+        g.Step();
+        Check(probe.Order==ShipOrder.MovePosition && Resume(g).State.Ships[0].GoalX==300,"Outer system flight or save rejected");
+        var other=GameSimulation.CreateMission(MissionId.LostFreighter,14003);
+        Check(other.FindPlanet(1).Name=="Aster" && other.FindPlanet(1).Solar==null,"Standalone mission changed system");
     }
 
     private static void Harvest()

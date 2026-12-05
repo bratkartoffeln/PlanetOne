@@ -32,7 +32,7 @@ namespace PlanetOne.Core
         private readonly GameSimulation homeSystem;
         public GameSimulation OtherSystem { get; private set; }
         public GameSimulation HomeSystem => homeSystem ?? this;
-        public string SystemName => homeSystem == null ? "Helia" : "Vesper";
+        public string SystemName => homeSystem!=null?"Vesper":State.Mission==MissionId.FirstHarvest && FindPlanet(1)?.SolarCatalogueId==399?"Sol":"Helia";
 
         private GameSimulation(GameState local, GameSimulation home)
         {

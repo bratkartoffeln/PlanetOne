@@ -22,6 +22,11 @@ namespace PlanetOne.Runtime
         public static Vector3 SpacePosition(double x,double y,float height=0) {return new Vector3((float)x*SpaceDistanceScale,height,(float)y*SpaceDistanceScale);}
         public static float PlanetDiameter(PlanetState planet)
         {
+            if(planet.Solar!=null)
+            {
+                float radius=(float)PlanetEnvironment.RadiusEarths(planet);
+                return planet.ParentId>0?Mathf.Max(.18f,radius):Mathf.Min(StarDiameter*.48f,1.2f*Mathf.Sqrt(radius));
+            }
             if(planet.ParentId>0)return .28f;
             return Mathf.Min(StarDiameter*.5f,planet.Kind==PlanetKind.GasGiant?4.1f:1.2f*(float)PlanetEnvironment.RadiusEarths(planet.Kind));
         }

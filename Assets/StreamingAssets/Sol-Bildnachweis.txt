@@ -1,0 +1,11 @@
+PlanetOne · Bildnachweis zur Kampagne im Sonnensystem
+
+Die globalen Farbkarten von Merkur, Venus (Atmosphäre und Boden), Erde, Mars, Jupiter, Saturn, Uranus, Neptun und Erdmond sowie das Ringprofil des Saturn stammen von Solar System Scope / INOVE.
+Quelle: https://www.solarsystemscope.com/textures/
+Lizenz: Creative Commons Namensnennung 4.0 International, https://creativecommons.org/licenses/by/4.0/
+PlanetOne verwendet verkleinerte Farbkarten (1024 × 512) mit eigener Beleuchtung, lokalen Geländetexturen und Spielrelief. Das Ringprofil wird auf ein eigenes Ringmodell gelegt.
+
+Die spielbaren Küsten der Erde beruhen auf Natural Earth, Land 1:110m (Public Domain), für das Wabenraster vereinfacht.
+https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/
+
+Die übrigen Mondkarten und die Bodendarstellung von Titan sind prozedurale Illustrationen von PlanetOne.

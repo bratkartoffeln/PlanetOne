@@ -56,7 +56,7 @@ namespace PlanetOne.Core
         private static bool[] ReachableNetwork(AiWorld w,BuildingState hq)
         {
             var reached=new bool[w.Width*w.Height];
-            if(w.Kind==PlanetKind.GasGiant){for(int i=0;i<reached.Length;i++)reached[i]=true;return reached;}
+            if(PlanetEnvironment.Airborne(w.Kind)){for(int i=0;i<reached.Length;i++)reached[i]=true;return reached;}
             var occupied=new bool[reached.Length];foreach(var b in w.Buildings)occupied[b.Y*w.Width+b.X]=true;
             int start=hq.Y*w.Width+hq.X;var queue=new Queue<int>();queue.Enqueue(start);reached[start]=true;
             while(queue.Count>0)

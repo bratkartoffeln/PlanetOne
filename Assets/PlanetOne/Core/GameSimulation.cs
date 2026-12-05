@@ -39,17 +39,18 @@ namespace PlanetOne.Core
         }
 
         private static PlanetState CreatePlanet(GameState state, int id, string name, int parent,
-            int owner, double radius, double phase, PlanetKind? kind = null)
+            int owner, double radius, double phase, PlanetKind? kind = null,SolarBody solar=null)
         {
             var p = new PlanetState { Id = id, Name = name, ParentId = parent, OwnerId = owner,
-                OrbitRadius = radius, OrbitPhase = phase,
+                SolarCatalogueId=solar?.CatalogueId??0, OrbitRadius = radius, OrbitPhase = phase,
                 OrbitEccentricity = parent >= 0 ? 0.04 : id == 1 ? 0.06 : id == 2 ? 0.09 : 0.12,
                 OrbitPeriapsis = parent >= 0 ? 0.3 : (id - 1) * 0.55,
                 Kind = kind ?? PlanetEnvironment.InitialKind(id,parent) };
             var host=parent<0?null:state.Planets.Find(world=>world.Id==parent);
-            p.OrbitSemiMajorAxisKm=OrbitalMotion.InitialAxisKm(p,host);
+            if(solar!=null){p.OrbitEccentricity=solar.Eccentricity;p.OrbitPeriapsis=solar.Periapsis;}
+            p.OrbitSemiMajorAxisKm=solar?.AxisKm??OrbitalMotion.InitialAxisKm(p,host);
             p.OrbitPeriodSeconds=OrbitalMotion.PeriodFor(p,host);
-            var dimensions = PlanetGrid.Dimensions(p.Kind, parent >= 0);
+            var dimensions = PlanetGrid.Dimensions(p);
             p.Width = dimensions.X;
             p.Height = dimensions.Y;
             p.Terrain = new int[p.Width * p.Height];
@@ -75,6 +76,7 @@ namespace PlanetOne.Core
                 for (int y = 2; y <= 11; y++) p.Roads[y * p.Width + 8] = true;
                 p.Roads[6 * p.Width + 8] = false;
                 p.Roads[5 * p.Width + 4] = true;
+                if(solar!=null)for(int i=0;i<p.Roads.Length;i++)if(PlanetEnvironment.BlocksGround(p.Terrain[i]))p.Roads[i]=false;
                 }
                 var headquarters = new BuildingState { Id = state.NextEntityId++, PlanetId = id,
                     Kind = BuildingKind.Headquarters, X = 8, Y = 6, Built = true, Status = "Bereit" };

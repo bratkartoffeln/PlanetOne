@@ -484,7 +484,7 @@ Für den hohen Aufstieg im Flug **Flug ansehen** wählen. Über zwölf Geländee
 ## TEST-051 · Kampagne und Sonderszenario
 
 1. Ein frisches Profil öffnen. Kapitel 1 und die Havarie sind spielbar. Eine direkte Anforderung des zweiten Kapitels muss abgewiesen werden.
-2. In Kapitel 1 eine Hydroponik auf Aster bauen. Während des Baus speichern und laden. Erst zwölf produzierte Nahrung schließen den Auftrag ab. Aus dem Ergebnisfenster zu Kapitel 2 wechseln.
+2. In Kapitel 1 eine Hydroponik auf der Erde bauen. Während des Baus speichern und laden. Erst zwölf produzierte Nahrung schließen den Auftrag ab. Aus dem Ergebnisfenster zu Kapitel 2 wechseln.
 3. Zwölf Kristalle von Aster nach Lumen springen lassen. Im Flug aus der Zielansicht speichern und fortsetzen. Der Sieg erscheint nach der physischen Entladung am Hafen. Einen älteren Spielstand laden und das Profil erneut öffnen. Die Freischaltung bleibt bestehen.
 4. Die Havarie separat sowohl durch echte Bergung abschließen als auch durch Zeitablauf verlieren. Ein Neustart stellt Schiff, Wrackladung und die volle Missionszeit wieder her.
 
@@ -591,3 +591,11 @@ Im Standardsystem hat Khepri eine große Halbachse von rund 648.549 km. Ein Nere
 Nach `tools/Unity.ps1 -Action Build` mit `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` die vier Mondphasen, die Richtung des einfallenden Sternlichts und das sichtbare Größenverhältnis beim wechselseitigen Blick von Mond und Planet im Windows-Player prüfen.
 
 **Geprüft mit 1.0.47.** Alle 268 Core-Tests bestanden. Der isolierte Windows-Player zeigte die vier erwarteten Mondphasen. Mit derselben Kameraeinstellung maß der Test Khepri von Nereid aus mit 76 Pixeln und Nereid von Khepri aus mit 248 Pixeln Durchmesser. Die Beleuchtungsrichtung am Boden stimmte auch auf Khepri mit der physischen Richtung zum Stern überein.
+
+## TEST-063 · Sonnensystem der ersten Mission
+
+Mit `tools/Test-Core.ps1` das erste Kapitel erzeugen und alle 18 Welten anhand von Namen, Eltern und Größe prüfen. Umlaufzeit von Erde und Mond sowie die Drehrichtung Tritons prüfen. Der Hauptgürtel liegt zwischen Mars und Jupiter. Auf den Eisriesen sind Bergwerke gesperrt und atmosphärischer Wasserstoff vorhanden. Die Erde muss befahrbares Meer, feste Kontinente und passierbare Startflächen besitzen. Ein Flugziel bei 30 AE darf nach dem Laden erhalten bleiben. Der Himmelskatalog erlaubt den Blick auf Neptun bei weiterhin unbekannter taktischer Lage.
+
+Nach `tools/Unity.ps1 -Action Build` mit `tools/Test-Presentation.ps1 -CampaignOnly` über das reguläre Startmenü die Mission öffnen. Karten aller Welten, Saturnringe und Kamera bis Neptun prüfen. Erde, Merkur, Venus, Mars, Io, Europa, Titan und Uranus im Player öffnen und ihre Oberflächen aufnehmen. Auf der Erde eine Hydroponik bauen, während der Bauzeit speichern, den Auftrag nach dem Laden abschließen und den Folgekonvoi nach Vesper spielen.
+
+**Windows-Nachweis für 1.0.48.** Der isolierte Kampagnenlauf hat alle 18 globalen Farbkarten, acht unterschiedliche Oberflächenansichten, den Saturnring und die Kamerafahrt bis Neptun geprüft. Beide Kampagnenkapitel einschließlich Speichern, Laden und Freischaltung wurden im gebauten Player abgeschlossen.

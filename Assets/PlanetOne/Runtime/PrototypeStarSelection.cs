@@ -23,9 +23,10 @@ namespace PlanetOne.Runtime
                 var body=MakePrimitive(PrimitiveType.Sphere,"Stern",root,Vector3.zero,Vector3.one*1.5f,new Color(1,.5f,.055f));CreateStarCorona(body);
             },1.6f);
         }
+        private string StarName => simulation.SystemName=="Sol"?"Sonne":"Zentralstern";
         private void DrawStarDetails()
         {
-            GUILayout.Label("ZENTRALSTERN",headingStyle);Rect portrait=GUILayoutUtility.GetRect(160,100);GUI.DrawTexture(portrait,StarPortrait(),ScaleMode.ScaleToFit);
+            GUILayout.Label(StarName.ToUpperInvariant(),headingStyle);Rect portrait=GUILayoutUtility.GetRect(160,100);GUI.DrawTexture(portrait,StarPortrait(),ScaleMode.ScaleToFit);
             GUILayout.Label("Gelber Hauptreihenstern · "+StellarReference.SpectralType,bodyStyle);GUILayout.Space(10);
             GUILayout.Label("Masse     "+StellarReference.MassSolar.ToString("0.0")+" Sonnenmassen",smallStyle);
             GUILayout.Label("Radius     "+StellarReference.RadiusKm.ToString("N0")+" km",smallStyle);

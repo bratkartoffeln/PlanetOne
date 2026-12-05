@@ -13,7 +13,7 @@ namespace PlanetOne.Runtime
         private GameObject[] depositViews;
         private const float RowHeight=.866025404f;
         internal bool HasPlanetTerrain {get{return openPlanetId!=0 && reliefCollider!=null;}}
-        private float ReliefScale {get{return PlanetEnvironment.Airborne(surfacePlanet)?.32f:.64f;}}
+        private float ReliefScale {get{return PlanetEnvironment.Airborne(surfacePlanet)?.32f:surfacePlanet.Solar!=null?.23f:.64f;}}
         // Two square charts meet on the equator. Each geographic pole lies
         // inside a chart, where its six local directions have equal scale.
         internal static Vector3 GlobeNormal(PlanetState p,float wx,float row)
@@ -183,17 +183,17 @@ namespace PlanetOne.Runtime
 
         private void CreateSurfaceAtmosphere(PlanetState p)
         {
-            if(p.Kind!=PlanetKind.Rocky)
+            if(PlanetEnvironment.HasAtmosphere(p.Kind))
             {
                 var shell=GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 Destroy(shell.GetComponent<Collider>());
                 shell.name="Atmosphärensaum";shell.transform.SetParent(surfaceRoot,false);
-                float depth=p.Kind==PlanetKind.GasGiant?.049f:p.Kind==PlanetKind.Ice?.019f:.032f;
+                float depth=PlanetEnvironment.Airborne(p)?.049f:p.Kind==PlanetKind.Ice?.019f:.032f;
                 atmosphereShell=shell.transform;
                 shell.transform.localScale=Vector3.one*(2*(maximumSurfaceRadius+globeRadius*depth)*1.01f);
                 globeAir=new Material(Resources.Load<Shader>("AtmosphereGlow"));
                 globeAir.SetFloat("_ColonyShell",1);
-                globeAir.SetColor("_Color",p.Kind==PlanetKind.Desert || p.Kind==PlanetKind.GasGiant?
+                globeAir.SetColor("_Color",p.Solar!=null?SolarAirColor(p):p.Kind==PlanetKind.Desert || p.Kind==PlanetKind.GasGiant?
                     new Color(1,.65f,.35f,.83f):new Color(.31f,.70f,1,.92f));
                 shell.GetComponent<Renderer>().sharedMaterial=globeAir;
             }

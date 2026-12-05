@@ -24,8 +24,8 @@ namespace PlanetOne.Core
             for(int i=0;i<bodies.Length;i++)
             {
                 var p=State.Planets[i];
-                bodies[i]=new GravityBody{At=OrbitPositionAt(p.Id,time),Strength=p.ParentId>=0?.65:p.Kind==PlanetKind.GasGiant?9:3,
-                    Softening=p.ParentId>=0?.65:p.Kind==PlanetKind.GasGiant?1.7:1.05};
+                bodies[i]=new GravityBody{At=OrbitPositionAt(p.Id,time),Strength=p.ParentId>=0?.65:PlanetEnvironment.Airborne(p)?9:3,
+                    Softening=p.ParentId>=0?.65:PlanetEnvironment.Airborne(p)?1.7:1.05};
             }
         }
         private static SimPoint FlightGravity(SimPoint at,GravityBody[] bodies)

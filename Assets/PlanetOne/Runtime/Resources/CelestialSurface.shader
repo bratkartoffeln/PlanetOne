@@ -1,12 +1,12 @@
 Shader "PlanetOne/CelestialSurface" {
- Properties {_MainTex("Atlas",2D)="white"{} _Row("Map row",Float)=3 _SunDirection("Sun",Vector)=(0,0,-1,0) _FlightExposure("Close approach exposure",Range(0,1))=0 _ColonySkyBody("Body in colony sky",Float)=0}
+ Properties {_MainTex("Atlas",2D)="white"{} _WholeMap("Whole sphere map",Float)=0 _Row("Map row",Float)=3 _SunDirection("Sun",Vector)=(0,0,-1,0) _FlightExposure("Close approach exposure",Range(0,1))=0 _ColonySkyBody("Body in colony sky",Float)=0}
  SubShader {Tags {"RenderType"="Opaque"} Pass {
  CGPROGRAM
  #pragma vertex vert
  #pragma fragment frag
  #pragma target 3.0
  #include "UnityCG.cginc"
- sampler2D _MainTex;float _Row,_FlightExposure,_ColonySkyBody,_SkyDaylight;float4 _SunDirection;
+ sampler2D _MainTex;float _WholeMap,_Row,_FlightExposure,_ColonySkyBody,_SkyDaylight;float4 _SunDirection;
  struct v2f {float4 pos:SV_POSITION;float3 normal:TEXCOORD0;float3 local:TEXCOORD1;float3 world:TEXCOORD2;};
  v2f vert(appdata_base v){v2f o;o.pos=UnityObjectToClipPos(v.vertex);o.normal=UnityObjectToWorldNormal(v.normal);o.local=v.normal;o.world=mul(unity_ObjectToWorld,v.vertex).xyz;return o;}
  float3 samplePlanet(float2 uv) {
@@ -16,6 +16,7 @@ Shader "PlanetOne/CelestialSurface" {
  // atan2 wraps at the meridian. Its derivative must represent the short angular
  // distance; otherwise that single pixel quad selects a blurred, wrong atlas mip.
  dx.x-=round(dx.x);dy.x-=round(dy.x);
+ if(_WholeMap>.5)return tex2Dgrad(_MainTex,uv,dx,dy).rgb;
  dx.y*=.248;dy.y*=.248;
  float v=(_Row+.004+uv.y*.992)*.25;
  float edgeDistance=min(uv.x,1-uv.x);

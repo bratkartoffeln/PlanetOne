@@ -10,19 +10,37 @@ namespace PlanetOne.Runtime
             simulation=PlanetEnvironmentFixture.Create();foodRates.Clear();controlGroups.Clear();shipGroups.Clear();
             showingSpacePanel=false;showingMilitary=false;BuildSpace();SetView(0);Notify(simulation.State.LastMessage);
         }
-        private readonly System.Collections.Generic.Dictionary<PlanetKind,Material> biomeMaterials=new System.Collections.Generic.Dictionary<PlanetKind,Material>();
+        private readonly System.Collections.Generic.Dictionary<int,Material> biomeMaterials=new System.Collections.Generic.Dictionary<int,Material>();
         private bool AtmosphereSurface {get {var p=simulation.FindPlanet(openPlanetId);return p!=null && PlanetEnvironment.Airborne(p);}}
-        private Material BiomeMaterial(PlanetKind kind)
+        private Material BiomeMaterial(PlanetState p)
         {
-            Material material;if(biomeMaterials.TryGetValue(kind,out material))return material;
+            PlanetKind kind=p.Kind;int key=p.Solar==null?(int)kind:p.SolarCatalogueId;
+            Material material;if(biomeMaterials.TryGetValue(key,out material))return material;
             material=new Material(Resources.Load<Shader>("BiomeTerrain"));
             material.SetTexture("_MainTex",Resources.Load<Texture2D>("BiomeSurfaceAtlas"));
             material.SetTexture("_RockTex",Resources.Load<Texture2D>("SurfaceAtlas"));
-            material.SetFloat("_Biome",(float)kind);biomeMaterials[kind]=material;return material;
+            material.SetFloat("_Biome",(float)kind);
+            int mapId=SurfaceMapId(p);
+            if(mapId!=0)
+            {
+                string map=mapId==299?"VenusGround":mapId==606?"TitanGround":mapId.ToString();
+                material.SetTexture("_WorldMap",Resources.Load<Texture2D>("Sol/"+map));
+                material.SetFloat("_Solar",1);
+            }
+            biomeMaterials[key]=material;return material;
         }
         private Color BiomeRadarColor(PlanetKind kind,float height,float slope)
         {
             Color color=kind==PlanetKind.Ice?new Color(.65f,.8f,.9f):kind==PlanetKind.Desert?new Color(.65f,.4f,.17f):kind==PlanetKind.GasGiant?new Color(.64f,.52f,.36f):new Color(.16f,.35f,.18f);
+            switch(kind)
+            {
+                case PlanetKind.Hothouse: case PlanetKind.HazyMoon: color=new Color(.58f,.40f,.20f);break;
+                case PlanetKind.Volcanic: color=new Color(.69f,.54f,.26f);break;
+                case PlanetKind.Cratered: color=new Color(.47f,.45f,.42f);break;
+                case PlanetKind.ColdDesert: color=new Color(.67f,.33f,.19f);break;
+                case PlanetKind.FracturedIce: color=new Color(.70f,.74f,.72f);break;
+                case PlanetKind.IceGiant: color=new Color(.25f,.57f,.74f);break;
+            }
             if(Waterways.WetWorld(kind) && height<=0)color=new Color(.025f,.19f,.35f);
             return color*Mathf.Clamp(.65f+height*.12f+slope,.4f,1.3f);
         }

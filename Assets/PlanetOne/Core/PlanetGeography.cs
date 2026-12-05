@@ -18,6 +18,8 @@ namespace PlanetOne.Core
     {
         private readonly PlanetKind kind;
         private readonly double phase;
+        private readonly bool earth;
+        private readonly GlobeDirection[] basins;
         private readonly GlobeDirection landing;
         private readonly double clearingRadius;
         private readonly Island[] islands;
@@ -25,6 +27,17 @@ namespace PlanetOne.Core
         public PlanetGeography(PlanetState p,int seed)
         {
             kind=p.Kind;
+            earth=p.SolarCatalogueId==399;
+            if(kind==PlanetKind.Cratered || kind==PlanetKind.Volcanic || kind==PlanetKind.Hothouse)
+            {
+                var rng=new Random(p.SolarCatalogueId==0?p.Id:p.SolarCatalogueId);
+                basins=new GlobeDirection[kind==PlanetKind.Cratered?36:14];
+                for(int i=0;i<basins.Length;i++)
+                {
+                    double y=2*rng.NextDouble()-1, lon=rng.NextDouble()*2*Math.PI, r=Math.Sqrt(1-y*y);
+                    basins[i]=new GlobeDirection(r*Math.Sin(lon),y,r*Math.Cos(lon));
+                }
+            }
             phase=(unchecked((uint)seed*1664525u+(uint)p.Id*1013904223u)%65521)*.00031;
             landing=Direction(p,8,6);
             clearingRadius=Math.Min(1.7,49.0/p.Width);
@@ -123,9 +136,25 @@ namespace PlanetOne.Core
             return Smooth((Math.Sqrt(n.SquaredDistance(landing))-clearingRadius)/.28);
         }
 
+        private double BasinRelief(GlobeDirection n)
+        {
+            double relief=0;
+            for(int i=0;i<basins.Length;i++)
+            {
+                double radius=.07+.038*(i%6),distance=n.SquaredDistance(basins[i])/(radius*radius);
+                if(distance>2.25)continue;
+                double r=Math.Sqrt(distance);
+                if(kind==PlanetKind.Cratered)
+                    relief+=.8*(1-Smooth(Math.Abs(r-.84)/.48))-.84*(1-Smooth(r/.78));
+                else
+                    relief+=(kind==PlanetKind.Hothouse?1.8:2.5)*(1-Smooth(r/1.5))-.98*(1-Smooth(r/.32));
+            }
+            return relief;
+        }
+
         public double Elevation(GlobeDirection n)
         {
-            if(kind==PlanetKind.GasGiant)return 3;
+            if(PlanetEnvironment.Airborne(kind))return 3;
             if(kind==PlanetKind.Ocean)
             {
                 double shore=-4;
@@ -135,7 +164,16 @@ namespace PlanetOne.Core
                 return Math.Max(-1.6,(shore+coastalShape)*1.65);
             }
             double broad=Noise(n,2.1,3),detail=Noise(n,9,13);
-            if(kind==PlanetKind.Desert)
+            if(earth)return (EarthCoasts.Coverage(n)-.48)*2.8+.65*(broad-.5)+.22*detail;
+            if(basins!=null)return .43+.60*broad+.13*detail+BasinRelief(n);
+            if(kind==PlanetKind.FracturedIce)
+            {
+                double crack=1-Smooth(Math.Abs(Belt(n)+.30*(detail-.5))/.18);
+                return .56+.72*broad+.17*detail-1.10*crack;
+            }
+            if(kind==PlanetKind.HazyMoon)
+                return .45+.62*broad+.24*Math.Sin(22*n.X+8*n.Z+3*broad)+.08*detail;
+            if(kind==PlanetKind.Desert || kind==PlanetKind.ColdDesert)
             {
                 double belt=Belt(n);
                 double dunes=.5+.5*Math.Sin(n.X*18+n.Y*8+3*broad);
@@ -157,12 +195,15 @@ namespace PlanetOne.Core
         public int Terrain(GlobeDirection n)
         {
             if(kind==PlanetKind.Ocean)return Elevation(n)<=0?4:0;
-            if(kind==PlanetKind.GasGiant)return 0;
+            if(PlanetEnvironment.Airborne(kind))return 0;
+            if(earth && Elevation(n)<=0)return Waterways.Lake;
+            if(basins!=null)return Math.Abs(BasinRelief(n))*Wilderness(n)>.53?1:0;
+            if(kind==PlanetKind.FracturedIce)return Math.Abs(Belt(n))<.10*Wilderness(n)?1:0;
             if(kind==PlanetKind.Temperate)return Woodland(n)>.59?1:0;
             double wild=Wilderness(n);
             if(wild<=0)return 0;
             double belt=Belt(n);
-            bool blocked=kind==PlanetKind.Desert?Math.Abs(belt)<.095*wild:
+            bool blocked=kind==PlanetKind.Desert || kind==PlanetKind.ColdDesert?Math.Abs(belt)<.095*wild:
                 belt*wild>(kind==PlanetKind.Ice?1.16:1.02);
             return blocked?1:0;
         }
