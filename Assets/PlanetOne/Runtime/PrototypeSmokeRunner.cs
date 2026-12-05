@@ -224,6 +224,7 @@ namespace PlanetOne.Runtime
                 controller.SetColonyZoom(6.2f);yield return null;
                 Require(controller.HasPlanetTerrain && controller.SurfaceCellAtScreen(Camera.main.pixelRect.center).Equals(new GridCell(planet.Width-3,planet.Height-5)),"Tactical return opens the same hex");
             }
+            var groundChecks=CheckPlanetModelsAndGrab();while(groundChecks.MoveNext())yield return groundChecks.Current;
             controller.SetView(0);
             Require(controller.CameraYaw==17,"System camera keeps its independent bearing");
         }

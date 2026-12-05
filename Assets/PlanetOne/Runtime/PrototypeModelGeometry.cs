@@ -103,7 +103,7 @@ namespace PlanetOne.Runtime
             }
             var rock=MeshPart("Fels",parent,mesh,position,size,new Color(0.55f,0.48f,0.40f));
             var planet=simulation.FindPlanet(openPlanetId);
-            if(planet!=null && planet.Kind==PlanetOne.Core.PlanetKind.Ice)rock.GetComponent<Renderer>().sharedMaterial=BiomeMaterial(planet.Kind);
+            if(planet!=null && planet.Kind==PlanetOne.Core.PlanetKind.Ice)rock.GetComponent<Renderer>().sharedMaterial=MaterialFor(new Color(.49f,.65f,.73f));
             rock.localRotation=Quaternion.Euler(seed%17,seed*137.5f,seed%23);return rock;
         }
     }

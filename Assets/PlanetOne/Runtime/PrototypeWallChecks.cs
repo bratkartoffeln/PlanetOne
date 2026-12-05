@@ -38,21 +38,40 @@ namespace PlanetOne.Runtime
                 var view=controller.ConstructionView(tower.Id);
                 var collar=view.Find("Maueranschluss");var weapon=view.Find("Turret");
                 Require(collar.Find("Verbundene Mauer/Mauerfeld")!=null && weapon!=null,"Wall meets the fixed base of "+kind);
-                float wallTop=float.MinValue;
-                foreach(var wall in new[]{collar,controller.ConstructionView(ring[1].Id),controller.ConstructionView(ring[3].Id)})
-                    foreach(var panel in wall.GetComponentsInChildren<MeshRenderer>())
-                        wallTop=Mathf.Max(wallTop,panel.bounds.max.y);
+                var axis=view.GetComponent<ColonyModelAnchor>().Frame;
+                Vector3 basePoint=axis.MultiplyPoint3x4(view.position),up=axis.MultiplyVector(Vector3.up);
                 var movingParts=weapon.GetComponentsInChildren<MeshRenderer>();
-                float underside=float.MaxValue;
+                var block=new MaterialPropertyBlock();
+                // Renderer.bounds is the authoring chart. Measure the shader-transformed
+                // vertices in the tower's tangent frame, within its actual swept radius.
+                float underside=float.MaxValue,sweep=0;
                 for(int yaw=0;yaw<360;yaw+=15)
                 {
                     weapon.localRotation=Quaternion.Euler(0,yaw,0);
-                    foreach(var part in movingParts)underside=Mathf.Min(underside,part.bounds.min.y);
+                    foreach(var part in movingParts)
+                    foreach(var vertex in part.GetComponent<MeshFilter>().sharedMesh.vertices)
+                    {
+                        Vector3 offset=axis.MultiplyPoint3x4(part.transform.TransformPoint(vertex))-basePoint;
+                        underside=Mathf.Min(underside,Vector3.Dot(offset,up));
+                        sweep=Mathf.Max(sweep,Vector3.ProjectOnPlane(offset,up).magnitude);
+                    }
                 }
-                Require(movingParts.Length>0 && underside>wallTop,"Rotating assembly clears both adjacent walls through 360 degrees: "+kind+" ("+(underside-wallTop).ToString("F3")+")");
-                float crown=float.MinValue;
-                foreach(var cap in collar.GetComponentsInChildren<MeshRenderer>())
-                    if(cap.name=="Mauerabschluss")crown=Mathf.Max(crown,cap.bounds.max.y);
+                float wallTop=float.MinValue,crown=float.MinValue;
+                foreach(var wall in new[]{collar,controller.ConstructionView(ring[1].Id),controller.ConstructionView(ring[3].Id)})
+                foreach(var panel in wall.GetComponentsInChildren<MeshRenderer>())
+                {
+                    panel.GetPropertyBlock(block);
+                    var frame=block.GetMatrix("_ColonyModelFrame");
+                    foreach(var vertex in panel.GetComponent<MeshFilter>().sharedMesh.vertices)
+                    {
+                        Vector3 offset=frame.MultiplyPoint3x4(panel.transform.TransformPoint(vertex))-basePoint;
+                        if(Vector3.ProjectOnPlane(offset,up).magnitude>sweep+.01f)continue;
+                        float level=Vector3.Dot(offset,up);
+                        wallTop=Mathf.Max(wallTop,level);
+                        if(wall==collar && panel.name=="Mauerabschluss")crown=Mathf.Max(crown,level);
+                    }
+                }
+                Require(movingParts.Length>0 && crown>float.MinValue && underside>wallTop,"Rotating assembly clears both adjacent walls through 360 degrees: "+kind+" ("+(underside-wallTop).ToString("F3")+")");
                 float gap=underside-crown;
                 Require(gap>0 && gap<=.12f,"Turntable sits just above the connected wall crown: "+kind+" ("+gap.ToString("F3")+")");
                 if(kind==BuildingKind.AntiTankTower)

@@ -57,6 +57,8 @@ namespace PlanetOne.Runtime
             if((end-start).sqrMagnitude<.00001f)return;
             // Sample both ends of each short section on the same relief as the wheels.
             var arm=ColonyGroup(root,"Verbundene Mauer",Vector3.zero);
+            arm.gameObject.AddComponent<ColonyWallSpan>();
+            var properties=new MaterialPropertyBlock();
             int sections=Mathf.Max(1,Mathf.CeilToInt((end-start).magnitude/.15f));
             for(int i=0;i<sections;i++)
             {
@@ -66,7 +68,26 @@ namespace PlanetOne.Runtime
                 var delta=b-a;var mid=(a+b)*.5f;
                 var panel=Part(arm,"Mauerfeld",mid+Vector3.up*.18f,new Vector3(.11f,.52f,delta.magnitude+.018f),Hull);
                 var cap=Part(arm,"Mauerabschluss",mid+Vector3.up*.43f,new Vector3(.14f,.04f,delta.magnitude+.018f),Trim);
-                panel.localRotation=cap.localRotation=Quaternion.LookRotation(delta);
+                var chartRotation=Quaternion.LookRotation(delta);
+                panel.localRotation=cap.localRotation=chartRotation;
+                Vector3 first=TerrainPoint(center+a),last=TerrainPoint(center+b);
+                Vector3 physical=last-first;
+                if(physical.sqrMagnitude<.000001f)continue;
+                // Only span length follows the real distance to the neighbour. Thickness
+                // and height match the rigid pillars, gate jambs and turntable.
+                var up=Vector3.ProjectOnPlane((first+last).normalized,physical).normalized;
+                var rotation=Quaternion.LookRotation(physical,up);
+                float stretch=(physical.magnitude+.018f)/(delta.magnitude+.018f);
+                FitSpan(panel,.18f);FitSpan(cap,.43f);
+                void FitSpan(Transform part,float height)
+                {
+                    var chart=Matrix4x4.TRS(center+mid+Vector3.up*height,chartRotation,Vector3.one);
+                    var surface=Matrix4x4.TRS((first+last)*.5f+up*height,rotation,new Vector3(1,1,stretch));
+                    var renderer=part.GetComponent<Renderer>();
+                    renderer.GetPropertyBlock(properties);
+                    properties.SetFloat("_ColonyRigid",1);properties.SetMatrix("_ColonyModelFrame",surface*chart.inverse);
+                    renderer.SetPropertyBlock(properties);
+                }
             }
         }
     }

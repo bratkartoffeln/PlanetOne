@@ -42,6 +42,7 @@ namespace PlanetOne.Runtime
                     wear.Particles=particles;
                     wear.Vent=building?new Vector3(.16f,.36f,-.18f):new Vector3(.15f,.36f,-.19f);
                 }
+                if(view.TryGetComponent<ColonyModelAnchor>(out var anchor))anchor.RefreshParts();
             }
             wear.Advance(stage,AnimationDelta,building);
         }
@@ -64,7 +65,7 @@ namespace PlanetOne.Runtime
             var geometry=view.GetComponent<UnitSelectionGeometry>();
             if(geometry==null)geometry=view.gameObject.AddComponent<UnitSelectionGeometry>();
             if(!geometry.TryBounds(out var bounds))return;
-            var screen=WorldScreen(new Vector3(bounds.center.x,bounds.max.y+.22f,bounds.center.z));
+            var screen=ModelScreen(view,new Vector3(bounds.center.x,bounds.max.y+.22f,bounds.center.z));
             if(screen.z<=0 || !IsWorldPoint(screen))return;
             var at=new Vector2(screen.x,Screen.height-screen.y)/scale;
             DrawWrenchSymbol(at,color,1);

@@ -20,25 +20,40 @@ namespace PlanetOne.Runtime
         {
             var p=simulation.FindPlanet(openPlanetId);if(p==null)return 0;
             if(PlanetEnvironment.Airborne(p))return 3;
+            if(p.Kind==PlanetKind.Ocean)return OceanRelief(p,x,z);
             float warp=(Mathf.PerlinNoise(x*.035f+p.Id,z*.038f+21)-.5f)*5;
             float broad=Mathf.PerlinNoise((x+warp)*.046f+p.Id*13,(z-warp)*.043f+7);
             float detail=Mathf.PerlinNoise(x*.13f+17,z*.12f+p.Id);
             float folded=(Mathf.Sin((x+warp)*.36f+z*.13f)+1)*.5f;
             float ridge=Mathf.SmoothStep(0,1,Mathf.PerlinNoise(x*.034f+37+p.Id,z*.04f+19));
             ridge=ridge*ridge*2.6f;
-            if(p.Kind==PlanetKind.Ocean)return (float)PlanetEnvironment.OceanHeight(x,z);
             if(p.Kind==PlanetKind.Desert)
             {
                 float row=z/(float)HexGrid.RowHeight;
                 float outer=Mathf.SmoothStep(0,1,Mathf.Max(x-16,row-12)*.5f);
                 float fromBed=Mathf.Abs((float)PlanetEnvironment.RockBelt(p,simulation.State.Seed,x,row));
                 float canyon=outer*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.07f,.32f,fromBed)));
-                return .12f+broad*.35f+folded*.25f+ridge*.7f+detail*.06f-1.05f*canyon;
+                return .30f+broad*.42f+folded*.35f+ridge*.73f+detail*.08f-2.25f*canyon;
             }
             if(p.Kind==PlanetKind.Ice)return .2f+broad*.5f+ridge*1.45f+detail*.08f;
             if(p.Kind==PlanetKind.Temperate)return .08f+broad*.7f+ridge*.75f+detail*.07f;
             return .1f+broad*.3f+ridge*1.35f+detail*.13f;
         }
+        private float[] islandHeights;
+        private float OceanRelief(PlanetState planet,float x,float z)
+        {
+            // Interpolate heights of the actual saved land/water cells. A historic sea
+            // stays navigationally consistent even when a new map has more islands.
+            if(islandHeights==null || planet!=surfacePlanet)return (float)PlanetEnvironment.OceanHeight(planet,x,z);
+            float row=z/RowHeight;int y=Mathf.FloorToInt(row);
+            float v=row-y,shift=x-(y&1)*.5f;int a=Mathf.FloorToInt(shift);float u=shift-a;
+            float Height(int xx,int yy)=>islandHeights[Mathf.Clamp(yy,0,planet.Height-1)*planet.Width+((xx%planet.Width)+planet.Width)%planet.Width];
+            int top=a+(y&1);
+            if(u<v*.5f)return (1-v)*Height(a,y)+(v*.5f-u)*Height(top-1,y+1)+(v*.5f+u)*Height(top,y+1);
+            if(u>1-v*.5f)return (1-v)*Height(a+1,y)+(u-1+v*.5f)*Height(top+1,y+1)+(1-u+v*.5f)*Height(top,y+1);
+            return (1-u-v*.5f)*Height(a,y)+(u-v*.5f)*Height(a+1,y)+v*Height(top,y+1);
+        }
+
         private float ReliefHeight(float x,float z)
         {
             float height=ChartReliefHeight(x,z);
@@ -60,6 +75,35 @@ namespace PlanetOne.Runtime
             }
             return Mathf.Lerp(seam,height,Mathf.SmoothStep(0,1,Mathf.Clamp01(dist/.45f)));
         }
+        // Probe the corners of the undistorted platform in physical space. At a chart
+        // seam these contacts can land on triangles from the neighbouring hemisphere.
+        private void SeatBuilding(Transform root,BuildingKind kind,int x,int y,bool buildPiers)
+        {
+            Vector3 at=SurfacePosition(x,0,y);
+            root.localPosition=at;
+            if(IsFortification(kind) || AtmosphereSurface)return;
+            var frame=ColonyModelFrame(at,Quaternion.identity,false,false);
+            Vector3 up=frame.MultiplyVector(Vector3.up),radial=GlobeNormal(surfacePlanet,at.x,at.z/RowHeight);
+            float slope=Vector3.Dot(radial,up);
+            float Contact(Vector3 foot)
+            {
+                const float reach=3;
+                var ray=new Ray(foot+up*reach,-up);
+                return SurfaceHit(ray,out var hit) && hit.distance<2*reach?reach-hit.distance:0;
+            }
+            float rise=0;
+            for(int i=0;i<6;i++)rise=Mathf.Max(rise,Contact(frame.MultiplyPoint3x4(at+HexCorner(i,.89f))));
+            float lift=(rise+.015f)/slope;
+            root.localPosition=at+Vector3.up*lift;
+            if(!buildPiers)return;
+            for(int i=0;i<6;i++)
+            {
+                var foot=HexCorner(i,.79f);
+                float depth=-Contact(frame.MultiplyPoint3x4(at+foot)+radial*lift);
+                if(depth>.05f)Rod(root,"Fundamentstütze",foot-Vector3.up*depth,foot+Vector3.up*.04f,.10f,Steel);
+            }
+        }
+
         private float ChartReliefHeight(float x,float z)
         {
             float sx=Mathf.Floor(x/ReliefStep)*ReliefStep,sz=Mathf.Floor(z/ReliefStep)*ReliefStep;
@@ -86,6 +130,17 @@ namespace PlanetOne.Runtime
         {
             reliefSamplePlanet=null;reliefHeightSamples=null;
             surfacePlanet=planet;globeRadius=planet.Width*.25f;
+            islandHeights=null;
+            if(planet.Kind==PlanetKind.Ocean)
+            {
+                islandHeights=new float[planet.Width*planet.Height];
+                for(int i=0;i<islandHeights.Length;i++)
+                {
+                    int y=i/planet.Width;
+                    float h=(float)PlanetEnvironment.OceanHeight(planet,i%planet.Width+(y&1)*.5f,y*RowHeight);
+                    islandHeights[i]=planet.Terrain[i]==4?Mathf.Min(-.18f,h):Mathf.Max(.20f,h);
+                }
+            }
             int columns=(planet.Width+ReliefPadding*2)*4,rows=(planet.Height+ReliefPadding*2)*4;
             var samples=new float[(columns+1)*(rows+1)];
             for(int z=0;z<=rows;z++)

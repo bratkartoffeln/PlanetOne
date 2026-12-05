@@ -33,7 +33,7 @@ namespace PlanetOne.Runtime
                 Vector3 bar;
                 if(controller.TryUnitBarAnchor(tank.Id,out bar) &&
                     Vector2.Distance(new Vector2((float)at.X,(float)at.Y),new Vector2(view.position.x,view.position.z))>.003f &&
-                    Vector3.Distance(bar,controller.WorldScreen(view.position+Vector3.up*.6f))<.01f)
+                    Vector3.Distance(bar,controller.ModelScreen(view,view.position+Vector3.up*.6f))<.01f)
                     interpolated=true;
             }
             controller.SetSimulationPaused(true);
