@@ -194,6 +194,11 @@ namespace PlanetOne.Runtime
         {
             if(viewFlightActive){if(key==KeyCode.Escape){FinishViewFlight();return true;}return false;}
             if(IsCommandMenuOpen){if(key==KeyCode.Escape){CloseCommandMenu();return true;}return false;}
+            if(placement.HasValue && !settingsOpen && !menuOpen && (key==KeyCode.R || key==KeyCode.T))
+            {
+                placementYaw=Mathf.Repeat(placementYaw+(key==KeyCode.R?60:-60),360);
+                return true;
+            }
             if (key==KeyCode.Escape) { if(settingsOpen)CloseSettings(); else if(HandleSessionEscape()){} else if(placement.HasValue || placingRoad || removingRoad || planningSupply || militaryTargetMode.HasValue || spaceMoveTargetMode) {CancelPlacement();militaryTargetMode=null;spaceMoveTargetMode=false;} else if(panelOpen){panelOpen=false;contextOpen=true;} else if(SelectionCardVisible)contextOpen=false; else ShowSessionPage(SessionPage.Home); selectionStart=null; shipSelectionStart=null; return true; }
             if(settingsOpen || menuOpen)return false;
             if(key==KeyCode.F3){if(openPlanetId==0)showShipNames=!showShipNames;else showTerrainLabels=!showTerrainLabels;return true;}
@@ -210,6 +215,8 @@ namespace PlanetOne.Runtime
             if(settingsOpen || menuOpen || IsCommandMenuOpen || viewFlightActive)return;
             HandleOrbitCamera();
             if(Input.GetKeyDown(KeyCode.Space))HandleShortcut(KeyCode.Space);
+            if(Input.GetKeyDown(KeyCode.R))HandleShortcut(KeyCode.R);
+            if(Input.GetKeyDown(KeyCode.T))HandleShortcut(KeyCode.T);
             if(Input.GetKeyDown(KeyCode.L))HandleShortcut(KeyCode.L);
             if(Input.GetKeyDown(KeyCode.F3))HandleShortcut(KeyCode.F3);
             if(Input.GetKeyDown(KeyCode.F5))HandleShortcut(KeyCode.F5);
@@ -258,7 +265,7 @@ namespace PlanetOne.Runtime
                 return;
             }
 
-            var hoverCell = placement.HasValue?PickBuildSite(Input.mousePosition,placement.Value):SurfaceCellAtScreen(Input.mousePosition);
+            var hoverCell = placement.HasValue?PickBuildSite(Input.mousePosition):SurfaceCellAtScreen(Input.mousePosition);
             hoverX = hoverCell.X; hoverY = hoverCell.Y;
             PlanetState planetState = simulation.FindPlanet(openPlanetId);
             bool inside = hoverX >= 0 && hoverY >= 0 && hoverX < planetState.Width && hoverY < planetState.Height;
@@ -396,7 +403,7 @@ namespace PlanetOne.Runtime
                 reliefCollider=null;surfaceRoot=null;
             }
             else surfaceRoot.gameObject.SetActive(true);
-            ghost = null;
+            ghost = null;previewField=-1;selectedField=-1;
             selectedMarker = null;
             buildingViews.Clear();
             shipmentViews.Clear();
@@ -574,7 +581,7 @@ namespace PlanetOne.Runtime
             else
             {
                 PopulateBuildingModel(root,building.Kind);
-                if(building.Kind==BuildingKind.Bridge)FitBridgeBanks(root,building.X,building.Y);
+                if(building.Kind==BuildingKind.Bridge)FitBridgeBanks(root,building.X,building.Y,building.Site);
                 if(building.X==simulation.FindPlanet(openPlanetId).Width-1 && root.Find("Hallenzufahrt") is Transform entrance)
                     entrance.localRotation=Quaternion.Euler(0,-90,0);
                 if(Definitions.IsTower(building.Kind))
@@ -648,7 +655,7 @@ namespace PlanetOne.Runtime
             DrawFlightImage(scale);
             bool previousEnabled=GUI.enabled;
             GUI.enabled=previousEnabled && !viewFlightActive && !settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount;
-            if(hasSession)
+            if(hasSession && transferTarget==0)
             {
             if (openPlanetId == 0) { DrawPlanetNameplates(scale); DrawShipLabels(scale); DrawAsteroidLabels(scale); }
             else { DrawBuildingLabels(scale); DrawMilitaryLabels(scale); }
@@ -970,7 +977,7 @@ namespace PlanetOne.Runtime
             GUILayout.Space(7);
             if (removingRoad) GUILayout.Label("Eine Verbindungslinie anklicken. Lieferungen nutzen einen Umweg oder warten mit ihrer Fracht.", smallStyle);
             else if (placingRoad) GUILayout.Label("Freie Felder verbinden. Versorgungsverbindungen sind vorläufig kostenfrei. Rechtsklick beendet die Planung.", smallStyle);
-            else if (placement.HasValue) GUILayout.Label("Freien erreichbaren Bauplatz wählen. Transporter und Baufahrzeuge finden automatisch den Weg.", smallStyle);
+            else if (placement.HasValue) GUILayout.Label("Baufeld wählen. R und T drehen das Gebäude um 60°. Fahrzeuge finden ihren Weg selbst.", smallStyle);
         }
 
         private void DrawMetric(string label, string value)

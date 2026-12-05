@@ -70,42 +70,49 @@ namespace PlanetOne.Core
             for(int leg=0;leg<course.Length-1;leg++)
             {
                 var a=course[leg];var b=course[leg+1];
-                for(int sample=0;sample<=4;sample++)
+                int samples=Math.Max(4,(int)Math.Ceiling((Math.Abs(b.X-a.X)+Math.Abs(b.Y-a.Y))*p.Width/90));
+                for(int sample=0;sample<=samples;sample++)
                 {
-                    double t=sample*.25;
+                    double t=sample/(double)samples;
                     var site=EarthCoasts.DirectionAt(a.X+(b.X-a.X)*t,a.Y+(b.Y-a.Y)*t);
-                    double nearest=double.MaxValue;int cell=0;
-                    for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
-                    {
-                        double d=site.SquaredDistance(PlanetGeography.Direction(p,x+.5*(y&1),y));
-                        if(d<nearest){nearest=d;cell=y*p.Width+x;}
-                    }
+                    var tile=SurfaceSite.Cell(p,site);
+                    int cell=tile.Y*p.Width+tile.X;
                     if(p.Terrain[cell]!=Lake && cell!=6*p.Width+8 && cell!=5*p.Width+10)p.Terrain[cell]=River;
                 }
             }
         }
 
-        public static int ShoreDirection(PlanetState p,int x,int y)
+        public static int ShoreDirection(PlanetState p,int x,int y,SurfaceSite site=null)
         {
             for(int d=0;d<6;d++)
             {
                 var cell=PlanetGrid.Neighbor(p,x,y,d);
-                if(IsWater(p.Terrain[cell.Y*p.Width+cell.X]))return d;
+                if(IsWater(p.Terrain[cell.Y*p.Width+cell.X]))
+                {
+                    int facing=(d-(int)((site?.Yaw??0)/60)+6)%6;
+                    var launch=PlanetGrid.Neighbor(p,x,y,facing);
+                    return IsWater(p.Terrain[launch.Y*p.Width+launch.X])?facing:-1;
+                }
             }
             return -1;
         }
 
-        public static int BridgeAxis(PlanetState p,int x,int y)
+        public static int BridgeAxis(PlanetState p,int x,int y,SurfaceSite site=null)
         {
             if(p.Terrain[y*p.Width+x]!=River)return -1;
+            int initial=-1;
             for(int d=0;d<3;d++)
             {
                 var a=PlanetGrid.Neighbor(p,x,y,d);
                 var b=PlanetGrid.Neighbor(p,x,y,d+3);
                 if(!PlanetEnvironment.BlocksGround(p.Terrain[a.Y*p.Width+a.X]) &&
-                    !PlanetEnvironment.BlocksGround(p.Terrain[b.Y*p.Width+b.X]))return d;
+                    !PlanetEnvironment.BlocksGround(p.Terrain[b.Y*p.Width+b.X])){initial=d;break;}
             }
-            return -1;
+            if(initial<0 || site==null)return initial;
+            int axis=(initial-(int)Math.Round(site.Yaw/60)+6)%3;
+            var left=PlanetGrid.Neighbor(p,x,y,axis);var right=PlanetGrid.Neighbor(p,x,y,axis+3);
+            return !PlanetEnvironment.BlocksGround(p.Terrain[left.Y*p.Width+left.X]) &&
+                !PlanetEnvironment.BlocksGround(p.Terrain[right.Y*p.Width+right.X])?axis:-1;
         }
 
         public static bool OpenBridge(BuildingState b)

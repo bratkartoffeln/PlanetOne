@@ -209,6 +209,9 @@ namespace PlanetOne.Runtime
                     startSize=size*(explosion?.23f:.34f),startColor=Color.Lerp(new Color(1,.26f,.045f),new Color(1,.94f,.58f),i%6/5f)};
                 particles.Emit(spark,1);
             }
+            // Emit can start Unity's particle clock. This burst advances with the
+            // simulation below, including when a large world is saved while paused.
+            particles.Pause(false);
             combatBursts.Add(new CombatBurst {Root=root,Core=core,Sparks=sparks,Directions=directions,Size=size,Smoke=explosion,Duration=life,Particles=particles});
         }
 

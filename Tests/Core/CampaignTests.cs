@@ -41,8 +41,8 @@ internal static class CampaignTests
             int h=2*(int)Math.Round(w/(4*HexGrid.RowHeight));
             int previousWidth=2*(int)Math.Round(w*Math.Sqrt(3)/2);
             int previousHeight=2*(int)Math.Round(3.0*w*h/(2*previousWidth));
-            Check(p.Width*p.Height==3*previousWidth*previousHeight &&
-                Math.Abs(Math.Pow(PlanetGrid.SurfaceRadius(p)/(previousWidth*.25),2)-3)<1e-10,
+            Check(p.Width*p.Height==15*previousWidth*previousHeight &&
+                Math.Abs(Math.Pow(PlanetGrid.SurfaceRadius(p)/(previousWidth*.25),2)-15)<1e-10,
                 "Surface area or sample density differs on "+p.Name);
             if(p.ParentId>0)Check(body.RadiusKm*2>=1500 && OrbitalMotion.FitsSatelliteOrbit(p,g.FindPlanet(p.ParentId)),"Invalid satellite");
         }
@@ -54,7 +54,7 @@ internal static class CampaignTests
             lastYear=planet.OrbitPeriodSeconds;
         }
         var earth=g.FindPlanet(1);
-        Check(earth.Width*earth.Height==9*48*28,"Earth must have 12096 relief samples");
+        Check(earth.Width*earth.Height==45*48*28,"Earth must have 60480 relief samples");
         // North-up, looking toward Greenwich: the Sahara is on the eastern (right) side, the Atlantic on the west.
         double Coverage(double degrees)
         {
@@ -63,7 +63,8 @@ internal static class CampaignTests
         }
         Check(Coverage(15)>.95 && Coverage(-35)<.05,"Mirrored Earth coastlines");
         Check(Math.Abs(earth.OrbitPeriodSeconds-7200)<1 && Math.Abs(g.FindPlanet(9).OrbitPeriodSeconds*OrbitalMotion.ClockRate/86400-27.3)<.1,"Earth or Moon period");
-        Check(earth.Terrain[6*earth.Width+8]==0 && earth.Terrain[5*earth.Width+10]==0,"HQ or farm on blocked ground");
+        var hq=earth.Buildings[0];
+        Check(earth.Terrain[hq.Y*earth.Width+hq.X]==0 && earth.Terrain[(hq.Y-1)*earth.Width+hq.X+2]==0,"HQ or farm on blocked ground");
         int water=Array.FindAll(earth.Terrain,Waterways.IsWater).Length;
         Check(water>earth.Terrain.Length*.55 && water<earth.Terrain.Length*.82,"Earth lacks oceans and continents");
         Check(g.State.AsteroidBelts.Count==1 && g.State.Asteroids.Count>0 && g.State.AsteroidBelts[0].InnerRadius>g.FindPlanet(4).OrbitRadius &&
@@ -85,7 +86,7 @@ internal static class CampaignTests
     {
         var g=GameSimulation.CreateMission(MissionId.FirstHarvest,14001);
         Check(g.MissionProgress==0 && g.FindPlanet(1).Buildings[0].Inventory[0]>12,"Starting rations counted as a harvest");
-        g.Enqueue(new SimCommand { Id=g.NextCommandId(), PlanetId=1, Kind=CommandKind.PlaceBuilding, Building=BuildingKind.Farm,X=10,Y=5 });
+        g.Enqueue(new SimCommand { Id=g.NextCommandId(), PlanetId=1, Kind=CommandKind.PlaceBuilding, Building=BuildingKind.Farm,X=g.FindPlanet(1).Buildings[0].X+2,Y=g.FindPlanet(1).Buildings[0].Y-1 });
         g.Step(50);
         var loaded=Resume(g);
         Finish(g); Finish(loaded);
@@ -128,7 +129,7 @@ internal static class CampaignTests
             Check(first.State.MissionResult==MissionResult.Lost && profile.Completed==0,"Defeat unlocked a chapter");
             Check(start==SaveCodec.ToJson(GameSimulation.CreateMission(MissionId.FirstHarvest,14001).State),"Restart changed start conditions");
             first=new GameSimulation(SaveCodec.FromJson(start));
-            first.Enqueue(new SimCommand { Id=first.NextCommandId(), PlanetId=1, Kind=CommandKind.PlaceBuilding, Building=BuildingKind.Farm,X=10,Y=5 });
+            first.Enqueue(new SimCommand { Id=first.NextCommandId(), PlanetId=1, Kind=CommandKind.PlaceBuilding, Building=BuildingKind.Farm,X=first.FindPlanet(1).Buildings[0].X+2,Y=first.FindPlanet(1).Buildings[0].Y-1 });
             Finish(first); profile.Observe(first.State);
             profile=new CampaignProgress(directory); profile.Observe(new GameSimulation(SaveCodec.FromJson(start)).State);
             Check(profile.Completed==1 && profile.CanStart(MissionId.VesperConvoy),"Older slot revoked earned access");

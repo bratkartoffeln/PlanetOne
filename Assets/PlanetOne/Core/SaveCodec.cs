@@ -265,7 +265,7 @@ namespace PlanetOne.Core
                     Require(b != null && b.Id > 0 && entityIds.Add(b.Id) && b.PlanetId == p.Id,
                         "Ungültige Gebäudekennung.");
                     Require(b.X >= 0 && b.Y >= 0 && b.X < p.Width && b.Y < p.Height, "Überlappende oder ungültige Gebäude.");
-                    Require(b.Site==null || b.Site.Valid(b.X,b.Y) && !SurfaceSite.Snapped(b.Kind),"Ungültige Fundamentposition.");
+                    Require(b.Site==null || (b.Site.AutomaticApproach ? b.Site.OnGrid(p,b.X,b.Y) : b.Site.Valid(b.X,b.Y)),"Ungültige Fundamentposition.");
                     if(!cells.Add(b.Y*p.Width+b.X))
                     {
                         var shape=new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site);
@@ -315,7 +315,18 @@ namespace PlanetOne.Core
                 var staffedSites = new HashSet<long>();
                 foreach (var shipment in p.Shipments)
                 {
-                    if (shipment != null) { shipment.World=p; shipment.ChartWidth=p.Width; shipment.ChartHeight=p.Height; }
+                    if (shipment != null)
+                    {
+                        shipment.World=p; shipment.ChartWidth=p.Width; shipment.ChartHeight=p.Height;
+                        if(shipment.Lane!=null && shipment.SampledPath==shipment.Path && shipment.Path.Count>0 &&
+                            shipment.SampledStart.Equals(shipment.Path[0]))
+                        {
+                            Require(shipment.Lane.Length==shipment.Path.Count,"Ungültige Fahrlinie.");
+                            foreach(var point in shipment.Lane)
+                                Require(Finite(point.X) && Finite(point.Y) && point.X>=-1 && point.X<=p.Width+1 &&
+                                    point.Y>=-1 && point.Y<=p.Height*HexGrid.RowHeight+1,"Ungültiger Punkt der Fahrlinie.");
+                        }
+                    }
                     Require(shipment != null && shipment.Id > 0 && entityIds.Add(shipment.Id) &&
                         Enum.IsDefined(typeof(ShipmentPhase), shipment.Phase), "Ungültiger Transport.");
                     if(shipment.CourierId!=0)Require(deployed.Add(shipment.CourierId) && buildings.ContainsKey(shipment.HomeId) &&

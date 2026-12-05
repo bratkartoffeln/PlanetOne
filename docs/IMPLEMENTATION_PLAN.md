@@ -504,3 +504,5 @@ P08/P11 und D-068 ergänzen den Raumflug um Trägheit, Gravitation, Koronaschade
 ### Version 1.0.31 · Schiffbaumenü
 
 P08/P11 erhalten den direkten Schiffbau nach D-071 und TEST-048. Der lokale Nachweis umfasst die Core-Prüfung der Schiffbauaufträge und den isolierten Windows-Playerlauf mit `tools/Test-Presentation.ps1 -BuildSidebarOnly`.
+
+**P04/P07/P23/P27 · Terrain und Direktflug in 1.0.51.** Ikosaeder-Baufelder, 60-Grad-Drehung, freie Boden- und Wasserwege sowie die fünffache Terrainfläche sind in [TEST-066](ACCEPTANCE_TESTS.md#test-066--baufelder-fahrwege-und-direktflug) beschrieben.

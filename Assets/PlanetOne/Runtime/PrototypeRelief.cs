@@ -32,7 +32,7 @@ namespace PlanetOne.Runtime
             if(kind==BuildingKind.Bridge || kind==BuildingKind.Shipyard)
             {
                 int d=kind==BuildingKind.Bridge?Waterways.BridgeAxis(surfacePlanet,x,y):Waterways.ShoreDirection(surfacePlanet,x,y);
-                root.localRotation=Quaternion.Euler(0,90-60*Mathf.Max(0,d),0);
+                root.localRotation=Quaternion.Euler(0,90-60*Mathf.Max(0,d)+(float)(site?.Yaw??0),0);
                 if(kind==BuildingKind.Bridge)return;
             }
             if(IsFortification(kind) || AtmosphereSurface)return;
@@ -117,13 +117,62 @@ namespace PlanetOne.Runtime
             }
             reliefMap.Apply();
             yield return null;
-            Physics.SyncTransforms();
+            Physics.SyncTransforms();terrainPreparation=1;
         }
+        private int previewField=-1,selectedField=-1;
+        private MaterialPropertyBlock markerFrame;
+
+        private void DrawFieldOutline(LineRenderer line,PlanetState p,int field)
+        {
+            var grid=GeodesicGrid.For(p);
+            Vector3 V(int id){var v=grid.Center(id);return new Vector3((float)v.X,(float)v.Y,(float)v.Z);}
+            var n=V(field);int sides=grid.Degree(field);
+            var east=Vector3.ProjectOnPlane(V(grid.Neighbor(field,0)),n).normalized;
+            var north=Vector3.Cross(n,east);
+            var neighbours=new Vector3[sides];var angles=new float[sides];
+            for(int i=0;i<sides;i++)
+            {
+                neighbours[i]=V(grid.Neighbor(field,i))-n;
+                angles[i]=Mathf.Atan2(Vector3.Dot(neighbours[i],north),Vector3.Dot(neighbours[i],east));
+            }
+            System.Array.Sort(angles,neighbours);
+            var corners=new Vector3[sides];
+            for(int i=0;i<sides;i++)
+            {
+                var vertex=Vector3.Cross(neighbours[i],neighbours[(i+1)%sides]).normalized;
+                if(Vector3.Dot(vertex,n)<0)vertex=-vertex;
+                corners[i]=Vector3.Lerp(n,vertex,.96f).normalized;
+            }
+            line.positionCount=4*sides;
+            for(int i=0;i<line.positionCount;i++)
+            {
+                var dir=Vector3.Lerp(corners[i/4],corners[(i/4+1)%sides],(i%4)*.25f).normalized;
+                var at=PlanetGeography.SurfacePoint(p,new GlobeDirection(dir.x,dir.y,dir.z));
+                var point=TerrainPoint(new Vector3((float)at.X,0,(float)at.Y));
+                line.SetPosition(i,point+dir*.045f);
+            }
+            if(markerFrame==null)
+            {
+                markerFrame=new MaterialPropertyBlock();markerFrame.SetFloat("_ColonyRigid",1);
+                markerFrame.SetMatrix("_ColonyModelFrame",Matrix4x4.identity);
+            }
+            line.SetPropertyBlock(markerFrame);
+        }
+
         private void ConformMarker(Transform marker,double x,double y,SurfaceSite site=null)
         {
-            marker.localPosition=Vector3.zero;var line=marker.GetComponent<LineRenderer>();line.positionCount=24;
+            marker.localPosition=Vector3.zero;var line=marker.GetComponent<LineRenderer>();
+            if(site!=null)
+            {
+                var point=SurfaceSite.Position((int)x,(int)y,site);
+                int field=GeodesicGrid.For(surfacePlanet).Nearest(PlanetGeography.Direction(surfacePlanet,point.X,point.Y/HexGrid.RowHeight));
+                if(field!=(marker==ghost?previewField:selectedField))DrawFieldOutline(line,surfacePlanet,field);
+                if(marker==ghost)previewField=field;else selectedField=field;
+                return;
+            }
+            if(marker==ghost)previewField=-1;else selectedField=-1;
+            line.SetPropertyBlock(null);line.positionCount=24;
             Vector3 center=SurfacePosition(x,0,y);
-            if(site!=null)center+=new Vector3((float)site.OffsetX,0,(float)site.OffsetZ);
             for(int i=0;i<24;i++)
             {var point=center+Vector3.Lerp(HexCorner(i/4,0.96f),HexCorner((i/4+1)%6,0.96f),(i%4)/4f);point.y=ReliefHeight(point.x,point.z)+0.06f;line.SetPosition(i,point);}
         }

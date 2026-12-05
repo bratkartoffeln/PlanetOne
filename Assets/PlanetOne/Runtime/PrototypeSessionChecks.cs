@@ -107,7 +107,8 @@ namespace PlanetOne.Runtime
                 yield return Capture("campaign-sol-"+world.Name+".png");
             }
             controller.SetView(1);controller.SetSimulationPaused(false);
-            Require(controller.RequestConstruction(1,BuildingKind.Farm,10,5),"Place the first hydroponics farm");
+            var hq=game.FindPlanet(1).Buildings[0];
+            Require(controller.RequestConstruction(1,BuildingKind.Farm,hq.X+2,hq.Y-1),"Place the first hydroponics farm");
             game.Step(45);controller.SetSimulationPaused(true);yield return null;
             Require(controller.SaveSessionSlot("slot-1") && controller.LoadSessionSlot("slot-1"),"Mid-construction campaign slot can be restored");
             game=controller.Simulation;controller.SetSimulationPaused(false);

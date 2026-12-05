@@ -104,6 +104,33 @@ namespace PlanetOne.Core
         {
             map.RestoreGeography(p);
             var mapping=GeodesicGrid.For(p).SurveyMap(p);
+            VisitSensorArea(p,sensor,(x,y,index)=>
+            {
+                if(map.Contains(index) || !GroundSensorSees(p,sensor.X,sensor.Y,x,y,sensor.Range))return;
+                map.Cells[index>>3]|=(byte)(1<<(index&7));
+                foreach(int id in mapping[index])map.Discover(id);
+            });
+        }
+
+        public void ReadGroundVisibility(PlanetState p,int faction,bool[] visible)
+        {
+            Array.Clear(visible,0,visible.Length);
+            foreach(var u in p.Units)
+                if(!u.Destroyed && u.Layer==TargetLayer.Ground && SharesSensors(faction,u.OwnerId))
+                    Observe(u.X,u.Y,Definitions.Get(u.Kind).Sight);
+            foreach(var b in p.Buildings)
+                if(b.Built && !b.Destroyed && !b.Deconstructing && SharesSensors(faction,BuildingOwner(p,b)))
+                    Observe(b.X,b.Y,Definitions.BuildingSight);
+
+            void Observe(double sx,double sy,double range)
+            {
+                VisitSensorArea(p,new SensorFootprint{X=sx,Y=sy,Range=range},(x,y,i)=>
+                {if(!visible[i])visible[i]=GroundSensorSees(p,sx,sy,x,y,range);});
+            }
+        }
+
+        private static void VisitSensorArea(PlanetState p,SensorFootprint sensor,Action<int,int,int> visit)
+        {
             var origin=HexGrid.ToWorld(sensor.X,sensor.Y);
             double rows=sensor.Range/HexGrid.RowHeight;
             int first=Math.Max(0,(int)Math.Ceiling(sensor.Y-rows)),last=Math.Min(p.Height-1,(int)Math.Floor(sensor.Y+rows));
@@ -122,11 +149,7 @@ namespace PlanetOne.Core
                 for(int col=lo;col<=hi;col++)
                 {
                     int x=(col%p.Width+p.Width)%p.Width,index=y*p.Width+x;
-                    if(!map.Contains(index) && GroundSensorSees(p,sensor.X,sensor.Y,x,y,sensor.Range))
-                    {
-                        map.Cells[index>>3]|=(byte)(1<<(index&7));
-                        foreach(int id in mapping[index])map.Discover(id);
-                    }
+                    visit(x,y,index);
                 }
             }
         }

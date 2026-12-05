@@ -258,6 +258,18 @@ namespace PlanetOne.Core
         [IgnoreDataMember] internal List<GridCell> SampledPath;
         [IgnoreDataMember] internal GridCell SampledStart;
         [IgnoreDataMember] internal SimPoint[] Lane;
+        // A lane depends on which obstacles existed when this trip was planned.
+        // Persist its geometry so loading in front of a temporary barrier is exact.
+        [DataMember(EmitDefaultValue=false)] private SimPoint[] DrivingLane
+        {
+            get => Path!=null && Path.Count>1 && SampledPath==Path && SampledStart.Equals(Path[0]) ? Lane : null;
+            set => Lane=value;
+        }
+        [OnDeserialized] private void RestoreLane(StreamingContext context)
+        {
+            if(Lane==null || Path==null || Path.Count==0)return;
+            SampledPath=Path;SampledStart=Path[0];
+        }
         public ShipmentState() {}
         public ShipmentState(PlanetState planet) { World=planet; ChartWidth=planet.Width; ChartHeight=planet.Height; }
         [DataMember(EmitDefaultValue=false)] public long CourierId;

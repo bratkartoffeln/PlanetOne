@@ -394,6 +394,15 @@ namespace PlanetOne.Core
             int currentIndex = Math.Min((int)shipment.DistanceTravelled, shipment.Path.Count - 1);
             for (int i = currentIndex + 1; i < shipment.Path.Count; i++)
                 if (!PlanetEnvironment.Airborne(planet) && (!GateEdgeOpen(planet,shipment.Path[i-1],shipment.Path[i]) || i<shipment.Path.Count-1 && !CargoCellOpen(planet,shipment.Path[i].X,shipment.Path[i].Y))) routeValid = false;
+            if(routeValid && !shipment.Airborne && currentIndex+1<shipment.Path.Count)
+            {
+                var current=GroundCourierPosition(shipment);
+                double ahead=Math.Min(shipment.Path.Count-1,shipment.DistanceTravelled+Definitions.CourierSpeed*Definitions.TickSeconds);
+                var goal=CourierPositionAt(shipment,ahead);
+                var a=HexGrid.FromWorld(current.X,current.Y);var b=HexGrid.FromWorld(goal.X,goal.Y);
+                routeValid=a.Equals(b) || GateEdgeOpen(planet,a,b) && (CargoCellOpen(planet,b.X,b.Y) ||
+                    b.Equals(shipment.Path[0]) || b.Equals(last));
+            }
             if (!routeValid)
             {
                 // Curved movement also depends on the next/previous segment. Preserve the exact world
@@ -405,7 +414,13 @@ namespace PlanetOne.Core
                 var b = shipment.Path[Math.Min(currentIndex + 1, shipment.Path.Count - 1)];
                 List<GridCell> replacement;
                 GridCell anchor=a;
-                if (fraction < 0.000000001 || IsConstructionVehicle(shipment)&&shipment.Phase!=ShipmentPhase.BuilderReturning&&b.X==destination.X&&b.Y==destination.Y)
+                var physical=HexGrid.FromWorld(originalPosition.X,originalPosition.Y);
+                if(!insideDepot && !physical.Equals(a) && !physical.Equals(b) && Inside(planet,physical.X,physical.Y))
+                {
+                    anchor=physical;
+                    replacement=FindPath(planet,new BuildingState{X=physical.X,Y=physical.Y},destination);
+                }
+                else if (fraction < 0.000000001 || IsConstructionVehicle(shipment)&&shipment.Phase!=ShipmentPhase.BuilderReturning&&b.X==destination.X&&b.Y==destination.Y)
                 {
                     replacement = FindPath(planet, new BuildingState { X = a.X, Y = a.Y }, destination);
                 }

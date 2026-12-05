@@ -59,7 +59,7 @@ namespace PlanetOne.Runtime
                         if(u.Destroyed || !unitViews.TryGetValue(u.Id,out var unit) || !unit.gameObject.activeSelf)continue;
                         var delta=unit.position-view.position;float distance=delta.x*delta.x+delta.z*delta.z;
                         if(distance>1 || !simulation.CanTraverse(planet,u.OwnerId,u.Kind,b.X,b.Y,u.Id))continue;
-                        if(distance<.28f){open=true;break;}
+                        if(distance<.28f || HexGrid.CellAt(u.X,u.Y).Equals(new GridCell(b.X,b.Y))){open=true;break;}
                         if(u.Path.Count<2)continue;
                         var next=u.Path[Mathf.Clamp((int)u.PathDistance+1,1,u.Path.Count-1)];
                         if(GameSimulation.GroundPointSegmentDistance(HexGrid.ToWorld(b.X,b.Y),GameSimulation.GroundUnitPosition(u),HexGrid.ToWorld(next.X,next.Y))<.39)

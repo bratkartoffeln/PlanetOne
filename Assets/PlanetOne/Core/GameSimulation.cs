@@ -83,8 +83,26 @@ namespace PlanetOne.Core
                 p.Roads[5 * p.Width + 4] = true;
                 if(solar!=null)for(int i=0;i<p.Roads.Length;i++)if(PlanetEnvironment.BlocksGround(p.Terrain[i]))p.Roads[i]=false;
                 }
+                var start=new GridCell(8,6);
+                if(p.SolarCatalogueId==399)
+                {
+                    // Grow the colony from the same real land region as the map resolution changes.
+                    var former=new PlanetState{Width=144,Height=84}; // Original campaign landing coordinates.
+                    var center=SurfaceSite.Cell(p,PlanetGeography.Direction(former,8,6));
+                    int best=int.MaxValue;
+                    for(int y=2;y<p.Height-2;y++)for(int x=2;x<p.Width-2;x++)
+                    {
+                        int distance=HexGrid.Steps(center.X,center.Y,x,y);
+                        if(distance>=best)continue;
+                        bool clear=true;
+                        for(int dz=-1;dz<=1 && clear;dz++)for(int dx=-1;dx<=2;dx++)
+                            if(p.Terrain[(y+dz)*p.Width+x+dx]!=0){clear=false;break;}
+                        if(clear){start=new GridCell(x,y);best=distance;}
+                    }
+                }
                 var headquarters = new BuildingState { Id = state.NextEntityId++, PlanetId = id,
-                    Kind = BuildingKind.Headquarters, X = 8, Y = 6, Built = true, Status = "Bereit" };
+                    Kind = BuildingKind.Headquarters, X = start.X, Y = start.Y, Built = true, Status = "Bereit" };
+                headquarters.Site=SurfaceSite.ForSample(p,start.X,start.Y);
                 headquarters.Inventory[(int)ResourceKind.Food] = 60;
                 headquarters.Inventory[(int)ResourceKind.Metal] = 100;
                 headquarters.Inventory[(int)ResourceKind.Parts] = 40;
@@ -141,7 +159,7 @@ namespace PlanetOne.Core
             // Copy the intent. The presentation cannot change an already queued command afterwards.
             State.PendingCommands.Add(new SimCommand { Id = command.Id, IssuerId = command.IssuerId,
                 Kind = command.Kind, PlanetId = command.PlanetId, X = command.X, Y = command.Y,
-                Site=command.Site==null?null:new SurfaceSite{OffsetX=command.Site.OffsetX,OffsetZ=command.Site.OffsetZ,Yaw=command.Site.Yaw},
+                Site=command.Site==null?null:new SurfaceSite{OffsetX=command.Site.OffsetX,OffsetZ=command.Site.OffsetZ,Yaw=command.Site.Yaw,AutomaticApproach=command.Site.AutomaticApproach},
                 Building = command.Building, TargetId = command.TargetId, ActorId = command.ActorId, DestinationId = command.DestinationId, IntValue = command.IntValue, BoolValue = command.BoolValue, Amount = command.Amount, Minimum = command.Minimum, Reserve = command.Reserve, Terms = command.Terms==null?null:CopyAiValue(command.Terms) });
             if(command.IssuerId==State.PlayerFactionId) State.LastMessage = State.Paused ? "Befehl für die Fortsetzung vorgemerkt." : "Befehl vorgemerkt.";
             return true;
@@ -277,9 +295,9 @@ namespace PlanetOne.Core
                     return "Diese Infrastruktur benötigt eine Welt mit flüssigem Oberflächenwasser.";
                 return kind==BuildingKind.GasExtractor ? "Gasförderer benötigen einen Gasriesen." : "Gasstationen besitzen keinen festen Boden für Minen, Mauern oder Straßentore. Metall und Erz per Raumfracht importieren.";
             }
-            if(kind==BuildingKind.Bridge && Waterways.BridgeAxis(p,x,y)<0)
+            if(kind==BuildingKind.Bridge && Waterways.BridgeAxis(p,x,y,site)<0)
                 return "Die Brücke braucht einen schmalen Fluss mit zwei gegenüberliegenden befahrbaren Ufern.";
-            if(kind==BuildingKind.Shipyard && Waterways.ShoreDirection(p,x,y)<0)
+            if(kind==BuildingKind.Shipyard && Waterways.ShoreDirection(p,x,y,site)<0)
                 return "Die Küstenwerft benötigt einen Landbauplatz direkt am Wasser.";
             string technologyError = BuildingTechnologyError(kind, factionId);
             if (technologyError != null) return technologyError;
@@ -288,15 +306,15 @@ namespace PlanetOne.Core
             if (kind != BuildingKind.CrystalMine && p.Terrain[index] == 3) return "Dieses Feld ist für Kristallabbau reserviert.";
             if (kind == BuildingKind.Mine && p.Terrain[index] != 2) return "Erzminen benötigen ein Erzvorkommen.";
             if (kind != BuildingKind.Mine && p.Terrain[index] == 2) return "Dieses Feld ist für den Erzabbau reserviert.";
-            if(site!=null && (!site.Valid(x,y) || SurfaceSite.Snapped(kind)))return "Ungültige Ausrichtung des Bauplatzes.";
+            if(site!=null && (!site.OnGrid(p,x,y) || site.AutomaticApproach || !site.Valid(x,y)))return "Ungültige Ausrichtung des Bauplatzes.";
             if (!PlanetGrid.CanExpand(p,factionId,x,y,site))return BuildRadiusMessage;
-            if(site!=null || p.Buildings.Exists(b=>b.Site!=null))
+            if(site!=null || p.Buildings.Exists(b=>b.Site!=null && !b.Site.AutomaticApproach))
             {
                 var foundation=new SurfaceSite.Footprint(p,kind,x,y,site);
                 foreach(var b in p.Buildings)
                     if(!b.Destroyed && foundation.Overlaps(new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site)))
                         return "Die Grundfläche überlappt ein Gebäude.";
-                if(site!=null)
+                if(site!=null && !SurfaceSite.TerrainAligned(kind))
                 {
                     var terrain=new PlanetGeography(p,State.Seed);
                     double low=double.MaxValue,high=double.MinValue;
@@ -311,6 +329,19 @@ namespace PlanetOne.Core
                     if((high-low)*(p.Solar==null?.64:.23)>.42)return "Das Gelände ist für dieses Fundament zu steil.";
                     var entry=foundation.Approach(p,x,y,kind);
                     if(!CargoCellOpen(p,entry.X,entry.Y))return "Die Zufahrt zur Ladeschleuse ist versperrt.";
+                }
+            }
+            if(site==null)
+            {
+                var anchor=SurfaceSite.ForSample(p,x,y);
+                var where=SurfaceSite.Position(x,y,anchor);
+                var normal=PlanetGeography.Direction(p,where.X,where.Y/HexGrid.RowHeight);
+                foreach(var existing in p.Buildings)
+                {
+                    if(existing.Destroyed || existing.Site==null)continue;
+                    var other=SurfaceSite.Position(existing.X,existing.Y,existing.Site);
+                    if(normal.SquaredDistance(PlanetGeography.Direction(p,other.X,other.Y/HexGrid.RowHeight))<1e-14)
+                        return "Die Baufläche ist bereits belegt.";
                 }
             }
             var headquarters = p.Buildings.Find(b => b.Kind == BuildingKind.Headquarters && b.Built);
@@ -432,7 +463,7 @@ namespace PlanetOne.Core
             error = ValidatePlacement(command.PlanetId, command.Building, command.X, command.Y, command.IssuerId,command.Site);
             if (error != null) { Report(command, false, PlacementCode(error), error); return; }
             var building = new BuildingState { Id = State.NextEntityId++, PlanetId = p.Id,
-                Kind = command.Building, X = command.X, Y = command.Y, Site = command.Site,
+                Kind = command.Building, X = command.X, Y = command.Y, Site = command.Site ?? SurfaceSite.ForSample(p,command.X,command.Y),
                 Health = Definitions.BuildingHealth(command.Building),
                 Priority = command.Building == BuildingKind.Farm ? 2 : 1 };
             p.Buildings.Add(building);

@@ -128,7 +128,7 @@ namespace PlanetOne.Runtime
                     int a=first+1+k,b=first+1+(k+1)%6;
                     triangles[at++]=first;triangles[at++]=b;triangles[at++]=a;
                 }
-                if(cell%64==63)yield return null;
+                if(cell%64==63){terrainPreparation=.25f+.45f*(cell+1)/cells;yield return null;}
             }
             coastAdjustments=ocean?new float[positions.Length]:null;
             for(int i=positions.Length-1;i>=0;i--)
@@ -153,11 +153,13 @@ namespace PlanetOne.Runtime
                     layer[i]=n*(globeRadius+level*ReliefScale);
                     layerChart[i]=new Vector4(chart[i].x,chart[i].y,level,ocean?Mathf.Max(0,-h):0);
                 }
-                if(i%2048==0)yield return null;
+                if(i%2048==0){terrainPreparation=.70f+.10f*(1-i/(float)positions.Length);yield return null;}
             }
             terrainVertices=positions;seaVertices=ocean?layer:null;
             System.Array.Copy(triangles,cellIndices,cellIndices.Length);
-            reliefMesh=TerrainMesh("Kugeliges Kolonierelief",positions,chart,triangles,owners,true);
+            reliefMesh=new Mesh{name="Kugeliges Kolonierelief"};
+            var groundMesh=FillTerrainMesh(reliefMesh,positions,chart,triangles,owners,true);
+            while(groundMesh.MoveNext())yield return null;
             if(woodland!=null)reliefMesh.uv2=woodland;
             var terrain=new GameObject("Durchgehendes Relief");terrain.transform.SetParent(surfaceRoot,false);
             terrain.AddComponent<MeshFilter>().sharedMesh=reliefMesh;
@@ -170,7 +172,9 @@ namespace PlanetOne.Runtime
             if(layer!=null)
             {
                 var shell=new GameObject(gas?"Wolkendecke unter den Stationen":"Ozean");shell.transform.SetParent(surfaceRoot,false);
-                var mesh=TerrainMesh(shell.name,layer,layerChart,triangles,owners,false);
+                var mesh=new Mesh{name=shell.name};
+                var shellMesh=FillTerrainMesh(mesh,layer,layerChart,triangles,owners,false);
+                while(shellMesh.MoveNext())yield return null;
                 shell.AddComponent<OwnedSurfaceMesh>().Mesh=mesh;shell.AddComponent<MeshFilter>().sharedMesh=mesh;
                 var mat=gas?BiomeMaterial(p):new Material(Resources.Load<Shader>("OceanSurface"));
                 var surfaceCollider=shell.AddComponent<MeshCollider>();
@@ -186,7 +190,7 @@ namespace PlanetOne.Runtime
             }
         }
 
-        private Mesh TerrainMesh(string label,Vector3[] points,Vector4[] coords,int[] triangles,int[] owners,bool terrain)
+        private IEnumerator FillTerrainMesh(Mesh mesh,Vector3[] points,Vector4[] coords,int[] triangles,int[] owners,bool terrain)
         {
             // Sum area-weighted face normals from both sides of each chart, including
             // the folded end rows. The same normal drives lighting and cliff textures.
@@ -196,9 +200,11 @@ namespace PlanetOne.Runtime
                 int a=triangles[i],b=triangles[i+1],c=triangles[i+2];
                 Vector3 normal=Vector3.Cross(points[b]-points[a],points[c]-points[a]);
                 normals[owners[a]]+=normal;normals[owners[b]]+=normal;normals[owners[c]]+=normal;
+                if(i%24576==0)yield return null;
             }
             for(int i=0;i<points.Length;i++)
             {
+                if(i%8192==0)yield return null;
                 int owner=owners[i];
                 Vector3 radial=points[i].normalized;
                 normals[i]=owner==i?normals[i].normalized:normals[owner];
@@ -209,8 +215,10 @@ namespace PlanetOne.Runtime
                     coords[i].w=Mathf.Sqrt(1-cosine*cosine)/(cosine*ReliefScale);
                 }
             }
-            var mesh=new Mesh{name=label,indexFormat=UnityEngine.Rendering.IndexFormat.UInt32,vertices=points,triangles=triangles,normals=normals};
-            mesh.SetUVs(0,coords);mesh.RecalculateBounds();return mesh;
+            mesh.indexFormat=UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.vertices=points;yield return null;
+            mesh.SetTriangles(triangles,0,false);yield return null;
+            mesh.normals=normals;mesh.SetUVs(0,coords);mesh.RecalculateBounds();yield return null;
         }
     }
 }

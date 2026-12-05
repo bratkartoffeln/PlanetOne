@@ -164,7 +164,7 @@ namespace PlanetOne.Core
                 double dx=e.X-center.X,dy=e.Y-center.Y,dz=e.Z-center.Z;
                 double step=Math.Sqrt(dx*dx+dy*dy+dz*dz);
                 east=new GlobeDirection(dx/step,dy/step,dz/step);
-                double areaScale=PlanetGrid.Dimensions(p).Equals(new GridCell(p.Width,p.Height))?3:1;
+                double areaScale=PlanetGrid.AtlasAreaScale(p);
                 along=1/(Math.Pow(step*10*width,2)*areaScale);
                 across=1/(center.SquaredDistance(Direction(p,x,y+.1))*100*height*height*areaScale);
             }

@@ -90,7 +90,7 @@ namespace PlanetOne.Runtime
                         var dock=GameSimulation.IsConstructionVehicle(shipment) && b.Id==shipment.TargetId
                             ?rig.WorkPoint:rig.LoadingPoint;
                         var neighbor=shipment.Path[last==0?0:start?1:last-1];
-                        point=b.Site==null?ApproachServicePoint(cell,neighbor,point,dock,remaining/approach):
+                        point=b.Site==null || b.Site.AutomaticApproach?ApproachServicePoint(cell,neighbor,point,dock,remaining/approach):
                             PlanetGrid.SurfaceLerp(surfacePlanet,dock,point,Mathf.SmoothStep(0,1,remaining/approach));
                     }
                 }

@@ -14,6 +14,8 @@ namespace PlanetOne.Runtime
         private bool[] liveCells;
         private Color32[] sightPixels;
         private FogTap[] fogTaps;
+        private bool[] fogRegions;
+        private readonly System.Collections.Generic.List<int> activeFogPixels=new System.Collections.Generic.List<int>();
         private bool sightDirty=true;
         private long sightTick=-1;
         private int sightFaction;
@@ -42,6 +44,7 @@ namespace PlanetOne.Runtime
 
         private System.Collections.IEnumerator PrepareSurfaceSight(PlanetState p)
         {
+            fogRegions=null;activeFogPixels.Clear();
             int width=p.Width*FogSamples,height=p.Height*FogSamples;
             surfaceSight=new Texture2D(width,height,TextureFormat.RGBA32,false,true)
                 {name="Sensornebel auf Waben",filterMode=FilterMode.Bilinear,wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
@@ -53,14 +56,10 @@ namespace PlanetOne.Runtime
                 var point=PlanetGeography.SurfacePoint(p,grid.Center(i));
                 var cell=HexGrid.FromWorld(point.X,point.Y);
                 sightSources[i]=Mathf.Clamp(cell.Y,0,p.Height-1)*p.Width+(cell.X+p.Width)%p.Width;
-                if((i&255)==255)yield return null;
+                if((i&255)==255){terrainPreparation=.08f*(i+1)/grid.Count;yield return null;}
             }
-            for(int y=0;y<height;y++)
-            {
-                for(int x=0;x<width;x++)
-                    fogTaps[y*width+x]=FogSample(p,grid,(x+.5f)/FogSamples-.5f,(y+.5f)/FogSamples-.5f);
-                if((y&1)==1)yield return null;
-            }
+            for(int i=0;i<sightPixels.Length;i++)sightPixels[i]=new Color32(0,0,0,255);
+            terrainPreparation=.25f;
             Shader.SetGlobalTexture("_ColonySight",surfaceSight);
             Shader.SetGlobalVector("_ColonySize",new Vector4(p.Width,p.Height,1f/p.Width,1f/p.Height));
             sightDirty=true;
@@ -74,19 +73,40 @@ namespace PlanetOne.Runtime
             bool changed=sightDirty || sightFaction!=PlayerFactionId;sightDirty=false;
             sightTick=simulation.State.Tick;sightFaction=PlayerFactionId;
             var survey=GameSimulation.SurveyFor(p,PlayerFactionId);
-            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
-            {
-                bool visible=simulation.IsCellVisible(p,PlayerFactionId,x,y);int i=y*p.Width+x;
-                liveCells[i]=visible;
-                if(depositViews!=null && depositViews[i]!=null)depositViews[i].SetActive(visible || survey!=null && survey.Contains(i));
-            }
+            simulation.ReadGroundVisibility(p,PlayerFactionId,liveCells);
+            if(depositViews!=null)for(int i=0;i<depositViews.Length;i++)
+                if(depositViews[i]!=null)depositViews[i].SetActive(liveCells[i] || survey!=null && survey.Contains(i));
             for(int id=0;id<surveyCells.Length;id++)
             {
                 byte state=liveCells[sightSources[id]]?(byte)2:survey!=null && survey.Surveyed(id)?(byte)1:(byte)0;
                 changed|=state!=surveyCells[id];surveyCells[id]=state;
             }
             if(!changed)return;
-            for(int i=0;i<fogTaps.Length;i++)
+            var grid=GeodesicGrid.For(p);
+            // Only a narrow neighbourhood of a discovered cell can contribute
+            // to the fog texture. Most of a large new globe is still unknown.
+            if(fogRegions==null || fogRegions.Length!=liveCells.Length)fogRegions=new bool[liveCells.Length];
+            for(int i=0;i<liveCells.Length;i++)
+            {
+                if(!liveCells[i] && (survey==null || !survey.Contains(i)))continue;
+                int x=i%p.Width,y=i/p.Width;
+                for(int dy=-2;dy<=2;dy++)for(int dx=-2;dx<=2;dx++)
+                {
+                    int cy=y+dy,cx=x+dx;
+                    if(cy<0 || cy>=p.Height){cx=p.Width-1-cx;cy=Mathf.Clamp(cy,0,p.Height-1);}
+                    cx=(cx+p.Width)%p.Width;
+                    int region=cy*p.Width+cx;if(fogRegions[region])continue;
+                    fogRegions[region]=true;
+                    for(int sy=0;sy<FogSamples;sy++)for(int sx=0;sx<FogSamples;sx++)
+                    {
+                        int px=cx*FogSamples+sx,py=cy*FogSamples+sy;
+                        int index=py*surfaceSight.width+px;
+                        fogTaps[index]=FogSample(p,grid,(px+.5f)/FogSamples-.5f,(py+.5f)/FogSamples-.5f);
+                        activeFogPixels.Add(index);
+                    }
+                }
+            }
+            foreach(int i in activeFogPixels)
             {
                 var t=fogTaps[i];
                 int third=255-t.WeightA-t.WeightB;
@@ -100,6 +120,7 @@ namespace PlanetOne.Runtime
         private void ClearSurfaceSight()
         {
             if(surfaceSight!=null)Destroy(surfaceSight);
+            fogRegions=null;activeFogPixels.Clear();
             surfaceSight=null;surveyCells=null;sightSources=null;liveCells=null;sightPixels=null;fogTaps=null;
         }
     }
