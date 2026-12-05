@@ -193,9 +193,10 @@ namespace PlanetOne.Runtime
             float worstGap=0;
             foreach(int side in new[]{-1,1})foreach(int end in new[]{-1,1})
             {
-                var sole=tank.TransformPoint(new Vector3(side*.25f,.031f,end*.25f));
-                Require(terrain.Raycast(new Ray(sole+Vector3.up*2,Vector3.down),out var hit,4),"Track contact lies above rendered terrain");
-                worstGap=Mathf.Max(worstGap,Mathf.Abs(hit.point.y-sole.y));
+                var sole=controller.ProjectSurface(tank.TransformPoint(new Vector3(side*.25f,.031f,end*.25f)));
+                Vector3 up=sole.normalized;
+                Require(terrain.Raycast(new Ray(sole+up*2,-up),out var hit,4),"Track contact lies above rendered terrain");
+                worstGap=Mathf.Max(worstGap,Vector3.Distance(hit.point,sole));
             }
             Require(worstGap<.018f && Vector3.Angle(tank.up,Vector3.up)>.1f,"Both track axles follow the terrain mesh slope within 0.018 world units");
             controller.SetOrbitCamera(-35,29);controller.SetSurfaceFocus(tank.position);Camera.main.orthographicSize=.8f;

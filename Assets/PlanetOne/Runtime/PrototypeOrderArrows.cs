@@ -98,7 +98,7 @@ namespace PlanetOne.Runtime
                     DrawForecast(start,path,color,scale,arrow.Forecast!=null);
                     if(arrow.Attack && arrow.Forecast!=null && arrow.Forecast.Count<2)
                     {
-                        var aim=sceneCamera.WorldToScreenPoint(end);
+                        var aim=WorldScreen(end);
                         if(IsWorldPoint(aim))DrawTargetBrackets(new Rect(aim.x/scale-8,(Screen.height-aim.y)/scale-8,16,16),color);
                     }
                 }
@@ -153,10 +153,10 @@ namespace PlanetOne.Runtime
                 float d=(point-start).sqrMagnitude;
                 if(d<best){nearest=i;best=d;}else break;
             }
-            var previous=sceneCamera.WorldToScreenPoint(start);
+            var previous=WorldScreen(start);
             for(int i=nearest+1;i<path.Count;i++)
             {
-                var next=sceneCamera.WorldToScreenPoint(SpacePosition(path[i].X,path[i].Y,ShipDisplayHeight));
+                var next=WorldScreen(SpacePosition(path[i].X,path[i].Y,ShipDisplayHeight));
                 var a=new Vector2(previous.x,Screen.height-previous.y)/scale;
                 var b=new Vector2(next.x,Screen.height-next.y)/scale;
                 if(IsWorldPoint(previous) && IsWorldPoint(next))
@@ -180,7 +180,7 @@ namespace PlanetOne.Runtime
             for(int i=0;i<=40;i++)
             {
                 float t=i/40f;var world=Vector3.Lerp(from,to,t)+Vector3.up*(4*height*t*(1-t));
-                var screen=sceneCamera.WorldToScreenPoint(world);var point=new Vector2(screen.x/scale,(Screen.height-screen.y)/scale);
+                var screen=WorldScreen(world);var point=new Vector2(screen.x/scale,(Screen.height-screen.y)/scale);
                 bool visible=screen.z>0&&IsWorldPoint(screen);
                 if(i>0&&visible&&previousVisible)DrawMapLine(previous,point,color,3/scale);
                 last=previous;previous=point;previousVisible=visible;

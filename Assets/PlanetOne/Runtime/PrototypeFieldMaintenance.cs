@@ -64,7 +64,7 @@ namespace PlanetOne.Runtime
             var geometry=view.GetComponent<UnitSelectionGeometry>();
             if(geometry==null)geometry=view.gameObject.AddComponent<UnitSelectionGeometry>();
             if(!geometry.TryBounds(out var bounds))return;
-            var screen=sceneCamera.WorldToScreenPoint(new Vector3(bounds.center.x,bounds.max.y+.22f,bounds.center.z));
+            var screen=WorldScreen(new Vector3(bounds.center.x,bounds.max.y+.22f,bounds.center.z));
             if(screen.z<=0 || !IsWorldPoint(screen))return;
             var at=new Vector2(screen.x,Screen.height-screen.y)/scale;
             DrawWrenchSymbol(at,color,1);

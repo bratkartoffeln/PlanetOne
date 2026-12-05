@@ -56,7 +56,7 @@ namespace PlanetOne.Runtime
         }
         private void SupplySegment(Vector3 a,Vector3 b,Color color,float scale,bool arrow=false)
         {
-            var x=sceneCamera.WorldToScreenPoint(a);var y=sceneCamera.WorldToScreenPoint(b);if(x.z<=0||y.z<=0)return;
+            var x=WorldScreen(a);var y=WorldScreen(b);if(x.z<=0||y.z<=0)return;
             var from=new Vector2(x.x/scale,(Screen.height-x.y)/scale);var to=new Vector2(y.x/scale,(Screen.height-y.y)/scale);
             DrawMapLine(from,to,color,1.5f/scale);
             if(arrow&&(to-from).sqrMagnitude>100)
@@ -73,7 +73,7 @@ namespace PlanetOne.Runtime
         }
         private void SupplyLabel(Vector3 position,string text,Color color,float scale)
         {
-            var screen=sceneCamera.WorldToScreenPoint(position);if(screen.z<=0||!IsWorldPoint(screen))return;
+            var screen=WorldScreen(position);if(screen.z<=0||!IsWorldPoint(screen))return;
             var size=smallStyle.CalcSize(new GUIContent(text));
             var rect=new Rect(screen.x/scale-size.x*.5f-4,(Screen.height-screen.y)/scale-size.y-10,size.x+8,size.y+4);
             for(int i=0;i<8&&supplyLabelRects.Exists(other=>other.Overlaps(rect));i++)rect.y-=rect.height+3;
@@ -109,7 +109,7 @@ namespace PlanetOne.Runtime
                     {
                         float progress=Mathf.Clamp01((float)(shipment.PhaseProgress/Definitions.TransferSeconds));
                         if(showTerrainLabels)SupplyLabel(SurfacePosition(b.X,.6f,b.Y),(shipment.Phase==ShipmentPhase.Loading?"↑ Lädt ":"↓ Entlädt ")+shipment.Amount,Amber,scale);
-                        var screen=sceneCamera.WorldToScreenPoint(SurfacePosition(b.X,.25f+.25f*(shipment.Phase==ShipmentPhase.Loading?progress:1-progress),b.Y));
+                        var screen=WorldScreen(SurfacePosition(b.X,.25f+.25f*(shipment.Phase==ShipmentPhase.Loading?progress:1-progress),b.Y));
                         if(screen.z>0&&IsWorldPoint(screen))Fill(new Rect(screen.x/scale-4,(Screen.height-screen.y)/scale-4,8,8),Amber);
                     }
                 }

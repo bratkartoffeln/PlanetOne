@@ -81,14 +81,6 @@ namespace PlanetOne.Runtime
 
         private void HandleSelectionEvents()
         {
-            if(GlobeVisible)
-            {
-                var click=Event.current;
-                var screen=new Vector2(click.mousePosition.x,Screen.height-click.mousePosition.y);
-                if(click.type==EventType.MouseUp && click.button==0 && IsWorldPoint(screen))
-                {InspectGlobeCell(GlobePick(screen));click.Use();}
-                return;
-            }
             if (openPlanetId == 0 || placement.HasValue || placingRoad || removingRoad || planningSupply || militaryTargetMode.HasValue) return;
             var e = Event.current;
             if (e.button != 0) return;
@@ -166,7 +158,7 @@ namespace PlanetOne.Runtime
             screen=Vector3.zero;
             if(!unitViews.TryGetValue(id,out var view) || !view.gameObject.activeInHierarchy)return false;
             float height=view.TryGetComponent<InfantryStride>(out _)? .3f : .6f;
-            screen=sceneCamera.WorldToScreenPoint(view.position+Vector3.up*height);
+            screen=WorldScreen(view.position+Vector3.up*height);
             return screen.z>0 && sceneCamera.pixelRect.Contains(screen);
         }
 
@@ -200,15 +192,15 @@ namespace PlanetOne.Runtime
                 Fill(new Rect(x - 18, y - 3, 36 * (float)(u.Health / Definitions.Get(u.Kind).Health), 4), DiplomaticColor(u.OwnerId));
                 if (showTerrainLabels && selectedUnits.Contains(u.Id) && u.Order != UnitOrder.Hold)
                 {
-                    var goal = sceneCamera.WorldToScreenPoint(SurfacePosition(u.GoalX, 0.15f, u.GoalY));
-                    GUI.Label(new Rect(goal.x / scale - 8, (Screen.height - goal.y) / scale - 12, 120,UiRowHeight(30)), "× Ziel", bodyStyle);
+                    var goal = WorldScreen(SurfacePosition(u.GoalX, 0.15f, u.GoalY));
+                    if(goal.z>0)GUI.Label(new Rect(goal.x / scale - 8, (Screen.height - goal.y) / scale - 12, 120,UiRowHeight(30)), "× Ziel", bodyStyle);
                 }
             }
             foreach (var s in p.Sightings)
                 if (s.FactionId == PlayerFactionId && !simulation.IsCellVisible(p, PlayerFactionId, s.X, s.Y))
                 {
-                    var point = sceneCamera.WorldToScreenPoint(SurfacePosition(s.X, 0.2f, s.Y));
-                    if (IsWorldPoint(point)) GUI.Label(new Rect(point.x / scale - 38, (Screen.height - point.y) / scale, 240,UiRowHeight(30)), "? Letzte Sichtung", smallStyle);
+                    var point = WorldScreen(SurfacePosition(s.X, 0.2f, s.Y));
+                    if (point.z>0 && IsWorldPoint(point)) GUI.Label(new Rect(point.x / scale - 38, (Screen.height - point.y) / scale, 240,UiRowHeight(30)), "? Letzte Sichtung", smallStyle);
                 }
             if (selectionStart.HasValue)
             {

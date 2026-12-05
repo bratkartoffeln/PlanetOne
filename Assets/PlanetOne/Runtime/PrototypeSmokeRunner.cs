@@ -84,7 +84,7 @@ namespace PlanetOne.Runtime
             controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.66)-flight.Ticks);controller.SetSimulationPaused(true);
             yield return null;yield return null;
             Require(controller.CargoRocketModel(yard.Id)!=null && model.position.y>controller.SurfaceElevation(port.X,port.Y)+12 &&
-                atmosphere.particleCount>8 && Camera.main.WorldToViewportPoint(model.position).y<1,"High ascent remains in view with a persistent atmospheric trail");
+                atmosphere.particleCount>8 && controller.WorldScreen(model.position).y<Camera.main.pixelRect.yMax,"High ascent remains in view with a persistent atmospheric trail");
             yield return Capture("rocket-02-high-ascent.png");
             controller.SetView(0);controller.CloseContextPanel();controller.FocusRocket(flight);
             controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.69)-flight.Ticks);controller.SetSimulationPaused(true);
@@ -147,10 +147,19 @@ namespace PlanetOne.Runtime
             yield return null;
             Require(Mathf.Abs(Mathf.DeltaAngle(controller.CameraYaw,-60))<.01f,"Camera reset restores minus sixty degrees");
             // At this bearing the edge from the 150-degree corner to the 90-degree corner runs left to right.
-            var left=Camera.main.WorldToScreenPoint(new Vector3(7.5f,1,6+.288675f));
-            var right=Camera.main.WorldToScreenPoint(new Vector3(8,1,6+.577350f));
-            Require(Mathf.Abs(left.y-right.y)<.01f && right.x>left.x+1,"Default camera projects the expected hex edge horizontally from left to right");
+            var middle=controller.SurfaceFocus;
+            var alongEdge=new Vector3(.8660254f,0,.5f)*.2f;
+            var left=controller.WorldScreen(middle-alongEdge);
+            var right=controller.WorldScreen(middle+alongEdge);
+            Require(Mathf.Abs(left.y-right.y)<.8f && right.x>left.x+1,"Default camera projects the expected hex edge horizontally from left to right");
             yield return Capture("surface-default-bearing.png");
+            float oldSize=Camera.main.orthographicSize;
+            controller.ZoomColonyWheel(-4);
+            Require(Camera.main.orthographicSize==oldSize,"Wheel input retains the initial frame");
+            yield return null;
+            float between=Camera.main.orthographicSize;
+            yield return new WaitForSecondsRealtime(.55f);
+            Require(between>oldSize && Camera.main.orthographicSize>between,"Mouse wheel zoom passes through intermediate frames");
             foreach(var candidate in controller.Simulation.State.Planets)CheckPolarHexes(candidate);
             foreach(int world in new[]{1,6,7})
             {
@@ -162,12 +171,41 @@ namespace PlanetOne.Runtime
                 int x=colony==null?8:colony.X,y=colony==null?6:colony.Y;
                 var center=HexGrid.ToWorld(x,y);
                 controller.SetSurfaceFocus(new Vector3((float)center.X,0,(float)center.Y));
-                controller.SetColonyZoom(24);yield return new WaitForSecondsRealtime(.4f);
+                var terrain=GameObject.Find("Durchgehendes Relief").GetComponent<MeshCollider>();
+                var existing=colony==null?null:controller.ConstructionView(colony.Id);
+                if(colony!=null)Require(existing!=null,"Headquarters is present on the terrain before zooming");
+                foreach(float zoom in new[]{3f,6.2f,9.9f,10f,10.1f,16f,24f})
+                {
+                    controller.SetColonyZoom(zoom);yield return null;
+                    Require(terrain.gameObject.activeInHierarchy && terrain==GameObject.Find("Durchgehendes Relief").GetComponent<MeshCollider>() &&
+                        (existing==null || existing.gameObject.activeInHierarchy) &&
+                        controller.SurfaceCellAtScreen(Camera.main.pixelRect.center).Equals(new GridCell(x,y)),"Zoom keeps the original terrain and colony models active at "+zoom);
+                }
+                if(colony!=null)
+                {
+                    var screen=controller.WorldScreen(existing.position+Vector3.up*.15f);
+                    float size=Camera.main.orthographicSize;
+                    Require(controller.BeginSurfaceSelection(screen) && controller.EndSurfaceSelection(screen) &&
+                        controller.SelectedBuildingId==colony.Id && Camera.main.orthographicSize==size,"Clicking the actual distant headquarters selects it at the current zoom");
+                    controller.SelectBuilding(0);
+                }
                 var picked=controller.SurfaceCellAtScreen(Camera.main.pixelRect.center);
-                Require(controller.GlobeVisible && picked.Equals(new GridCell(x,y)),"Globe picking returns the focused colony hex");
+                Require(controller.HasPlanetTerrain && picked.Equals(new GridCell(x,y)),"Globe picking returns the focused colony hex");
                 yield return Capture("surface-globe-"+world+".png");
                 if(world==1)
                 {
+                    var sight=(Texture2D)Shader.GetGlobalTexture("_ColonySight");
+                    bool boundary=false;
+                    for(int sy=0;sy<planet.Height&&!boundary;sy++)for(int sx=0;sx+1<planet.Width&&!boundary;sx++)
+                    {
+                        if(!controller.Simulation.IsCellVisible(planet,1,sx,sy) || controller.Simulation.IsCellVisible(planet,1,sx+1,sy))continue;
+                        float u=(sx+(sy&1)*.5f+.5f)/planet.Width,v=(sy+.5f)/planet.Height;
+                        var inside=sight.GetPixelBilinear(u,v).r;
+                        var fringe=sight.GetPixelBilinear(u+.5f/planet.Width,v).r;
+                        var outside=sight.GetPixelBilinear(u+1f/planet.Width,v).r;
+                        boundary=inside>.97f && fringe>.15f && fringe<.85f && outside<.03f;
+                    }
+                    Require(boundary,"Fog covers hidden centers and softly blends neighbouring hexes along the sensor boundary");
                     var polar=HexGrid.ToWorld(planet.Width/4,planet.Height/2);
                     controller.SetSurfaceFocus(new Vector3((float)polar.X,0,(float)polar.Y));
                     yield return null;
@@ -178,13 +216,13 @@ namespace PlanetOne.Runtime
                     Require(controller.BeginSurfacePan(pointer),"Right drag starts on the polar hemisphere");
                     controller.ContinueSpacePan(pointer+Vector2.right*60);
                     controller.EndSpacePan(pointer+Vector2.right*60);
-                    Require((controller.SurfaceFocus-beforePan).sqrMagnitude>.04f && controller.GlobeVisible,"Dragging rotates the globe across the polar surface");
+                    Require((controller.SurfaceFocus-beforePan).sqrMagnitude>.04f && controller.HasPlanetTerrain,"Dragging rotates the globe across the polar surface");
                 }
                 var other=HexGrid.ToWorld(planet.Width-3,planet.Height-5);
                 controller.SetSurfaceFocus(new Vector3((float)other.X,0,(float)other.Y));yield return null;
                 Require(controller.SurfaceCellAtScreen(Camera.main.pixelRect.center).Equals(new GridCell(planet.Width-3,planet.Height-5)),"Far hemisphere is navigable");
                 controller.SetColonyZoom(6.2f);yield return null;
-                Require(!controller.GlobeVisible && controller.SurfaceCellAtScreen(Camera.main.pixelRect.center).Equals(new GridCell(planet.Width-3,planet.Height-5)),"Tactical return opens the same hex");
+                Require(controller.HasPlanetTerrain && controller.SurfaceCellAtScreen(Camera.main.pixelRect.center).Equals(new GridCell(planet.Width-3,planet.Height-5)),"Tactical return opens the same hex");
             }
             controller.SetView(0);
             Require(controller.CameraYaw==17,"System camera keeps its independent bearing");
@@ -436,10 +474,12 @@ namespace PlanetOne.Runtime
                 checkedCenters++;
                 for (int d = 0; d < 6; d++)
                 {
-                    var n = HexGrid.Neighbor(x, y, d);
-                    if(!controller.IsSurfacePointVisible(x+(n.X-x)*0.51,y+(n.Y-y)*0.51))continue;
-                    picked = controller.SurfaceCellAtScreen(controller.SurfaceScreenPoint(x + (n.X-x)*0.51, y + (n.Y-y)*0.51));
-                    if (picked.X != n.X || picked.Y != n.Y) throw new InvalidOperationException("Hex edge camera picking mismatch");
+                    var n=PlanetGrid.Neighbor(planet,x,y,d);
+                    var sample=PlanetGrid.EdgePosition(planet.Width,planet.Height,new GridCell(x,y),n,.51);
+                    double sy=sample.Y/HexGrid.RowHeight,sx=sample.X-HexGrid.ToWorld(0,sy).X;
+                    if(!controller.IsSurfacePointVisible(sx,sy))continue;
+                    picked=controller.SurfaceCellAtScreen(controller.SurfaceScreenPoint(sx,sy));
+                    if(!picked.Equals(n))throw new InvalidOperationException("Hex edge camera picking mismatch at "+x+","+y+" toward "+n.X+","+n.Y+" got "+picked.X+","+picked.Y);
                     checkedEdges++;
                 }
             }
@@ -534,7 +574,7 @@ namespace PlanetOne.Runtime
                 {
                     if(!controller.IsSurfacePointVisible(x,y))continue;
                     var cell=controller.SurfaceCellAtScreen(controller.SurfaceScreenPoint(x,y));
-                    if(cell.X!=x || cell.Y!=y)throw new InvalidOperationException("Rotated relief picking mismatch at "+yaw+": "+x+","+y);
+                    if(cell.X!=x || cell.Y!=y)throw new InvalidOperationException("Rotated relief picking mismatch at "+yaw+": "+x+","+y+" got "+cell.X+","+cell.Y);
                     visible++;
                 }
                 Require(visible>30,"Rotated terrain selection resolves visible cells at "+yaw+" degrees: "+visible);
@@ -611,6 +651,8 @@ namespace PlanetOne.Runtime
             Require(SaveCodec.ToJson(controller.Simulation.State)==beforeGroundPan,"Ground dragging does not issue an order to selected troops");controller.ResetCameraView();
             yield return Capture("military-defense.png");
             Require(captureFailure == null, captureFailure ?? "Defense screenshot written");
+            var targetWorld=HexGrid.ToWorld(8,2);
+            controller.SetSurfaceFocus(new Vector3((float)targetWorld.X,0,(float)targetWorld.Y));
             Vector2 groundTarget=controller.SurfaceScreenPoint(8,2);int pendingGround=controller.Simulation.State.PendingCommands.Count;
             Require(controller.BeginSurfacePan(groundTarget) && controller.Simulation.State.PendingCommands.Count==pendingGround,"Short right click waits until release on the surface");
             Require(controller.EndSpacePan(groundTarget) && !controller.IsCommandMenuOpen && controller.Simulation.State.PendingCommands.Count==pendingGround+1,"Plain right click queues exactly one ground movement without a menu");

@@ -122,7 +122,7 @@ namespace PlanetOne.Runtime
             {
                 var dock=entry.Value;
                 if(dock==null || !dock.gameObject.activeInHierarchy)continue;
-                var p=sceneCamera.WorldToScreenPoint(dock.position);
+                var p=WorldScreen(dock.position);
                 if(p.z<=0 || Vector2.Distance(point,p)>Mathf.Clamp(sceneCamera.pixelHeight*.22f/sceneCamera.orthographicSize,5,20))continue;
                 var port=simulation.FindBuilding(entry.Key);
                 if(port==null || GameSimulation.BuildingOwner(simulation.FindPlanet(port.PlanetId),port)!=PlayerFactionId)continue;

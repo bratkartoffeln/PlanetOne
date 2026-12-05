@@ -502,3 +502,11 @@ In Version 1.0.34 bestanden 256 Kernprüfungen einschließlich der beiden F05-Si
 Der Windows-Player hat 840 Polwaben auf sechs Welten geprüft. Die höchsten Achsenverhältnisse waren 1,063 auf Aster, 1,066 auf Nereid und Sahra, 1,060 auf Khepri und Zephyr sowie 1,068 auf Pelagia. Im Vergleichsentwurf mit Breitenkreisen erreichte Aster 13,8 und Zephyr 25,8. Gemessen wird in der lokalen Tangentialebene. Am sichtbaren Planetenrand verkürzt die Kameraperspektive die Waben zusätzlich. [Polansicht aus dem Windows-Player](PLANETENPOLE_1_0_35.png)
 
 Version 1.0.35 bestand 259 Core-Prüfungen mit **tools/Test-Core.ps1**. Nach dem Windows-Build mit **tools/Unity.ps1 -Action Build** bestand der Player 25 Prüfungen im Pol- und Kameralauf sowie 1.232 Prüfungen im vollständigen Lauf mit **tools/Test-Presentation.ps1 -ReferenceSave TestResults/Reference/victory.json**. Beide Player-Läufe verwendeten einen privaten Windows-Desktop.
+
+## TEST-053 · Durchgehendes Kugelterrain und Sensornebel
+
+1. Im Windows-Player mit `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` Kolonie, Ozeanwelt und Gasriesen öffnen und sieben Zoomstufen von 3 bis 24 durchfahren. Derselbe Geländekollider und die vorhandenen Koloniemodelle müssen aktiv bleiben.
+2. In der Gesamtansicht auf das sichtbare Kontrollzentrum klicken. Das Spiel muss genau dieses Gebäude bei unverändertem Zoom auswählen. Auf der anderen Halbkugel und in Polnähe müssen sich Waben unter der Kameramitte treffen lassen.
+3. An einer beobachteten Grenze zwischen zwei Sensorzellen die gezeichnete Maske prüfen. Die Zentren sollen vollständig hell und dunkel sein, auf der gemeinsamen Kante muss ein Zwischenwert liegen. Die Bildkontrolle umfasst Gelände, Wabenrand, Koloniemodelle und Atmosphärensaum.
+
+In Version 1.0.36 bestanden 259 Kernprüfungen, 54 Einzelprüfungen im Oberflächenlauf, 355 im Interaktionslauf und 1.231 im vollständigen Player-Lauf mit Referenzpartie. Die gemessene Framezeit der Kolonie lag im 95. Perzentil bei 16,65 ms. Die Player-Prüfungen liefen auf einem separaten Windows-Desktop. [Kolonie und Sensornebel aus dem Windows-Player](PLANETENOBERFLAECHE_1_0_36.png)

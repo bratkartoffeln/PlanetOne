@@ -5,56 +5,14 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeController
     {
-        private const float GlobeThreshold=10f;
-        private Transform globeRoot;
-        private Mesh globeMesh;
-        private MeshCollider globeCollider;
-        private Material globeMaterial,globeAir;
-        private Texture2D surfaceSight;
-        private Color32[] sightPixels;
-        private float nextSightUpdate;
-        private bool sightDirty=true;
-        private long sightTick=-1;
-        private int sightFaction;
         private float globeRadius;
+        private Material globeAir;
+        private Transform atmosphereShell;
+        private PlanetState surfacePlanet;
         private GameObject[] depositViews;
-        private RenderTexture previousSurface;
-        private float surfaceBlendStart;
-        private const float SurfaceBlendSeconds=.32f;
-
-        private void BeginSurfaceBlend()
-        {
-            if(viewFlightActive || sceneCamera==null || sceneCamera.pixelHeight<1)return;
-            ReleaseSurfaceBlend();
-            int w=Mathf.Max(1,sceneCamera.pixelWidth),h=Mathf.Max(1,sceneCamera.pixelHeight);
-            previousSurface=RenderTexture.GetTemporary(w,h,24);
-            var target=sceneCamera.targetTexture;var rect=sceneCamera.rect;float aspect=sceneCamera.aspect;
-            try
-            {
-                sceneCamera.targetTexture=previousSurface;sceneCamera.rect=new Rect(0,0,1,1);
-                sceneCamera.aspect=w/(float)h;sceneCamera.Render();
-            }
-            finally{sceneCamera.targetTexture=target;sceneCamera.rect=rect;sceneCamera.aspect=aspect;}
-            surfaceBlendStart=Time.unscaledTime;
-        }
-
-        private void ReleaseSurfaceBlend()
-        {
-            if(previousSurface!=null)RenderTexture.ReleaseTemporary(previousSurface);
-            previousSurface=null;
-        }
-
-        private void DrawSurfaceBlend()
-        {
-            if(previousSurface==null)return;
-            float age=(Time.unscaledTime-surfaceBlendStart)/SurfaceBlendSeconds;
-            if(age>=1){ReleaseSurfaceBlend();return;}
-            var rect=sceneCamera.pixelRect;
-            var tint=GUI.color;GUI.color=new Color(1,1,1,1-Mathf.SmoothStep(0,1,age));
-            GUI.DrawTexture(new Rect(rect.x,Screen.height-rect.yMax,rect.width,rect.height),previousSurface,ScaleMode.StretchToFill);
-            GUI.color=tint;
-        }
-
+        private const float RowHeight=.866025404f;
+        internal bool HasPlanetTerrain {get{return openPlanetId!=0 && reliefCollider!=null;}}
+        private float ReliefScale {get{return PlanetEnvironment.Airborne(surfacePlanet)?.32f:.64f;}}
         private void PanColonyFocus(Vector3 delta)
         {
             var p=simulation.FindPlanet(openPlanetId);
@@ -74,8 +32,6 @@ namespace PlanetOne.Runtime
             UpdateCamera();
         }
 
-        internal bool GlobeVisible { get { return openPlanetId!=0 && surfaceZoom>=GlobeThreshold && globeRoot!=null; } }
-
         // Two square charts meet on the equator. Each geographic pole lies
         // inside a chart, where its six local directions have equal scale.
         internal static Vector3 GlobeNormal(PlanetState p,float wx,float row)
@@ -85,8 +41,16 @@ namespace PlanetOne.Runtime
             float origin=Mathf.Lerp(-.5f,topOrigin,t);
             float b=2*t-1;
             // Each pair of outer half-hex edges shares the same equatorial arc.
-            if(row<-.001f){origin=-.5f;b=-1;}
-            if(row>p.Height-1+.001f){origin=topOrigin;b=1;}
+            if(row<0 || row>p.Height-1)
+            {
+                bool north=row>0;int edge=north?p.Height-1:0;
+                float col=wx-(edge&1)*.5f;
+                float halfRow=(2f/3)*(1-Mathf.Abs(col-Mathf.Round(col)));
+                float cap=Mathf.Clamp01(Mathf.Abs(row-edge)/halfRow);
+                float mid=(edge+.5f)/p.Height;
+                origin=Mathf.Lerp(Mathf.Lerp(-.5f,topOrigin,mid),north?topOrigin:-.5f,cap);
+                b=Mathf.Lerp(2*mid-1,north?1:-1,cap);
+            }
             float strip=4*Mathf.Repeat((wx-origin)/p.Width,1);
             float side=strip<2?1:-1;
             float a=strip<2?strip-1:3-strip;
@@ -115,150 +79,123 @@ namespace PlanetOne.Runtime
             alongZ=(GlobeNormal(p,wx,high)-GlobeNormal(p,wx,low))*(globeRadius/((high-low)*(float)HexGrid.RowHeight));
         }
 
-        private void PrepareSurfaceSight(PlanetState p)
+
+        internal Vector3 ProjectSurface(Vector3 chart)
         {
-            if(surfaceSight!=null)return;
-            surfaceSight=new Texture2D(p.Width,p.Height,TextureFormat.RGBA32,false,true)
-                {name="Sensorabdeckung",filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
-            sightPixels=new Color32[p.Width*p.Height];
-            Shader.SetGlobalTexture("_ColonySight",surfaceSight);
-            Shader.SetGlobalVector("_ColonySize",new Vector4(p.Width,p.Height,1f/p.Width,1f/p.Height));
-            sightDirty=true;
+            if(surfacePlanet==null)return chart;
+            return GlobeNormal(surfacePlanet,chart.x,chart.z/RowHeight)*(globeRadius+chart.y*ReliefScale);
         }
 
-        private void RefreshSurfaceSight(PlanetState p)
+        // All coordinates passed by the colony simulation and animations are in
+        // the odd-row chart. The mesh, picking, and model shaders use this projection.
+        internal Vector3 WorldScreen(Vector3 chart)
         {
-            PrepareSurfaceSight(p);
-            if(!sightDirty && sightFaction==PlayerFactionId && (sightTick==simulation.State.Tick ||
-                !simulation.State.Paused && Time.unscaledTime<nextSightUpdate))return;
-            nextSightUpdate=Time.unscaledTime+.55f;sightDirty=false;
-            sightTick=simulation.State.Tick;sightFaction=PlayerFactionId;
-            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
-            {
-                byte visible=(byte)(simulation.IsCellVisible(p,PlayerFactionId,x,y)?255:0);
-                int i=y*p.Width+x;
-                sightPixels[i]=new Color32(visible,visible,visible,(byte)(visible==0?145:0));
-                if(depositViews!=null && depositViews[i]!=null)depositViews[i].SetActive(visible!=0);
-            }
-            surfaceSight.SetPixels32(sightPixels);surfaceSight.Apply(false);
+            if(openPlanetId==0 || surfacePlanet==null)return sceneCamera.WorldToScreenPoint(chart);
+            return SurfacePixel(ProjectSurface(chart));
         }
 
-        private void BuildGlobe(PlanetState p)
+        private Vector3 SurfacePixel(Vector3 p)
         {
-            RefreshSurfaceSight(p);
-            globeRadius=p.Width/(2*Mathf.PI);
-            globeRoot=new GameObject("Planetenglobus "+p.Name).transform;
-            globeRoot.SetParent(transform,false);
-            globeRoot.localPosition=new Vector3(0,-1500,0);
-            int count=p.Width*p.Height;
-            var vertices=new Vector3[count*7];var uv=new Vector2[vertices.Length];
-            var cells=new Vector2[vertices.Length];var triangles=new int[count*18];
-            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
-            {
-                int cell=y*p.Width+x,first=cell*7;
-                float wx=x+(y&1)*.5f;
-                for(int k=0;k<7;k++)
-                {
-                    Vector3 corner=k==0?Vector3.zero:HexCorner(k-1,1);
-                    Vector3 normal=GlobeNormal(p,wx+corner.x,y+corner.z/(float)HexGrid.RowHeight);
-                    float ridge=Mathf.PerlinNoise(normal.x*6+normal.y*2+p.Id,normal.z*6+normal.y*5);
-                    float relief=PlanetEnvironment.Airborne(p)?0:(ridge-.5f)*.018f;
-                    vertices[first+k]=normal*globeRadius*(1+relief);
-                    uv[first+k]=new Vector2(k==0?1:0,p.Terrain[cell]);
-                    cells[first+k]=new Vector2((x+.5f)/p.Width,(y+.5f)/p.Height);
-                    if(k==0)continue;
-                    int at=cell*18+(k-1)*3;
-                    triangles[at]=first;triangles[at+1]=first+1+k%6;triangles[at+2]=first+k;
-                }
-            }
-            globeMesh=new Mesh{name="Geschlossene Wabenoberfläche",vertices=vertices,uv=uv,uv2=cells,triangles=triangles};
-            globeMesh.RecalculateNormals();globeMesh.RecalculateBounds();
-            globeRoot.gameObject.AddComponent<MeshFilter>().sharedMesh=globeMesh;
-            globeCollider=globeRoot.gameObject.AddComponent<MeshCollider>();
-            globeCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
-            globeCollider.sharedMesh=globeMesh;
-            globeMaterial=new Material(Resources.Load<Shader>("SurfaceGlobe"));
-            globeMaterial.SetFloat("_Biome",(int)p.Kind);globeMaterial.SetFloat("_Seed",p.Id+(simulation.State.Seed%99)*.27f);
-            globeMaterial.SetTexture("_Visibility",surfaceSight);
-            globeRoot.gameObject.AddComponent<MeshRenderer>().sharedMaterial=globeMaterial;
+            var pixel=sceneCamera.WorldToScreenPoint(p);
+            if(Vector3.Dot(p,-sceneCamera.transform.forward)<-.02f*globeRadius)pixel.z=-1;
+            return pixel;
+        }
+
+        private void BeginPlanetRender(Camera camera)
+        {
+            if(camera!=sceneCamera || surfacePlanet==null || openPlanetId==0)return;
+            Shader.SetGlobalVector("_PlanetChart",new Vector4(surfacePlanet.Width,surfacePlanet.Height,globeRadius,ReliefScale));
+        }
+
+        private void EndPlanetRender(Camera camera)
+        {
+            if(camera==sceneCamera)Shader.SetGlobalVector("_PlanetChart",Vector4.zero);
+        }
+
+        private void CreateSurfaceAtmosphere(PlanetState p)
+        {
             if(p.Kind!=PlanetKind.Rocky)
             {
                 var shell=GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 Destroy(shell.GetComponent<Collider>());
-                shell.name="Atmosphärensaum";shell.transform.SetParent(globeRoot,false);
+                shell.name="Atmosphärensaum";shell.transform.SetParent(surfaceRoot,false);
                 float depth=p.Kind==PlanetKind.GasGiant?.049f:p.Kind==PlanetKind.Ice?.019f:.032f;
-                shell.transform.localScale=Vector3.one*(2*globeRadius*(1+depth));
+                atmosphereShell=shell.transform;
+                shell.transform.localScale=Vector3.one*(2*(maximumSurfaceRadius+globeRadius*depth)*1.01f);
                 globeAir=new Material(Resources.Load<Shader>("AtmosphereGlow"));
+                globeAir.SetFloat("_ColonyShell",1);
                 globeAir.SetColor("_Color",p.Kind==PlanetKind.Desert || p.Kind==PlanetKind.GasGiant?
                     new Color(1,.65f,.35f,.83f):new Color(.31f,.70f,1,.92f));
                 shell.GetComponent<Renderer>().sharedMaterial=globeAir;
             }
-            Physics.SyncTransforms();
         }
 
         private void ClearSurfaceGlobe()
         {
-            ReleaseSurfaceBlend();depositViews=null;
-            if(globeRoot!=null){globeRoot.gameObject.SetActive(false);Destroy(globeRoot.gameObject);}
-            if(globeMesh!=null)Destroy(globeMesh);
-            if(globeAir!=null)Destroy(globeAir);
-            if(globeMaterial!=null)Destroy(globeMaterial);
-            if(surfaceSight!=null)Destroy(surfaceSight);
-            globeRoot=null;globeCollider=null;globeMesh=null;globeAir=null;globeMaterial=null;surfaceSight=null;
+            surfaceWheelTarget=null;terrainVertices=null;seaVertices=null;seaCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
+            if(globeAir!=null)Destroy(globeAir);globeAir=null;
+            ClearSurfaceSight();
+            if(sceneCamera!=null)sceneCamera.ResetCullingMatrix();
         }
 
-        private void AimGlobeCamera(PlanetState p)
+        private void AimSurfaceCamera(PlanetState p)
         {
-            float row=Mathf.Clamp(surfaceFocus.z/(float)HexGrid.RowHeight,0,p.Height-1);
-            Vector3 normal=GlobeNormal(p,surfaceFocus.x,row);
-            GlobeTangents(p,out var alongX,out _);
-            Vector3 north=Vector3.Cross(alongX,normal).normalized;
-            Vector3 up=Quaternion.AngleAxis(WorldCameraYaw,normal)*north;
-            Vector3 focus=globeRoot.position;
-            sceneCamera.transform.SetPositionAndRotation(focus+normal*(globeRadius+30),Quaternion.LookRotation(-normal,up));
-            sceneCamera.orthographicSize=globeRadius*Mathf.Lerp(.54f,1.30f,Mathf.InverseLerp(GlobeThreshold,24,surfaceZoom));
+            var chart=surfaceFocus+launchCameraOffset;
+            float row=Mathf.Clamp(chart.z/RowHeight,0,p.Height-1);
+            Vector3 n=GlobeNormal(p,chart.x,row);
+            const float span=.02f;
+            Vector3 right=GlobeNormal(p,chart.x+RowHeight*span,row+.5f*span/RowHeight)
+                -GlobeNormal(p,chart.x-RowHeight*span,row-.5f*span/RowHeight);
+            var basis=Quaternion.LookRotation(Vector3.Cross(right,n),n)*Quaternion.AngleAxis(30,Vector3.up);
+            float orbit=Mathf.SmoothStep(0,1,Mathf.InverseLerp(6,23,surfaceZoom));
+            var rotation=basis*Quaternion.Euler(Mathf.Lerp(cameraPitch,90,orbit),WorldCameraYaw,0);
+            float level=p.Kind==PlanetKind.Ocean?Mathf.Max(0,chart.y):chart.y;
+            var target=n*(globeRadius+level*ReliefScale);
+            sceneCamera.transform.SetPositionAndRotation(target-rotation*Vector3.forward*(globeRadius+30),rotation);
+            float farSize=globeRadius*1.30f;
+            float t=Mathf.InverseLerp(3,24,surfaceZoom);
+            float exponent=Mathf.Clamp(21/(farSize-2.7f),.8f,4);
+            sceneCamera.orthographicSize=Mathf.Lerp(2.7f,farSize,1-Mathf.Pow(1-t,exponent));
+            // Unity culls model bounds before their vertex shaders place them
+            // on the sphere. Include both the authoring chart and the rendered body.
+            float extent=p.Width+24;
+            sceneCamera.cullingMatrix=Matrix4x4.Ortho(-extent,extent,-extent,extent,-extent,extent);
+            if(atmosphereShell!=null)
+                globeAir.SetFloat("_SurfaceOpacity",.25f+.75f*orbit);
         }
 
-        internal void SetColonyZoom(float zoom)
+        internal void SetColonyZoom(float zoom){surfaceWheelTarget=null;surfaceZoom=Mathf.Clamp(zoom,3,24);UpdateCamera();}
+
+        internal void ZoomColonyWheel(float steps)
         {
-            surfaceZoom=Mathf.Clamp(zoom,3,24);UpdateCamera();
+            surfaceWheelTarget=Mathf.Clamp((surfaceWheelTarget??surfaceZoom)*Mathf.Pow(.88f,steps),3,24);
+        }
+
+        private void UpdateSurfaceWheel()
+        {
+            if(!surfaceWheelTarget.HasValue)return;
+            if(openPlanetId==0 || viewFlightActive || followedLaunch!=null){surfaceWheelTarget=null;return;}
+            float target=surfaceWheelTarget.Value;
+            surfaceZoom=Mathf.Lerp(surfaceZoom,target,1-Mathf.Exp(-14*Time.unscaledDeltaTime));
+            if(Mathf.Abs(target-surfaceZoom)<.002f){surfaceZoom=target;surfaceWheelTarget=null;}
+            UpdateCamera();
+        }
+
+        private bool SurfaceHit(Ray ray,out RaycastHit hit)
+        {
+            hit=default;
+            bool found=reliefCollider!=null && reliefCollider.Raycast(ray,out hit,300);
+            if(seaCollider!=null && seaCollider.Raycast(ray,out var sea,300) && (!found || sea.distance<hit.distance))
+            {hit=sea;return true;}
+            return found;
         }
 
         private GridCell GlobePick(Vector2 screen)
         {
-            RaycastHit hit;
-            if(!globeCollider.Raycast(sceneCamera.ScreenPointToRay(screen),out hit,150))return new GridCell(-1,-1);
-            int cell=hit.triangleIndex/6;
-            var p=simulation.FindPlanet(openPlanetId);
-            return new GridCell(cell%p.Width,cell/p.Width);
-        }
-
-        private void InspectGlobeCell(GridCell cell)
-        {
-            if(cell.X<0)return;
-            surfaceZoom=6.2f;
-            SetSurfaceFocus(SurfacePosition(cell.X,0,cell.Y));
-        }
-
-        private void DrawGlobeContacts(float scale)
-        {
-            var p=simulation.FindPlanet(openPlanetId);
-            foreach(var b in p.Buildings)
-                if(!b.Destroyed && simulation.CanSeeEntity(p,PlayerFactionId,b.Id))
-                    DrawGlobeContact(p,b.X,b.Y,GameSimulation.BuildingOwner(p,b),6,scale);
-            foreach(var u in p.Units)
-                if(!u.Destroyed && simulation.CanSeeEntity(p,PlayerFactionId,u.Id))
-                    DrawGlobeContact(p,u.X,u.Y,u.OwnerId,4,scale);
-        }
-
-        private void DrawGlobeContact(PlanetState p,double x,double y,int owner,float size,float scale)
-        {
-            var local=HexGrid.ToWorld(x,y);
-            var n=GlobeNormal(p,(float)local.X,(float)y);
-            if(Vector3.Dot(n,-sceneCamera.transform.forward)<.08f)return;
-            var at=sceneCamera.WorldToScreenPoint(globeRoot.position+n*globeRadius*1.012f);
-            if(!sceneCamera.pixelRect.Contains(at))return;
-            Fill(new Rect(at.x/scale-size*.5f,(Screen.height-at.y)/scale-size*.5f,size,size),DiplomaticColor(owner));
+            if(!SurfaceHit(sceneCamera.ScreenPointToRay(screen),out var hit))
+                return new GridCell(-1,-1);
+            int cell=hit.triangleIndex/TrianglesPerTerrainCell;
+            return new GridCell(cell%surfacePlanet.Width,cell/surfacePlanet.Width);
         }
     }
 }
