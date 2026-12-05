@@ -209,7 +209,12 @@ namespace PlanetOne.Runtime
                     GUILayout.Label(p.Name.ToUpperInvariant(),headingStyle);
                     Rect portrait=GUILayoutUtility.GetRect(160,76);GUI.DrawTexture(portrait,PlanetPortrait(p),ScaleMode.ScaleToFit);
                     GUILayout.Label(PlanetEnvironment.Name(p.Kind)+(p.ParentId>0?" · Mond":""),mutedStyle);
-                    GUILayout.Label(PlanetEnvironment.StellarAu(simulation.State,p).ToString("0.00")+" AE · "+PlanetEnvironment.RadiusEarths(p.Kind).ToString("0.00")+" Erdradien",smallStyle);
+                    GUILayout.Label(PlanetEnvironment.RadiusEarths(p.Kind).ToString("0.00")+" Erdradien · "+PlanetEnvironment.MassEarths(p.Kind).ToString("0.####")+" Erdmassen",smallStyle);
+                    var host=p.ParentId<0?null:simulation.FindPlanet(p.ParentId);
+                    string centre=host==null?"Zentralstern":simulation.IsPlanetKnown(PlayerFactionId,host.Id)?host.Name:"Mutterplanet";
+                    string axis=host==null?(p.OrbitSemiMajorAxisKm/OrbitalMotion.AuKm).ToString("0.00")+" AE":p.OrbitSemiMajorAxisKm.ToString("N0")+" km";
+                    var period=TimeSpan.FromSeconds(p.OrbitPeriodSeconds);
+                    GUILayout.Label("Bahn um "+centre+" · Halbachse "+axis+"\nUmlauf bei 1×: "+(int)period.TotalHours+" h "+period.Minutes+" min",smallStyle);
                     int owner=KnownPlanetOwner(p);GUILayout.Label(owner==PlayerFactionId?"Eigene Kolonie":owner==0?"Unbesiedelt":owner<0?"Besitz unbekannt":"Fremde Kolonie",bodyStyle);
                     if(owner==PlayerFactionId)GUILayout.Label(p.Population+" Bewohner · "+p.Buildings.Count+" Gebäude",smallStyle);
                     GUILayout.Space(6);if(GUILayout.Button(PlanetEnvironment.Airborne(p)?"Atmosphäre öffnen  →":"Oberfläche öffnen  →",selectedButtonStyle,GUILayout.MinHeight(UiRowHeight(38))))OpenSelectedPlanet();

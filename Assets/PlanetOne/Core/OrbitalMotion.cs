@@ -6,13 +6,45 @@ namespace PlanetOne.Core
     public static class OrbitalMotion
     {
         public const double Tau = Math.PI * 2;
-        public const double StellarReferenceRadius = 10, StellarReferencePeriod = 7200;
-        public const double LunarReferenceRadius = 3, LunarReferencePeriod = 16200;
+        public const double AuKm=149597870.7, EarthRadiusKm=6371;
+        public const double SolarGM=132712440041.279419, EarthGM=398600.435507; // JPL DE440, km³/s²
+        // One clock for all orbits. A test particle at 1 AU around one solar mass
+        // completes a year in 7200 simulation seconds.
+        public static readonly double ClockRate=Tau*Math.Sqrt(AuKm*AuKm*AuKm/SolarGM)/7200;
 
-        public static double Period(double semiMajorAxis, bool moon)
+        public static double PeriodSeconds(double semiMajorKm,double combinedGM)
+        {return Tau*Math.Sqrt(semiMajorKm*semiMajorKm*semiMajorKm/combinedGM)/ClockRate;}
+
+        private static double WorldGM(PlanetState body)
+        {return EarthGM*PlanetEnvironment.MassEarths(body.Kind);}
+
+        public static double PeriodFor(PlanetState body,PlanetState parent)
         {
-            return (moon ? LunarReferencePeriod : StellarReferencePeriod) *
-                Math.Pow(semiMajorAxis / (moon ? LunarReferenceRadius : StellarReferenceRadius), 1.5);
+            double centralGM=parent==null?StellarReference.MassSolar*SolarGM:WorldGM(parent);
+            return PeriodSeconds(body.OrbitSemiMajorAxisKm,centralGM+WorldGM(body));
+        }
+
+        public static double PericentreHillKm(PlanetState parent)
+        {
+            double nearestStar=parent.OrbitSemiMajorAxisKm*(1-parent.OrbitEccentricity);
+            return nearestStar*Math.Pow(WorldGM(parent)/(3*SolarGM*StellarReference.MassSolar),1.0/3);
+        }
+
+        public static double InitialAxisKm(PlanetState body,PlanetState parent)
+        {
+            // Satellite layout slots 2..3 occupy 2/9..1/3 of the parent's
+            // pericentre Hill sphere. The tactical chart expands these local orbits.
+            return parent==null ? body.OrbitRadius*AuKm/PlanetEnvironment.UnitsPerAu :
+                body.OrbitRadius/9*PericentreHillKm(parent);
+        }
+
+        public static bool FitsSatelliteOrbit(PlanetState moon,PlanetState parent)
+        {
+            double moonRadius=EarthRadiusKm*PlanetEnvironment.RadiusEarths(moon.Kind);
+            double contact=moonRadius+EarthRadiusKm*PlanetEnvironment.RadiusEarths(parent.Kind);
+            double fluidRoche=2.44*moonRadius*Math.Pow(WorldGM(parent)/WorldGM(moon),1.0/3);
+            return moon.OrbitSemiMajorAxisKm*(1-moon.OrbitEccentricity)>Math.Max(contact,fluidRoche) &&
+                moon.OrbitSemiMajorAxisKm*(1+moon.OrbitEccentricity)<.40*PericentreHillKm(parent);
         }
 
         public static double Normalize(double angle)

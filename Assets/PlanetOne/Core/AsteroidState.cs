@@ -53,7 +53,9 @@ namespace PlanetOne.Core
         }
         public static SimPoint Position(AsteroidState asteroid,double seconds)
         {
-            double angle=asteroid.Phase+seconds%OrbitalMotion.Period(asteroid.OrbitRadius,false)*OrbitalMotion.Tau/OrbitalMotion.Period(asteroid.OrbitRadius,false);
+            double period=OrbitalMotion.PeriodSeconds(asteroid.OrbitRadius*OrbitalMotion.AuKm/PlanetEnvironment.UnitsPerAu,
+                OrbitalMotion.SolarGM*StellarReference.MassSolar);
+            double angle=asteroid.Phase+(seconds%period)*OrbitalMotion.Tau/period;
             return new SimPoint(Math.Cos(angle)*asteroid.OrbitRadius,Math.Sin(angle)*asteroid.OrbitRadius);
         }
     }

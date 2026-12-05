@@ -8,6 +8,13 @@ namespace PlanetOne.Runtime
         private const float SkyUnitsPerAu=(float)PlanetOne.Core.PlanetEnvironment.UnitsPerAu*SpaceDistanceScale;
         private const float ColonySunMagnification=4;
         private const float ColonyBodyMagnification=2;
+        private const float LocalSkyDiscScale=8;
+        private readonly System.Collections.Generic.Dictionary<int,Vector3> skyPositions=new System.Collections.Generic.Dictionary<int,Vector3>();
+        internal static Vector3 SkyPosition(PlanetOne.Core.SimPoint km)
+        {
+            double scale=SkyUnitsPerAu/PlanetOne.Core.OrbitalMotion.AuKm;
+            return new Vector3((float)(km.X*scale),0,(float)(km.Y*scale));
+        }
         private Transform skyRoot,planetPointRoot;
         private readonly System.Collections.Generic.Dictionary<int,Renderer> planetSkyPoints=new System.Collections.Generic.Dictionary<int,Renderer>();
         private readonly MaterialPropertyBlock skyPointStyle=new MaterialPropertyBlock();
@@ -124,7 +131,7 @@ namespace PlanetOne.Runtime
             }
 
             var body=planetViews[openPlanetId];
-            var observer=body.position;
+            var observer=skyPositions[openPlanetId];
             var toStar=centralStar.position-observer;
             var sunward=toStar.normalized;
             ColonySunDirection=body.InverseTransformDirection(sunward);
@@ -165,7 +172,7 @@ namespace PlanetOne.Runtime
                 // The sky shows natural bodies without creating a sensor contact or disclosing a colony.
                 point.enabled=p.Id!=openPlanetId;
                 if(!point.enabled)continue;
-                var position=planetViews[p.Id].position;
+                var position=skyPositions[p.Id];
                 var offset=position-observer;
                 float distanceAu=Mathf.Max(.0001f,offset.magnitude/SkyUnitsPerAu);
                 float skyDistance=300+50*distanceAu;
@@ -176,7 +183,7 @@ namespace PlanetOne.Runtime
                 // A parent and its satellite share one radius scale in both viewing directions.
                 // System-map icon sizes and the distant-planet readability floor are independent.
                 if(p.ParentId==openPlanetId || surfacePlanet.ParentId==p.Id)
-                    angularRadius=.5f*size/offset.magnitude;
+                    angularRadius=LocalSkyDiscScale*size*(float)PlanetOne.Core.OrbitalMotion.EarthRadiusKm/(distanceAu*(float)PlanetOne.Core.OrbitalMotion.AuKm);
                 angularRadius*=ColonyBodyMagnification;
                 point.transform.localScale=Vector3.one*(2*skyDistance*angularRadius);
                 if(offset.sqrMagnitude<observerToStar.sqrMagnitude)

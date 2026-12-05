@@ -117,8 +117,8 @@ namespace PlanetOne.Runtime
                 {
                     long tick=start+(long)(i*phasePeriod/200/Definitions.TickSeconds);
                     double t=tick*Definitions.TickSeconds;
-                    var m=game.OrbitPositionAt(moon.Id,t);var p=game.OrbitPositionAt(parent.Id,t);
-                    var pos=PrototypeController.SpacePosition(m.X,m.Y);var host=PrototypeController.SpacePosition(p.X,p.Y);
+                    var pos=PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(moon.Id,t));
+                    var host=PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(parent.Id,t));
                     float fraction=.5f+.5f*Vector3.Dot((host-pos).normalized,(controller.StarView.position-pos).normalized);
                     float error=Mathf.Abs(fraction-phases[phase]);
                     if(error<best){best=error;when=tick;}
@@ -145,7 +145,8 @@ namespace PlanetOne.Runtime
                 var frame=CaptureSkyFrame("moon-"+names[phase]);
                 float center=SkyLuminance(frame,sky,disc.position);
                 float radius=disc.localScale.x*.5f;
-                var incidence=(controller.StarView.position-moonModel.position).normalized;
+                var physicalMoon=game.PhysicalOrbitPositionKmAt(moon.Id,when*Definitions.TickSeconds+game.State.Accumulator);
+                var incidence=(controller.StarView.position-PrototypeController.SkyPosition(physicalMoon)).normalized;
                 var tangent=Vector3.ProjectOnPlane(incidence,(sky.transform.position-disc.position).normalized).normalized;
                 float bright=SkyLuminance(frame,sky,disc.position+tangent*radius*.80f);
                 float dark=SkyLuminance(frame,sky,disc.position-tangent*radius*.80f);
@@ -166,6 +167,9 @@ namespace PlanetOne.Runtime
             // Compare at the exact same orbital time in both real colony views.
             int moonWidth=MeasureSkyDisc(moon.Name,"khepri-from-nereid");
             controller.SetView(moon.Id);yield return null;
+            var at=game.PhysicalOrbitPositionKmAt(moon.Id,game.State.Tick*Definitions.TickSeconds+game.State.Accumulator);
+            var expectedSun=controller.CelestialView(moon.Id).InverseTransformDirection(-PrototypeController.SkyPosition(at).normalized);
+            Require(Vector3.Angle(expectedSun,controller.ColonySunDirection)<.05f,"The moon's surface is lit from its physical heliocentric position");
             int parentWidth=MeasureSkyDisc(parent.Name,"nereid-from-khepri");
             float expectedRatio=(float)(PlanetEnvironment.RadiusEarths(parent.Kind)/PlanetEnvironment.RadiusEarths(moon.Kind));
             Require(moonWidth>8 && Mathf.Abs(parentWidth/(float)moonWidth/expectedRatio-1)<.06f,

@@ -139,7 +139,8 @@ namespace PlanetOne.Core
         [DataMember] public string Name;
         [DataMember] public int ParentId = -1;
         [DataMember] public int OwnerId;
-        [DataMember] public double OrbitRadius;
+        [DataMember] public double OrbitRadius; // tactical chart units
+        [DataMember(EmitDefaultValue=false)] public double OrbitSemiMajorAxisKm;
         [DataMember] public double OrbitPeriodSeconds;
         [DataMember] public double OrbitPhase;
         [DataMember] public double OrbitEccentricity;

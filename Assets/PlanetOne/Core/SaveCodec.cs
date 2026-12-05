@@ -9,7 +9,7 @@ namespace PlanetOne.Core
     /// <summary>Portable JSON snapshot codec. File locations and atomic writes belong to the platform adapter.</summary>
     public static partial class SaveCodec
     {
-        public const int CurrentVersion = 20;
+        public const int CurrentVersion = 21;
         private const int MaximumJsonLength = 4 * 1024 * 1024;
 
         // Before 1.0.39, a working builder stopped .78 cells short and a folded
@@ -64,6 +64,8 @@ namespace PlanetOne.Core
                 using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
                 {
                     var state = (GameState)new DataContractJsonSerializer(typeof(GameState)).ReadObject(stream);
+                    // The early circular-orbit renderer sampled the last complete tick.
+                    bool tickOnlyOrbits=state!=null && state.Version<=8;
                     if (state != null && state.Version == 1) MigrateVersionOne(state);
                     if (state != null && state.Version == 2) MigrateMilitary(state);
                     if (state != null && state.Version == 3) MigrateSpace(state);
@@ -104,6 +106,11 @@ namespace PlanetOne.Core
                     {
                         MigrateMoonPeriods(state);
                         if(state.LinkedSystem!=null && state.LinkedSystem.Version==19)MigrateMoonPeriods(state.LinkedSystem);
+                    }
+                    if(state!=null && state.Version==20)
+                    {
+                        MigratePhysicalOrbits(state,tickOnlyOrbits);
+                        if(state.LinkedSystem!=null && state.LinkedSystem.Version==20)MigratePhysicalOrbits(state.LinkedSystem,false);
                     }
                     RestoreSurfaceStops(state);
                     RestoreSurfaceStops(state?.LinkedSystem);
@@ -214,9 +221,14 @@ namespace PlanetOne.Core
                 Require(p.AtmosphericHydrogen>=0 && p.AtmosphericHydrogen<=PlanetEnvironment.InitialHydrogen(state.Seed,p),"Ungültiger atmosphärischer Fördervorrat.");
                 Require(Finite(p.OrbitRadius) && p.OrbitRadius > 0 && Finite(p.OrbitPeriodSeconds) &&
                     p.OrbitPeriodSeconds > 0 && Finite(p.OrbitPhase), "Ungültige Umlaufbahn.");
+                var host=p.ParentId<0?null:state.Planets.Find(body=>body!=null && body.Id==p.ParentId);
+                Require(p.ParentId==-1 || host!=null && host.ParentId==-1 && Enum.IsDefined(typeof(PlanetKind),host.Kind),"Gültiger Mutterplanet benötigt.");
+                Require(Finite(p.OrbitSemiMajorAxisKm) && p.OrbitSemiMajorAxisKm>0 &&
+                    (host==null ? Math.Abs(p.OrbitSemiMajorAxisKm/OrbitalMotion.InitialAxisKm(p,null)-1)<1e-9 :
+                    OrbitalMotion.FitsSatelliteOrbit(p,host)),"Ungültige physische Bahngröße.");
                 Require(Finite(p.OrbitEccentricity) && p.OrbitEccentricity >= 0 && p.OrbitEccentricity <= 0.6 &&
                     Finite(p.OrbitPeriapsis) &&
-                    System.Math.Abs(p.OrbitPeriodSeconds / OrbitalMotion.Period(p.OrbitRadius, p.ParentId >= 0) - 1) < 1e-9,
+                    System.Math.Abs(p.OrbitPeriodSeconds / OrbitalMotion.PeriodFor(p,host) - 1) < 1e-9,
                     "Ungültige Kepler-Bahnparameter.");
                 Require(p.Terrain != null && p.OreRemaining != null && p.Roads != null &&
                     p.Terrain.Length == p.Width * p.Height && p.OreRemaining.Length == p.Terrain.Length &&
