@@ -178,7 +178,7 @@ namespace PlanetOne.Runtime
             if(woodland!=null)reliefMesh.uv2=woodland;
             var terrain=new GameObject("Durchgehendes Relief");terrain.transform.SetParent(surfaceRoot,false);
             terrain.AddComponent<MeshFilter>().sharedMesh=reliefMesh;
-            var renderer=terrain.AddComponent<MeshRenderer>();renderer.sharedMaterial=BiomeMaterial(p.Kind);
+            var renderer=terrain.AddComponent<MeshRenderer>();renderer.sharedMaterial=BiomeMaterial(p);
             renderer.enabled=!gas;
             reliefCollider=terrain.AddComponent<MeshCollider>();
             reliefCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
@@ -188,7 +188,7 @@ namespace PlanetOne.Runtime
                 var shell=new GameObject(gas?"Wolkendecke unter den Stationen":"Ozean");shell.transform.SetParent(surfaceRoot,false);
                 var mesh=TerrainMesh(shell.name,layer,layerChart,triangles,owners,false);
                 shell.AddComponent<OwnedSurfaceMesh>().Mesh=mesh;shell.AddComponent<MeshFilter>().sharedMesh=mesh;
-                var mat=gas?BiomeMaterial(p.Kind):new Material(Resources.Load<Shader>("OceanSurface"));
+                var mat=gas?BiomeMaterial(p):new Material(Resources.Load<Shader>("OceanSurface"));
                 var surfaceCollider=shell.AddComponent<MeshCollider>();
                 surfaceCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
                 surfaceCollider.sharedMesh=mesh;

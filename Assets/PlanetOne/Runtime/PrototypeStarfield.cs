@@ -85,6 +85,7 @@ namespace PlanetOne.Runtime
             skyPointStyle.SetFloat("_ColonySkyBody",1);
             renderer.SetPropertyBlock(skyPointStyle);
             renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
+            if(planet.SolarCatalogueId==699)AddSaturnRing(point.transform);
             planetSkyPoints.Add(planet.Id,renderer);
         }
 
@@ -140,7 +141,7 @@ namespace PlanetOne.Runtime
             spaceBackdropCamera.transform.SetPositionAndRotation(observer,body.rotation*sceneCamera.transform.rotation);
             float elevation=Vector3.Dot(cameraSurfaceBasis*Vector3.up,ColonySunDirection);
             float daylight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.16f,.26f,elevation));
-            Shader.SetGlobalFloat("_SkyDaylight",daylight*(surfacePlanet.Kind==PlanetOne.Core.PlanetKind.Rocky?.24f:1));
+            Shader.SetGlobalFloat("_SkyDaylight",daylight*(!PlanetOne.Core.PlanetEnvironment.HasAtmosphere(surfacePlanet.Kind)?.24f:1));
             float sunRadius=ColonySunMagnification*Mathf.Max(.0022f,.00465f*SkyUnitsPerAu/Mathf.Max(.01f,toStar.magnitude));
             Shader.SetGlobalVector("_ColonySkySun",new Vector4(sunward.x,sunward.y,sunward.z,sunRadius));
             UpdatePlanetSkyPoints(observer,toStar,sunRadius);
@@ -171,19 +172,20 @@ namespace PlanetOne.Runtime
                 var point=planetSkyPoints[p.Id];
                 // The sky shows natural bodies without creating a sensor contact or disclosing a colony.
                 point.enabled=p.Id!=openPlanetId;
+                if(p.SolarCatalogueId==699)point.transform.GetChild(0).gameObject.SetActive(point.enabled);
                 if(!point.enabled)continue;
                 var position=skyPositions[p.Id];
                 var offset=position-observer;
                 float distanceAu=Mathf.Max(.0001f,offset.magnitude/SkyUnitsPerAu);
                 float skyDistance=300+50*distanceAu;
                 point.transform.SetPositionAndRotation(observer+offset.normalized*skyDistance,planetViews[p.Id].rotation);
-                float size=(float)PlanetOne.Core.PlanetEnvironment.RadiusEarths(p.Kind);
+                float size=(float)PlanetOne.Core.PlanetEnvironment.RadiusEarths(p);
                 // Keep subpixel discs identifiable. Nearer/larger bodies receive the larger angular footprint.
                 float angularRadius=Mathf.Clamp(.0022f+.0026f*Mathf.Sqrt(size/distanceAu),.0025f,.024f);
                 // A parent and its satellite share one radius scale in both viewing directions.
                 // System-map icon sizes and the distant-planet readability floor are independent.
                 if(p.ParentId==openPlanetId || surfacePlanet.ParentId==p.Id)
-                    angularRadius=LocalSkyDiscScale*size*(float)PlanetOne.Core.OrbitalMotion.EarthRadiusKm/(distanceAu*(float)PlanetOne.Core.OrbitalMotion.AuKm);
+                    angularRadius=(p.Solar!=null?1:LocalSkyDiscScale)*size*(float)PlanetOne.Core.OrbitalMotion.EarthRadiusKm/(distanceAu*(float)PlanetOne.Core.OrbitalMotion.AuKm);
                 angularRadius*=ColonyBodyMagnification;
                 point.transform.localScale=Vector3.one*(2*skyDistance*angularRadius);
                 if(offset.sqrMagnitude<observerToStar.sqrMagnitude)
@@ -193,6 +195,20 @@ namespace PlanetOne.Runtime
                     unobscuredSun=Mathf.Min(unobscuredSun,1-Mathf.Min(overlap,angularRadius*angularRadius/(sunRadius*sunRadius)));
                 }
             }
+        }
+
+        private static Quaternion PlanetAxialRotation(PlanetOne.Core.PlanetState p,double seconds)
+        {
+            var body=p.Solar;
+            if(body==null)return PlanetAxialRotation(p.Id,seconds,p.Kind);
+            if(p.ParentId>0)
+            {
+                double mean=p.OrbitPhase+(seconds%p.OrbitPeriodSeconds)*PlanetOne.Core.OrbitalMotion.Tau/p.OrbitPeriodSeconds;
+                double direction=p.OrbitPeriapsis+(body.RetrogradeOrbit?-mean:mean);
+                return Quaternion.Euler(0,-90-(float)(direction*Mathf.Rad2Deg),0);
+            }
+            double spin=body.SpinDays*86400/PlanetOne.Core.OrbitalMotion.ClockRate;
+            return Quaternion.Euler(0,0,(float)body.Tilt)*Quaternion.Euler(0,-(float)(360*(seconds%spin)/spin),0);
         }
 
         internal static Quaternion PlanetAxialRotation(int id,double seconds,PlanetOne.Core.PlanetKind kind=PlanetOne.Core.PlanetKind.Temperate)

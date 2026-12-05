@@ -34,14 +34,20 @@ namespace PlanetOne.Core
             if(state.Tick!=0 || state.Ships.Count!=0)throw new InvalidOperationException("Gürtel nur bei der Systemerzeugung anlegen.");
             state.AsteroidBelts.Clear();state.Asteroids.Clear();
             uint rng=unchecked((uint)state.Seed*747796405u+2891336453u);if(rng==0)rng=1;
+            if(state.Planets.Exists(p=>p.SolarCatalogueId==399)){AddBelt(state,22,32,ref rng);return;}
             if(Sample(ref rng)>=.65)return;
             double inner=22,outer=40;
             foreach(var p in state.Planets)if(p.ParentId<0)
             {
-                if(p.Kind==PlanetKind.GasGiant)outer=Math.Min(outer,p.OrbitRadius*(1-p.OrbitEccentricity)-5);
+                if(PlanetEnvironment.Airborne(p))outer=Math.Min(outer,p.OrbitRadius*(1-p.OrbitEccentricity)-5);
                 else inner=Math.Max(inner,p.OrbitRadius*(1+p.OrbitEccentricity)+5);
             }
             if(outer-inner<3)return;
+            AddBelt(state,inner,outer,ref rng);
+        }
+
+        private static void AddBelt(GameState state,double inner,double outer,ref uint rng)
+        {
             state.AsteroidBelts.Add(new AsteroidBelt {InnerRadius=inner,OuterRadius=outer});
             for(int i=0;i<32;i++)
             {

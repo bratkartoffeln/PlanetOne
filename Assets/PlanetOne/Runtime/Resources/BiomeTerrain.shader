@@ -1,10 +1,10 @@
 Shader "PlanetOne/BiomeTerrain" {
- Properties {_MainTex("Biome atlas",2D)="white"{} _RockTex("Rock atlas",2D)="white"{} _Biome("Biome",Float)=0}
+ Properties {_MainTex("Biome atlas",2D)="white"{} _RockTex("Rock atlas",2D)="white"{} _WorldMap("Global albedo",2D)="white"{} _Solar("Mapped world",Float)=0 _Biome("Biome",Float)=0}
  SubShader {Tags {"RenderType"="Opaque"}
  CGPROGRAM
  #pragma surface surf Standard fullforwardshadows addshadow vertex:TerrainInput
  #pragma target 3.0
- sampler2D _MainTex,_RockTex;float _Biome,_PlanetOneSeconds;
+ sampler2D _MainTex,_RockTex,_WorldMap;float _Solar,_Biome,_PlanetOneSeconds;
  struct Input {float3 worldPos;float3 worldNormal;float4 terrain;float woodland;};
  void TerrainInput(inout appdata_full v,out Input o){UNITY_INITIALIZE_OUTPUT(Input,o);o.terrain=v.texcoord;o.woodland=v.texcoord1.x;}
  float2 tile(float2 uv){return .012+(1-abs(frac(uv*.5)*2-1))*.976;}
@@ -43,6 +43,17 @@ Shader "PlanetOne/BiomeTerrain" {
    }else if(_Biome<4.5){
      float3 snow=lerp(float3(.50,.73,.83),float3(.93,.97,1),grain*.6+macro*.4);
      col=lerp(snow,float3(.30,.53,.64)*(.8+.25*patch),cliff*.72);
+   }
+   if(_Solar>.5){
+     float2 globeUV=float2(atan2(radial.x,radial.z)/6.2831853+.5,asin(clamp(radial.y,-1,1))/3.14159265+.5);
+     float2 dx=ddx(globeUV),dy=ddy(globeUV);dx.x-=round(dx.x);dy.x-=round(dy.x);
+     float3 mapped=tex2Dgrad(_WorldMap,globeUV,dx,dy).rgb;
+     bool clouds=abs(_Biome-5)<.2 || abs(_Biome-12)<.2;
+     float relief=clouds?(.92+.09*noise(uv*.12+_PlanetOneSeconds*.004)):(.80+.20*grain+.14*patch);
+     float3 local=mapped*relief;
+     if(!clouds)local=lerp(local,rock*max(.24,dot(mapped,float3(.3,.55,.15)))*1.5,cliff*.22);
+     o.Albedo=SurveyAlbedo(i.terrain.xy,local,mapped*.90);
+     o.Smoothness=abs(_Biome-10)<.2?.24:.06;return;
    }
    if(_Biome>4.5){float drift=_PlanetOneSeconds*.0007;
      float curl=noise(uv*.19+drift)*.13+noise(uv*.44-drift)*.045;

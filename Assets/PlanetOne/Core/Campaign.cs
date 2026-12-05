@@ -26,10 +26,10 @@ namespace PlanetOne.Core
         }
 
         private static readonly MissionDefinition harvest=new MissionDefinition("Erste Ernte",
-            "Asters Kontrollzentrum versorgt die erste Schicht aus Vorräten. Baue eine Hydroponik und halte sie in Betrieb, damit die Expedition nach Vesper aufbrechen kann.",
-            "Nahrung auf Aster erzeugen",12,6);
+            "Die erste Kolonie startet auf der Erde im Sonnensystem. Das Kontrollzentrum versorgt die erste Schicht aus Vorräten. Baue eine Hydroponik und halte sie in Betrieb, damit die Expedition nach Vesper aufbrechen kann.",
+            "Nahrung in der Startkolonie erzeugen",12,6);
         private static readonly MissionDefinition convoy=new MissionDefinition("Konvoi nach Vesper",
-            "Aster ist versorgt. Für Lumens Außenposten stehen zwölf Kristalle am Raumhafen von Aster bereit. Wähle den Frachter, verlade die Kristalle und springe nach Vesper. Dort entlädt er am Hafen.",
+            "Die Expedition hat Aster erreicht. Für Lumens Außenposten stehen zwölf Kristalle am Raumhafen von Aster bereit. Wähle den Frachter, verlade die Kristalle und springe nach Vesper. Dort entlädt er am Hafen.",
             "Kristalle im Hafen von Lumen",12,5);
         private static readonly MissionDefinition rescue=new MissionDefinition("Havarie über Aster",
             "Ein Frachter ist nahe Aster verunglückt. Wähle das Bergungsschiff, das Wrack und den Raumhafen von Aster. Bringe seine acht Kristalle vor Ablauf des Bergungsfensters zur Oberfläche.",
@@ -58,8 +58,15 @@ namespace PlanetOne.Core
             {
                 var state=new GameState { Seed=seed };
                 state.Factions.Add(new FactionState { Id=1, IsPlayer=true, Name="Koloniekonsortium" });
-                var colony=CreatePlanet(state,1,"Aster",-1,1,10,.2);
-                state.Planets.Add(colony);
+                if(id==MissionId.FirstHarvest)
+                {
+                    foreach(var body in SolarBody.Worlds)
+                        state.Planets.Add(CreatePlanet(state,body.Id,body.Name,body.Parent,body.CatalogueId==399?1:0,
+                            body.MapAxis,body.MeanAnomaly,body.Kind,body));
+                    AsteroidGeneration.Populate(state);
+                }
+                else state.Planets.Add(CreatePlanet(state,1,"Aster",-1,1,10,.2));
+                var colony=state.Planets.Find(p=>p.Id==1);
                 if (id==MissionId.LostFreighter)
                 {
                     foreach (var kind in new[]{BuildingKind.SolarPlant,BuildingKind.Spaceport})

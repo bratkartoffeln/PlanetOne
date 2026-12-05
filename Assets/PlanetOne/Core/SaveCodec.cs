@@ -9,7 +9,7 @@ namespace PlanetOne.Core
     /// <summary>Portable JSON snapshot codec. File locations and atomic writes belong to the platform adapter.</summary>
     public static partial class SaveCodec
     {
-        public const int CurrentVersion = 21;
+        public const int CurrentVersion = 22;
         private const int MaximumJsonLength = 4 * 1024 * 1024;
 
         // Before 1.0.39, a working builder stopped .78 cells short and a folded
@@ -111,6 +111,11 @@ namespace PlanetOne.Core
                     {
                         MigratePhysicalOrbits(state,tickOnlyOrbits);
                         if(state.LinkedSystem!=null && state.LinkedSystem.Version==20)MigratePhysicalOrbits(state.LinkedSystem,false);
+                    }
+                    if(state!=null && state.Version==21)
+                    {
+                        state.Version=22;
+                        if(state.LinkedSystem!=null && state.LinkedSystem.Version==21)state.LinkedSystem.Version=22;
                     }
                     RestoreSurfaceStops(state);
                     RestoreSurfaceStops(state?.LinkedSystem);
@@ -217,6 +222,12 @@ namespace PlanetOne.Core
                     "Ungültiger Energiespeicher.");
                 Goods(p.ProducedTotals); Goods(p.ConsumedTotals); Goods(p.RecoveredTotals);
                 Require(p.Width > 0 && p.Height > 0 && p.Width <= 128 && p.Height <= 128, "Ungültige Oberflächengröße.");
+                if(p.SolarCatalogueId!=0)
+                {
+                    var solar=p.Solar;
+                    Require(solar!=null && solar.Id==p.Id && solar.Kind==p.Kind && solar.Parent==p.ParentId &&
+                        Math.Abs(p.OrbitSemiMajorAxisKm/solar.AxisKm-1)<1e-9,"Ungültige Welt des Sonnensystems.");
+                }
                 Require(Enum.IsDefined(typeof(PlanetKind),p.Kind),"Ungültiger Planetentyp.");
                 Require(p.AtmosphericHydrogen>=0 && p.AtmosphericHydrogen<=PlanetEnvironment.InitialHydrogen(state.Seed,p),"Ungültiger atmosphärischer Fördervorrat.");
                 Require(Finite(p.OrbitRadius) && p.OrbitRadius > 0 && Finite(p.OrbitPeriodSeconds) &&

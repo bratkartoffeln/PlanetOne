@@ -15,6 +15,8 @@ Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzep
 | M14 · P27 Kampagne und Sonderszenarien | M11–M13, Szenariomenü | Zwei verknüpfte Missionen und ein eigenständig startbares Sonderszenario verwenden definierte Startbedingungen und sichtbare Ziele. Sieg schaltet die Folgemission frei. Niederlage, Neustart und Laden mitten in der Mission erhalten den richtigen Kampagnenfortschritt. |
 | M15 · P28 Balance und Plattformabnahme | M14 | Eine vollständige Kampagne und die regulären Siegpfade laufen im gebauten Windows-Player. Laufzeit, Speichern, Bedienung und Installer werden auf dem Zielgerät geprüft. Für Web, Mobilgeräte und Konsolen wird je Ziel die Machbarkeit und der erforderliche Geräte- und Eingabetest dokumentiert. Eine Portierung braucht eine eigene Zielplattformentscheidung. |
 
+**P27 · Sol in 1.0.48.** „Erste Ernte“ beginnt auf der Erde. Die Systemkarte umfasst acht Planeten, zehn große Monde und den Hauptgürtel. Das Gelände und die globalen Farbkarten folgen dem jeweiligen Körper. [Abnahme TEST-063](ACCEPTANCE_TESTS.md#test-063--sonnensystem-der-ersten-mission)
+
 M10–M15 sind lokal umgesetzt. [M10-Nachweis](M10_NACHWEIS.md), [M11-Nachweis](M11_NACHWEIS.md) und [M12-Prüfszenario](ACCEPTANCE_TESTS.md#test-047--beladener-sprung-und-rückflug) beschreiben die Abnahmen. [TEST-049](ACCEPTANCE_TESTS.md#test-049--konkurrierende-wrackbergung) prüft M13. [TEST-051](ACCEPTANCE_TESTS.md#test-051--kampagne-und-sonderszenario) prüft M14. Die Windows-Abnahme, die beiden regulären Siegpfade und die Machbarkeit der weiteren Plattformen sind unter [M15/P28](M15_NACHWEIS.md) dokumentiert. Nummerierung, Reihenfolge und Paketgrenzen sind in D-058 festgehalten.
 
 ## Vorheriger Ergänzungsauftrag 1.0.18

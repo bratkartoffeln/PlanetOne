@@ -14,6 +14,13 @@ namespace PlanetOne.Core
         internal static void Generate(PlanetState p,int seed)
         {
             if(p.Kind!=PlanetKind.Temperate)return;
+            if(p.SolarCatalogueId==399)
+            {
+                // Approximate large rivers on the coarse colony grid. Preserve the mapped coastlines.
+                RiverOnEarth(p,new[]{new SimPoint(101,28),new SimPoint(105,29),new SimPoint(111,30),new SimPoint(117,31),new SimPoint(122,31)});
+                RiverOnEarth(p,new[]{new SimPoint(-74,-5),new SimPoint(-66,-4),new SimPoint(-58,-3),new SimPoint(-50,-1)});
+                return;
+            }
             var random=new Random(unchecked(seed*397+p.Id));
             int first=p.Width/2,second=p.Width*4/5;
             int y1=p.Height/2+random.Next(-1,2),y2=p.Height*2/3+random.Next(-2,3);
@@ -56,6 +63,26 @@ namespace PlanetOne.Core
                     }
             }
             Basin(first,y1,3.8,2.4);Basin(second,y2,5.1,3.2);
+        }
+
+        private static void RiverOnEarth(PlanetState p,SimPoint[] course)
+        {
+            for(int leg=0;leg<course.Length-1;leg++)
+            {
+                var a=course[leg];var b=course[leg+1];
+                for(int sample=0;sample<=4;sample++)
+                {
+                    double t=sample*.25,lon=(a.X+(b.X-a.X)*t)*Math.PI/180,lat=(a.Y+(b.Y-a.Y)*t)*Math.PI/180;
+                    var site=new GlobeDirection(Math.Cos(lat)*Math.Sin(lon),Math.Sin(lat),Math.Cos(lat)*Math.Cos(lon));
+                    double nearest=double.MaxValue;int cell=0;
+                    for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
+                    {
+                        double d=site.SquaredDistance(PlanetGeography.Direction(p,x+.5*(y&1),y));
+                        if(d<nearest){nearest=d;cell=y*p.Width+x;}
+                    }
+                    if(p.Terrain[cell]!=Lake && cell!=6*p.Width+8 && cell!=5*p.Width+10)p.Terrain[cell]=River;
+                }
+            }
         }
 
         public static int ShoreDirection(PlanetState p,int x,int y)

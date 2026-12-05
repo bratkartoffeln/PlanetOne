@@ -45,7 +45,7 @@ namespace PlanetOne.Runtime
         private string notification;
         private string lastSimulationMessage;
         private float notificationUntil;
-        private float spaceZoom = 18f;
+        private float spaceZoom = 18f,spaceExtent=200f;
         private float surfaceZoom = 8f;
         private float? surfaceWheelTarget;
         private Light surfaceFill,systemSun;
@@ -162,6 +162,8 @@ namespace PlanetOne.Runtime
             ReleaseFlightImage();
             ClearSurfaceGlobe();
             if (hexMesh != null) Destroy(hexMesh);
+            if(saturnRingMesh!=null)Destroy(saturnRingMesh);if(saturnRingMaterial!=null)Destroy(saturnRingMaterial);
+            foreach(var material in biomeMaterials.Values)Destroy(material);
             foreach(var mesh in beltDustMeshes)Destroy(mesh);if(beltDustMaterial!=null)Destroy(beltDustMaterial);
             foreach(var mesh in modelMeshes.Values)Destroy(mesh);
             foreach(var material in celestialMaterials.Values)Destroy(material);
@@ -244,7 +246,7 @@ namespace PlanetOne.Runtime
             float wheel = Input.mouseScrollDelta.y;
             if (Math.Abs(wheel) > 0.001f)
             {
-                if (openPlanetId == 0) {CancelPlanetFocus();spaceZoom = Mathf.Clamp(spaceZoom * Mathf.Pow(0.85f,wheel), .25f, 200f);UpdateCamera();}
+                if (openPlanetId == 0) ZoomSystem(wheel);
                 else ZoomColonyWheel(wheel);
             }
             if (openPlanetId == 0)
@@ -316,7 +318,10 @@ namespace PlanetOne.Runtime
                 if (!isMoon) maxOrbit = Mathf.Max(maxOrbit, (float)(planet.OrbitRadius*(1+planet.OrbitEccentricity)));
             }
             BuildAsteroidViews();
-            spaceZoom = maxOrbit*SpaceDistanceScale*0.73f+2;
+            spaceExtent=maxOrbit*SpaceDistanceScale;
+            sceneCamera.farClipPlane=Mathf.Max(1400,spaceExtent*5);
+            // Start the harvest at a readable scale around the four inner worlds.
+            spaceZoom=simulation.FindPlanet(1)?.SolarCatalogueId==399?42:spaceExtent*.73f+2;
             UpdateSpace();
         }
 
@@ -337,7 +342,7 @@ namespace PlanetOne.Runtime
                 if(orbit.sharedMaterial!=style)orbit.sharedMaterial=style;
                 SimPoint point=simulation.OrbitPositionAt(planet.Id,seconds);
                 planetViews[planet.Id].position = SpacePosition(point.X,point.Y);
-                planetViews[planet.Id].rotation=PlanetAxialRotation(planet.Id,seconds,planet.Kind);
+                planetViews[planet.Id].rotation=PlanetAxialRotation(planet,seconds);
                 var physical=planet.ParentId<0?planetViews[planet.Id].position:SkyPosition(simulation.PhysicalOrbitPositionKmAt(planet.Id,seconds));
                 skyPositions[planet.Id]=physical;
                 celestialMaterials[planet.Id].SetVector("_SunDirection",centralStar.position-physical);

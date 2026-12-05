@@ -12,6 +12,14 @@ namespace PlanetOne.Core
         public static GridCell Dimensions(PlanetKind kind, bool moon)
         {
             double radius = moon ? .28 : PlanetEnvironment.RadiusEarths(kind);
+            return Dimensions(radius);
+        }
+
+        public static GridCell Dimensions(PlanetState p)
+        {return p.Solar==null?Dimensions(p.Kind,p.ParentId>=0):Dimensions(PlanetEnvironment.RadiusEarths(p));}
+
+        private static GridCell Dimensions(double radius)
+        {
             int width = 2 * (int)Math.Round(16 + 8 * Math.Log(1 + radius, 2));
             return new GridCell(width, 2 * (int)Math.Round(width / (4 * HexGrid.RowHeight)));
         }

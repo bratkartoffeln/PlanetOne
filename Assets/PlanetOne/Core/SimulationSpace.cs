@@ -68,7 +68,8 @@ namespace PlanetOne.Core
             else if (c.Kind == CommandKind.Colonize) error = Colonize(ship, p);
             else if (c.Kind == CommandKind.MoveShipPosition)
             {
-                if (Math.Abs((long)c.X) > 200 || Math.Abs((long)c.Y) > 200) error = "Flugziel außerhalb des Sternsystems.";
+                double limit=OrbitalMotion.ChartBoundary(State);
+                if (Math.Abs((long)c.X) > limit || Math.Abs((long)c.Y) > limit) error = "Flugziel außerhalb des Sternsystems.";
                 else { ship.GoalX = c.X; ship.GoalY = c.Y; ship.Order = ShipOrder.MovePosition; ship.AutoSupply = false; }
             }
             else if (c.Kind == CommandKind.FlyShip || c.Kind == CommandKind.GuardPlanet)
@@ -314,7 +315,7 @@ namespace PlanetOne.Core
         public bool IsPlanetVisible(int faction, int planetId)
         { var p = FindPlanet(planetId); if (SharesSensors(faction,p.OwnerId)) return true; var point = GetOrbitPosition(planetId); return SpacePointVisible(faction, point); }
         public bool IsPlanetKnown(int faction, int planetId)
-        { return State.Treaties.Exists(t=>TreatyLive(t)&&t.Terms.Members.Contains(faction)&&t.Terms.PlanetId==planetId) || IsPlanetVisible(faction, planetId) || State.SpaceSightings.Exists(s => s.FactionId == faction && s.PlanetId == planetId); }
+        { return (FindPlanet(planetId)?.SolarCatalogueId??0)!=0 || State.Treaties.Exists(t=>TreatyLive(t)&&t.Terms.Members.Contains(faction)&&t.Terms.PlanetId==planetId) || IsPlanetVisible(faction, planetId) || State.SpaceSightings.Exists(s => s.FactionId == faction && s.PlanetId == planetId); }
         public bool IsShipVisible(int faction, ShipState ship)
           { return !ship.Destroyed && !ship.Consumed && ship.TransportPhase == TransportPhase.Space &&
                 (OtherSystem==null || State.Ships.Contains(ship)) && (ship.OwnerId == faction || SpacePointVisible(faction, new SimPoint(ship.X, ship.Y))); }

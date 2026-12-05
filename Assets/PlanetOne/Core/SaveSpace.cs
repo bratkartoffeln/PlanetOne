@@ -72,6 +72,7 @@ namespace PlanetOne.Core
                     foreach (var prerequisite in Definitions.Technologies[research.Active].Prerequisites) Require(completed.Contains(prerequisite), "Forschung ohne Voraussetzung.");
                 }
             }
+            double chartLimit=OrbitalMotion.ChartBoundary(state);
             var ships = new Dictionary<long, ShipState>();
             foreach (var ship in state.ShipsIncludingTransit())
             {
@@ -81,7 +82,7 @@ namespace PlanetOne.Core
                     Finite(ship.StationOffsetX) && Finite(ship.StationOffsetY) && (ship.StationPlanetId==0 || state.Planets.Exists(p=>p.Id==ship.StationPlanetId)),
                     "Ungültiger Flugimpuls oder Orbitalbezug.");
                 Require(Finite(ship.X) && Finite(ship.Y) && Math.Abs(ship.X) <= 10000 && Math.Abs(ship.Y) <= 10000 && ship.Crew >= 0, "Ungültiger Schiffsstandort."); Goods(ship.Cargo);
-                Require(Finite(ship.GoalX) && Finite(ship.GoalY) && Math.Abs(ship.GoalX) <= 200 && Math.Abs(ship.GoalY) <= 200 && ship.Crew <= Definitions.Ships[(int)ship.Kind].Crew, "Ungültiges Flugziel oder Besatzung.");
+                Require(Finite(ship.GoalX) && Finite(ship.GoalY) && Math.Abs(ship.GoalX) <= chartLimit && Math.Abs(ship.GoalY) <= chartLimit && ship.Crew <= Definitions.Ships[(int)ship.Kind].Crew, "Ungültiges Flugziel oder Besatzung.");
                 Require(Finite(ship.TrafficAnchorX) && Finite(ship.TrafficAnchorY) && Finite(ship.TrafficOffsetX) && Finite(ship.TrafficOffsetY) &&
                     Finite(ship.TrafficYieldX) && Finite(ship.TrafficYieldY) && ship.TrafficYieldUntil>=0 && ship.TrafficYieldFor>=0 && ship.TrafficWaitTicks>=0,
                     "Ungültiger Raumverkehrszustand.");

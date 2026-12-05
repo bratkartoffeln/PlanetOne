@@ -44,7 +44,7 @@ namespace PlanetOne.Runtime
             {
                 if(selectedShips.Count>0)return NewContext(CommandSubject.Ships,selectedShips[0],selectedShips.Count==1?ShipTitle(selectedShips[0]):selectedShips.Count+" Schiffe");
                 if(selectedAsteroidId!=0)return NewContext(CommandSubject.Asteroid,selectedAsteroidId,"Asteroid #"+selectedAsteroidId);
-                if(StarSelected)return NewContext(CommandSubject.Star,0,"Zentralstern");
+                if(StarSelected)return NewContext(CommandSubject.Star,0,StarName);
                 var p=simulation.FindPlanet(selectedPlanetId);
                 if(p!=null && simulation.IsPlanetKnown(PlayerFactionId,p.Id))return NewContext(CommandSubject.Planet,p.Id,p.Name);
             }

@@ -16,7 +16,7 @@ namespace PlanetOne.Core
         {return Tau*Math.Sqrt(semiMajorKm*semiMajorKm*semiMajorKm/combinedGM)/ClockRate;}
 
         private static double WorldGM(PlanetState body)
-        {return EarthGM*PlanetEnvironment.MassEarths(body.Kind);}
+        {return EarthGM*PlanetEnvironment.MassEarths(body);}
 
         public static double PeriodFor(PlanetState body,PlanetState parent)
         {
@@ -40,11 +40,27 @@ namespace PlanetOne.Core
 
         public static bool FitsSatelliteOrbit(PlanetState moon,PlanetState parent)
         {
-            double moonRadius=EarthRadiusKm*PlanetEnvironment.RadiusEarths(moon.Kind);
-            double contact=moonRadius+EarthRadiusKm*PlanetEnvironment.RadiusEarths(parent.Kind);
+            double moonRadius=EarthRadiusKm*PlanetEnvironment.RadiusEarths(moon);
+            double contact=moonRadius+EarthRadiusKm*PlanetEnvironment.RadiusEarths(parent);
             double fluidRoche=2.44*moonRadius*Math.Pow(WorldGM(parent)/WorldGM(moon),1.0/3);
             return moon.OrbitSemiMajorAxisKm*(1-moon.OrbitEccentricity)>Math.Max(contact,fluidRoche) &&
                 moon.OrbitSemiMajorAxisKm*(1+moon.OrbitEccentricity)<.40*PericentreHillKm(parent);
+        }
+
+        public static double ChartBoundary(GameState state)
+        {
+            double extent=200;
+            foreach(var p in state.Planets)
+            {
+                double outer=p.OrbitRadius*(1+p.OrbitEccentricity);
+                if(p.ParentId>0)
+                {
+                    var host=state.Planets.Find(body=>body.Id==p.ParentId);
+                    outer+=host.OrbitRadius*(1+host.OrbitEccentricity);
+                }
+                extent=Math.Max(extent,Math.Ceiling(outer*1.15));
+            }
+            return extent;
         }
 
         public static double Normalize(double angle)
@@ -69,6 +85,7 @@ namespace PlanetOne.Core
             double eccentric = EccentricAnomaly(meanAnomaly, planet.OrbitEccentricity);
             double x = planet.OrbitRadius * (Math.Cos(eccentric) - planet.OrbitEccentricity);
             double y = planet.OrbitRadius * Math.Sqrt(1 - planet.OrbitEccentricity * planet.OrbitEccentricity) * Math.Sin(eccentric);
+            if(planet.Solar?.RetrogradeOrbit==true)y=-y;
             double c = Math.Cos(planet.OrbitPeriapsis), s = Math.Sin(planet.OrbitPeriapsis);
             return new SimPoint(x * c - y * s, x * s + y * c);
         }

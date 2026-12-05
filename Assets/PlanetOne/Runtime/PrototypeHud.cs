@@ -98,6 +98,7 @@ namespace PlanetOne.Runtime
             DrawPanel(new Rect(0,0,width,TopHeight));
             float control=UiRowHeight(),top=(TopHeight-control)/2;
             string place=openPlanetId==0?"Sonnensystem":simulation.FindPlanet(openPlanetId).Name;
+            if(openPlanetId==0 && simulation.SystemName=="Sol")place="Sonnensystem · Sol";
             if(openPlanetId==0 && simulation.OtherSystem!=null) place=simulation.SystemName+"-System";
             if(openPlanetId!=0 && HudButton(new Rect(8,top,38,control),"",HudIcon.Back))BeginViewFlight(0);
             float locationX=openPlanetId==0?8:50;
@@ -209,9 +210,9 @@ namespace PlanetOne.Runtime
                     GUILayout.Label(p.Name.ToUpperInvariant(),headingStyle);
                     Rect portrait=GUILayoutUtility.GetRect(160,76);GUI.DrawTexture(portrait,PlanetPortrait(p),ScaleMode.ScaleToFit);
                     GUILayout.Label(PlanetEnvironment.Name(p.Kind)+(p.ParentId>0?" · Mond":""),mutedStyle);
-                    GUILayout.Label(PlanetEnvironment.RadiusEarths(p.Kind).ToString("0.00")+" Erdradien · "+PlanetEnvironment.MassEarths(p.Kind).ToString("0.####")+" Erdmassen",smallStyle);
+                    GUILayout.Label(PlanetEnvironment.RadiusEarths(p).ToString("0.00")+" Erdradien · "+PlanetEnvironment.MassEarths(p).ToString("0.####")+" Erdmassen",smallStyle);
                     var host=p.ParentId<0?null:simulation.FindPlanet(p.ParentId);
-                    string centre=host==null?"Zentralstern":simulation.IsPlanetKnown(PlayerFactionId,host.Id)?host.Name:"Mutterplanet";
+                    string centre=host==null?StarName:simulation.IsPlanetKnown(PlayerFactionId,host.Id)?host.Name:"Mutterplanet";
                     string axis=host==null?(p.OrbitSemiMajorAxisKm/OrbitalMotion.AuKm).ToString("0.00")+" AE":p.OrbitSemiMajorAxisKm.ToString("N0")+" km";
                     var period=TimeSpan.FromSeconds(p.OrbitPeriodSeconds);
                     GUILayout.Label("Bahn um "+centre+" · Halbachse "+axis+"\nUmlauf bei 1×: "+(int)period.TotalHours+" h "+period.Minutes+" min",smallStyle);
@@ -252,11 +253,11 @@ namespace PlanetOne.Runtime
             navigationScroll=GUILayout.BeginScrollView(navigationScroll,false,false);
             if(GUILayout.Button("← Sonnensystem",treeStyle,GUILayout.MinHeight(UiRowHeight(30))))BeginViewFlight(0);
             if(openPlanetId==0 && WorkspaceButton("Schiffbau",panelOpen && presentationSection==ShipbuildingSection))OpenPresentationSection(ShipbuildingSection);
-            GUILayout.Space(12);GUILayout.Label("KOLONIEN",headingStyle);
+            GUILayout.Space(12);GUILayout.Label(simulation.SystemName=="Sol"?"HIMMELSKÖRPER":"KOLONIEN",headingStyle);
             foreach(var p in simulation.State.Planets)
             {
                 if(!simulation.IsPlanetKnown(PlayerFactionId,p.Id))continue;
-                if(GUILayout.Button(new GUIContent(p.Name,HudSymbol(HudIcon.Planet)),(openPlanetId==p.Id || openPlanetId==0 && selectedPlanetId==p.Id)?selectedButtonStyle:treeStyle,GUILayout.MinHeight(UiRowHeight(34))))
+                if(GUILayout.Button(new GUIContent(p.Solar!=null && p.ParentId>0?"   › "+p.Name:p.Name,HudSymbol(HudIcon.Planet)),(openPlanetId==p.Id || openPlanetId==0 && selectedPlanetId==p.Id)?selectedButtonStyle:treeStyle,GUILayout.MinHeight(UiRowHeight(34))))
                 {NavigateToPlanet(p.Id);}
                 if(openPlanetId!=p.Id || p.OwnerId!=PlayerFactionId)continue;
                 foreach(var b in p.Buildings)
@@ -358,8 +359,8 @@ namespace PlanetOne.Runtime
             {
                 var ship=simulation.State.Ships.Find(s=>selectedShips.Contains(s.Id)&&!s.Destroyed&&!s.Consumed);
                 if(ship!=null){title=Definitions.Ships[(int)ship.Kind].Name;type="Eigene Flotte · #"+ship.Id;status=ship.Status;extra="Besatzung  "+ship.Crew;health=(float)(ship.Health/Definitions.SpaceWeapons[(int)ship.Kind].Health);}
-                else if(StarSelected){title="Zentralstern";type=StellarReference.SpectralType+" · Hauptreihenstern";status="Ca. "+StellarReference.EffectiveTemperatureKelvin.ToString("N0")+" K · 1 Sonnenmasse";extra="1 Sonnenradius · 1 Sonnenleuchtkraft";}
-                else {var p=simulation.FindPlanet(selectedPlanetId);if(p!=null){title=p.Name;type=PlanetEnvironment.Name(p.Kind);int owner=KnownPlanetOwner(p);status=owner==PlayerFactionId?"Kolonie aktiv · "+p.Population+" Bewohner":owner==0?"Unbesiedelt":owner<0?"Besitz unbekannt":"Fremde Kolonie";extra=PlanetEnvironment.StellarAu(simulation.State,p).ToString("0.00")+" AE · "+PlanetEnvironment.RadiusEarths(p.Kind).ToString("0.00")+" Erdradien";}}
+                else if(StarSelected){title=StarName;type=StellarReference.SpectralType+" · Hauptreihenstern";status="Ca. "+StellarReference.EffectiveTemperatureKelvin.ToString("N0")+" K · 1 Sonnenmasse";extra="1 Sonnenradius · 1 Sonnenleuchtkraft";}
+                else {var p=simulation.FindPlanet(selectedPlanetId);if(p!=null){title=p.Name;type=PlanetEnvironment.Name(p.Kind);int owner=KnownPlanetOwner(p);status=owner==PlayerFactionId?"Kolonie aktiv · "+p.Population+" Bewohner":owner==0?"Unbesiedelt":owner<0?"Besitz unbekannt":"Fremde Kolonie";extra=PlanetEnvironment.StellarAu(simulation.State,p).ToString("0.00")+" AE · "+PlanetEnvironment.RadiusEarths(p).ToString("0.00")+" Erdradien";}}
             }
             else
             {
@@ -388,7 +389,7 @@ namespace PlanetOne.Runtime
                 LabelFitted(new Rect(dx+bw+10,barY-smallStyle.fontSize/2,valueWidth,smallStyle.fontSize+6),progress,smallStyle);
             }
         }
-        private Texture2D PlanetPortrait(PlanetState planet){return ObjectPortrait("planet"+planet.Id+"-"+planet.ParentId,r=>CreateCelestial(planet,r,Vector3.zero,1.5f),1);}
+        private Texture2D PlanetPortrait(PlanetState planet){return ObjectPortrait("planet"+planet.Id+"-"+planet.ParentId+"-"+planet.Kind+"-"+planet.SolarCatalogueId,r=>CreateCelestial(planet,r,Vector3.zero,1.5f),1);}
         private Texture2D UnitPortrait(UnitKind kind){return ObjectPortrait("unit"+kind+"-"+AtmosphereSurface,r=>BuildVehicleModel(r,kind,Cyan),.64f,true);}
         private Texture2D ShipPortrait(ShipKind kind){return ObjectPortrait("ship"+kind,r=>BuildShipModel(r,kind),0.75f,true);}
         // From this azimuth, local +Z (the front of a unit) projects toward the lower right.

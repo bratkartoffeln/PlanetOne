@@ -3,14 +3,21 @@ using System.Collections.Generic;
 
 namespace PlanetOne.Core
 {
-    public enum PlanetKind { Rocky, Desert, Temperate, Ocean, Ice, GasGiant }
+    public enum PlanetKind { Rocky, Desert, Temperate, Ocean, Ice, GasGiant, Cratered, Hothouse, ColdDesert, Volcanic, FracturedIce, HazyMoon, IceGiant }
 
     /// <summary>World composition is data; neither camera nor texture chooses the rules.</summary>
     public static class PlanetEnvironment
     {
         // The prototype star has solar luminosity. Orbit lengths remain scaled (10 units/AU).
         public const double UnitsPerAu = 10;
-        public static bool Airborne(PlanetState p) { return p.Kind == PlanetKind.GasGiant; }
+        public static bool Airborne(PlanetKind kind) { return kind==PlanetKind.GasGiant || kind==PlanetKind.IceGiant; }
+        public static bool Airborne(PlanetState p) { return Airborne(p.Kind); }
+        public static bool HasAtmosphere(PlanetKind kind)
+        { return kind!=PlanetKind.Rocky && kind!=PlanetKind.Cratered && kind!=PlanetKind.FracturedIce && kind!=PlanetKind.Volcanic; }
+        public static double RadiusEarths(PlanetState body)
+        { return body.Solar==null?RadiusEarths(body.Kind):body.Solar.RadiusKm/OrbitalMotion.EarthRadiusKm; }
+        public static double MassEarths(PlanetState body)
+        { return body.Solar==null?MassEarths(body.Kind):body.Solar.GM/OrbitalMotion.EarthGM; }
         public static string Name(PlanetKind kind)
         {
             switch(kind) {
@@ -19,6 +26,13 @@ namespace PlanetOne.Core
                 case PlanetKind.Ocean: return "Ozeanwelt";
                 case PlanetKind.Ice: return "Eiswelt";
                 case PlanetKind.GasGiant: return "Gasriese";
+                case PlanetKind.Cratered: return "Kraterwelt";
+                case PlanetKind.Hothouse: return "Treibhauswelt";
+                case PlanetKind.ColdDesert: return "Kältewüste";
+                case PlanetKind.Volcanic: return "Vulkanwelt";
+                case PlanetKind.FracturedIce: return "Eiskrustenwelt";
+                case PlanetKind.HazyMoon: return "Dunstwelt";
+                case PlanetKind.IceGiant: return "Eisriese";
                 default: return "Felswelt";
             }
         }
@@ -33,7 +47,9 @@ namespace PlanetOne.Core
         {
             switch(kind) { case PlanetKind.Rocky:return .28; case PlanetKind.Desert:return .82;
                 case PlanetKind.Temperate:return 1; case PlanetKind.Ocean:return 1.25;
-                case PlanetKind.Ice:return .9; default:return 9.5; }
+                case PlanetKind.Ice:return .9; case PlanetKind.GasGiant:return 9.5; case PlanetKind.IceGiant:return 3.9;
+                case PlanetKind.Hothouse:return .95; case PlanetKind.ColdDesert:return .53; case PlanetKind.HazyMoon:return .40;
+                default:return .28; }
         }
         // Adopted masses of the game's fictional world archetypes in Earth masses.
         public static double MassEarths(PlanetKind kind)
@@ -46,14 +62,21 @@ namespace PlanetOne.Core
                 case PlanetKind.Ocean: return 1.65;
                 case PlanetKind.Ice: return .50;
                 case PlanetKind.GasGiant: return 95;
+                case PlanetKind.IceGiant: return 16;
+                case PlanetKind.ColdDesert: return .107;
+                case PlanetKind.Hothouse: return .815;
+                case PlanetKind.HazyMoon: return .0225;
+                case PlanetKind.Volcanic: return .015;
+                case PlanetKind.FracturedIce: return .008;
+                case PlanetKind.Cratered: return .0123;
                 default: throw new ArgumentOutOfRangeException(nameof(kind));
             }
         }
 
         public static double Albedo(PlanetKind kind)
-        {return kind==PlanetKind.Ice?.6:kind==PlanetKind.Ocean?.23:kind==PlanetKind.Rocky?.12:kind==PlanetKind.GasGiant?.5:.3;}
+        {return kind==PlanetKind.Hothouse?.75:kind==PlanetKind.FracturedIce?.6:kind==PlanetKind.ColdDesert?.25:kind==PlanetKind.IceGiant?.33:kind==PlanetKind.Cratered?.12:kind==PlanetKind.Ice?.6:kind==PlanetKind.Ocean?.23:kind==PlanetKind.Rocky?.12:kind==PlanetKind.GasGiant?.5:.3;}
         public static double GreenhouseKelvin(PlanetKind kind)
-        {return kind==PlanetKind.Temperate?33:kind==PlanetKind.Ocean?45:kind==PlanetKind.Desert?15:kind==PlanetKind.Ice?12:0;}
+        {return kind==PlanetKind.Hothouse?500:kind==PlanetKind.HazyMoon?21:kind==PlanetKind.ColdDesert?5:kind==PlanetKind.Temperate?33:kind==PlanetKind.Ocean?45:kind==PlanetKind.Desert?15:kind==PlanetKind.Ice?12:0;}
         public static double StellarAu(GameState state,PlanetState p)
         {return (p.ParentId<0?p:state.Planets.Find(w=>w.Id==p.ParentId)).OrbitSemiMajorAxisKm/OrbitalMotion.AuKm;}
         public static double EquilibriumKelvin(GameState state,PlanetState p)
@@ -64,8 +87,8 @@ namespace PlanetOne.Core
         {
             if(kind==BuildingKind.Bridge)return world==PlanetKind.Temperate;
             if(kind==BuildingKind.Shipyard)return Waterways.WetWorld(world);
-            if(kind==BuildingKind.GasExtractor)return world==PlanetKind.GasGiant;
-            return world!=PlanetKind.GasGiant || (kind!=BuildingKind.Mine && kind!=BuildingKind.CrystalMine && kind!=BuildingKind.Wall && kind!=BuildingKind.Gate);
+            if(kind==BuildingKind.GasExtractor)return Airborne(world);
+            return !Airborne(world) || (kind!=BuildingKind.Mine && kind!=BuildingKind.CrystalMine && kind!=BuildingKind.Wall && kind!=BuildingKind.Gate);
         }
         // Recoverable gas in the colony's operating band, measured in freight units.
         public static int InitialHydrogen(int seed,PlanetState planet)

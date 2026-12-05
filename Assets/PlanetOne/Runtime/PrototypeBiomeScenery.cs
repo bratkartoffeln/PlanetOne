@@ -85,9 +85,12 @@ namespace PlanetOne.Runtime
         }
         internal void Stone(PlanetKind kind,bool large,float tint)
         {
-            bool ice=kind==PlanetKind.Ice;
+            bool ice=kind==PlanetKind.Ice || kind==PlanetKind.FracturedIce;
             var color=ice?Color.Lerp(new Color(.30f,.63f,.78f),new Color(.79f,.91f,.95f),tint):
                 kind==PlanetKind.Desert?new Color(.62f,.32f,.145f):Color.Lerp(new Color(.30f,.30f,.33f),new Color(.54f,.45f,.37f),tint);
+            if(kind==PlanetKind.Volcanic)color=Color.Lerp(new Color(.29f,.22f,.13f),new Color(.72f,.55f,.15f),tint);
+            if(kind==PlanetKind.Hothouse || kind==PlanetKind.ColdDesert || kind==PlanetKind.HazyMoon)
+                color=Color.Lerp(new Color(.35f,.20f,.13f),new Color(.62f,.37f,.19f),tint);
             var size=ice?new Vector3(.64f,large?.88f:.37f,.51f):new Vector3(.78f,.53f,.59f);
             Crown(Vector3.up*size.y*.33f,size,color,ice?5:7,ice?.64f:.41f);
         }

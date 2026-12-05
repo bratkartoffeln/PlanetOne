@@ -139,6 +139,8 @@ namespace PlanetOne.Core
         [DataMember] public string Name;
         [DataMember] public int ParentId = -1;
         [DataMember] public int OwnerId;
+        [DataMember(EmitDefaultValue=false)] public int SolarCatalogueId;
+        public SolarBody Solar => SolarBody.Get(SolarCatalogueId);
         [DataMember] public double OrbitRadius; // tactical chart units
         [DataMember(EmitDefaultValue=false)] public double OrbitSemiMajorAxisKm;
         [DataMember] public double OrbitPeriodSeconds;

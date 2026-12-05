@@ -17,7 +17,37 @@ namespace PlanetOne.Runtime
             yield return null;yield return Capture("campaign-selection.png");
             Require(controller.RequestMission(MissionId.FirstHarvest),"Chapter one can start");
             var game=controller.Simulation;
-            controller.SetMenuVisible(false);controller.SetView(1);
+            controller.SetMenuVisible(false);
+            Require(game.SystemName=="Sol" && game.State.Planets.Count==18,"Chapter one opens the Solar System");
+            controller.SetSimulationPaused(true);yield return null;yield return Capture("campaign-sol-inner.png");
+            foreach(var world in game.State.Planets)
+            {
+                var body=controller.CelestialView(world.Id);
+                Require(body.gameObject.activeSelf && body.GetComponent<Renderer>().sharedMaterial.mainTexture.name==world.SolarCatalogueId.ToString(),
+                    "Catalogue and global albedo available for "+world.Name);
+            }
+            Require(controller.CelestialView(6).Find("Saturnringe")!=null,"Saturn displays its ring system");
+            controller.FocusPlanet(8,false);var neptune=controller.CelestialView(8).position;
+            controller.SetSpaceFocus(neptune);
+            Require(Vector3.Distance(neptune,controller.SpaceFocus)<.01f,"Camera can pan to Neptune outside the old system limit");
+            controller.SetSpaceFocus(Vector3.zero);controller.ZoomSystem(-22);yield return null;
+            var edge=Camera.main.WorldToViewportPoint(neptune);
+            Require(edge.x>=0 && edge.x<=1 && edge.y>=0 && edge.y<=1 && edge.z<Camera.main.farClipPlane,
+                "The full system remains visible to Neptune at overview zoom");
+            controller.ZoomSystem(22);
+            controller.FocusPlanet(6,false);controller.ZoomSystem(12);
+            yield return null;yield return Capture("campaign-sol-saturn-rings.png");
+            foreach(int id in new[]{1,2,3,4,10,11,15,7})
+            {
+                var world=game.FindPlanet(id);
+                controller.SetView(id);controller.SetColonyZoom(13);yield return null;
+                var surface=GameObject.Find(PlanetEnvironment.Airborne(world)?"Wolkendecke unter den Stationen":"Durchgehendes Relief");
+                var mat=surface.GetComponent<Renderer>().sharedMaterial;
+                Require(mat.GetFloat("_Solar")==1 && mat.GetTexture("_WorldMap")!=null && mat.shader.isSupported,
+                    "Surface relief and mapped material rendered on "+world.Name);
+                yield return Capture("campaign-sol-"+world.Name+".png");
+            }
+            controller.SetView(1);controller.SetSimulationPaused(false);
             Require(controller.RequestConstruction(1,BuildingKind.Farm,10,5),"Place the first hydroponics farm");
             game.Step(45);controller.SetSimulationPaused(true);yield return null;
             Require(controller.SaveSessionSlot("slot-1") && controller.LoadSessionSlot("slot-1"),"Mid-construction campaign slot can be restored");
