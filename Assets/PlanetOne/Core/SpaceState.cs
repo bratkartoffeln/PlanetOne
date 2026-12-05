@@ -4,7 +4,7 @@ using System.Runtime.Serialization;
 
 namespace PlanetOne.Core
 {
-    public enum ShipKind { Freighter, ColonyShip, SurveyShip, OrbitalYard, Scout, Corvette, EscortFrigate, TorpedoShip, LandingTransport }
+    public enum ShipKind { Freighter, ColonyShip, SurveyShip, OrbitalYard, Scout, Corvette, EscortFrigate, TorpedoShip, LandingTransport, Salvager }
     public enum ShipOrder { Hold, Fly, Guard, Escort, Freight, MovePosition, Attack, Retreat, Repair, Bombard, Mine }
     public enum FreightPhase { Collect, Loading, Deliver, Unloading }
     public enum Technology { Transport, Colonization, CrystalMining, Electronics, Sensors }
@@ -27,6 +27,7 @@ namespace PlanetOne.Core
         [DataMember] public bool Destroyed, Consumed, AutoSupply;
         [DataMember] public int Crew;
         [DataMember] public int[] Cargo = new int[Definitions.ResourceCount];
+        [DataMember(EmitDefaultValue=false)] public int[] WreckCargo;
         [DataMember] public FreightJob Freight;
         [DataMember] public MiningJob Mining;
         [DataMember] public bool TrafficGoalSet;
@@ -40,6 +41,7 @@ namespace PlanetOne.Core
     public sealed class FreightJob
     {
         [DataMember] public long SourceId, TargetId;
+        [DataMember(EmitDefaultValue=false)] public long WreckId;
         [DataMember] public long TreatyId;
         [DataMember] public bool PaymentLeg;
         [DataMember] public ResourceKind Resource;
@@ -115,7 +117,8 @@ namespace PlanetOne.Core
             new ShipDefinition("Korvette", new[] {4,0,20,8,0,0,0}, 2, 0, 16, 7, 7, Technology.Transport),
             new ShipDefinition("Eskortfregatte", new[] {6,0,32,14,0,0,0}, 3, 0, 24, 5, 8, Technology.Transport),
             new ShipDefinition("Torpedoschiff", new[] {4,0,28,12,0,0,0}, 2, 0, 22, 4, 7, Technology.Transport),
-            new ShipDefinition("Landungstransporter", new[] {4,0,24,10,0,0,0}, 2, 24, 18, 5, 6, Technology.Transport)
+            new ShipDefinition("Landungstransporter", new[] {4,0,24,10,0,0,0}, 2, 24, 18, 5, 6, Technology.Transport),
+            new ShipDefinition("Bergungsschiff", new[] {4,0,20,8,0,0,0}, 2, 24, 16, 6, 8, Technology.Transport)
         };
         public static readonly TechnologyDefinition[] Technologies = {
             new TechnologyDefinition(Technology.Transport, "Raumtransport", 12, new[] {0,0,4,2,0,0,0}),

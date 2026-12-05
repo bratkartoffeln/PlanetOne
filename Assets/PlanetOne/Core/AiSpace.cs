@@ -10,6 +10,39 @@ namespace PlanetOne.Core
         {return w.Current && GameSimulation.AtSpaceDock(s,new SimPoint(w.X,w.Y));}
         private static bool HasShip(AiObservation v,ShipKind kind)
         {return v.Ships.Exists(s=>s.OwnerId==v.FactionId&&s.Kind==kind);}
+        private static AiIntent PlanSalvage(AiObservation view)
+        {
+            var wreck = view.Wrecks.Find(w => Array.Exists(w.Available, amount => amount > 0));
+            if (wreck == null || !view.Research.Completed.Contains(Technology.Transport)) return null;
+            var salvager = view.Ships.Find(s => s.OwnerId == view.FactionId && s.Kind == ShipKind.Salvager &&
+                s.Freight == null && !Array.Exists(s.Cargo, amount => amount > 0) && s.Order != ShipOrder.Retreat && s.Order != ShipOrder.Repair);
+            var definition = Definitions.Ships[(int)ShipKind.Salvager];
+            foreach (var world in view.Worlds)
+            {
+                var port = world.Buildings.Find(b => Own(b, view) && b.Kind == BuildingKind.Spaceport && b.Built && GameSimulation.FreeSpace(b) > 0);
+                if (port == null) continue;
+                if (salvager != null)
+                {
+                    int resource = Array.FindIndex(wreck.Available, amount => amount > 0);
+                    return Order("Wrackladung bergen", "Geortete Container an einen eigenen Hafen liefern", new SimCommand {
+                        Kind=CommandKind.SalvageCargo, ActorId=salvager.Id, TargetId=wreck.Id, DestinationId=port.Id,
+                        PlanetId=world.Id, IntValue=resource, Amount=definition.Capacity });
+                }
+                if (HasShip(view, ShipKind.Salvager) || world.Population < definition.Crew + 4 ||
+                    view.Ships.Exists(s => s.OwnerId == view.FactionId && (s.ProductionKind == (int)ShipKind.Salvager ||
+                        s.ShipQueue != null && s.ShipQueue.Contains(ShipKind.Salvager)))) continue;
+                var yard = view.Ships.Find(s => s.OwnerId == view.FactionId && s.Kind == ShipKind.OrbitalYard &&
+                    s.TargetPlanetId == world.Id && s.ProductionKind < 0);
+                if (yard == null) continue;
+                bool affordable = true;
+                for (int r = 0; r < definition.Cost.Length; r++)
+                    if (yard.Cargo[r] + Goods(world, view, r) < definition.Cost[r]) affordable = false;
+                if (affordable) return Order("Bergungsschiff bauen", "Wrackladung in Sensorreichweite", new SimCommand {
+                    Kind=CommandKind.BuildWarship, ActorId=yard.Id, PlanetId=world.Id, IntValue=(int)ShipKind.Salvager });
+            }
+            return null;
+        }
+
         private static AiIntent Expand(AiObservation v,AiState ai)
         {
             if(!v.Research.Completed.Contains(Technology.Transport))return null;

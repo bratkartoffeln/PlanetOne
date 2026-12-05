@@ -95,6 +95,14 @@ namespace PlanetOne.Runtime
                 var array=Part(root,"Messschüssel",new Vector3(0,.37f,-.22f),new Vector3(.42f,.09f,.42f),Hull,PrimitiveType.Sphere);
                 array.localRotation=Quaternion.Euler(22,0,0);
             }
+            if(kind==ShipKind.Salvager)
+                for(int side=-1;side<=1;side+=2)
+                {
+                    var elbow=new Vector3(side*.43f,.09f,.48f);
+                    Rod(root,"Bergeausleger",new Vector3(side*.20f,0,-.06f),elbow,.085f,Industrial);
+                    Rod(root,"Greifer",elbow,new Vector3(side*.26f,.04f,.70f),.055f,Steel);
+                    Part(root,"Arbeitsleuchte",elbow,new Vector3(.085f,.07f,.085f),Amber,PrimitiveType.Sphere);
+                }
             if(kind==ShipKind.LandingTransport)ArmourPanel(root,"Landeschleuse",new Vector3(0,.045f,.52f),new Vector3(.44f,.23f,.37f),Industrial);
             if(kind==ShipKind.TorpedoShip)for(int side=-1;side<=1;side+=2)
                 ArmourPanel(root,"Seitengondel",new Vector3(side*.29f,.09f,.05f),new Vector3(.18f,.19f,.71f),Trim);

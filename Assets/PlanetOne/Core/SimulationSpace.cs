@@ -173,7 +173,7 @@ namespace PlanetOne.Core
                 if (ship.Destroyed || ship.Consumed) continue;
                 if (ship.Kind == ShipKind.OrbitalYard || ship.TransportPhase != TransportPhase.Space) continue;
                 if (ship.Mining != null) { TickMining(ship); continue; }
-                if (ship.Freight == null && ship.Kind == ShipKind.Freighter && Total(ship.Cargo) > 0) RecoverCargo(ship);
+                if (ship.Freight == null && (ship.Kind == ShipKind.Freighter || ship.Kind == ShipKind.Salvager) && Total(ship.Cargo) > 0) RecoverCargo(ship);
                 if (ship.Freight == null && Total(ship.Cargo) == 0)
                 {
                     var route = State.Routes.Find(r => r.ShipId == ship.Id && r.Enabled);
@@ -242,7 +242,9 @@ namespace PlanetOne.Core
         }
         private void TickFreight(ShipState ship, HashSet<long> berths)
         {
-            var job = ship.Freight; var source = FindBuilding(job.SourceId); var target = FindBuilding(job.TargetId);
+            var job = ship.Freight;
+            if (job.WreckId != 0) { TickWreckPickup(ship, job); return; }
+            var source = FindBuilding(job.SourceId); var target = FindBuilding(job.TargetId);
             bool collecting = job.Phase <= FreightPhase.Loading;
             if (!(job.TreatyId>0?TradePortValid(job,target,false):PortOwned(target, ship.OwnerId)) || collecting && !(job.TreatyId>0?TradePortValid(job,source,true):PortOwned(source, ship.OwnerId))) { CancelFreight(ship); ship.Status = "Hafen verloren; Fracht bleibt an Bord"; return; }
             var port = collecting ? source : target;
@@ -299,7 +301,10 @@ namespace PlanetOne.Core
         public void DestroyShip(long shipId)
         {
             var ship = State.Ships.Find(s => s.Id == shipId); if (ship == null || ship.Destroyed || ship.Consumed) return;
-            CancelFreight(ship); for (int r = 0; r < Definitions.ResourceCount; r++) { State.SpaceLostTotals[r] += ship.Cargo[r]; ship.Cargo[r] = 0; }
+            CancelFreight(ship);
+            if (ship.TransportPhase == TransportPhase.Space && ship.X*ship.X + ship.Y*ship.Y >= CoronaRadius*CoronaRadius && Total(ship.Cargo) > 0)
+                ship.WreckCargo = (int[])ship.Cargo.Clone();
+            for (int r = 0; r < Definitions.ResourceCount; r++) { State.SpaceLostTotals[r] += ship.Cargo[r]; ship.Cargo[r] = 0; }
             ship.Destroyed = true; ship.Crew = 0; ship.AutoSupply = false; ship.Status = "Zerstört";
             ship.Health = 0; ship.Order = ShipOrder.Hold;
             foreach (var troop in ship.Troops) { troop.Destroyed = true; troop.Health = 0; State.SpaceLostTotals[3] += troop.Parts; troop.Parts = 0; }

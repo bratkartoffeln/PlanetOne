@@ -55,6 +55,8 @@ namespace PlanetOne.Core
             foreach(var s in State.Ships)
                 if(!s.Destroyed && !s.Consumed && (s.OwnerId==faction || IsShipVisible(faction,s)))
                     view.Ships.Add(s.OwnerId==faction?CopyAiValue(s):new ShipState {Id=s.Id,OwnerId=s.OwnerId,Kind=s.Kind,X=s.X,Y=s.Y,Health=s.Health});
+            foreach (var wreck in State.Ships)
+                if (IsWreckVisible(faction, wreck)) view.Wrecks.Add(ObserveWreck(wreck));
             foreach(var treaty in State.Treaties)if(TreatyLive(treaty)&&treaty.Terms.Kind==TreatyKind.Trade&&treaty.Terms.Members.Contains(faction))
             {
                 bool payment=treaty.Proposer!=faction;int remaining=payment?treaty.Terms.PaymentAmount-treaty.PaymentDelivered:treaty.Terms.Amount-treaty.Delivered;
