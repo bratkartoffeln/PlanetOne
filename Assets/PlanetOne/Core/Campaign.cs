@@ -1,0 +1,121 @@
+using System;
+using System.Runtime.Serialization;
+
+namespace PlanetOne.Core
+{
+    public enum MissionId { None, FirstHarvest, VesperConvoy, LostFreighter }
+    public enum MissionResult { Active, Won, Lost }
+
+    public sealed class MissionDefinition
+    {
+        public readonly string Name, Briefing, Objective;
+        public readonly int Target, Minutes;
+
+        private MissionDefinition(string name, string briefing, string objective, int target, int minutes)
+        { Name=name; Briefing=briefing; Objective=objective; Target=target; Minutes=minutes; }
+
+        public static MissionDefinition Get(MissionId id)
+        {
+            switch (id)
+            {
+                case MissionId.FirstHarvest: return harvest;
+                case MissionId.VesperConvoy: return convoy;
+                case MissionId.LostFreighter: return rescue;
+                default: throw new ArgumentOutOfRangeException(nameof(id));
+            }
+        }
+
+        private static readonly MissionDefinition harvest=new MissionDefinition("Erste Ernte",
+            "Asters Kontrollzentrum versorgt die erste Schicht aus Vorräten. Baue eine Hydroponik und halte sie in Betrieb, damit die Expedition nach Vesper aufbrechen kann.",
+            "Nahrung auf Aster erzeugen",12,6);
+        private static readonly MissionDefinition convoy=new MissionDefinition("Konvoi nach Vesper",
+            "Aster ist versorgt. Für Lumens Außenposten stehen zwölf Kristalle am Raumhafen von Aster bereit. Wähle den Frachter, verlade die Kristalle und springe nach Vesper. Dort entlädt er am Hafen.",
+            "Kristalle im Hafen von Lumen",12,5);
+        private static readonly MissionDefinition rescue=new MissionDefinition("Havarie über Aster",
+            "Ein Frachter ist nahe Aster verunglückt. Wähle das Bergungsschiff, das Wrack und den Raumhafen von Aster. Bringe seine acht Kristalle vor Ablauf des Bergungsfensters zur Oberfläche.",
+            "Kristalle im Hafen von Aster",8,4);
+    }
+
+    public sealed partial class GameState
+    {
+        [DataMember(EmitDefaultValue=false)] public MissionId Mission;
+        [DataMember(EmitDefaultValue=false)] public MissionResult MissionResult;
+    }
+
+    public sealed partial class GameSimulation
+    {
+        public static GameSimulation CreateMission(MissionId id, int seed)
+        {
+            var definition=MissionDefinition.Get(id);
+            GameSimulation game;
+            if (id==MissionId.VesperConvoy)
+            {
+                game=CreateJumpScenario(seed);
+                var port=game.FindPlanet(JumpPortPlanet).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+                port.Inventory[(int)ResourceKind.Crystals]=definition.Target;
+            }
+            else
+            {
+                var state=new GameState { Seed=seed };
+                state.Factions.Add(new FactionState { Id=1, IsPlayer=true, Name="Koloniekonsortium" });
+                var colony=CreatePlanet(state,1,"Aster",-1,1,10,.2);
+                state.Planets.Add(colony);
+                if (id==MissionId.LostFreighter)
+                {
+                    foreach (var kind in new[]{BuildingKind.SolarPlant,BuildingKind.Spaceport})
+                        colony.Buildings.Add(new BuildingState { Id=state.NextEntityId++, PlanetId=1, Kind=kind,
+                            X=kind==BuildingKind.Spaceport?9:7, Y=5, Built=true, Health=Definitions.BuildingHealth(kind) });
+                }
+                game=new GameSimulation(state);
+                if (id==MissionId.LostFreighter)
+                {
+                    game.SpawnScenarioShip(1,1,ShipKind.Salvager);
+                    var carrier=game.SpawnScenarioShip(1,1,ShipKind.Freighter);
+                    carrier.X+=2.5;
+                    carrier.Cargo[(int)ResourceKind.Crystals]=definition.Target;
+                    game.DestroyShip(carrier.Id);
+                }
+                game.UpdateSpaceKnowledge();
+            }
+            game.State.Mission=id;
+            game.State.LastMessage=definition.Name;
+            return game;
+        }
+
+        internal ShipState SpawnScenarioShip(int planet,int owner,ShipKind kind)
+        {
+            var anchor=GetOrbitPosition(planet);SimPoint pos;
+            if(!TrySpaceSpawn(kind,owner,anchor,out pos))throw new InvalidOperationException("Orbitalbereich besitzt keinen freien Schiffstandort.");
+            var d=Definitions.Ships[(int)kind];var w=Definitions.SpaceWeapons[(int)kind];
+            var ship=new ShipState {Id=State.NextEntityId++,OwnerId=owner,Kind=kind,X=pos.X,Y=pos.Y,TargetPlanetId=planet,Order=ShipOrder.Guard,Crew=d.Crew,Health=w.Health,Ammunition=w.Ammo,
+                TrafficGoalSet=true,TrafficAnchorX=anchor.X,TrafficAnchorY=anchor.Y,TrafficOffsetX=pos.X-anchor.X,TrafficOffsetY=pos.Y-anchor.Y};
+            State.Ships.Add(ship);return ship;
+        }
+
+        public int MissionProgress => ObjectiveCount(HomeSystem.State);
+
+        internal static int ObjectiveCount(GameState root)
+        {
+            var system=root.Mission==MissionId.VesperConvoy?root.LinkedSystem:root;
+            var colony=system.Planets.Find(p=>p.Id==1);
+            if (colony==null || colony.OwnerId!=root.PlayerFactionId) return 0;
+            if (root.Mission==MissionId.FirstHarvest) return colony.ProducedTotals[(int)ResourceKind.Food];
+            int crystals=0;
+            foreach (var b in colony.Buildings)
+                if (b.Kind==BuildingKind.Spaceport && b.Built && !b.Destroyed && BuildingOwner(colony,b)==root.PlayerFactionId)
+                    crystals+=b.Inventory[(int)ResourceKind.Crystals];
+            return crystals;
+        }
+
+        public long MissionTicksLeft => Math.Max(0,Deadline(HomeSystem.State.Mission)-HomeSystem.State.Tick);
+        internal static long Deadline(MissionId id) => (long)(MissionDefinition.Get(id).Minutes*60/Definitions.TickSeconds);
+        private bool MissionEnded => HomeSystem.State.MissionResult!=MissionResult.Active;
+
+        private void EvaluateMission()
+        {
+            if (State.Mission==MissionId.None) return;
+            if (MissionProgress>=MissionDefinition.Get(State.Mission).Target) State.MissionResult=MissionResult.Won;
+            else if (MissionTicksLeft==0) State.MissionResult=MissionResult.Lost;
+        }
+    }
+}

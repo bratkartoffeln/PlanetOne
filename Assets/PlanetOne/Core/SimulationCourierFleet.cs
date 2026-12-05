@@ -6,40 +6,37 @@ namespace PlanetOne.Core
     {
         private void OpenGarage(BuildingState b)
         {
-            if(b.Couriers!=null || !b.Built || b.Destroyed || b.Deconstructing)return;
-            int count=b.Kind==BuildingKind.Headquarters?Definitions.CouriersPerColony:b.Kind==BuildingKind.Warehouse?2:1;
+            if(!IsStorage(b) || b.Couriers!=null || !b.Built || b.Destroyed || b.Deconstructing)return;
+            int count=b.Kind==BuildingKind.Headquarters?Definitions.CouriersPerColony:2;
             b.Couriers=new List<long>(count);
             for(int i=0;i<count;i++)b.Couriers.Add(State.NextEntityId++);
         }
-        private static long FreeCourier(PlanetState p,BuildingState home,bool reserves)
+        private static long FreeCourier(PlanetState p,BuildingState home)
         {
             if(home==null || home.Couriers==null || home.Deconstructing || home.Destroyed)return 0;
-            int start=reserves?1:0, end=reserves?home.Couriers.Count:1;
             // Older trips have no vehicle identifier. Keep an equivalent number of
             // garage places busy until those existing trips complete.
             int legacy=p.Shipments.FindAll(s=>s.CourierId==0 && s.SourceId==home.Id).Count;
-            for(int i=0;i<end && i<home.Couriers.Count;i++)
+            for(int i=0;i<home.Couriers.Count;i++)
             {
                 long id=home.Couriers[i];
                 if(p.Shipments.Exists(s=>s.CourierId==id))continue;
                 if(legacy>0){legacy--;continue;}
-                if(i>=start)return id;
+                return id;
             }
             return 0;
         }
-        private long ChooseCourier(PlanetState p,BuildingState source,BuildingState target,out BuildingState home)
+        private long ChooseCourier(PlanetState p,BuildingState source,out BuildingState home)
         {
-            home=source;
-            long id=FreeCourier(p,home,false);
-            if(id!=0)return id;
-            home=target;id=FreeCourier(p,home,false);
-            if(id!=0)return id;
+            home=null;
+            long id=0;
             int best=int.MaxValue;
             foreach(var depot in p.Buildings)
             {
                 if(!IsStorage(depot) || BuildingOwner(p,depot)!=BuildingOwner(p,source))continue;
-                long candidate=FreeCourier(p,depot,true);
+                long candidate=FreeCourier(p,depot);
                 if(candidate==0)continue;
+                if(depot==source){home=depot;return candidate;}
                 var route=FindPath(p,depot,source);
                 if(route==null || route.Count>=best)continue;
                 best=route.Count;home=depot;id=candidate;

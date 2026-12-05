@@ -196,6 +196,7 @@ internal static class ReferenceTests
         var source=s.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
         var target=s.FindPlanet(4).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
         var freight=s.State.Ships.Find(v=>v.OwnerId==1&&v.Kind==ShipKind.Freighter&&!v.Destroyed);
+        Wait(s,()=>freight.Rocket==null,"Complete orbital handover before changing automatic supply");
         Command(s,new SimCommand {PlanetId=1,Kind=CommandKind.SetAutoSupply,ActorId=freight.Id,BoolValue=false});
         Wait(s,()=>freight.Freight==null&&Array.TrueForAll(freight.Cargo,n=>n==0),"Finish existing cargo");
         Policy(s,source,2,16);Wait(s,()=>source.Inventory[2]-source.ReservedOutgoing[2]>=8 && target.Inventory[3]-target.ReservedOutgoing[3]>=2,"Both real trade contributions");

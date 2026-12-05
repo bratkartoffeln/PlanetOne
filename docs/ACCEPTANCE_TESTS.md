@@ -436,7 +436,7 @@ Zwei Kuriere an derselben Ausfahrt losschicken. Nach der ersten Ausfahrt speiche
 
 ## TEST-046 · Heimatfahrzeuge, Instandsetzung und Befestigungen
 
-Drei Lieferungen gleichzeitig an ein Lager bestellen. Eine fährt, zwei warten reserviert. Während der Entladung im Lager eine Weiterlieferung zu einem dritten Gebäude bestellen. Fahrzeugkennung und Heimatgarage müssen dieselben bleiben und beide Ladungen vollständig ankommen. Beim Rückbau Material und Fahrzeuge am Depot zählen. Ein leerer Rückbautransporter darf die ehemalige Abholstelle nicht erneut anfahren. Am Bauplatz während des Entladens beobachten, wie der Behälter vom weiter sichtbaren Fahrzeug heruntergehoben wird.
+Drei Lieferungen gleichzeitig an ein Lager bestellen. Eine fährt, zwei warten reserviert. Während der Entladung im Lager eine Weiterlieferung zu einem dritten Gebäude bestellen. Der erste Wagen muss zum eigenen Parkplatz zurückkehren. Ein geparkter Wagen übernimmt den neuen Auftrag. Bei einer Abholung aus einer Produktion fährt er zuerst leer vom Depot zur Quelle. Beide Ladungen müssen vollständig ankommen. Beim Rückbau Material und Fahrzeuge am Depot zählen. Ein leerer Rückbautransporter darf die ehemalige Abholstelle nicht erneut anfahren. Am Bauplatz während des Entladens beobachten, wie der Behälter vom weiter sichtbaren Fahrzeug heruntergehoben wird.
 
 Einen Panzer quer an einem sichtbaren Gegner vorbeifahren lassen. Marschziel, verbrauchte Munition, Ausrichtung und Rückstoß prüfen. Dieselbe Rückstoßkontrolle am Geschützturm durchführen. Bei kritischer Beschädigung Rauch und Feuer, nach der Fahrt zwei verblassende Kettenspuren prüfen. Eine mobile Werkstatt mit begrenztem Teilevorrat abstellen und die reparierten Strukturpunkte gegen die verbrauchten Teile rechnen.
 
@@ -477,4 +477,17 @@ Reproduzierbar mit `tools/Test-Core.ps1`, `tools/Unity.ps1 -Action Build` und `t
 3. Neun Kristalle vom Orbit herablassen. Während des Sinkflugs zwischen System und Kolonie wechseln. Am Boden müssen Landung und Entladung sichtbar sein. Wird das Mutterschiff zuvor zerstört, muss der abgekoppelte Lander seine Ware trotzdem genau einmal abliefern.
 4. Eine Zuladung für den Systemsprung bestellen. Durch das Tor fliegt das Schiff nach der Raketenübergabe. Die zwölf Sekunden Sprungzeit beginnen mit dem tatsächlichen Abflug.
 
-Die Waren- und Speicherprüfungen laufen mit `tools/Test-Core.ps1`. Nach `tools/Unity.ps1 -Action Build` erzeugt `tools/Test-Presentation.ps1 -CargoRocketOnly` fünf Bilder vom Beladen bis zum Entladen in `TestResults/Presentation`. Die Sprungbedienung im Player prüft `tools/Test-Presentation.ps1 -SessionUiOnly`. In 1.0.33 bestanden 252 Core-Prüfungen. Im gebauten Windows-Player waren dieselbe Werftladung beim Start und beim Orbitalanflug sowie die Entladung eines Landers mit neun Kristallen auf Aster sichtbar.
+Die Waren- und Speicherprüfungen laufen mit `tools/Test-Core.ps1`. Nach `tools/Unity.ps1 -Action Build` erzeugt `tools/Test-Presentation.ps1 -CargoRocketOnly` Bilder vom Beladen bis zum Entladen in `TestResults/Presentation`. Die Sprungbedienung im Player prüft `tools/Test-Presentation.ps1 -SessionUiOnly`. In 1.0.33 bestanden 252 Core-Prüfungen. Im gebauten Windows-Player waren dieselbe Werftladung beim Start und beim Orbitalanflug sowie die Entladung eines Landers mit neun Kristallen auf Aster sichtbar.
+
+Für den hohen Aufstieg im Flug **Flug ansehen** wählen. Über zwölf Geländeeinheiten Höhe müssen die Rakete und ihr zurückbleibender Kondensstreifen im Kamerabild liegen. Die Aufnahme `rocket-02-high-ascent.png` zeigt diesen Abschnitt.
+
+## TEST-051 · Kampagne und Sonderszenario
+
+1. Ein frisches Profil öffnen. Kapitel 1 und die Havarie sind spielbar. Eine direkte Anforderung des zweiten Kapitels muss abgewiesen werden.
+2. In Kapitel 1 eine Hydroponik auf Aster bauen. Während des Baus speichern und laden. Erst zwölf produzierte Nahrung schließen den Auftrag ab. Aus dem Ergebnisfenster zu Kapitel 2 wechseln.
+3. Zwölf Kristalle von Aster nach Lumen springen lassen. Im Flug aus der Zielansicht speichern und fortsetzen. Der Sieg erscheint nach der physischen Entladung am Hafen. Einen älteren Spielstand laden und das Profil erneut öffnen. Die Freischaltung bleibt bestehen.
+4. Die Havarie separat sowohl durch echte Bergung abschließen als auch durch Zeitablauf verlieren. Ein Neustart stellt Schiff, Wrackladung und die volle Missionszeit wieder her.
+
+Die Regeln laufen mit `tools/Test-Core.ps1`. Nach `tools/Unity.ps1 -Action Build` spielt `tools/Test-Presentation.ps1 -CampaignOnly` beide Kapitel im isolierten Windows-Player und prüft das Ende und den Neustart des Sonderszenarios. `tools/Test-Presentation.ps1 -SupplyNetworkOnly` verfolgt die Baustellenlieferung und die leere Rückfahrt zum Parkplatz.
+
+In Version 1.0.34 bestanden 256 Kernprüfungen einschließlich der beiden F05-Siegpfade. Der Windows-Player durchlief beide Kapitel, lud den ersten Auftrag während des Baus, zeigte die Fristniederlage und behielt die Freischaltung nach dem erneuten Öffnen des Testprofils.

@@ -255,7 +255,7 @@ namespace PlanetOne.Runtime
                 {NavigateToPlanet(p.Id);}
                 if(openPlanetId!=p.Id || p.OwnerId!=PlayerFactionId)continue;
                 foreach(var b in p.Buildings)
-                {if(GameSimulation.BuildingOwner(p,b)!=PlayerFactionId)continue;if(GUILayout.Button("    "+Definitions.Get(b.Kind).Name,treeStyle,GUILayout.MinHeight(UiRowHeight(25)))){SelectBuilding(b.Id);surfaceFocus=SurfacePosition(b.X,0,b.Y);UpdateCamera();}}
+                {if(GameSimulation.BuildingOwner(p,b)!=PlayerFactionId)continue;if(GUILayout.Button("    "+Definitions.Get(b.Kind).Name,treeStyle,GUILayout.MinHeight(UiRowHeight(25)))){SelectBuilding(b.Id);SetSurfaceFocus(SurfacePosition(b.X,0,b.Y));}}
             }
             GUILayout.Space(20);GUILayout.Label("FLOTTE",headingStyle);
             bool any=false;foreach(var ship in simulation.State.Ships)
@@ -294,6 +294,7 @@ namespace PlanetOne.Runtime
                 DrawContextCommands(new Rect(108,y+16,w-126,BottomHeight-32),false);
             }
             string message=Time.unscaledTime<notificationUntil?notification:placement.HasValue || placingRoad || removingRoad?(placementReason??"Bauplatz wählen · Rechtsklick / Esc: abbrechen"):spaceMoveTargetMode?"Flugziel anklicken · Esc: abbrechen":militaryTargetMode.HasValue?"Befehlsziel anklicken · Esc: abbrechen":ScenarioOutcomeText;
+            if(MissionState.Mission!=MissionId.None)message=(MissionState.MissionResult==MissionResult.Won?"Mission erfüllt · ":MissionState.MissionResult==MissionResult.Lost?"Zeit abgelaufen · ":"")+MissionStatus()+(string.IsNullOrEmpty(message)?"":"\n"+message);
             if(!string.IsNullOrEmpty(message))
             {
                 float x=CurrentLayout==InterfaceLayout.OrbitalBridge?NavigationWidth+16:248,w=Mathf.Max(200,Mathf.Min(width-x-SideWidth-24,780));

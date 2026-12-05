@@ -9,6 +9,44 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeSmokeRunner
     {
+        private IEnumerator RunCampaignChecks()
+        {
+            controller.ConfigureSessionTestPath(Path.Combine(outputDirectory,"campaign"),true);
+            controller.ShowCampaignCatalogue();
+            Require(!controller.RequestMission(MissionId.VesperConvoy),"Chapter two is initially locked");
+            yield return null;yield return Capture("campaign-selection.png");
+            Require(controller.RequestMission(MissionId.FirstHarvest),"Chapter one can start");
+            var game=controller.Simulation;
+            controller.SetMenuVisible(false);controller.SetView(1);
+            Require(controller.RequestConstruction(1,BuildingKind.Farm,10,5),"Place the first hydroponics farm");
+            game.Step(45);controller.SetSimulationPaused(true);yield return null;
+            Require(controller.SaveSessionSlot("slot-1") && controller.LoadSessionSlot("slot-1"),"Mid-construction campaign slot can be restored");
+            game=controller.Simulation;controller.SetSimulationPaused(false);
+            for(int i=0;i<2000 && game.State.MissionResult==MissionResult.Active;i++)game.Step();
+            yield return null;yield return null;
+            Require(game.State.MissionResult==MissionResult.Won && controller.CurrentSessionPage==SessionPage.Guide,"Winning chapter displays its result");
+            yield return Capture("campaign-first-victory.png");
+            Require(controller.RequestMission(MissionId.VesperConvoy),"Victory opens chapter two");
+            controller.SetMenuVisible(false);controller.OpenJumpConnection();
+            game=controller.Simulation;
+            Require(controller.RequestSpaceOrder(CommandKind.JumpSystem,game.State.Ships[0].Id,value:(int)ResourceKind.Crystals,amount:12),"Send the real convoy");
+            controller.ViewLinkedSystem();
+            for(int i=0;i<1400 && game.State.MissionResult==MissionResult.Active;i++)game.Step();
+            yield return null;yield return null;
+            Require(game.State.MissionResult==MissionResult.Won && controller.Simulation.MissionProgress==12,"Both chapters completed from the destination view");
+            yield return Capture("campaign-finale.png");
+            Require(controller.LoadSessionSlot("slot-1") && controller.RequestMission(MissionId.LostFreighter),"Older slot and standalone selection work after the campaign");
+            controller.ResolveSessionConfirmation(true);game=controller.Simulation;
+            controller.SetMenuVisible(false);
+            game.Step((int)game.MissionTicksLeft);
+            yield return null;yield return null;
+            Require(game.State.MissionResult==MissionResult.Lost,"Missed recovery window ends the standalone mission");
+            yield return Capture("campaign-timeout.png");
+            Require(controller.RequestMission(MissionId.LostFreighter) && controller.Simulation.State.Tick==0,"Restart restores the lost freighter");
+            controller.ConfigureSessionTestPath(Path.Combine(outputDirectory,"campaign"),true);
+            Require(controller.RequestMission(MissionId.VesperConvoy),"Reopening the profile keeps earned access");
+        }
+
         private IEnumerator RunSessionChecks()
         {
             string directory=Path.Combine(outputDirectory,"sessions");var slots=new SaveSlots(directory);

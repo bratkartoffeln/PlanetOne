@@ -5,7 +5,8 @@ internal static class SupplyNetworkTests
 {
     internal static void Register(Action<string,Action> run)
     {
-        run("Building couriers, depot reserves and salvage return to persistent homes",HomeFleet);
+        run("Depot parking, physical collection, independent onward delivery and return",HomeFleet);
+        run("Ordinary producers receive an empty depot courier before loading",DepotPickup);
         run("Recruitment counts local, inbound and reachable free supplies exactly once",RecruitmentSupply);
         run("Free logistics builds a roadless site through real paid deliveries",Build);
         run("Terrain barriers reject construction without reserving unreachable goods",Reject);
@@ -60,8 +61,9 @@ internal static class SupplyNetworkTests
         Check(first.Phase==ShipmentPhase.Unloading,"Courier never reached first dock");
         warehouse.Inventory[3]=3;warehouse.ReservedOutgoing[3]=3;third.ReservedIncoming[3]=3;
         p.Deliveries.Add(new DeliveryOrder{Id=s.State.NextEntityId++,SourceId=warehouse.Id,TargetId=third.Id,Resource=ResourceKind.Parts,Amount=3});
-        for(int i=0;i<100 && first.TargetId!=third.Id;i++)s.Step();
-        Check(first.TargetId==third.Id && first.SourceId==warehouse.Id && first.HomeId==hq.Id && first.Phase==ShipmentPhase.Loading && !first.ApproachingSource,"Arriving courier did not take the onward job at the dock");
+        for(int i=0;i<100 && first.Phase!=ShipmentPhase.Returning;i++)s.Step();
+        Check(first.Phase==ShipmentPhase.Returning && GameSimulation.CourierDestination(first)==hq.Id &&
+            p.Shipments.Exists(t=>t.TargetId==third.Id && t.HomeId==warehouse.Id && t.CourierId!=first.CourierId),"Courier skipped parking or warehouse failed to dispatch its own vehicle");
         SaveCodec.Validate(s.State);int metal=hq.Inventory[2]+warehouse.Inventory[2];var vehicle=warehouse.Couriers[0];
         var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
         bool bothDirections=false;
@@ -73,7 +75,7 @@ internal static class SupplyNetworkTests
             Check(incoming<=1 && outgoing<=1,"Two cargo orders occupied the same direction");
             bothDirections|=incoming==1 && outgoing==1;
         }
-        Check(bothDirections && SaveCodec.ToJson(s.State)==SaveCodec.ToJson(resumed.State),"Opposite directions or saved follow-on trip did not complete identically");
+        Check(bothDirections && SaveCodec.ToJson(s.State)==SaveCodec.ToJson(resumed.State),"Opposite directions or saved depot return did not complete identically");
         Check(third.Inventory[3]==3 && third.ReservedIncoming[3]==0 && warehouse.ReservedOutgoing[3]==0 && warehouse.Inventory[2]==6,"Follow-on load or queued deliveries lost cargo");
         Check(p.Shipments.Count==0 && hq.Inventory[2]+warehouse.Inventory[2]==metal,"Transfer failed to dock or changed stocks");
         s.Enqueue(new SimCommand{Id=s.NextCommandId(),PlanetId=1,Kind=CommandKind.DemolishBuilding,TargetId=warehouse.Id});
@@ -83,6 +85,27 @@ internal static class SupplyNetworkTests
         {s.Step();Check(!p.Shipments.Exists(t=>t.Phase==ShipmentPhase.Returning && GameSimulation.CourierDestination(t)==warehouse.Id),"Empty return to removed garage");}
         Check(!p.Buildings.Contains(warehouse) && hq.Couriers.Count==6,"Salvage did not finish with transferred fleet");
         SaveCodec.Validate(s.State);
+    }
+    private static void DepotPickup()
+    {
+        var g=Fixture();var p=g.FindPlanet(1);var hq=p.Buildings[0];
+        var mine=InvasionFixture.AddBuilding(g,1,BuildingKind.Mine,15,8);
+        var works=InvasionFixture.AddBuilding(g,1,BuildingKind.Smelter,19,8);
+        mine.Enabled=false;works.Enabled=false;
+        mine.Inventory[1]=mine.ReservedOutgoing[1]=works.ReservedIncoming[1]=3;
+        p.Deliveries.Add(new DeliveryOrder{Id=g.State.NextEntityId++,SourceId=mine.Id,TargetId=works.Id,Resource=ResourceKind.Ore,Amount=3});
+        g.Step();
+        var trip=p.Shipments[0];
+        Check(mine.Couriers==null && works.Couriers==null && trip.ApproachingSource && trip.HomeId==hq.Id &&
+            trip.Path[0].Equals(new GridCell(hq.X,hq.Y)) && mine.Inventory[1]==3,"Collection skipped the trip from the parking depot");
+        var loaded=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(g.State)));
+        bool returning=false;
+        for(int i=0;i<2000 && p.Shipments.Count>0;i++)
+        {
+            g.Step();loaded.Step();
+            returning|=trip.Phase==ShipmentPhase.Returning && GameSimulation.CourierDestination(trip)==hq.Id;
+        }
+        Check(returning && p.Shipments.Count==0 && works.Inventory[1]==3 && SaveCodec.ToJson(g.State)==SaveCodec.ToJson(loaded.State),"Return or saved pickup diverged");
     }
     private static void RecruitmentSupply()
     {
