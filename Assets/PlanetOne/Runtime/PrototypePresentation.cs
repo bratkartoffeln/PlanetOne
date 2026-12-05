@@ -94,7 +94,8 @@ namespace PlanetOne.Runtime
         public void SetMenuVisible(bool visible) { CloseCommandMenu();menuOpen=visible;if(visible){sessionPage=SessionPage.Home;pendingSessionAction=null;sessionError=null;} selectionStart=null; shipSelectionStart=null;CancelSpacePan(); }
         public void OpenPresentationSection(int section)
         {
-            if(section<0 || section>6)throw new ArgumentOutOfRangeException("section");
+            if(openPlanetId==0 && section==1)section=ShipbuildingSection;
+            if(section<0 || section>ShipbuildingSection)throw new ArgumentOutOfRangeException("section");
             CloseCommandMenu();CancelPlacement();
             presentationSection=section;
             contextOpen=true;panelOpen=true;showingDetails=false;showingDiplomacy=false;showingSpacePanel=false;showingMilitary=false;
@@ -114,33 +115,38 @@ namespace PlanetOne.Runtime
             float extent=1;
             if(openPlanetId==0)
             {
-                foreach(var p in simulation.State.Planets)if(simulation.IsPlanetKnown(PlayerFactionId,p.Id))extent=Mathf.Max(extent,(float)p.OrbitRadius+3);
+                foreach(var p in simulation.State.Planets)
+                {
+                    var orbit=orbitViews[p.Id];if(!orbit.enabled)continue;
+                    float far=orbit.transform.position.magnitude/SpaceDistanceScale+(float)(p.OrbitRadius*(1+p.OrbitEccentricity));
+                    extent=Mathf.Max(extent,far+3);
+                }
                 foreach(var ship in simulation.State.Ships)
                     if(simulation.IsShipVisible(PlayerFactionId,ship))
                         extent=Mathf.Max(extent,Mathf.Max(Mathf.Abs((float)ship.X),Mathf.Abs((float)ship.Y)));
-                for(int ring=1;ring<=4;ring++)for(int i=0;i<48;i++)
-                {float a=i*Mathf.PI/24,b=(i+1)*Mathf.PI/24;DrawMapLine(map.center+new Vector2(Mathf.Cos(a)*map.width,Mathf.Sin(a)*map.height)*ring*0.1f,map.center+new Vector2(Mathf.Cos(b)*map.width,Mathf.Sin(b)*map.height)*ring*0.1f,new Color(0.05f,0.3f,0.34f),0.7f);}
+                radarMapRect=map;radarExtent=extent;
+                if(Event.current.type==EventType.Repaint)DrawRadarOrbits();
                 foreach(var p in simulation.State.Planets)
                 {
                     if(!simulation.IsPlanetKnown(PlayerFactionId,p.Id))continue;
-                    var pos=simulation.GetOrbitPosition(p.Id);
-                    Rect dot=new Rect(map.center.x+(float)pos.X/extent*map.width*0.42f-5,map.center.y-(float)pos.Y/extent*map.height*0.42f-5,10,10);
-                    Fill(new Rect(dot.x+2,dot.y+2,6,6),p.Id==selectedPlanetId?Color.white:Cyan);
+                    var point=WorldOnRadar(planetViews[p.Id].position);
+                    Fill(new Rect(point.x-3,point.y-3,6,6),p.Id==selectedPlanetId?Color.white:Cyan);
                 }
                 Fill(new Rect(map.center.x-3,map.center.y-3,6,6),Amber);
             }
             else
             {
                 var p=simulation.FindPlanet(openPlanetId);
-                if(p.OwnerId==PlayerFactionId && reliefMap!=null)
+                if(reliefMap!=null && surfaceSight!=null)
                 {
                     GUI.DrawTexture(map,reliefMap);
+                    var tint=GUI.color;GUI.color=new Color(0,0,0,tint.a);
+                    GUI.DrawTexture(map,surfaceSight);GUI.color=tint;
                 }
                 foreach(var b in p.Buildings)
                 {
                     // Radar never adds a new source of intelligence about foreign colonies.
-                    if(p.OwnerId!=PlayerFactionId)continue;
-                    if(GameSimulation.BuildingOwner(p,b)!=PlayerFactionId && !simulation.IsCellVisible(p,PlayerFactionId,b.X,b.Y))continue;
+                    if(!BuildingInSight(p,b))continue;
                     Rect dot=new Rect(map.x+(b.X+(b.Y%2)*0.5f)/p.Width*map.width-3,map.y+(1-b.Y/(float)p.Height)*map.height-3,7,7);
                     Fill(dot,DiplomaticColor(GameSimulation.BuildingOwner(p,b)));
                 }
@@ -149,6 +155,23 @@ namespace PlanetOne.Runtime
             if(Event.current.type==EventType.Repaint)DrawRadarUnits();
             GUI.Label(new Rect(rect.x+6,rect.y+3,rect.width-12,captionHeight),caption,smallStyle);
         }
+        private void DrawRadarOrbits()
+        {
+            foreach(var orbit in orbitViews.Values)
+            {
+                if(!orbit.enabled)continue;
+                bool dashed=orbit.sharedMaterial==unknownOrbitMaterial;
+                var center=orbit.transform.position;
+                const int stride=3;
+                for(int i=0;i<orbit.positionCount;i+=stride)
+                {
+                    if(dashed && (i/stride)%2!=0)continue;
+                    int next=(i+stride)%orbit.positionCount;
+                    DrawMapLine(WorldOnRadar(center+orbit.GetPosition(i)),WorldOnRadar(center+orbit.GetPosition(next)),OrbitColor,1);
+                }
+            }
+        }
+
         private void DrawRadarUnits()
         {
             if(openPlanetId==0)

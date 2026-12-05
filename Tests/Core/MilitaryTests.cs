@@ -6,9 +6,16 @@ internal static class MilitaryTests
 {
     internal static void Register(Action<string, Action> run)
     {
+        run("Workshop repairs local machinery using finite parts and damage limits mobility and output", FieldMaintenance);
+        run("Workshop bay receives a vehicle and consumes real parts over time", WorkshopBay);
+        run("Tanks fire from a moving column without losing their destination", MovingFire);
+        run("Gate traffic uses only the opposing pair aligned with its aperture", GateAperture);
+        run("Three infantry share distinct stands and a fourth takes a neighbouring cell", InfantryStands);
         run("M3 recruits through construction and physical deliveries exactly once", Recruitment);
         run("M3 planet recruitment limits and one-at-a-time cancellation", RecruitmentLimit);
         run("M3 active recruitment cancellation refunds only paid costs", CancelActiveOrder);
+        run("Ground surveys remember only cells reached by real sensors across chart seams and save/load", Exploration);
+        run("Ground surveys notice reopened sight lines from a stationary observer", SurveyWall);
         run("M3 hidden targets reject commands and stale sightings do not track", Visibility);
         run("M3 peace and ownership prevent unauthorized attacks", Rights);
         run("M3 range and cover change actual damage", Combat);
@@ -48,6 +55,136 @@ internal static class MilitaryTests
     private static void Command(GameSimulation s, UnitState u, CommandKind kind, int x = 0, int y = 0, long target = 0)
     { s.Enqueue(new SimCommand { Id = s.NextCommandId(), IssuerId = u.OwnerId, PlanetId = 1, ActorId = u.Id, Kind = kind, X = x, Y = y, TargetId = target }); s.Step(); }
     private static string Result(GameSimulation s) { return s.State.CommandResults[s.State.CommandResults.Count - 1].Code; }
+    private static void Exploration()
+    {
+        var s=Empty();var p=s.FindPlanet(1);
+        p.Surveys.Clear();
+        var scout=Unit(s,UnitKind.Infantry,1,1,0);
+        var expected=new bool[p.Width*p.Height];
+        foreach(var cell in new[]{new GridCell(1,0),new GridCell(p.Width-1,p.Height-1),new GridCell(13,10)})
+        {
+            scout.X=scout.GoalX=cell.X;scout.Y=scout.GoalY=cell.Y;s.Step();
+            var map=GameSimulation.SurveyFor(p,1);
+            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
+            {
+                int i=y*p.Width+x;expected[i]|=s.IsCellVisible(p,1,x,y);
+                Check(expected[i]==map.Contains(i),"Exploration differs from sensor history at "+x+","+y);
+            }
+        }
+        Check(!s.IsCellVisible(p,1,1,0) && GameSimulation.SurveyFor(p,1).Contains(1),"Departure lost a surveyed cell");
+        Check(GameSimulation.SurveyFor(p,2)==null,"Other faction received the scout's survey");
+        var copy=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        Check(GameSimulation.SurveyFor(copy.FindPlanet(1),1).Contains(1) && !copy.IsCellVisible(copy.FindPlanet(1),1,1,0),
+            "Load lost the distinction between current and historical terrain");
+        p.Surveys=null;
+        var legacy=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        Check(!GameSimulation.SurveyFor(legacy.FindPlanet(1),1).Contains(1) &&
+            GameSimulation.SurveyFor(legacy.FindPlanet(1),1).Contains(10*p.Width+13),"Legacy snapshot fabricated history or lost present sight");
+    }
+
+    private static void SurveyWall()
+    {
+        var s=Empty();var p=s.FindPlanet(1);p.Surveys.Clear();
+        Unit(s,UnitKind.Infantry,1,5,6);
+        var wall=Building(s,BuildingKind.Wall,6,6);wall.OwnerId=2;
+        s.Step();var map=GameSimulation.SurveyFor(p,1);int behind=6*p.Width+7;
+        Check(!map.Contains(behind),"Survey saw through a wall");
+        p.Buildings.Remove(wall);s.Step();
+        Check(s.IsCellVisible(p,1,7,6) && map.Contains(behind),"Removing the wall failed to uncover its far side");
+    }
+
+    private static void FieldMaintenance()
+    {
+        var s=Empty();var p=s.FindPlanet(1);var shop=Unit(s,UnitKind.MobileWorkshop,1,7,7);
+        var tank=Unit(s,UnitKind.Tank,1,8,7);var soldier=Unit(s,UnitKind.Infantry,1,7,8);
+        var far=Unit(s,UnitKind.Tank,1,14,8);soldier.Health=far.Health=tank.Health=10;shop.Parts=2;
+        int consumed=p.ConsumedTotals[3];s.Step();
+        Check(tank.Health==10 && shop.Parts==2 && shop.ActiveRepairTarget==tank.Id,"Nearby repair did not start");
+        s.Step(90);Check(tank.Health==42 && shop.Parts==0 && shop.ActiveRepairTarget==0 && p.ConsumedTotals[3]==consumed+2,"Parts or repair marker incorrect");
+        Check(soldier.Health==10 && far.Health==10,"Repaired ineligible target");
+        var building=Building(s,BuildingKind.Workshop,7,6);building.Health=150;shop.Parts=1;
+        Command(s,shop,CommandKind.RepairTarget,target:building.Id);s.Step(30);
+        Check(building.Health==160 && shop.ActiveRepairTarget==0 && shop.Parts==0,"Building repair did not finish cleanly");
+        var next=Unit(s,UnitKind.Tank,1,6,7);next.Health=157;tank.Health=150;shop.Parts=4;
+        far.X=9;far.Y=7;
+        s.Step(30);
+        Check(tank.Health==166 && next.Health==157,"Initial target changed during repair");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        s.Step(30);resumed.Step(30);
+        Check(tank.Health==180 && next.Health==157 && SaveCodec.ToJson(s.State)==SaveCodec.ToJson(resumed.State),"Workshop switched too early or lost its saved target");
+        s.Step(60);
+        Check(next.Health==180 && far.Health==10 && shop.Parts==0,"Second neighbour or one-cell radius incorrect");
+        double lastSpeed=10,lastOutput=2;
+        foreach(double fraction in new[]{1,.75,.5,.25})
+        {
+            tank.Health=180*fraction;building.Health=160*fraction;
+            Check(Definitions.GroundSpeed(tank)<lastSpeed && Definitions.ProductionRate(building)<lastOutput,"Damage tier missing");
+            lastSpeed=Definitions.GroundSpeed(tank);lastOutput=Definitions.ProductionRate(building);
+        }
+    }
+    private static void WorkshopBay()
+    {
+        var s=GameSimulation.CreateDefault();var p=s.FindPlanet(1);
+        var station=Building(s,BuildingKind.Workshop,7,5);station.Inventory[3]=2;
+        var tank=Unit(s,UnitKind.Tank,1,10,5);tank.Health=155;
+        var second=Unit(s,UnitKind.Tank,1,10,7);second.Health=170;
+        var soldier=Unit(s,UnitKind.Infantry,1,8,7);soldier.Health=10;
+        Command(s,soldier,CommandKind.WorkshopService,target:station.Id);
+        Check(Result(s)=="WorkshopRequired","Infantry accepted into vehicle bay");
+        Command(s,tank,CommandKind.WorkshopService,target:station.Id);
+        for(int i=0;i<400 && tank.ActiveRepairTarget==0;i++)s.Step();
+        Check(tank.ActiveRepairTarget==tank.Id && tank.DockProgress==1 && tank.Health==155,"Vehicle failed to reach powered bay: "+tank.Status+" / "+station.Status);
+        Command(s,second,CommandKind.WorkshopService,target:station.Id);
+        Check(second.ServiceBay==0 && (second.GoalX!=tank.GoalX || second.GoalY!=tank.GoalY),"Second visitor was assigned the occupied berth");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        int usedParts=p.ConsumedTotals[(int)ResourceKind.Parts];
+        s.Step(28);resumed.Step(28);
+        Check(tank.Health==171 && p.ConsumedTotals[(int)ResourceKind.Parts]==usedParts+1,"First timed repair did not spend exactly one part");
+        s.Step(58);resumed.Step(58);
+        Check(tank.Health==180 && tank.ServiceBay==0 && tank.Order==UnitOrder.Hold && SaveCodec.ToJson(s.State)==SaveCodec.ToJson(resumed.State),
+            "Vehicle failed to leave repaired, or loading duplicated bay work");
+        station.Inventory[3]++;
+        s.Step(400);
+        Check(second.Health==180 && second.ServiceBay==0,"Queued vehicle never used the released bay: "+second.Status);
+    }
+    private static void MovingFire()
+    {
+        var s=Empty();var tank=Unit(s,UnitKind.Tank,1,5,5);var enemy=Unit(s,UnitKind.Tank,2,6,7);enemy.Ammunition=0;
+        Command(s,tank,CommandKind.MoveUnit,12,5);s.Step(3);
+        Check(tank.X>5 && tank.Order==UnitOrder.Move && tank.GoalX==12 && tank.Ammunition<16 && enemy.Health<180,"Tank did not fire while advancing");
+    }
+    private static void GateAperture()
+    {
+        var s=Empty();var p=s.FindPlanet(1);var cell=new GridCell(5,6);
+        Building(s,BuildingKind.Gate,5,6);Building(s,BuildingKind.Wall,5,5);Building(s,BuildingKind.Wall,5,7);
+        int open=0;
+        for(int i=0;i<6;i++)
+        {
+            var n=HexGrid.Neighbor(5,6,i);bool pass=GameSimulation.GateEdgeOpen(p,cell,n);
+            Check(pass==GameSimulation.GateEdgeOpen(p,n,cell) && pass==GameSimulation.GateEdgeOpen(p,cell,HexGrid.Neighbor(5,6,(i+3)%6)),"Passage is asymmetric");
+            if(pass)open++;
+        }
+        Check(open==2,"Gate has more than one passage axis");
+    }
+    private static void InfantryStands()
+    {
+        var s=Empty();var troops=new[]{Unit(s,UnitKind.Infantry,1,9,9),Unit(s,UnitKind.AntiTank,1,6,8),Unit(s,UnitKind.Infantry,1,12,10),Unit(s,UnitKind.Infantry,1,9,13)};
+        for(int i=1;i<4;i++)Command(s,troops[i],CommandKind.MoveUnit,9,9);
+        s.Step(180);
+        for(int i=0;i<troops.Length;i++)
+        {
+            var u=troops[i];var at=HexGrid.CellAt(u.X,u.Y);
+            Check(u.Order==UnitOrder.Hold && (at.X==9 && at.Y==9)==(i<3),"Unexpected infantry stand "+i+" at "+u.X+","+u.Y+" / "+u.Status);
+            for(int j=0;j<i;j++)Check(HexGrid.Distance(u.X,u.Y,troops[j].X,troops[j].Y)>.43,"Two infantry overlap");
+        }
+        SaveCodec.Validate(s.State);
+        Command(s,troops[1],CommandKind.MoveUnit,4,4);s.Step(160);
+        Check(troops[1].Order==UnitOrder.Hold && HexGrid.Distance(troops[1].X,troops[1].Y,4,4)<.001,"Infantry could not leave its shared hex");
+        for(int i=0;i<3;i++)Command(s,troops[i],CommandKind.MoveUnit,0,0);
+        s.Step(360);
+        for(int i=0;i<3;i++)Check(troops[i].Order==UnitOrder.Hold && HexGrid.CellAt(troops[i].X,troops[i].Y).Equals(new GridCell(0,0)),"Map-edge stand unreachable");
+        SaveCodec.Validate(s.State);
+    }
     private static void Recruitment()
     {
         var s = GameSimulation.CreateDefault(); var p = s.FindPlanet(1);
@@ -185,7 +322,12 @@ internal static class MilitaryTests
         var enemy = Unit(s, UnitKind.Tank, 2, 11, 5); enemy.Ammunition = 0;
         // Isolated firing window: existing local ammunition, no further raw inputs.
         p.Buildings[0].Inventory[3] = 0; depot.Inventory[3] = 0;
-        s.Step(100); Check(tower.Ammunition == 0, "Tower did not spend reserve"); double health = enemy.Health; s.Step(200);
+        s.Step(8);
+        Check(tower.TurretYaw>0 && tower.TurretYaw<90 && tower.Ammunition==3,"Tower fired before turning towards its target");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        s.Step(92);resumed.Step(92);
+        Check(SaveCodec.ToJson(s.State)==SaveCodec.ToJson(resumed.State),"Saving mid-turn changed tower heading or shot timing");
+        Check(tower.Ammunition == 0, "Tower did not spend reserve"); double health = enemy.Health; s.Step(200);
         Check(enemy.Health == health, "Tower fired without ammunition");
         LogisticsBarrier.Ring(p,tower.X,tower.Y);
         tower.Inventory[0] = 0; tower.Inventory[3] = 0; tower.Ammunition = 2; tower.EnergyStored = 2; s.Step();
@@ -212,7 +354,7 @@ internal static class MilitaryTests
     private static void Destruction()
     {
         var s = GameSimulation.CreateDefault(); var p = s.FindPlanet(1); s.State.Relations[0].Relation = RelationKind.War;
-        s.Enqueue(new SimCommand { Id = s.NextCommandId(), PlanetId = 1, Kind = CommandKind.PlaceBuilding, Building = BuildingKind.Warehouse, X = 14, Y = 5 }); s.Step(15);
+        s.Enqueue(new SimCommand { Id = s.NextCommandId(), PlanetId = 1, Kind = CommandKind.PlaceBuilding, Building = BuildingKind.Warehouse, X = 12, Y = 5 }); s.Step(15);
         var target = p.Buildings.Find(b => b.Kind == BuildingKind.Warehouse); target.Health = 1;
         var enemy = Unit(s, UnitKind.Tank, 2, 14, 4); Command(s, enemy, CommandKind.AttackTarget, target: target.Id);
         Check(target.Destroyed, "Construction not damageable"); SaveCodec.Validate(s.State); s.Step(300); SaveCodec.Validate(s.State);

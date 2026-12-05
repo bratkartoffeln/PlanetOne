@@ -7,7 +7,7 @@ internal static partial class ReferenceCombat
 {
     public static void Run()
     {
-        var s=new GameSimulation(SnapshotStore.Load(Path.Combine(Environment.CurrentDirectory,"TestResults","Reference","military-ready.json")));
+        var s=new GameSimulation(SnapshotStore.Load(Path.Combine(ReferenceTests.Output,"military-ready.json")));
         Defend(s);
     }
     public static void Defend(GameSimulation s,Action prepareCivilEconomy=null)
@@ -48,7 +48,7 @@ internal static partial class ReferenceCombat
             {transport=ship.Id;target=ship.TargetPlanetId;if(ship.TransportPhase==TransportPhase.Landed)landed=true;}
             if(i%10000==0)Console.WriteLine("  Defense tick="+s.State.Tick+" ai="+s.State.ComputerFactions.Find(a=>a.FactionId==3).Operation.Reason);
         }
-        SnapshotStore.Save(Path.Combine(Environment.CurrentDirectory,"TestResults","Reference","defense.json"),s.State);
+        SnapshotStore.Save(Path.Combine(ReferenceTests.Output,"defense.json"),s.State);
         ReferenceTests.Check(s.State.Winners.Count==0,"Scenario ended before the military phase completed");
         ReferenceTests.Check(landed,"Paid AI invasion did not land; last state saved");
         ReferenceTests.Check(fought,"Prepared escort did not engage in real space combat");
@@ -75,7 +75,7 @@ internal static partial class ReferenceCombat
         ReferenceTests.Command(s,new SimCommand {PlanetId=1,Kind=CommandKind.SetBuildingEnabled,TargetId=electronics.Id,BoolValue=true});
         ReferenceTests.Wait(s,()=>replacement.Freight!=null&&replacement.Freight.Resource==ResourceKind.Crystals,"Paid replacement resumes physical crystal freight",12000);
         ReferenceTests.Command(s,new SimCommand{PlanetId=1,Kind=CommandKind.SetBuildingPriority,TargetId=port.Id,IntValue=0});
-        SnapshotStore.Save(Path.Combine(Environment.CurrentDirectory,"TestResults","Reference","convoy-recovery.json"),s.State);
+        SnapshotStore.Save(Path.Combine(ReferenceTests.Output,"convoy-recovery.json"),s.State);
         Console.WriteLine("  Paid invasion transport="+transport+" target="+target+" troops="+s.FindPlanet(target).Units.FindAll(u=>u.OwnerId==3).Count);
     }
 }

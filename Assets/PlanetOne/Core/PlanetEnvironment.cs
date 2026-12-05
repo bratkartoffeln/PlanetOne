@@ -46,7 +46,13 @@ namespace PlanetOne.Core
         public static double RotationSeconds(PlanetKind kind)
         {return kind==PlanetKind.GasGiant?240:kind==PlanetKind.Rocky?1200:kind==PlanetKind.Desert?900:600;}
         public static bool AllowsBuilding(PlanetKind world,BuildingKind kind)
-        {return world!=PlanetKind.GasGiant || (kind!=BuildingKind.Mine && kind!=BuildingKind.CrystalMine && kind!=BuildingKind.Wall && kind!=BuildingKind.Gate);}
+        {
+            if(kind==BuildingKind.GasExtractor)return world==PlanetKind.GasGiant;
+            return world!=PlanetKind.GasGiant || (kind!=BuildingKind.Mine && kind!=BuildingKind.CrystalMine && kind!=BuildingKind.Wall && kind!=BuildingKind.Gate);
+        }
+        // Recoverable gas in the colony's operating band, measured in freight units.
+        public static int InitialHydrogen(int seed,PlanetState planet)
+        {return Airborne(planet)?1600+2*(int)(unchecked((uint)(seed+planet.Id*191))%401):0;}
         public static bool BlocksGround(int terrain) { return terrain==1 || terrain==4; }
 
         // One hex per segment preserves the existing capacity, speed, return trip and recovery accounting.
@@ -54,6 +60,24 @@ namespace PlanetOne.Core
         public static List<GridCell> AirPath(int width,int height,GridCell start,GridCell end)
         {
             var path=new List<GridCell>{start};var cell=start;
+            if (PlanetGrid.MayShorten(width,height,start,end))
+            {
+                var visited=new Dictionary<GridCell,GridCell>{{start,start}};
+                var pending=new Queue<GridCell>();pending.Enqueue(start);
+                while(pending.Count>0 && !visited.ContainsKey(end))
+                {
+                    var current=pending.Dequeue();
+                    for(int d=0;d<6;d++)
+                    {
+                        var next=PlanetGrid.Neighbor(width,height,current.X,current.Y,d);
+                        if(visited.ContainsKey(next))continue;
+                        visited.Add(next,current);pending.Enqueue(next);
+                    }
+                }
+                path.Clear();
+                for(var at=end;!at.Equals(start);at=visited[at])path.Add(at);
+                path.Add(start);path.Reverse();return path;
+            }
             while(cell.X!=end.X || cell.Y!=end.Y) {
                 int remaining=HexGrid.Steps(cell.X,cell.Y,end.X,end.Y);bool found=false;
                 for(int d=0;d<6;d++) {
@@ -66,15 +90,6 @@ namespace PlanetOne.Core
             }
             return path;
         }
-        public static bool OceanLand(double x,double y)
-        {
-            var point=HexGrid.ToWorld(x,y);return OceanHeight(point.X,point.Y)>.12;
-        }
-        public static double OceanHeight(double worldX,double worldZ)
-        {
-            double x=worldX-.25,y=worldZ/HexGrid.RowHeight;
-            double a=(x-8)/8.5,b=(y-6)/7,c=(x-23)/3.7,d=(y-16)/3.1;
-            return Math.Max(-1.6,Math.Min(2.4,1.7*Math.Max(1+.10*Math.Sin(x*.7+y*.4)-a*a-b*b,1-c*c-d*d)));
-        }
+
     }
 }

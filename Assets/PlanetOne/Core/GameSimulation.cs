@@ -11,9 +11,12 @@ namespace PlanetOne.Core
 
         public GameSimulation(GameState state)
         {
+            state = state?.SnapshotRoot ?? state;
             Definitions.ValidateTechnologies(Definitions.Technologies);
             SaveCodec.Validate(state);
             State = state;
+            InitializeSurfaceSurveys();
+            if (state.LinkedSystem != null) OtherSystem = new GameSimulation(state.LinkedSystem, this);
         }
 
         public static GameSimulation CreateDefault(int seed = 12345)
@@ -36,55 +39,31 @@ namespace PlanetOne.Core
         }
 
         private static PlanetState CreatePlanet(GameState state, int id, string name, int parent,
-            int owner, double radius, double phase)
+            int owner, double radius, double phase, PlanetKind? kind = null)
         {
-            var p = new PlanetState { Id = id, Name = name, ParentId = parent, OwnerId = owner, Width = 40, Height = 32,
+            var p = new PlanetState { Id = id, Name = name, ParentId = parent, OwnerId = owner,
                 OrbitRadius = radius, OrbitPeriodSeconds = OrbitalMotion.Period(radius, parent >= 0), OrbitPhase = phase,
                 OrbitEccentricity = parent >= 0 ? 0.04 : id == 1 ? 0.06 : id == 2 ? 0.09 : 0.12,
                 OrbitPeriapsis = parent >= 0 ? 0.3 : (id - 1) * 0.55,
-                Kind = PlanetEnvironment.InitialKind(id,parent) };
+                Kind = kind ?? PlanetEnvironment.InitialKind(id,parent) };
+            var dimensions = PlanetGrid.Dimensions(p.Kind, parent >= 0);
+            p.Width = dimensions.X;
+            p.Height = dimensions.Y;
             p.Terrain = new int[p.Width * p.Height];
+            p.AtmosphericHydrogen=PlanetEnvironment.InitialHydrogen(state.Seed,p);
             p.OreRemaining = new int[p.Terrain.Length];
             p.Roads = new bool[p.Terrain.Length];
-            for (int y = 0; y < p.Height; y++)
-                for (int x = 0; x < p.Width; x++)
-                    if ((x < 2 && y < 3) || (x > p.Width-3 && y > p.Height-4) || (x == 12 && y == 2))
-                        p.Terrain[y * p.Width + x] = 1;
+            var geography=new PlanetGeography(p,state.Seed);
+            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
+                p.Terrain[y*p.Width+x]=geography.Terrain(PlanetGeography.Direction(p,x+(y&1)*.5,y));
+            if(!PlanetEnvironment.Airborne(p) && p.Terrain[2*p.Width+12]==0)p.Terrain[2*p.Width+12]=1;
             foreach (var cell in new[] { new GridCell(4, 4), new GridCell(13, 9), new GridCell(3, 10) })
             {
                 int index = cell.Y * p.Width + cell.X;
+                if(p.Terrain[index]==4 || PlanetEnvironment.Airborne(p))continue;
                 p.Terrain[index] = 2;
                 p.OreRemaining[index] = 1800 + (int)((uint)(state.Seed + id * 191 + index) % 401);
             }
-            if(p.Kind==PlanetKind.Ocean)
-                for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
-                    if(!PlanetEnvironment.OceanLand(x,y)){p.Terrain[y*p.Width+x]=4;p.OreRemaining[y*p.Width+x]=0;}
-            if(p.Kind==PlanetKind.Temperate)
-            {
-                // Smooth seeded woodland patches, confined to the existing outer forest zone.
-                // The starting colony, roads and deposits retain their original clear terrain.
-                double WoodlandValue(int gx,int gy)
-                {
-                    unchecked
-                    {
-                        uint hash=(uint)state.Seed^((uint)id*0x9e3779b9u)^((uint)gx*0x85ebca6bu)^((uint)gy*0xc2b2ae35u);
-                        hash^=hash>>16;hash*=0x7feb352du;hash^=hash>>15;hash*=0x846ca68bu;hash^=hash>>16;
-                        return (hash&0xffffffu)/16777215d;
-                    }
-                }
-                double WoodlandNoise(double wx,double wy)
-                {
-                    int gx=(int)Math.Floor(wx),gy=(int)Math.Floor(wy);
-                    double u=wx-gx,v=wy-gy;u=u*u*(3-2*u);v=v*v*(3-2*v);
-                    double a=WoodlandValue(gx,gy)*(1-u)+WoodlandValue(gx+1,gy)*u;
-                    double b=WoodlandValue(gx,gy+1)*(1-u)+WoodlandValue(gx+1,gy+1)*u;
-                    return a*(1-v)+b*v;
-                }
-                for(int y=14;y<p.Height;y++)for(int x=18;x<p.Width;x++)
-                    if(p.Terrain[y*p.Width+x]==0 && WoodlandNoise(x*.16,y*.16)*.7+WoodlandNoise(x*.37+11,y*.37-8)*.3>.51)
-                        p.Terrain[y*p.Width+x]=1;
-            }
-            if(PlanetEnvironment.Airborne(p)) {Array.Clear(p.Terrain,0,p.Terrain.Length);Array.Clear(p.OreRemaining,0,p.OreRemaining.Length);}
             if (owner != 0)
             {
                 if(!PlanetEnvironment.Airborne(p)) {
@@ -108,15 +87,23 @@ namespace PlanetOne.Core
             return p;
         }
 
-        public long NextCommandId() { return State.NextCommand++; }
+        public long NextCommandId()
+        {
+            var id=State.NextCommand++;
+            if(OtherSystem!=null) OtherSystem.State.NextCommand=State.NextCommand;
+            return id;
+        }
 
         public bool Enqueue(SimCommand command)
         {
+            if (MissionEnded) return false;
             if (command == null || command.Id <= 0) return Reject("Ungültiger Befehl.");
             if (State.ProcessedCommandIds.Contains(command.Id) ||
-                State.PendingCommands.Exists(c => c.Id == command.Id))
+                State.PendingCommands.Exists(c => c.Id == command.Id) ||
+                OtherSystem!=null && (OtherSystem.State.ProcessedCommandIds.Contains(command.Id) || OtherSystem.State.PendingCommands.Exists(c=>c.Id==command.Id)))
             { Report(command, false, "DuplicateCommand", "Befehl bereits erteilt."); return false; }
             State.NextCommand = Math.Max(State.NextCommand, command.Id + 1);
+            if(OtherSystem!=null) OtherSystem.State.NextCommand=State.NextCommand;
             if (!State.Factions.Exists(f => f.Id == command.IssuerId))
             { Report(command, false, "UnknownFaction", "Unbekannte Fraktion."); State.ProcessedCommandIds.Add(command.Id); return false; }
             if (command.Kind == CommandKind.SetPaused || command.Kind == CommandKind.SetTimeScale)
@@ -128,9 +115,15 @@ namespace PlanetOne.Core
                 { State.Paused = command.BoolValue; Report(command, true, "PauseChanged", State.Paused ? "Simulation pausiert." : "Simulation läuft."); }
                 else
                 {
-                    if (command.IntValue != 1 && command.IntValue != 2 && command.IntValue != 4)
-                    { Report(command, false, "InvalidValue", "Spieltempo muss 1, 2 oder 4 sein."); return false; }
-                    State.TimeScale = command.IntValue; Report(command, true, "SpeedChanged", "Spieltempo: " + command.IntValue + "×.");
+                    double speed=command.Speed??command.IntValue;
+                    if (!(speed>=Definitions.MinimumGameSpeed && speed<=Definitions.MaximumGameSpeed))
+                    { Report(command, false, "InvalidValue", "Spieltempo muss zwischen 0,25× und 2× liegen."); return false; }
+                    State.TimeScale=speed;Report(command,true,"SpeedChanged","Spieltempo: "+speed.ToString("0.##")+"×.");
+                }
+                if (OtherSystem != null)
+                {
+                    OtherSystem.State.Paused = State.Paused;
+                    OtherSystem.State.TimeScale = State.TimeScale;
                 }
                 return true;
             }
@@ -144,25 +137,43 @@ namespace PlanetOne.Core
 
         public void Advance(double realSeconds)
         {
+            if (homeSystem != null) { homeSystem.Advance(realSeconds); return; }
             if (double.IsNaN(realSeconds) || double.IsInfinity(realSeconds) || realSeconds < 0)
                 throw new ArgumentOutOfRangeException("realSeconds");
-            if (State.Paused) return;
+            if (State.Paused || MissionEnded) return;
             State.Accumulator += realSeconds * State.TimeScale;
             while (State.Accumulator + 0.000000001 >= Definitions.TickSeconds)
             {
                 State.Accumulator = Math.Max(0, State.Accumulator - Definitions.TickSeconds);
                 TickOnce();
+                if (MissionEnded) { State.Accumulator=0; break; }
             }
+            if (OtherSystem != null) OtherSystem.State.Accumulator = State.Accumulator;
         }
 
         public void Step(int ticks = 1)
         {
+            if (homeSystem != null) { homeSystem.Step(ticks); return; }
             if (ticks < 0) throw new ArgumentOutOfRangeException("ticks");
             if (State.Paused) return;
-            for (int i = 0; i < ticks; i++) TickOnce();
+            for (int i = 0; i < ticks && !MissionEnded; i++) TickOnce();
         }
 
         private void TickOnce()
+        {
+            TickLocalSystem();
+            if (OtherSystem != null)
+            {
+                OtherSystem.State.NextEntityId = State.NextEntityId;
+                OtherSystem.TickLocalSystem();
+                State.NextEntityId = OtherSystem.State.NextEntityId;
+                ArriveJumpFlights();
+                OtherSystem.ArriveJumpFlights();
+            }
+            EvaluateMission();
+        }
+
+        private void TickLocalSystem()
         {
             long measuredStart=Metrics==null?0:System.Diagnostics.Stopwatch.GetTimestamp(),mark=measuredStart;
             foreach (var command in new List<SimCommand>(State.PendingCommands))
@@ -190,12 +201,15 @@ namespace PlanetOne.Core
             TickSpace();
             if(Metrics!=null)mark=Metrics.Record(SimulationStage.Space,mark);
             TickInvasion();
+            TickCargoRockets();
+            FinishSpaceFlightTick();
             TickJointOperations();
             if(Metrics!=null)mark=Metrics.Record(SimulationStage.Invasion,mark);
             TickAi();
             if(Metrics!=null)mark=Metrics.Record(SimulationStage.Ai,mark);
             TickFactionExit();
             TickGateProjects();
+            foreach(var planet in State.Planets)RecordSurfaceSurveys(planet);
             State.Tick++;
             if(Metrics!=null){Metrics.Record(SimulationStage.Victory,mark);Metrics.End(measuredStart);}
         }
@@ -204,12 +218,17 @@ namespace PlanetOne.Core
 
         public SimPoint GetOrbitPosition(int planetId)
         {
+            return OrbitPositionAt(planetId,State.Tick * Definitions.TickSeconds);
+        }
+
+        public SimPoint OrbitPositionAt(int planetId,double seconds)
+        {
             PlanetState planet = FindPlanet(planetId);
             if (planet == null) throw new ArgumentException("Unbekannter Himmelskörper.");
-            var point = OrbitalMotion.Position(planet, State.Tick * Definitions.TickSeconds);
+            var point = OrbitalMotion.Position(planet, seconds);
             if (planet.ParentId >= 0)
             {
-                var parent = GetOrbitPosition(planet.ParentId);
+                var parent = OrbitPositionAt(planet.ParentId,seconds);
                 point.X += parent.X; point.Y += parent.Y;
             }
             return point;
@@ -230,7 +249,7 @@ namespace PlanetOne.Core
             if (!Enum.IsDefined(typeof(BuildingKind), kind) || kind == BuildingKind.Headquarters)
                 return "Dieser Gebäudetyp kann hier nicht gebaut werden.";
             if(!PlanetEnvironment.AllowsBuilding(p.Kind,kind))
-                return "Gasstationen besitzen keinen festen Boden für Minen, Mauern oder Straßentore. Metall und Erz per Raumfracht importieren.";
+                return kind==BuildingKind.GasExtractor ? "Gasförderer benötigen einen Gasriesen." : "Gasstationen besitzen keinen festen Boden für Minen, Mauern oder Straßentore. Metall und Erz per Raumfracht importieren.";
             string technologyError = BuildingTechnologyError(kind, factionId);
             if (technologyError != null) return technologyError;
             int index = y * p.Width + x;
@@ -238,13 +257,15 @@ namespace PlanetOne.Core
             if (kind != BuildingKind.CrystalMine && p.Terrain[index] == 3) return "Dieses Feld ist für Kristallabbau reserviert.";
             if (kind == BuildingKind.Mine && p.Terrain[index] != 2) return "Erzminen benötigen ein Erzvorkommen.";
             if (kind != BuildingKind.Mine && p.Terrain[index] == 2) return "Dieses Feld ist für den Erzabbau reserviert.";
+            if (!PlanetGrid.CanExpand(p.Width, p.Height, p.Buildings, p.OwnerId, factionId, x, y))
+                return BuildRadiusMessage;
             var headquarters = p.Buildings.Find(b => b.Kind == BuildingKind.Headquarters && b.Built);
             var proposedSite = new BuildingState { X = x, Y = y };
             if (headquarters == null || FindPath(p, headquarters, proposedSite) == null)
                 return "Kein befahrbarer Weg vom Kommandozentrum zum Bauplatz. Gelände und Gebäude versperren die Zufahrt.";
             var definition = Definitions.Get(kind);
             var shortages = new List<string>();
-            for (int r = 0; r < 6; r++)
+            for (int r = 0; r < Definitions.ResourceCount; r++)
             {
                 if(definition.Cost[r]==0)continue;
                 int available = FreeBuildingStock(p,factionId,r,proposedSite);
@@ -261,7 +282,13 @@ namespace PlanetOne.Core
             if (p == null) return "Unbekannter Planet.";
             if (p.OwnerId == 0 || p.OwnerId != factionId) return "Keine eigene Kolonie an diesem Ort.";
             if (x < 0 || y < 0 || x >= p.Width || y >= p.Height) return "Außerhalb der Baufläche.";
-            if (p.Terrain[y * p.Width + x] == 1) return "Fels ist nicht bebaubar.";
+            if (p.Terrain[y * p.Width + x] == 1)
+            {
+                if (p.Kind==PlanetKind.Desert) return "Fels und Schluchten sind nicht bebaubar.";
+                if (p.Kind==PlanetKind.Ice) return "Das Eisfeld ist unpassierbar.";
+                if (p.Kind==PlanetKind.Temperate) return "Dichter Bewuchs oder Fels versperrt den Bauplatz.";
+                return "Fels ist nicht bebaubar.";
+            }
             if (p.Terrain[y * p.Width + x] == 4) return "Offenes Wasser ist nicht bebaubar. Einen Inselbauplatz wählen.";
             if (p.Buildings.Exists(b => b.X == x && b.Y == y)) return "Die Baufläche ist bereits belegt.";
             return null;
@@ -275,13 +302,22 @@ namespace PlanetOne.Core
             if (!State.Factions.Exists(f => f.Id == command.IssuerId))
             { Report(command, false, "UnknownFaction", "Unbekannte Fraktion."); return; }
             if (!FactionActive(command.IssuerId)) { Report(command,false,"FactionInactive","Ausgeschiedene Fraktion kann keine Aufträge erteilen."); return; }
+            if (command.Kind==CommandKind.BuildShip || command.Kind==CommandKind.BuildWarship || command.Kind==CommandKind.CancelShipBuild)
+            { ApplyShipBuild(command); return; }
+            if (command.ActorId != 0 && command.Kind != CommandKind.CancelFreight &&
+                State.Ships.Exists(s => s.Id == command.ActorId && s.OwnerId == command.IssuerId && s.Rocket != null))
+            { Report(command,false,"RocketInService","Zuerst den Raketenumschlag abschließen oder den Frachtauftrag abbrechen."); return; }
+            if (command.Kind == CommandKind.JumpSystem) { ApplyJump(command); return; }
+            if (OtherSystem != null && command.Kind == CommandKind.Surrender)
+            { Report(command,false,"NoOpponent","Die Expedition hat keinen Kriegsgegner."); return; }
             if(command.Kind==CommandKind.ConnectSupply){ApplySupplyConnection(command);return;}
-            if(command.Kind==CommandKind.CancelRecruitUnit)
+            if(command.Kind==CommandKind.CancelRecruitUnit || command.Kind==CommandKind.WorkshopService)
             {
                 if(p==null)Report(command,false,"UnknownPlanet","Unbekannter Planet.");
                 else ApplyMilitary(p,command);
                 return;
             }
+            if (command.Kind == CommandKind.SalvageCargo) { ApplySalvage(command); return; }
             if (command.Kind == CommandKind.MineAsteroid) { ApplyMining(command); return; }
             if (command.Kind >= CommandKind.ProposeTreaty) { ApplyDiplomacy(command); return; }
             if (p == null) { Report(command, false, "UnknownPlanet", "Unbekannter Planet."); return; }
@@ -346,8 +382,10 @@ namespace PlanetOne.Core
                 Health = Definitions.BuildingHealth(command.Building),
                 Priority = command.Building == BuildingKind.Farm ? 2 : 1 };
             p.Buildings.Add(building);
+            if(building.Kind==BuildingKind.Spaceport && PlanetEnvironment.Airborne(p))
+                building.Supply.Target[(int)ResourceKind.Hydrogen]=8;
             var definition = Definitions.Get(command.Building);
-            for (int r = 0; r < 6; r++)
+            for (int r = 0; r < Definitions.ResourceCount; r++)
             {
                 int remaining = definition.Cost[r];
                 foreach (var source in p.Buildings)
@@ -378,21 +416,24 @@ namespace PlanetOne.Core
             if (State.Events.Count > Definitions.EventHistoryLimit) State.Events.RemoveAt(0);
         }
 
+        public const string BuildRadiusMessage = "Bauplatz zu weit entfernt. Maximal 5 Waben Abstand zu einem fertigen eigenen Gebäude.";
+
         private static string PlacementCode(string message)
         {
+            if (message == BuildRadiusMessage) return "OutsideBuildRadius";
             if (message.StartsWith("Nicht genug", StringComparison.Ordinal)) return "InsufficientStock";
             if (message.StartsWith("Zuerst", StringComparison.Ordinal)) return "RoadRequired";
             if (message.Contains("belegt") || message.Contains("bereits")) return "Occupied";
             return "InvalidTerrain";
         }
 
-        internal static bool IsStorage(BuildingState b)
+        public static bool IsStorage(BuildingState b)
         { return b.Kind == BuildingKind.Headquarters || b.Kind == BuildingKind.Warehouse; }
 
         private static int Total(int[] goods)
         { int total = 0; foreach (int amount in goods) total += amount; return total; }
 
-        private static int FreeSpace(BuildingState building)
+        public static int FreeSpace(BuildingState building)
         {
             return Math.Max(0, StorageCapacity(building) - Total(building.Inventory) -
                 Total(building.ReservedIncoming) - building.ProductionReservedSpace - building.ReservedReturnSpace);
@@ -404,8 +445,8 @@ namespace PlanetOne.Core
         private static bool PathStillValid(PlanetState p, List<GridCell> path)
         {
             if(PlanetEnvironment.Airborne(p))return true;
-            for (int i = 1; i < path.Count - 1; i++)
-                if (!CargoCellOpen(p,path[i].X,path[i].Y)) return false;
+            for (int i = 1; i < path.Count; i++)
+                if (!GateEdgeOpen(p,path[i-1],path[i]) || i<path.Count-1 && !CargoCellOpen(p,path[i].X,path[i].Y)) return false;
             return true;
         }
 

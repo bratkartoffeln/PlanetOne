@@ -11,6 +11,7 @@ namespace PlanetOne.Platform
         public bool ReadOnly, Exists, Valid, BackupExists, BackupValid;
         public long Tick;
         public int Seed;
+        public MissionId Mission;
         public DateTime SavedUtc;
     }
 
@@ -51,7 +52,7 @@ namespace PlanetOne.Platform
             var info=new SaveSlotInfo {Id=id,ReadOnly=legacy,Label=legacy?"Bisheriger Stand · "+LegacyLabels[Array.IndexOf(LegacyNames,id)]:"Speicherplatz "+id.Substring(5),Exists=File.Exists(path),BackupExists=File.Exists(path+".bak")};
             try
             {
-                if(info.Exists){var state=SnapshotStore.Load(path);info.Tick=state.Tick;info.Seed=state.Seed;info.SavedUtc=File.GetLastWriteTimeUtc(path);info.Valid=true;}
+                if(info.Exists){var state=SnapshotStore.Load(path);info.Mission=state.Mission;info.Tick=state.Tick;info.Seed=state.Seed;info.SavedUtc=File.GetLastWriteTimeUtc(path);info.Valid=true;}
             }
             catch(Exception error) when(error is IOException || error is UnauthorizedAccessException || error is InvalidDataException)
             {info.Error=error.Message;}
