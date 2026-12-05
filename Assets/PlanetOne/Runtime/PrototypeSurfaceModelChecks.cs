@@ -25,6 +25,7 @@ namespace PlanetOne.Runtime
                 var model=controller.ConstructionView(b.Id);
                 controller.PreviewConstructionAtCell(b.Kind,b.X,b.Y);
                 var real=CheckRigidFrame(model);
+                CheckDockApproaches(p,b,model);
                 var preview=CheckRigidFrame(controller.PlacementPreviewView);
                 Require((real.MultiplyPoint3x4(model.position)-preview.MultiplyPoint3x4(controller.PlacementPreviewView.position)).magnitude<.001f,
                     "Preview and finished foundation coincide at "+b.X+","+b.Y);
@@ -172,6 +173,38 @@ namespace PlanetOne.Runtime
                 maxNormal=Mathf.Max(maxNormal,Vector3.Distance(normals[i],normals[j]));
                 maxAttribute=Mathf.Max(maxAttribute,Mathf.Abs(attributes[i].z-attributes[j].z),Mathf.Abs(attributes[i].w-attributes[j].w));
             }
+        }
+
+        private void CheckDockApproaches(PlanetState p,BuildingState building,Transform model)
+        {
+            var cell=new GridCell(building.X,building.Y);
+            var trip=new ShipmentState(p){TargetId=building.Id,
+                Phase=ShipmentPhase.Unloading};
+            var rig=model.GetComponent<ColonyActivity>();
+            var dock=rig.LoadingPoint;
+            Vector3 Physical(Vector3 chart)=>controller.ProjectSurface(chart);
+            Vector3 expected=Physical(new Vector3((float)dock.X,0,(float)dock.Y)).normalized;
+            float worst=0;
+            for(int d=0;d<6;d++)
+            {
+                var previous=PlanetGrid.Neighbor(p,cell.X,cell.Y,d);
+                trip.Path.Clear();trip.Path.Add(previous);trip.Path.Add(cell);trip.DistanceTravelled=1;
+                Vector3 arriving=Physical(controller.ShipmentRoadPosition(trip));
+                var following=PlanetGrid.Neighbor(p,cell.X,cell.Y,(d+2)%6);
+                trip.Path.Clear();trip.Path.Add(cell);trip.Path.Add(following);
+                trip.Phase=ShipmentPhase.Returning;trip.DistanceTravelled=0;
+                var leaving=Physical(controller.ShipmentRoadPosition(trip));
+                Require((arriving-leaving).magnitude<.001f && (leaving.normalized-expected).magnitude<.0001f,
+                    "Unloading and a different departure edge use the same physical bay");
+                for(int sample=1;sample<=50;sample++)
+                {
+                    trip.DistanceTravelled=sample/50.0;
+                    var next=Physical(controller.ShipmentRoadPosition(trip));
+                    worst=Mathf.Max(worst,Vector3.Distance(leaving,next));leaving=next;
+                }
+                trip.Phase=ShipmentPhase.Unloading;
+            }
+            Require(worst<.20f,"Continuous movement out of all six sides of the warehouse at "+cell.X+","+cell.Y+" (max "+worst+")");
         }
 
         private Matrix4x4 CheckRigidFrame(Transform model)

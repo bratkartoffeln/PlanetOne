@@ -179,7 +179,7 @@ namespace PlanetOne.Core
                 if(courier==0)continue;
                 bool collect=home.Id!=source.Id;
                 if(collect){path=FindPath(p,home,source);if(path==null)continue;}
-                var trip=new ShipmentState { ChartWidth=p.Width,ChartHeight=p.Height,Id=State.NextEntityId++,CourierId=courier,HomeId=home.Id,Airborne=PlanetEnvironment.Airborne(p) };
+                var trip=new ShipmentState(p) { Id=State.NextEntityId++,CourierId=courier,HomeId=home.Id,Airborne=PlanetEnvironment.Airborne(p) };
                 BeginCargoLeg(trip,order,path,collect);
                 p.Shipments.Add(trip);
                 if(order.Amount==0){p.Deliveries.RemoveAt(i);i--;}
@@ -336,12 +336,15 @@ namespace PlanetOne.Core
             double lane=shipment.PassingOffset+Math.Max(-lateralStep,Math.Min(lateralStep,desired-shipment.PassingOffset));
             var mover=CourierAgent(planet,shipment);var target=CourierPathPosition(shipment,next,0);GroundAgent blocker;
             double budget=Definitions.CourierSpeed*Definitions.TickSeconds;
-            bool crossedCut=Distance(mover.Position.X,mover.Position.Y,target.X,target.Y)>2;
-            if(crossedCut)mover.Position=target;
-            if(!crossedCut && Distance(mover.Position.X,mover.Position.Y,target.X,target.Y)>budget)
+            double StepLength(SimPoint to)
+            {
+                var local=PlanetGrid.SurfaceImage(planet.Width,planet.Height,mover.Position,to,out _);
+                return Distance(mover.Position.X,mover.Position.Y,local.X,local.Y);
+            }
+            if(StepLength(target)>budget)
             {
                 double low=shipment.DistanceTravelled,high=next;
-                for(int i=0;i<18;i++){double middle=(low+high)*.5;var point=CourierPathPosition(shipment,middle,0);if(Distance(mover.Position.X,mover.Position.Y,point.X,point.Y)>budget)high=middle;else low=middle;}
+                for(int i=0;i<18;i++){double middle=(low+high)*.5;var point=CourierPathPosition(shipment,middle,0);if(StepLength(point)>budget)high=middle;else low=middle;}
                 next=low;target=CourierPathPosition(shipment,next,0);
             }
             if(!GroundMoveFree(planet,mover,target,out blocker))
@@ -351,7 +354,7 @@ namespace PlanetOne.Core
                 else GroundWait(planet,mover,blocker);
                 return;
             }
-            RecordGroundTrail(planet,shipment,next,Distance(mover.Position.X,mover.Position.Y,target.X,target.Y));
+            RecordGroundTrail(planet,shipment,next,StepLength(target));
             // Reserve only a short launch interval. Traffic already on the route cannot hold this exit.
             if(exit!=null && next>0)exit.NextCourierExitTick=State.Tick+Definitions.CourierExitIntervalTicks;
             RecordGroundMove(planet,mover,target);shipment.Traffic.Docked=false;shipment.DistanceTravelled=next;

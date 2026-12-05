@@ -66,7 +66,7 @@ namespace PlanetOne.Core
                 if(trip==null && old.Destroyed)continue;
                 if(trip==null)
                 {
-                    trip=new ShipmentState{ChartWidth=p.Width,ChartHeight=p.Height,Id=State.NextEntityId++,CourierId=id,SourceId=old.Id,TargetId=depot.Id,
+                    trip=new ShipmentState(p) { Id=State.NextEntityId++,CourierId=id,SourceId=old.Id,TargetId=depot.Id,
                         Phase=ShipmentPhase.Returning,Airborne=PlanetEnvironment.Airborne(p),Path=FindPath(p,old,depot),
                         Traffic=new GroundTrafficState{Docked=true}};
                     p.Shipments.Add(trip);

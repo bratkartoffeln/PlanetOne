@@ -107,9 +107,6 @@ namespace PlanetOne.Core
             var startCell = HexGrid.CellAt(u.X, u.Y); int sx = startCell.X, sy = startCell.Y;
             if (!Inside(p, sx, sy) || !Inside(p, x, y)) return null;
             int start = sy * p.Width + sx;
-            var previous = new int[p.Terrain.Length]; for (int i = 0; i < previous.Length; i++) previous[i] = -1;
-            var queue = new Queue<int>(); queue.Enqueue(start); previous[start] = start;
-            int finish = -1;
             int arrivalRadius=adjacent?1:0;
             bool firingPosition=adjacent&&(u.Order==UnitOrder.Attack||u.Order==UnitOrder.Bombard);
             double targetX=x,targetY=y;int targetOwner;TargetLayer targetLayer;
@@ -133,37 +130,31 @@ namespace PlanetOne.Core
                     traffic.Add(agent);
                 }
             var probe = UnitAgent(u);
-            while (queue.Count > 0)
+            bool Arrived(int cell)
             {
-                int cell = queue.Dequeue(), cx = cell % p.Width, cy = cell / p.Width;
-                bool arrived=firingPosition?
-                    PlanetGrid.Distance(p,cx,cy,targetX,targetY)<=weapon.Range&&(weapon.Indirect||HasLineOfSight(p,cx,cy,targetX,targetY)):
-                    (cx==x && cy==y || arrivalRadius>0 && PlanetGrid.Within(p.Width,p.Height,cx,cy,x,y,arrivalRadius));
-                if (arrived && !occupied.Contains(cell))
-                { finish = cell; break; }
-                for (int d = 0; d < 6; d++)
-                {
-                    var neighbor = PlanetGrid.Neighbor(p,cx, cy, d); int nx = neighbor.X, ny = neighbor.Y;
-                    if (!Inside(p,nx,ny)) continue;
-                    int next = ny*p.Width+nx;
-                    if (previous[next]>=0 || occupied.Contains(next) || !GateEdgeOpen(p,new GridCell(cx,cy),neighbor) || !CanTraverse(p,u.OwnerId,u.Kind,nx,ny,u.Id)) continue;
-                    if (avoidTraffic && !PlanetGrid.IsCut(new GridCell(cx,cy),neighbor))
-                    {
-                        probe.Position=HexGrid.ToWorld(cx,cy);
-                        var destination=HexGrid.ToWorld(nx,ny);
-                        bool blocked=false;
-                        foreach (var other in traffic)
-                            if (BlocksGroundSegment(probe,destination,other)) {blocked=true;break;}
-                        if (blocked) continue;
-                    }
-                    previous[next] = cell; queue.Enqueue(next);
-                }
+                int cx=cell%p.Width,cy=cell/p.Width;
+                if(occupied.Contains(cell))return false;
+                if(firingPosition)return PlanetGrid.Distance(p,cx,cy,targetX,targetY)<=weapon.Range &&
+                    (weapon.Indirect || HasLineOfSight(p,cx,cy,targetX,targetY));
+                return cx==x && cy==y || arrivalRadius>0 && PlanetGrid.Within(p.Width,p.Height,cx,cy,x,y,arrivalRadius);
             }
-            if (finish < 0) return avoidTraffic&&allowFallback?GroundPath(p,u,x,y,adjacent,false):null;
-            var result = new List<GridCell>();
-            for (int cell = finish; ; cell = previous[cell])
-            { result.Add(new GridCell(cell % p.Width, cell / p.Width)); if (cell == start) break; }
-            result.Reverse(); return result;
+            bool Passable(int at,GridCell n,int direction)
+            {
+                var from=new GridCell(at%p.Width,at/p.Width);
+                if(occupied.Contains(n.Y*p.Width+n.X) || !GateEdgeOpen(p,from,n) ||
+                    !CanTraverse(p,u.OwnerId,u.Kind,n.X,n.Y,u.Id))return false;
+                if(avoidTraffic)
+                {
+                    probe.Position=HexGrid.ToWorld(from.X,from.Y);
+                    var destination=HexGrid.ToWorld(n.X,n.Y);
+                    if(PlanetGrid.IsCut(from,n))destination=PlanetGrid.SurfaceImage(p.Width,p.Height,probe.Position,destination,out _);
+                    foreach(var other in traffic)
+                        if(BlocksGroundSegment(p,probe,destination,other))return false;
+                }
+                return true;
+            }
+            var result=SurfaceRoutes.For(p).Find(start,arrivalRadius==0?y*p.Width+x:-1,Arrived,Passable);
+            return result??(avoidTraffic && allowFallback?GroundPath(p,u,x,y,adjacent,false):null);
         }
 
         public static int RecruitmentCount(PlanetState planet, BuildingKind producer, int owner)
@@ -582,7 +573,7 @@ namespace PlanetOne.Core
                     return;
                 }
                 var destination = new GridCell(u.GoalX,u.GoalY);
-                if (!adjacent && !PlanetGrid.MayShorten(p.Width,p.Height,center,destination) && GroundSegmentClear(p,u,GroundUnitPosition(u),HexGrid.ToWorld(destination.X,destination.Y),true))
+                if (!adjacent && SurfaceRoutes.For(p).CanStraighten(p,center,destination) && GroundSegmentClear(p,u,GroundUnitPosition(u),HexGrid.ToWorld(destination.X,destination.Y),true))
                 {
                     u.DirectPath = true;
                     u.Path = center.X == destination.X && center.Y == destination.Y ? new List<GridCell>{center} : new List<GridCell>{center,destination};

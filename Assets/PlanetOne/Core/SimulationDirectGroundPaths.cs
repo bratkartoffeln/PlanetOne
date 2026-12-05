@@ -32,17 +32,18 @@ namespace PlanetOne.Core
             }
             return GroundLerp(a,b,fraction);
         }
-        private bool GroundSegmentClear(PlanetState p,UnitState unit,SimPoint from,SimPoint to,bool traffic)
+        private bool GroundSegmentClear(PlanetState p,UnitState unit,SimPoint from,SimPoint to,bool traffic,bool localSurface=false)
         {
-            int steps=Math.Max(1,(int)Math.Ceiling(Distance(from.X,from.Y,to.X,to.Y)*8));
+            var end=localSurface?PlanetGrid.SurfaceImage(p.Width,p.Height,from,to,out _):to;
+            int steps=Math.Max(1,(int)Math.Ceiling(Distance(from.X,from.Y,end.X,end.Y)*8));
             var previous=HexGrid.FromWorld(from.X,from.Y);
             for(int i=1;i<=steps;i++)
             {
-                var point=GroundLerp(from,to,i/(double)steps);var cell=HexGrid.FromWorld(point.X,point.Y);
+                var point=localSurface?PlanetGrid.SurfaceLerp(p,from,to,i/(double)steps):GroundLerp(from,to,i/(double)steps);var cell=HexGrid.FromWorld(point.X,point.Y);
                 if(!GateEdgeOpen(p,previous,cell) || !CanTraverse(p,unit.OwnerId,unit.Kind,cell.X,cell.Y,unit.Id))return false;
                 previous=cell;
             }
-            if(traffic){var probe=UnitAgent(unit);probe.Position=from;if(GroundBlocker(p,probe,to,true)!=null)return false;}
+            if(traffic){var probe=UnitAgent(unit);probe.Position=from;if(GroundBlocker(p,probe,end,true)!=null)return false;}
             return true;
         }
         private List<GridCell> StraightenGroundPath(PlanetState p,UnitState unit,List<GridCell> path)
@@ -52,7 +53,7 @@ namespace PlanetOne.Core
             while(at<path.Count-1)
             {
                 int next=path.Count-1;var from=HexGrid.ToWorld(path[at].X,path[at].Y);
-                while(next>at+1&&!GroundSegmentClear(p,unit,from,HexGrid.ToWorld(path[next].X,path[next].Y),true))next--;
+                while(next>at+1 && (!SurfaceRoutes.For(p).CanStraighten(p,path[at],path[next]) || !GroundSegmentClear(p,unit,from,HexGrid.ToWorld(path[next].X,path[next].Y),true)))next--;
                 result.Add(path[next]);at=next;
             }
             return result;

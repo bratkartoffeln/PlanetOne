@@ -29,15 +29,68 @@ namespace PlanetOne.Core
         // A sample slightly outside the zigzag rim (e.g. wheels, piers or normals)
         // lies on the opposite chart. Continue through the shared physical edge.
         public static void FoldSurfaceSample(PlanetState p,ref double wx,ref double row)
+        { FoldSurfaceSample(p.Width,p.Height,ref wx,ref row); }
+
+        private static void FoldSurfaceSample(int width,int height,ref double wx,ref double row)
         {
-            if(row>=0 && row<=p.Height-1)return;
-            int edge=row<0?0:p.Height-1;
-            double col=wx-(edge&1)*.5;
-            double rim=(2.0/3)*(1-Math.Abs(col-Math.Round(col)));
+            if(row>=0 && row<=height-1)return;
+            int edge=row<0?0:height-1;
+            double rim=RimDepth(wx,edge);
             double outside=Math.Abs(row-edge)-rim;
             if(outside<=0)return;
-            wx=p.Width-1+(edge&1)-wx;
+            wx=width-1+(edge&1)-wx;
             row+=row<0?2*outside:-2*outside;
+        }
+
+        private static double RimDepth(double x,int row)
+        {
+            double col=x-(row&1)*.5;
+            return (2.0/3)*(1-Math.Abs(col-Math.Round(col)));
+        }
+
+        // A short displacement can straddle two remote coordinates in the atlas.
+        // Unfold against the actual zigzag boundary before interpolating or taking a tangent.
+        public static SimPoint SurfaceImage(int width,int height,SimPoint from,SimPoint to,out bool reflected)
+        {
+            reflected=false;
+            if(width<=0 || height<=0)return to;
+            double dx=NearestLongitude(to.X-from.X,width),dy=to.Y-from.Y;
+            var result=new SimPoint(from.X+dx,to.Y);
+            double best=dx*dx+dy*dy;
+            for(int side=0;side<2;side++)
+            {
+                int row=side==0?0:height-1;
+                double rim=(row+(side==0?-1:1)*RimDepth(to.X,row))*HexGrid.RowHeight;
+                double z=2*rim-to.Y;
+                if((z-from.Y)*(z-from.Y)>=best)continue;
+                dx=NearestLongitude(width-1+(row&1)-to.X-from.X,width);
+                double squared=dx*dx+(z-from.Y)*(z-from.Y);
+                if(squared>=best)continue;
+                best=squared;result=new SimPoint(from.X+dx,z);reflected=true;
+            }
+            return result;
+        }
+
+        public static SimPoint SurfaceLerp(PlanetState p,SimPoint from,SimPoint to,double t)
+        { return SurfaceLerp(p.Width,p.Height,from,to,t); }
+
+        internal static SimPoint SurfaceLerp(int width,int height,SimPoint from,SimPoint to,double t)
+        {
+            if(t<=0)return from;
+            if(t>=1)return to;
+            var end=SurfaceImage(width,height,from,to,out bool reflected);
+            double x=from.X+(end.X-from.X)*t,z=from.Y+(end.Y-from.Y)*t;
+            if(!reflected && Math.Abs(end.X-to.X)<1e-8)return new SimPoint(x,z);
+            return CanonicalPoint(width,height,new SimPoint(x,z));
+        }
+
+        internal static SimPoint CanonicalPoint(int width,int height,SimPoint point)
+        {
+            double x=point.X,row=point.Y/HexGrid.RowHeight;
+            FoldSurfaceSample(width,height,ref x,ref row);
+            var cell=HexGrid.FromWorld(x,row*HexGrid.RowHeight);
+            x+=((cell.X%width+width)%width-cell.X);
+            return new SimPoint(x,row*HexGrid.RowHeight);
         }
 
         public static bool IsCut(GridCell a, GridCell b)
@@ -62,13 +115,21 @@ namespace PlanetOne.Core
             return new SimPoint(start.X + (end.X-start.X)*t, start.Y + (end.Y-start.Y)*t);
         }
 
-        private static SimPoint EdgeHalf(int width, int height, GridCell from, GridCell to, double t)
+        internal static SimPoint EdgeHalf(int width, int height, GridCell from, GridCell to, double t,bool pairedEdge=true)
         {
             var start = HexGrid.ToWorld(from.X, from.Y);
+            // Prefer a longitude crossing at a corner. The two folded directions
+            // otherwise lead to the same cell but meet at different physical points.
             for (int d=0; d<6; d++)
             {
                 if (!Neighbor(width,height,from.X,from.Y,d).Equals(to)) continue;
                 var raw = HexGrid.Neighbor(from.X,from.Y,d);
+                if(pairedEdge && (raw.Y<0 || raw.Y>=height))
+                {
+                    if(from.Y==to.Y && Math.Abs(from.X-to.X)==width-1)continue;
+                    int paired=raw.Y<0?(from.X<to.X?4:5):(from.X<to.X?1:2);
+                    if(d!=paired)continue;
+                }
                 var end = HexGrid.ToWorld(raw.X,raw.Y);
                 t = Math.Min(.49999, t);
                 return new SimPoint(start.X+(end.X-start.X)*t,start.Y+(end.Y-start.Y)*t);

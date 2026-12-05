@@ -12,6 +12,38 @@ namespace PlanetOne.Core
         public const int CurrentVersion = 19;
         private const int MaximumJsonLength = 4 * 1024 * 1024;
 
+        // Before 1.0.39, a working builder stopped .78 cells short and a folded
+        // edge could use different midpoints on its two halves. Recognise only
+        // those exact old positions; ordinary and invalid saves still pass through validation.
+        private static void RestoreSurfaceStops(GameState state)
+        {
+            if(state?.Planets==null)return;
+            foreach(var p in state.Planets)
+            {
+                if(p==null || p.Width<=0 || p.Height<=0)continue;
+                if(p.Shipments!=null)foreach(var s in p.Shipments)
+                    if(s!=null && s.Phase==ShipmentPhase.Building && s.Path!=null && s.Path.Count>=2 &&
+                        Math.Abs(s.DistanceTravelled-(s.Path.Count-1-.78))<1e-9)
+                        s.DistanceTravelled=s.Path.Count-1;
+                if(p.Units==null)continue;
+                foreach(var u in p.Units)
+                {
+                    if(u==null || u.DirectPath || u.Path==null || u.PathDistance<0 ||
+                        !(u.PathDistance<u.Path.Count-1) || u.Traffic!=null && u.Traffic.Yielding)continue;
+                    int i=(int)u.PathDistance;var a=u.Path[i];var b=u.Path[i+1];
+                    if(!PlanetGrid.IsCut(a,b) || !PlanetGrid.Adjacent(p,a,b))continue;
+                    double t=u.PathDistance-i;
+                    var old=t<.5?PlanetGrid.EdgeHalf(p.Width,p.Height,a,b,t,false):
+                        PlanetGrid.EdgeHalf(p.Width,p.Height,b,a,1-t,false);
+                    var at=GameSimulation.GroundUnitPosition(u);
+                    var corrected=PlanetGrid.EdgePosition(p.Width,p.Height,a,b,t);
+                    if(Math.Abs(at.X-old.X)+Math.Abs(at.Y-old.Y)<1e-7 &&
+                        Math.Abs(at.X-corrected.X)+Math.Abs(at.Y-corrected.Y)>1e-7)
+                        GameSimulation.SetGroundUnitPosition(u,corrected);
+                }
+            }
+        }
+
         public static string ToJson(GameState state)
         {
             state = state?.SnapshotRoot ?? state;
@@ -68,6 +100,8 @@ namespace PlanetOne.Core
                         state.Version=19;
                         if(state.LinkedSystem!=null && state.LinkedSystem.Version==18)state.LinkedSystem.Version=19;
                     }
+                    RestoreSurfaceStops(state);
+                    RestoreSurfaceStops(state?.LinkedSystem);
                     if(state!=null && state.TimeScale==4)state.TimeScale=Definitions.MaximumGameSpeed;
                     if(state!=null&&state.Planets!=null)foreach(var planet in state.Planets)if(planet.Trails==null)planet.Trails=new List<GroundTrailState>();
                     Validate(state);
