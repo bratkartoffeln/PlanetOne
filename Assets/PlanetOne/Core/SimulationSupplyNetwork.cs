@@ -29,7 +29,7 @@ namespace PlanetOne.Core
                 int at=queue.Dequeue();
                 for(int d=0;d<6;d++)
                 {
-                    var cell=HexGrid.Neighbor(at%p.Width,at/p.Width,d);if(!Inside(p,cell.X,cell.Y))continue;
+                    var cell=PlanetGrid.Neighbor(p,at%p.Width,at/p.Width,d);if(!Inside(p,cell.X,cell.Y))continue;
                     int next=cell.Y*p.Width+cell.X;
                     if(previous[next]>=0||next!=finish&&(p.Terrain[next]!=0||occupied.Contains(next)))continue;
                     previous[next]=at;queue.Enqueue(next);

@@ -16,13 +16,14 @@ namespace PlanetOne.Core
 
         public bool HasLineOfSight(PlanetState p, double ax, double ay, double bx, double by)
         {
-            int steps = (int)Math.Ceiling(HexGrid.Distance(ax, ay, bx, by) * 4);
+            int pole;
             var start = HexGrid.CellAt(ax, ay); int startX = start.X, startY = start.Y;
-            var a = HexGrid.ToWorld(ax, ay); var bWorld = HexGrid.ToWorld(bx, by);
+            var a = HexGrid.ToWorld(ax, ay); var bWorld = PlanetGrid.Image(p,a,HexGrid.ToWorld(bx,by),out pole);
+            int steps=(int)Math.Ceiling(Distance(a.X,a.Y,bWorld.X,bWorld.Y)*4);
             var end = HexGrid.CellAt(bx, by); int endX = end.X, endY = end.Y;
             for (int i = 1; i < steps; i++)
             {
-                var sample = HexGrid.FromWorld(a.X + (bWorld.X - a.X) * i / steps, a.Y + (bWorld.Y - a.Y) * i / steps);
+                var sample = PlanetGrid.SightCell(p,a.X + (bWorld.X - a.X) * i / steps, a.Y + (bWorld.Y - a.Y) * i / steps,pole);
                 int x = sample.X, y = sample.Y;
                 if ((x == startX && y == startY) || (x == endX && y == endY)) continue;
                 if (!Inside(p, x, y) || p.Terrain[y * p.Width + x] == 1) return false;
@@ -36,9 +37,9 @@ namespace PlanetOne.Core
         {
             foreach (var u in p.Units)
                 if (!u.Destroyed && SharesSensors(faction,u.OwnerId) && u.Layer == TargetLayer.Ground &&
-                    HexGrid.Distance(u.X, u.Y, x, y) <= Definitions.Get(u.Kind).Sight && HasLineOfSight(p, u.X, u.Y, x, y)) return true;
+                    PlanetGrid.Distance(p,u.X, u.Y, x, y) <= Definitions.Get(u.Kind).Sight && HasLineOfSight(p, u.X, u.Y, x, y)) return true;
             foreach (var b in p.Buildings)
-                    if (SharesSensors(faction,BuildingOwner(p,b)) && b.Built && !b.Destroyed && !b.Deconstructing && HexGrid.Distance(b.X, b.Y, x, y) <= Definitions.BuildingSight &&
+                    if (SharesSensors(faction,BuildingOwner(p,b)) && b.Built && !b.Destroyed && !b.Deconstructing && PlanetGrid.Distance(p,b.X, b.Y, x, y) <= Definitions.BuildingSight &&
                         HasLineOfSight(p, b.X, b.Y, x, y)) return true;
             return false;
         }
@@ -94,7 +95,7 @@ namespace PlanetOne.Core
                 }
                 for (int d=0; d<6; d++)
                 {
-                    var next = HexGrid.Neighbor(cell.X,cell.Y,d);
+                    var next = PlanetGrid.Neighbor(planet,cell.X,cell.Y,d);
                     if (Inside(planet,next.X,next.Y) && GateEdgeOpen(planet,cell,next) && seen.Add(next.Y * planet.Width + next.X) &&
                         CanTraverse(planet,unit.OwnerId,unit.Kind,next.X,next.Y,unit.Id)) queue.Enqueue(next);
                 }
@@ -136,17 +137,17 @@ namespace PlanetOne.Core
             {
                 int cell = queue.Dequeue(), cx = cell % p.Width, cy = cell / p.Width;
                 bool arrived=firingPosition?
-                    HexGrid.Distance(cx,cy,targetX,targetY)<=weapon.Range&&(weapon.Indirect||HasLineOfSight(p,cx,cy,targetX,targetY)):
-                    HexGrid.Steps(cx,cy,x,y)<=arrivalRadius;
+                    PlanetGrid.Distance(p,cx,cy,targetX,targetY)<=weapon.Range&&(weapon.Indirect||HasLineOfSight(p,cx,cy,targetX,targetY)):
+                    (cx==x && cy==y || arrivalRadius>0 && PlanetGrid.Within(p.Width,p.Height,cx,cy,x,y,arrivalRadius));
                 if (arrived && !occupied.Contains(cell))
                 { finish = cell; break; }
                 for (int d = 0; d < 6; d++)
                 {
-                    var neighbor = HexGrid.Neighbor(cx, cy, d); int nx = neighbor.X, ny = neighbor.Y;
+                    var neighbor = PlanetGrid.Neighbor(p,cx, cy, d); int nx = neighbor.X, ny = neighbor.Y;
                     if (!Inside(p,nx,ny)) continue;
                     int next = ny*p.Width+nx;
                     if (previous[next]>=0 || occupied.Contains(next) || !GateEdgeOpen(p,new GridCell(cx,cy),neighbor) || !CanTraverse(p,u.OwnerId,u.Kind,nx,ny,u.Id)) continue;
-                    if (avoidTraffic)
+                    if (avoidTraffic && !PlanetGrid.IsCut(new GridCell(cx,cy),neighbor))
                     {
                         probe.Position=HexGrid.ToWorld(cx,cy);
                         var destination=HexGrid.ToWorld(nx,ny);
@@ -503,20 +504,20 @@ namespace PlanetOne.Core
                     !CanSeeEntity(p, u.OwnerId, u.TargetId) || ProtectedGuest(p,u.OwnerId,u.TargetId))
                 { u.Order = UnitOrder.Hold; u.TargetId = 0; u.Path.Clear(); u.PathDistance = 0; u.Status = "Ziel verloren; hält letzte Position"; return; }
                 var goal = HexGrid.CellAt(x, y); u.GoalX = goal.X; u.GoalY = goal.Y;
-                if (HexGrid.Distance(u.X, u.Y, x, y) <= d.Range && (d.Indirect || HasLineOfSight(p, u.X, u.Y, x, y)))
+                if (PlanetGrid.Distance(p,u.X, u.Y, x, y) <= d.Range && (d.Indirect || HasLineOfSight(p, u.X, u.Y, x, y)))
                 { u.Path.Clear(); u.PathDistance = 0; FireUnit(p, u, u.TargetId, x, y, layer); return; }
                 MoveGround(p, u, true); return;
             }
             if (u.Order == UnitOrder.Bombard)
             {
-                if (HexGrid.Distance(u.X, u.Y, u.GoalX, u.GoalY) > d.Range) { MoveGround(p, u, true); return; }
+                if (PlanetGrid.Distance(p,u.X, u.Y, u.GoalX, u.GoalY) > d.Range) { MoveGround(p, u, true); return; }
                 if (u.Cooldown > 0 || u.Ammunition <= 0) { u.Status = u.Ammunition <= 0 ? "Munition fehlt" : "Lädt nach"; return; }
                 u.Ammunition--; u.Cooldown = d.Interval; u.Status = "Beschießt bekannte Position";
                 RecordCombatShot(UnitShotKind(u.Kind), p.Id, u.Id, u.X, u.Y, p.Id, 0, u.GoalX, u.GoalY, u.OwnerId == State.PlayerFactionId);
                 // Deliberate area fire does not track hidden targets or reveal hit information.
                 foreach (var other in p.Units)
                     if (!other.Destroyed && other.Layer == TargetLayer.Ground && !ProtectedGuest(p,u.OwnerId,other.Id) && AtWar(u.OwnerId, other.OwnerId) &&
-                        HexGrid.Distance(other.X, other.Y, u.GoalX, u.GoalY) <= Definitions.AreaFireRadius) HurtUnit(p, other, d.Damage, u.Kind);
+                        PlanetGrid.Distance(p,other.X, other.Y, u.GoalX, u.GoalY) <= Definitions.AreaFireRadius) HurtUnit(p, other, d.Damage, u.Kind);
                 var b = p.Buildings.Find(v => !v.Destroyed && v.X == u.GoalX && v.Y == u.GoalY);
                 if (b != null && AtWar(u.OwnerId, BuildingOwner(p,b))) HurtBuilding(p, b, d.Damage);
                 return;
@@ -530,7 +531,7 @@ namespace PlanetOne.Core
                 var workTarget=p.Units.Find(v=>v.Id==u.TargetId&&!v.Destroyed);
                 double workRange=workTarget==null?1.1:Math.Max(1.1,GroundUnitRadius(u.Kind)+GroundUnitRadius(workTarget.Kind)+.15);
                 if (u.Kind == UnitKind.MobileWorkshop && u.Order == UnitOrder.Repair) workRange = Definitions.WorkshopRadius + .000001;
-                if (HexGrid.Distance(u.X, u.Y, x, y) > workRange) { ResetRepair(u); MoveGround(p, u, true); return; }
+                if (PlanetGrid.Distance(p,u.X, u.Y, x, y) > workRange) { ResetRepair(u); MoveGround(p, u, true); return; }
                 if (u.Order == UnitOrder.Resupply) Supply(p, u); else Repair(p, u, u.TargetId);
                 return;
             }
@@ -546,7 +547,7 @@ namespace PlanetOne.Core
                 foreach (var other in p.Units)
                 {
                     if (other == u || other.Destroyed || other.OwnerId != u.OwnerId || other.Layer != TargetLayer.Ground ||
-                        Definitions.Producer(other.Kind) == BuildingKind.Barracks || HexGrid.Distance(u.X,u.Y,other.X,other.Y) > Definitions.WorkshopRadius + .000001) continue;
+                        Definitions.Producer(other.Kind) == BuildingKind.Barracks || PlanetGrid.Distance(p,u.X,u.Y,other.X,other.Y) > Definitions.WorkshopRadius + .000001) continue;
                     double condition = other.Health / Definitions.Get(other.Kind).Health;
                     if (condition < 1 && other.Id == u.ActiveRepairTarget) { repair = other; break; }
                     if (condition < worst || (repair != null && condition == worst && other.Id < repair.Id)) { repair = other; worst = condition; }
@@ -581,11 +582,19 @@ namespace PlanetOne.Core
                     return;
                 }
                 var destination = new GridCell(u.GoalX,u.GoalY);
-                if (!adjacent && GroundSegmentClear(p,u,GroundUnitPosition(u),HexGrid.ToWorld(destination.X,destination.Y),true))
+                if (!adjacent && !PlanetGrid.MayShorten(p.Width,p.Height,center,destination) && GroundSegmentClear(p,u,GroundUnitPosition(u),HexGrid.ToWorld(destination.X,destination.Y),true))
+                {
+                    u.DirectPath = true;
                     u.Path = center.X == destination.X && center.Y == destination.Y ? new List<GridCell>{center} : new List<GridCell>{center,destination};
+                }
                 else
-                    u.Path = StraightenGroundPath(p,u,GroundPath(p, u, u.GoalX, u.GoalY, adjacent)) ?? new List<GridCell>();
-                u.PathDistance=0;u.DirectPath=true;u.RoundedPath=true;
+                {
+                    var route = GroundPath(p,u,u.GoalX,u.GoalY,adjacent);
+                    bool crossesCut = PlanetGrid.HasCut(route);
+                    u.Path = crossesCut ? route : StraightenGroundPath(p,u,route) ?? new List<GridCell>();
+                    u.DirectPath = !crossesCut;
+                }
+                u.PathDistance=0;u.RoundedPath=u.DirectPath;
                 if (u.Path.Count == 0) { u.Status = "Weg blockiert; Durchbruch oder andere Route nötig"; return; }
                 if (u.Path.Count == 1)
                 { if (u.Order == UnitOrder.Move || u.Order == UnitOrder.Retreat) u.Order = UnitOrder.Hold; u.Status = "Ziel erreicht"; return; }
@@ -608,10 +617,10 @@ namespace PlanetOne.Core
             // Stop at each cell to revalidate obstacles before crossing another segment.
             double nextDistance=Math.Min(index+1,u.PathDistance+speed*Definitions.TickSeconds);
             double fraction=nextDistance-index;var previous=u.Path[index];
-            double nextX=previous.X+(next.X-previous.X)*fraction,nextY=previous.Y+(next.Y-previous.Y)*fraction;
-            if(!MoveGroundTraffic(p,u,HexGrid.ToWorld(nextX,nextY)))
+            var groundPoint=PlanetGrid.EdgePosition(p.Width,p.Height,previous,next,fraction);
+            if(!MoveGroundTraffic(p,u,groundPoint))
             {if(u.Traffic!=null&&!u.Traffic.Yielding&&u.Traffic.WaitTicks%12==0&&Math.Abs(u.PathDistance-index)<.000001){u.Path.Clear();u.PathDistance=0;}return;}
-            u.PathDistance=nextDistance;u.X=nextX;u.Y=nextY;
+            u.PathDistance=nextDistance;SetGroundUnitPosition(u,groundPoint);
             u.Status = u.Order == UnitOrder.Retreat ? "Zieht sich zurück" : "Unterwegs";
         }
 
@@ -620,7 +629,7 @@ namespace PlanetOne.Core
             long result = 0; double nearest = range + 0.000001;
             foreach (var u in p.Units)
             {
-                double distance = HexGrid.Distance(x, y, u.X, u.Y);
+                double distance = PlanetGrid.Distance(p,x, y, u.X, u.Y);
                 if (u.Destroyed || ProtectedGuest(p,owner,u.Id) || !AtWar(owner, u.OwnerId) || !ValidWeaponTarget(antiAir, u.Layer) || distance >= nearest ||
                     !CanSeeEntity(p, owner, u.Id) || (!indirect && !HasLineOfSight(p, x, y, u.X, u.Y))) continue;
                 nearest = distance; result = u.Id;

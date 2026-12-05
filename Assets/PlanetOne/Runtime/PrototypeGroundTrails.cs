@@ -46,7 +46,7 @@ namespace PlanetOne.Runtime
             if(p.Buildings.Exists(b=>!b.Destroyed&&b.X==from%p.Width&&b.Y==from/p.Width))return;
             for(int d=0;d<6;d++)
             {
-                var n=HexGrid.Neighbor(from%p.Width,from/p.Width,d);if(n.X!=to%p.Width||n.Y!=to/p.Width)continue;
+                var n=PlanetGrid.Neighbor(p,from%p.Width,from/p.Width,d);if(n.X!=to%p.Width||n.Y!=to/p.Width)continue;
                 int shape;float prior;shapes.TryGetValue(from,out shape);strengths.TryGetValue(from,out prior);shapes[from]=shape|(1<<d);strengths[from]=Mathf.Max(prior,strength);break;
             }
         }

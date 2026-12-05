@@ -145,6 +145,7 @@ namespace PlanetOne.Runtime
         private void OnDestroy()
         {
             if(!PrototypeSmokeRunner.IsRequested&&Application.isFocused)Cursor.visible=true;
+            ClearSurfaceGlobe();
             if (hexMesh != null) Destroy(hexMesh);
             foreach(var mesh in beltDustMeshes)Destroy(mesh);if(beltDustMaterial!=null)Destroy(beltDustMaterial);
             foreach(var mesh in modelMeshes.Values)Destroy(mesh);
@@ -227,7 +228,13 @@ namespace PlanetOne.Runtime
             if (Math.Abs(wheel) > 0.001f)
             {
                 if (openPlanetId == 0) {CancelPlanetFocus();spaceZoom = Mathf.Clamp(spaceZoom * Mathf.Pow(0.85f,wheel), .25f, 200f);}
-                else surfaceZoom = Mathf.Clamp(surfaceZoom - wheel * 0.5f, 3f, 24f);
+                else
+                {
+                    bool wasGlobe=GlobeVisible;
+                    var aim=wasGlobe?GlobePick(Input.mousePosition):new GridCell(-1,-1);
+                    surfaceZoom=Mathf.Clamp(surfaceZoom*Mathf.Pow(.88f,wheel),3,24);
+                    if(wasGlobe && surfaceZoom<GlobeThreshold && aim.X>=0)SetSurfaceFocus(SurfacePosition(aim.X,0,aim.Y));
+                }
                 UpdateCamera();
             }
             if (openPlanetId == 0)
@@ -236,6 +243,7 @@ namespace PlanetOne.Runtime
                 return;
             }
 
+            if(GlobeVisible)return;
             var hoverCell = SurfaceCellAtScreen(Input.mousePosition);
             hoverX = hoverCell.X; hoverY = hoverCell.Y;
             PlanetState planetState = simulation.FindPlanet(openPlanetId);
@@ -336,6 +344,7 @@ namespace PlanetOne.Runtime
             showingDetails = false;
             CancelPlacement();
             spaceRoot.gameObject.SetActive(planetId == 0);
+            ClearSurfaceGlobe();
             if (surfaceRoot != null) Destroy(surfaceRoot.gameObject);
             if(reliefMesh!=null)Destroy(reliefMesh);reliefCollider=null;
             surfaceRoot = null;
@@ -379,6 +388,7 @@ namespace PlanetOne.Runtime
             surfaceRoot = new GameObject("Oberfläche " + planet.Name).transform;
             surfaceRoot.SetParent(transform, false);
             roadViews = new Transform[planet.Width * planet.Height];
+            depositViews=new GameObject[roadViews.Length];
             roadVisualHash=0;
             var relief=BuildReliefSteps(planet);while(relief.MoveNext())yield return relief.Current;
             for (int y = 0; y < planet.Height; y++)
@@ -388,16 +398,31 @@ namespace PlanetOne.Runtime
                 if (terrain == 1)
                 {
                     if(planet.Kind==PlanetKind.Temperate || planet.Kind==PlanetKind.Ocean)BuildTree(surfaceRoot,SurfacePosition(x,0,y),.9f,x+y);
-                    else for(int i=0;i<3;i++)Rock(surfaceRoot,SurfacePosition(x+(i-1)*0.21f,0.1f,y+i*0.09f),new Vector3(0.48f,0.45f+i*0.17f,0.6f),x+y*planet.Width+i);
+                    else if(planet.Kind==PlanetKind.Ice)
+                    {
+                        for(int i=0;i<3;i++)
+                        {
+                            var ice=HullPart(surfaceRoot,SurfacePosition(x+(i-1)*.19f,.15f,y+i*.07f),
+                                new Vector3(.26f,.32f,.48f+i*.12f),new Color(.44f,.72f,.81f));
+                            ice.localRotation=Quaternion.Euler(-60+i*9,x*17+y*9,8);
+                        }
+                    }
+                    else if(planet.Kind!=PlanetKind.Desert || x<18 && y<14)for(int i=0;i<3;i++)Rock(surfaceRoot,SurfacePosition(x+(i-1)*0.21f,0.1f,y+i*0.09f),new Vector3(0.48f,0.45f+i*0.17f,0.6f),x+y*planet.Width+i);
+                }
+                Transform deposit=null;
+                if(terrain==2 || terrain==3)
+                {
+                    var node=new GameObject("Vorkommen");node.transform.SetParent(surfaceRoot,false);
+                    depositViews[y*planet.Width+x]=node;deposit=node.transform;
                 }
                 if (terrain == 3)
                 {
                     for(int i=0;i<4;i++)
-                    {var crystal=HullPart(surfaceRoot,SurfacePosition(x+(i-1.5f)*0.13f,0.19f,y),new Vector3(0.16f,0.16f,0.4f+i*0.08f),new Color(0.6f,0.4f,0.9f));crystal.localRotation=Quaternion.Euler(-70+i*9,0,i*21);}
+                    {var crystal=HullPart(deposit,SurfacePosition(x+(i-1.5f)*0.13f,0.19f,y),new Vector3(0.16f,0.16f,0.4f+i*0.08f),new Color(0.6f,0.4f,0.9f));crystal.localRotation=Quaternion.Euler(-70+i*9,0,i*21);}
                 }
                 if (terrain == 2)
                 {
-                    for(int i=0;i<4;i++)Rock(surfaceRoot,SurfacePosition(x+(i-1.5f)*0.13f,0.03f,y+(i%2)*0.17f),new Vector3(0.28f,0.22f,0.3f),x+y+i);
+                    for(int i=0;i<4;i++)Rock(deposit,SurfacePosition(x+(i-1.5f)*0.13f,0.03f,y+(i%2)*0.17f),new Vector3(0.28f,0.22f,0.3f),x+y+i);
                 }
                 if((y*planet.Width+x)%16==15)yield return null;
             }
@@ -411,12 +436,15 @@ namespace PlanetOne.Runtime
                 var building=pendingBuildings[i];buildingViews[building.Id]=BuildBuilding(building);
                 if(i%4==3)yield return null;
             }
+            sightDirty=true;
             UpdateSurface();
         }
 
         private void UpdateSurface()
         {
             PlanetState planet = simulation.FindPlanet(openPlanetId);
+            RefreshSurfaceSight(planet);
+            if(GlobeVisible)return;
             UpdateGroundTrails(planet);
             obsoleteBuildings.Clear();
             foreach (long id in buildingViews.Keys) obsoleteBuildings.Add(id);
@@ -461,7 +489,13 @@ namespace PlanetOne.Runtime
                     shipmentViews[shipment.Id] = view;
                 }
                 obsoleteShipments.Remove(shipment.Id);
-                view.gameObject.SetActive(true);
+                var at=GameSimulation.GroundCourierPosition(shipment);
+                var cell=HexGrid.FromWorld(at.X,at.Y);
+                var sender=planet.Buildings.Find(b=>b.Id==shipment.SourceId);
+                int courierOwner=sender==null?planet.OwnerId:GameSimulation.BuildingOwner(planet,sender);
+                bool seen=courierOwner==PlayerFactionId || simulation.IsCellVisible(planet,PlayerFactionId,cell.X,cell.Y);
+                view.gameObject.SetActive(seen);
+                if(!seen)continue;
                 UpdateShipmentPose(view,shipment);
                 visibleCouriers.Add(shipment);
             }
@@ -538,6 +572,12 @@ namespace PlanetOne.Runtime
             }
             else
             {
+                bool overview=surfaceZoom>=GlobeThreshold && surfaceRoot!=null;
+                if(surfaceRoot!=null && surfaceRoot.gameObject.activeSelf==overview)BeginSurfaceBlend();
+                if(overview && globeRoot==null)BuildGlobe(simulation.FindPlanet(openPlanetId));
+                if(globeRoot!=null)globeRoot.gameObject.SetActive(overview);
+                if(surfaceRoot!=null)surfaceRoot.gameObject.SetActive(!overview);
+                if(overview){AimGlobeCamera(simulation.FindPlanet(openPlanetId));UpdateSpaceBackdropCamera();return;}
                 var focus=surfaceFocus+launchCameraOffset;
                 sceneCamera.transform.position = focus + Quaternion.Euler(cameraPitch,WorldCameraYaw,0)*new Vector3(0,0,-30);
                 sceneCamera.transform.LookAt(focus);
@@ -552,6 +592,7 @@ namespace PlanetOne.Runtime
         {
             if (simulation == null) return;
             if(!settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount) { HandleSelectionEvents(); HandleSpaceEvents(Event.current); }
+            DrawSurfaceBlend();
             EnsureStyles();
             float scale = UiScale;
             Matrix4x4 original = GUI.matrix;
@@ -566,11 +607,11 @@ namespace PlanetOne.Runtime
             if(hasSession)
             {
             if (openPlanetId == 0) { DrawPlanetNameplates(scale); DrawShipLabels(scale); DrawAsteroidLabels(scale); }
+            else if(GlobeVisible)DrawGlobeContacts(scale);
             else { DrawBuildingLabels(scale); DrawMilitaryLabels(scale); }
-            DrawUnitSelectionFrames(scale);
+            if(!GlobeVisible)DrawUnitSelectionFrames(scale);
             if(openPlanetId==0 && shipSelectionStart.HasValue)DrawShipMarquee(scale);
-            DrawOrderArrows(scale);
-            DrawSupplyNetwork(scale);
+            if(!GlobeVisible){DrawOrderArrows(scale);DrawSupplyNetwork(scale);}
             DrawPresentationTop(width);
             DrawPresentationNavigation(width,height);
             DrawSidebar(width, height);
@@ -582,7 +623,7 @@ namespace PlanetOne.Runtime
             DrawPresentationDialogs(width,height);
             DrawCommandMenu();
             if(GUI.enabled && !menuOpen && !settingsOpen && !IsCommandMenuOpen) ProductionTooltip(width,height);
-            DrawWorldPointer(scale);
+            if(!GlobeVisible)DrawWorldPointer(scale);
             GUI.matrix = original;
         }
 

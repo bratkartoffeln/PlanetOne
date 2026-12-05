@@ -16,9 +16,10 @@ namespace PlanetOne.Runtime
             Vector3 center=SurfacePosition(x,0,y);
             for(int i=0;i<6;i++)
             {
-                var next=HexGrid.Neighbor(x,y,i);if(next.X<0||next.Y<0||next.X>=planet.Width||next.Y>=planet.Height)continue;
+                var next=PlanetGrid.Neighbor(planet,x,y,i);
+                var local=HexGrid.Neighbor(x,y,i);
                 if(planet.Roads[next.Y*planet.Width+next.X] || planet.Buildings.Exists(b=>b.X==next.X && b.Y==next.Y && (GameSimulation.BuildingOwner(planet,b)==PlayerFactionId || simulation.IsCellVisible(planet,PlayerFactionId,b.X,b.Y))))
-                    directions.Add(Vector3.Lerp(center,SurfacePosition(next.X,0,next.Y),.51f));
+                    directions.Add(Vector3.Lerp(center,SurfacePosition(local.X,0,local.Y),.51f));
             }
             if(directions.Count==0){directions.Add(center-Vector3.right*.18f);directions.Add(center+Vector3.right*.18f);}
             if(directions.Count==1)AddCurvedRibbon(vertices,indices,directions[0],center,center,(float)GameSimulation.RoadHalfWidth);

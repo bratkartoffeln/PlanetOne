@@ -314,7 +314,7 @@ internal static class MilitaryTests
     private static void Destruction()
     {
         var s = GameSimulation.CreateDefault(); var p = s.FindPlanet(1); s.State.Relations[0].Relation = RelationKind.War;
-        s.Enqueue(new SimCommand { Id = s.NextCommandId(), PlanetId = 1, Kind = CommandKind.PlaceBuilding, Building = BuildingKind.Warehouse, X = 14, Y = 5 }); s.Step(15);
+        s.Enqueue(new SimCommand { Id = s.NextCommandId(), PlanetId = 1, Kind = CommandKind.PlaceBuilding, Building = BuildingKind.Warehouse, X = 12, Y = 5 }); s.Step(15);
         var target = p.Buildings.Find(b => b.Kind == BuildingKind.Warehouse); target.Health = 1;
         var enemy = Unit(s, UnitKind.Tank, 2, 14, 4); Command(s, enemy, CommandKind.AttackTarget, target: target.Id);
         Check(target.Destroyed, "Construction not damageable"); SaveCodec.Validate(s.State); s.Step(300); SaveCodec.Validate(s.State);

@@ -97,7 +97,9 @@ Die normale Aufbaukarte besitzt zwei eigene Kolonien und einen neutralen Mond. B
 
 ## 4 Kolonie und Oberfläche
 
-**SURFACE-001** Jeder bebaubare Himmelskörper besitzt zunächst genau eine zusammenhängende Kolonieregion. Aufbau und Bodengefecht finden auf derselben Karte mit denselben Gebäuden, Straßen und Vorräten statt. Die Bodenfelder sind regelmäßige Sechsecke in Wabenstruktur. Jedes innere Feld besitzt sechs über gemeinsame Kanten erreichbare Nachbarn; Darstellung, Auswahl, Bau, Straßen und Bodennavigation verwenden dieses Raster. Reichweiten und Sicht beziehen sich auf seine tatsächliche Geometrie.
+**SURFACE-001** Jeder bebaubare Himmelskörper besitzt eine geschlossene Wabenkarte. Kamera, Bau, Fahrzeuge und Lieferungen verwenden dieselben Zellkennungen. Kartenübergänge sind in beiden Richtungen passierbar. Der Kugelüberblick zeigt den Geländetyp des Planeten und die aktuelle Sensorabdeckung. Auch hohe Breiten sind zugänglich. Meere, Fels, dichter Bewuchs, Eishindernisse und Wüstenschluchten sperren ihr jeweiliges Feld. Auf Gasriesen ist die operative Schicht das Luftvolumen der schwebenden Stationen.
+
+**SURFACE-012** Ein neuer Bauplatz darf höchstens fünf Wabenschritte von einem fertiggestellten eigenen Gebäude auf derselben Welt entfernt liegen. Baustellen, Ruinen, fremde Gebäude und Gebäude im Rückbau erweitern den Bauradius nicht. Der Abstand zählt gemeinsame Feldkanten. Die tatsächliche Lieferroute kann länger sein. Ein erreichbares Lager und die verfügbaren Baustoffe bleiben Voraussetzung. Ein Gründungsmodul entsteht durch die Landung des Kolonieschiffs.
 
 **SURFACE-002** Die Karte besitzt mehrere glaubwürdige Angriffsoptionen. Gelände beeinflusst Begehbarkeit, Befahrbarkeit, Sicht und Deckung. Eine zufällige Platzierung darf notwendige Zugänge nicht ausschließlich durch unzerstörbare Barrieren sperren.
 

@@ -40,6 +40,26 @@ namespace PlanetOne.Runtime
             if(e.button==0&&e.type==EventType.MouseDown&&BeginRadarDrag(e.mousePosition))e.Use();
             if(radarDragging&&e.type==EventType.MouseDrag){ContinueRadarDrag(e.mousePosition);e.Use();}
             if(radarDragging&&e.button==0&&e.type==EventType.MouseUp){ContinueRadarDrag(e.mousePosition);EndRadarDrag();e.Use();}
+            if(GlobeVisible)
+            {
+                // A hemisphere wraps at the date line. Draw its outline in chart space,
+                // omitting only the discontinuity that would connect opposite map edges.
+                var center=sceneCamera.pixelRect.center;
+                float r=Mathf.Min(sceneCamera.pixelHeight*.47f,sceneCamera.pixelHeight*globeRadius/sceneCamera.orthographicSize*.47f);
+                var outline=new Vector2[49];bool[] valid=new bool[outline.Length];
+                for(int i=0;i<outline.Length;i++)
+                {
+                    float angle=i*Mathf.PI/24;var picked=GlobePick(center+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*r);
+                    valid[i]=picked.X>=0;if(!valid[i])continue;
+                    var at=PlanetOne.Core.HexGrid.ToWorld(picked.X,picked.Y);
+                    outline[i]=WorldOnRadar(new Vector3((float)at.X,0,(float)at.Y));
+                }
+                RadarViewport=outline;GUI.BeginGroup(map);
+                for(int i=1;i<outline.Length;i++)
+                    if(valid[i-1]&&valid[i]&&Mathf.Abs(outline[i].x-outline[i-1].x)<map.width*.5f)
+                        DrawMapLine(outline[i-1]-map.position,outline[i]-map.position,new Color(.85f,1,1,.9f),1.5f);
+                GUI.EndGroup();return;
+            }
             var viewport=WorldViewport;var corners=new[]{new Vector2(viewport.xMin,viewport.yMin),new Vector2(viewport.xMax,viewport.yMin),new Vector2(viewport.xMax,viewport.yMax),new Vector2(viewport.xMin,viewport.yMax)};
             var plane=new Plane(Vector3.up,Vector3.zero);var points=new Vector2[4];
             for(int i=0;i<4;i++)

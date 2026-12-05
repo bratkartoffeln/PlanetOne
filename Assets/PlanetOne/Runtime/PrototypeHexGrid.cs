@@ -9,6 +9,7 @@ namespace PlanetOne.Runtime
 
         public GridCell SurfaceCellAtScreen(Vector2 point)
         {
+            if(GlobeVisible)return GlobePick(point);
             var ray = sceneCamera.ScreenPointToRay(point); RaycastHit hit;
             if(reliefCollider==null || !reliefCollider.Raycast(ray,out hit,300))return new GridCell(-1,-1);
             return HexGrid.FromWorld(hit.point.x,hit.point.z);

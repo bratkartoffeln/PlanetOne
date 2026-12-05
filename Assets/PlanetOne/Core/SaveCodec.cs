@@ -190,7 +190,7 @@ namespace PlanetOne.Core
                 var trailKeys=new HashSet<long>();
                 foreach(var trail in p.Trails)
                     Require(trail!=null&&trail.From>=0&&trail.To>trail.From&&trail.To<p.Terrain.Length&&
-                        HexGrid.Adjacent(new GridCell(trail.From%p.Width,trail.From/p.Width),new GridCell(trail.To%p.Width,trail.To/p.Width))&&
+                        PlanetGrid.Adjacent(p,new GridCell(trail.From%p.Width,trail.From/p.Width),new GridCell(trail.To%p.Width,trail.To/p.Width))&&
                         Finite(trail.Wear)&&trail.Wear>=0&&trail.Wear<=1&&trail.LastTick>=0&&trail.LastTick<=state.Tick&&
                         trailKeys.Add((long)trail.From*p.Terrain.Length+trail.To)&&!PlanetEnvironment.Airborne(p),"Beschädigte Fahrspur.");
                 Require(p.Buildings.Count <= p.Width * p.Height && p.Shipments.Count <= p.Width*p.Height*8,
@@ -243,6 +243,7 @@ namespace PlanetOne.Core
                 var staffedSites = new HashSet<long>();
                 foreach (var shipment in p.Shipments)
                 {
+                    if (shipment != null) { shipment.ChartWidth=p.Width; shipment.ChartHeight=p.Height; }
                     Require(shipment != null && shipment.Id > 0 && entityIds.Add(shipment.Id) &&
                         Enum.IsDefined(typeof(ShipmentPhase), shipment.Phase), "Ungültiger Transport.");
                     if(shipment.CourierId!=0)Require(deployed.Add(shipment.CourierId) && buildings.ContainsKey(shipment.HomeId) &&
@@ -272,7 +273,7 @@ namespace PlanetOne.Core
                     {
                         var cell = shipment.Path[i];
                         Require(cell.X >= 0 && cell.Y >= 0 && cell.X < p.Width && cell.Y < p.Height, "Weg verlässt Oberfläche.");
-                        if (i > 0) Require(HexGrid.Adjacent(cell, shipment.Path[i - 1]),
+                        if (i > 0) Require(PlanetGrid.Adjacent(p,cell, shipment.Path[i - 1]),
                             "Transportweg überspringt Felder.");
                     }
                     var last = shipment.Path[shipment.Path.Count - 1];

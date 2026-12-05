@@ -81,6 +81,14 @@ namespace PlanetOne.Runtime
 
         private void HandleSelectionEvents()
         {
+            if(GlobeVisible)
+            {
+                var click=Event.current;
+                var screen=new Vector2(click.mousePosition.x,Screen.height-click.mousePosition.y);
+                if(click.type==EventType.MouseUp && click.button==0 && IsWorldPoint(screen))
+                {InspectGlobeCell(GlobePick(screen));click.Use();}
+                return;
+            }
             if (openPlanetId == 0 || placement.HasValue || placingRoad || removingRoad || planningSupply || militaryTargetMode.HasValue) return;
             var e = Event.current;
             if (e.button != 0) return;

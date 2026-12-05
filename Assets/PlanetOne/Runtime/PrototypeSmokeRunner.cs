@@ -109,6 +109,34 @@ namespace PlanetOne.Runtime
             Require(port.Inventory[(int)ResourceKind.Crystals]==9 && receiver.Rocket==null,"Nine crystals entered surface inventory exactly once");
         }
 
+        private void CheckPolarHexes(PlanetState p)
+        {
+            float worst=1;int count=0;
+            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
+            {
+                float wx=x+(y&1)*.5f;
+                Vector3 n=PrototypeController.GlobeNormal(p,wx,y);
+                if(Mathf.Abs(n.y)<Mathf.Sin(Mathf.PI/3))continue;
+                // Principal axes of the six corners in the local tangent plane.
+                // Looking obliquely at the horizon must not count as grid distortion.
+                Vector3 e=Vector3.Cross(n,Vector3.forward).normalized, f=Vector3.Cross(n,e);
+                float xx=0,yy=0,xy=0;
+                for(int i=0;i<6;i++)
+                {
+                    float angle=(30+i*60)*Mathf.Deg2Rad;
+                    var corner=PrototypeController.GlobeNormal(p,wx+Mathf.Cos(angle)*(float)HexGrid.Radius,
+                        y+Mathf.Sin(angle)*2/3);
+                    float u=Vector3.Dot(corner,e),v=Vector3.Dot(corner,f);
+                    xx+=u*u;yy+=v*v;xy+=u*v;
+                }
+                float split=Mathf.Sqrt((xx-yy)*(xx-yy)+4*xy*xy);
+                worst=Mathf.Max(worst,Mathf.Sqrt((xx+yy+split)/(xx+yy-split)));
+                count++;
+            }
+            Require(count>0 && worst<1.10f,"Polar hexes at |latitude| >= 60 on "+p.Name+
+                " count "+count+" max principal-axis ratio "+worst.ToString("F3",System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         private IEnumerator RunSurfaceEdgeChecks()
         {
             controller.SetMenuVisible(false);controller.StartPlanetEnvironmentFixture();
@@ -123,11 +151,40 @@ namespace PlanetOne.Runtime
             var right=Camera.main.WorldToScreenPoint(new Vector3(8,1,6+.577350f));
             Require(Mathf.Abs(left.y-right.y)<.01f && right.x>left.x+1,"Default camera projects the expected hex edge horizontally from left to right");
             yield return Capture("surface-default-bearing.png");
+            foreach(var candidate in controller.Simulation.State.Planets)CheckPolarHexes(candidate);
             foreach(int world in new[]{1,6,7})
             {
                 controller.SetView(world);controller.SetSurfaceFocus(Vector3.zero);
                 yield return null;
                 yield return Capture("surface-edge-"+world+".png");
+                var planet=controller.Simulation.FindPlanet(world);
+                var colony=planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
+                int x=colony==null?8:colony.X,y=colony==null?6:colony.Y;
+                var center=HexGrid.ToWorld(x,y);
+                controller.SetSurfaceFocus(new Vector3((float)center.X,0,(float)center.Y));
+                controller.SetColonyZoom(24);yield return new WaitForSecondsRealtime(.4f);
+                var picked=controller.SurfaceCellAtScreen(Camera.main.pixelRect.center);
+                Require(controller.GlobeVisible && picked.Equals(new GridCell(x,y)),"Globe picking returns the focused colony hex");
+                yield return Capture("surface-globe-"+world+".png");
+                if(world==1)
+                {
+                    var polar=HexGrid.ToWorld(planet.Width/4,planet.Height/2);
+                    controller.SetSurfaceFocus(new Vector3((float)polar.X,0,(float)polar.Y));
+                    yield return null;
+                    Require(controller.SurfaceCellAtScreen(Camera.main.pixelRect.center).Equals(new GridCell(planet.Width/4,planet.Height/2)),"Polar cell is individually pickable");
+                    yield return Capture("surface-globe-pole.png");
+                    var beforePan=controller.SurfaceFocus;
+                    var pointer=Camera.main.pixelRect.center;
+                    Require(controller.BeginSurfacePan(pointer),"Right drag starts on the polar hemisphere");
+                    controller.ContinueSpacePan(pointer+Vector2.right*60);
+                    controller.EndSpacePan(pointer+Vector2.right*60);
+                    Require((controller.SurfaceFocus-beforePan).sqrMagnitude>.04f && controller.GlobeVisible,"Dragging rotates the globe across the polar surface");
+                }
+                var other=HexGrid.ToWorld(planet.Width-3,planet.Height-5);
+                controller.SetSurfaceFocus(new Vector3((float)other.X,0,(float)other.Y));yield return null;
+                Require(controller.SurfaceCellAtScreen(Camera.main.pixelRect.center).Equals(new GridCell(planet.Width-3,planet.Height-5)),"Far hemisphere is navigable");
+                controller.SetColonyZoom(6.2f);yield return null;
+                Require(!controller.GlobeVisible && controller.SurfaceCellAtScreen(Camera.main.pixelRect.center).Equals(new GridCell(planet.Width-3,planet.Height-5)),"Tactical return opens the same hex");
             }
             controller.SetView(0);
             Require(controller.CameraYaw==17,"System camera keeps its independent bearing");
@@ -771,7 +828,11 @@ namespace PlanetOne.Runtime
                 controller.SetOrbitCamera(55,55);yield return null;yield return Capture("biome-panned-"+world.Kind+".png");Require(captureFailure==null,captureFailure??"Rotated biome captured");
             }
             var atmosphere=environments.FindPlanet(7);controller.SetView(7);controller.ResetCameraView();
-            QueueBuild(7,BuildingKind.Warehouse,20,16);AdvanceSeconds(1);yield return null;
+            Require(!controller.PreviewConstructionAtCell(BuildingKind.Warehouse,20,16) &&
+                !controller.PlacementModelPreviewValid && controller.PlacementPreviewReason==GameSimulation.BuildRadiusMessage,
+                "Distant site shows the five-hex restriction on the construction ghost");
+            controller.EndConstructionPreview();
+            QueueBuild(7,BuildingKind.Warehouse,12,5);AdvanceSeconds(1);yield return null;
             Require(atmosphere.Shipments.Exists(s=>s.Amount>0 && s.Phase==ShipmentPhase.InTransit),"Gas construction uses actual airborne cargo");
             bool wheel=false,container=false,platform=false;
             foreach(var t in controller.GetComponentsInChildren<Transform>()) {if(t.name=="Laufrad")wheel=true;if(t.name=="Frachtcontainer")container=true;if(t.name=="Schwebendes Fundament")platform=true;}

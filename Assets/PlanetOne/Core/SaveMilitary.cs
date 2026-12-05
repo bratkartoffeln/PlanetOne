@@ -68,7 +68,7 @@ namespace PlanetOne.Core
                 {
                     var c = u.Path[i];
                     Require(c.X >= 0 && c.Y >= 0 && c.X < p.Width && c.Y < p.Height, "Bodenweg außerhalb der Karte.");
-                    if (i > 0) Require(u.DirectPath?c.X!=u.Path[i-1].X||c.Y!=u.Path[i-1].Y:HexGrid.Adjacent(c, u.Path[i - 1]), "Ungültige Bodenwegpunkte.");
+                    if (i > 0) Require(u.DirectPath?c.X!=u.Path[i-1].X||c.Y!=u.Path[i-1].Y:PlanetGrid.Adjacent(p,c, u.Path[i - 1]), "Ungültige Bodenwegpunkte.");
                 }
                 if (u.Path.Count > 0 && (u.Traffic==null||!u.Traffic.Yielding))
                 {
@@ -80,8 +80,13 @@ namespace PlanetOne.Core
                         var at=HexGrid.ToWorld(u.X,u.Y);
                         Require(Math.Abs(at.X-expected.X)<.000001&&Math.Abs(at.Y-expected.Y)<.000001,"Direkter Bodenweg und Position widersprechen sich.");
                     }
-                    else Require(Math.Abs(u.X - (a.X + (b.X - a.X) * t)) < 0.000001 &&
-                        Math.Abs(u.Y - (a.Y + (b.Y - a.Y) * t)) < 0.000001, "Bodenweg und Einheitenposition widersprechen sich.");
+                    else
+                    {
+                        var expected=PlanetGrid.EdgePosition(p.Width,p.Height,a,b,t);
+                        var at=HexGrid.ToWorld(u.X,u.Y);
+                        Require(Math.Abs(expected.X-at.X)<.000001 && Math.Abs(expected.Y-at.Y)<.000001,
+                            "Bodenweg und Einheitenposition widersprechen sich.");
+                    }
                 }
                 ValidateGroundTraffic(state,p,u.Traffic);
                 Require(u.Traffic==null||!u.Traffic.Docked,"Bodentruppe besitzt einen ungültigen Fahrzeugdockzustand.");

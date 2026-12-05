@@ -246,6 +246,7 @@ namespace PlanetOne.Core
     [DataContract, Serializable]
     public sealed class ShipmentState
     {
+        [IgnoreDataMember] internal int ChartWidth, ChartHeight;
         [DataMember(EmitDefaultValue=false)] public long CourierId;
         [DataMember(EmitDefaultValue=false)] public long HomeId;
         [DataMember(EmitDefaultValue=false)] public bool ApproachingSource;

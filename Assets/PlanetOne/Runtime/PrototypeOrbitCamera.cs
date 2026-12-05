@@ -41,7 +41,7 @@ namespace PlanetOne.Runtime
         public void SetSurfaceFocus(Vector3 focus)
         {
             var p=simulation.FindPlanet(openPlanetId);if(p==null)return;
-            float x=Mathf.Clamp(focus.x,0,p.Width-1),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
+            float x=GlobeVisible?Mathf.Repeat(focus.x,p.Width):Mathf.Clamp(focus.x,0,p.Width-1),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
             followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceFocus=new Vector3(x,ReliefHeight(x,z),z);UpdateCamera();
         }
@@ -73,13 +73,28 @@ namespace PlanetOne.Runtime
             if(!spacePanCaptured)return;
             if(!spacePanDragged && Vector2.Distance(screenPoint,spacePanStart)<6)return;
             spacePanDragged=true;
+            if(GlobeVisible)
+            {
+                var delta=(spacePanLast-screenPoint)*sceneCamera.orthographicSize*2/sceneCamera.pixelHeight;
+                var p=simulation.FindPlanet(openPlanetId);
+                GlobeTangents(p,out var dx,out var dz);
+                var tangent=sceneCamera.transform.right*delta.x+sceneCamera.transform.up*delta.y;
+                float xx=dx.sqrMagnitude,zz=dz.sqrMagnitude,xz=Vector3.Dot(dx,dz);
+                float det=xx*zz-xz*xz;
+                if(det>.00001f)
+                {
+                    float tx=Vector3.Dot(tangent,dx),tz=Vector3.Dot(tangent,dz);
+                    PanColonyFocus(new Vector3((tx*zz-tz*xz)/det,0,(tz*xx-tx*xz)/det));
+                }
+                spacePanLast=screenPoint;return;
+            }
             var plane=new Plane(Vector3.up,openPlanetId==0?Vector3.zero:surfaceFocus);
             var before=sceneCamera.ScreenPointToRay(spacePanLast);var after=sceneCamera.ScreenPointToRay(screenPoint);
             float beforeDistance,afterDistance;
             if(plane.Raycast(before,out beforeDistance) && plane.Raycast(after,out afterDistance))
             {
                 Vector3 delta=before.GetPoint(beforeDistance)-after.GetPoint(afterDistance);
-                if(openPlanetId==0)SetSpaceFocus(spaceFocus+delta);else SetSurfaceFocus(surfaceFocus+delta);
+                if(openPlanetId==0)SetSpaceFocus(spaceFocus+delta);else PanColonyFocus(delta);
             }
             spacePanLast=screenPoint;
         }
@@ -91,6 +106,7 @@ namespace PlanetOne.Runtime
             bool contextMenu=spacePanContextMenu;
             if(openPlanetId!=0 && !spacePanDragged && spacePanCancelledTarget){CancelPlacement();militaryTargetMode=null;}
             CancelSpacePan();
+            if(GlobeVisible)return click;
             return click && (contextMenu?OpenContextMenuAtScreen(screenPoint):IssueDefaultOrderAtScreen(screenPoint));
         }
         private void CancelSpacePan(){spacePanCaptured=false;spacePanDragged=false;spacePanCancelledTarget=false;spacePanContextMenu=false;}
@@ -168,6 +184,8 @@ namespace PlanetOne.Runtime
             }
             else if(tick!=sampleTick){from=target;target=position;}
             else if((position-target).sqrMagnitude>.00000001f){from=target=position;}
+            // A chart transition changes local coordinates in a single tick.
+            if((target-from).sqrMagnitude>4)from=target;
             sampleTick=tick;
             var direction=target-from;direction.y=0;if(direction.sqrMagnitude>.0000001f)heading=direction.normalized;
             transform.position=Vector3.Lerp(from,target,Mathf.Clamp01(alpha));
