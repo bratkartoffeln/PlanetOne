@@ -94,7 +94,8 @@ namespace PlanetOne.Runtime
         public void SetMenuVisible(bool visible) { CloseCommandMenu();menuOpen=visible;if(visible){sessionPage=SessionPage.Home;pendingSessionAction=null;sessionError=null;} selectionStart=null; shipSelectionStart=null;CancelSpacePan(); }
         public void OpenPresentationSection(int section)
         {
-            if(section<0 || section>6)throw new ArgumentOutOfRangeException("section");
+            if(openPlanetId==0 && section==1)section=ShipbuildingSection;
+            if(section<0 || section>ShipbuildingSection)throw new ArgumentOutOfRangeException("section");
             CloseCommandMenu();CancelPlacement();
             presentationSection=section;
             contextOpen=true;panelOpen=true;showingDetails=false;showingDiplomacy=false;showingSpacePanel=false;showingMilitary=false;
@@ -132,15 +133,16 @@ namespace PlanetOne.Runtime
             else
             {
                 var p=simulation.FindPlanet(openPlanetId);
-                if(p.OwnerId==PlayerFactionId && reliefMap!=null)
+                if(reliefMap!=null && surfaceSight!=null)
                 {
                     GUI.DrawTexture(map,reliefMap);
+                    var tint=GUI.color;GUI.color=new Color(0,0,0,tint.a);
+                    GUI.DrawTexture(map,surfaceSight);GUI.color=tint;
                 }
                 foreach(var b in p.Buildings)
                 {
                     // Radar never adds a new source of intelligence about foreign colonies.
-                    if(p.OwnerId!=PlayerFactionId)continue;
-                    if(GameSimulation.BuildingOwner(p,b)!=PlayerFactionId && !simulation.IsCellVisible(p,PlayerFactionId,b.X,b.Y))continue;
+                    if(!BuildingInSight(p,b))continue;
                     Rect dot=new Rect(map.x+(b.X+(b.Y%2)*0.5f)/p.Width*map.width-3,map.y+(1-b.Y/(float)p.Height)*map.height-3,7,7);
                     Fill(dot,DiplomaticColor(GameSimulation.BuildingOwner(p,b)));
                 }

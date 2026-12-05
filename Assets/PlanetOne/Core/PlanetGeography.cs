@@ -1,0 +1,170 @@
+using System;
+
+namespace PlanetOne.Core
+{
+    // A unit direction identifies a place independent of the two hemisphere charts.
+    public readonly struct GlobeDirection
+    {
+        public readonly double X,Y,Z;
+        public GlobeDirection(double x,double y,double z){X=x;Y=y;Z=z;}
+        public double SquaredDistance(GlobeDirection other)
+        {
+            double x=X-other.X,y=Y-other.Y,z=Z-other.Z;
+            return x*x+y*y+z*z;
+        }
+    }
+
+    public sealed class PlanetGeography
+    {
+        private readonly PlanetKind kind;
+        private readonly double phase;
+        private readonly GlobeDirection landing;
+        private readonly double clearingRadius;
+        private readonly Island[] islands;
+
+        public PlanetGeography(PlanetState p,int seed)
+        {
+            kind=p.Kind;
+            phase=(unchecked((uint)seed*1664525u+(uint)p.Id*1013904223u)%65521)*.00031;
+            landing=Direction(p,8,6);
+            clearingRadius=Math.Min(1.7,49.0/p.Width);
+            if(kind==PlanetKind.Ocean)
+            {
+                islands=new[]{new Island(p,8,6,8.8,7.3),new Island(p,p.Width*.46,p.Height*.54,3.7,3.1),
+                    new Island(p,p.Width*.72,p.Height*.29,4.4,2.4),new Island(p,p.Width*.82,p.Height*.46,2.4,2.9),
+                    new Island(p,p.Width*.62,p.Height*.77,4.1,3),new Island(p,p.Width*.27,p.Height*.78,3.6,2.2),
+                    new Island(p,0,p.Height*.56,3,2.5)};
+            }
+        }
+
+        // The odd-row chart wraps in x. Its zigzag end edges meet their reflected partners at the equator.
+        public static GlobeDirection Direction(PlanetState p,double wx,double row)
+        {
+            PlanetGrid.FoldSurfaceSample(p,ref wx,ref row);
+            double t=(row+.5)/p.Height;
+            double top=((p.Height-1)&1)*.5-.5;
+            double origin=-.5+(top+.5)*Clamp01(t),b=2*t-1;
+            if(row<0 || row>p.Height-1)
+            {
+                int edge=row>0?p.Height-1:0;
+                double col=wx-(edge&1)*.5;
+                double halfRow=(2.0/3)*(1-Math.Abs(col-Math.Round(col)));
+                double cap=Clamp01(Math.Abs(row-edge)/halfRow);
+                double mid=(edge+.5)/p.Height;
+                origin=Lerp(Lerp(-.5,top,mid),row>0?top:-.5,cap);
+                b=Lerp(2*mid-1,row>0?1:-1,cap);
+            }
+            double wrap=(wx-origin)/p.Width,strip=4*(wrap-Math.Floor(wrap));
+            double side=strip<2?1:-1,a=strip<2?strip-1:3-strip;
+            double r,angle;
+            if(Math.Abs(a)>Math.Abs(b)){r=a;angle=Math.PI*.25*b/a;}
+            else if(b!=0){r=b;angle=Math.PI*.5-Math.PI*.25*a/b;}
+            else return new GlobeDirection(0,side,0);
+            double blend=Smooth((Math.Abs(r)-.38)/.52);
+            double u=Lerp(a*Math.Sqrt(1-b*b*.5),r*Math.Cos(angle),blend);
+            double v=Lerp(b*Math.Sqrt(1-a*a*.5),r*Math.Sin(angle),blend);
+            double radius=Math.Sqrt(u*u+v*v);
+            double arc=1.2*Math.Asin(radius/Math.Sqrt(2))+.8*Math.Atan(radius);
+            double lift=Math.Sin(arc)/radius;
+            return new GlobeDirection(-v*lift,side*Math.Cos(arc),u*lift);
+        }
+
+        private static double Clamp01(double v){return Math.Max(0,Math.Min(1,v));}
+        private static double Smooth(double v){v=Clamp01(v);return v*v*(3-2*v);}
+        private static double Lerp(double a,double b,double t){return a+(b-a)*t;}
+
+        // Smooth value noise sampled in the embedding space, so neither longitude nor a chart edge restarts it.
+        private static double Lattice(int x,int y,int z)
+        {
+            unchecked
+            {
+                uint h=(uint)x*0x85ebca6bu^(uint)y*0xc2b2ae35u^(uint)z*0x9e3779b9u;
+                h^=h>>16;h*=0x7feb352du;h^=h>>15;h*=0x846ca68bu;h^=h>>16;
+                return (h&0xffffffu)/16777215.0;
+            }
+        }
+
+        private double Noise(GlobeDirection n,double scale,double offset)
+        {
+            double x=n.X*scale+phase+offset,y=n.Y*scale-phase*.71,z=n.Z*scale+offset*.53;
+            int ix=(int)Math.Floor(x),iy=(int)Math.Floor(y),iz=(int)Math.Floor(z);
+            double u=Smooth(x-ix),v=Smooth(y-iy),w=Smooth(z-iz);
+            double Row(int yy,int zz)=>Lerp(Lattice(ix,yy,zz),Lattice(ix+1,yy,zz),u);
+            return Lerp(Lerp(Row(iy,iz),Row(iy+1,iz),v),Lerp(Row(iy,iz+1),Row(iy+1,iz+1),v),w);
+        }
+
+        private readonly struct Island
+        {
+            private readonly GlobeDirection center,east;
+            private readonly double along,across;
+            public Island(PlanetState p,double x,double y,double width,double height)
+            {
+                center=Direction(p,x,y);
+                var e=Direction(p,x+.1,y);
+                double dx=e.X-center.X,dy=e.Y-center.Y,dz=e.Z-center.Z;
+                double step=Math.Sqrt(dx*dx+dy*dy+dz*dz);
+                east=new GlobeDirection(dx/step,dy/step,dz/step);
+                along=1/Math.Pow(step*10*width,2);
+                across=1/(center.SquaredDistance(Direction(p,x,y+.1))*100*height*height);
+            }
+            public double Level(GlobeDirection n)
+            {
+                double eastward=(n.X-center.X)*east.X+(n.Y-center.Y)*east.Y+(n.Z-center.Z)*east.Z;
+                return 1-center.SquaredDistance(n)*across-eastward*eastward*(along-across);
+            }
+        }
+
+        private double Belt(GlobeDirection n)
+        {
+            return Math.Sin(6*n.X+3*n.Z+phase+1.1*Math.Sin(3*n.Y-2*n.Z))+.54*Math.Sin(8*n.Y-5*n.Z+phase);
+        }
+        private double Wilderness(GlobeDirection n)
+        {
+            return Smooth((Math.Sqrt(n.SquaredDistance(landing))-clearingRadius)/.28);
+        }
+
+        public double Elevation(GlobeDirection n)
+        {
+            if(kind==PlanetKind.GasGiant)return 3;
+            if(kind==PlanetKind.Ocean)
+            {
+                double shore=-4;
+                foreach(var island in islands)shore=Math.Max(shore,island.Level(n));
+                // Broad headlands and smaller inlets cut into the same shoreline on both charts.
+                double coastalShape=.85*(Noise(n,6,8)-.5)+.24*(Noise(n,14,19)-.5);
+                return Math.Max(-1.6,(shore+coastalShape)*1.65);
+            }
+            double broad=Noise(n,2.1,3),detail=Noise(n,9,13);
+            if(kind==PlanetKind.Desert)
+            {
+                double belt=Belt(n);
+                double dunes=.5+.5*Math.Sin(n.X*18+n.Y*8+3*broad);
+                double canyon=(1-Smooth((Math.Abs(belt)-.08)/.40))*Wilderness(n);
+                return .32+.72*broad+.28*dunes+.12*detail-1.55*canyon;
+            }
+            double height=kind==PlanetKind.Temperate?1.12:kind==PlanetKind.Ice?1.65:1.9;
+            double fold=Noise(n,2.7,23)-.50;
+            double ridge=1/(1+48*fold*fold);
+            double highlands=Smooth((broad-.25)/.57);
+            return .06+1.18*broad+height*ridge*(.16+.84*highlands)+.16*detail;
+        }
+
+        public double Woodland(GlobeDirection n)
+        {
+            return (.72*Noise(n,4.4,5)+.28*Noise(n,10,14))*Wilderness(n);
+        }
+
+        public int Terrain(GlobeDirection n)
+        {
+            if(kind==PlanetKind.Ocean)return Elevation(n)<=0?4:0;
+            if(kind==PlanetKind.GasGiant)return 0;
+            if(kind==PlanetKind.Temperate)return Woodland(n)>.59?1:0;
+            double wild=Wilderness(n);
+            if(wild<=0)return 0;
+            double belt=Belt(n);
+            bool blocked=kind==PlanetKind.Desert?Math.Abs(belt)<.095*wild:
+                belt*wild>(kind==PlanetKind.Ice?1.16:1.02);
+            return blocked?1:0;
+        }
+    }
+}

@@ -10,6 +10,7 @@ namespace PlanetOne.Runtime
         // Presentation plane clears the large planet models; simulation coordinates remain unchanged.
         private const float ShipDisplayHeight = 2.3f;
         private readonly Dictionary<long, Transform> shipViews = new Dictionary<long, Transform>();
+        private readonly HashSet<long> visibleShipIds=new HashSet<long>();
         private readonly List<long> selectedShips = new List<long>();
         private readonly Dictionary<int, List<long>> shipGroups = new Dictionary<int, List<long>>();
         private bool showingSpacePanel;
@@ -18,6 +19,8 @@ namespace PlanetOne.Runtime
         private string freightAmount = "20", supplyMinimum = "8", supplyTarget = "24", supplyReserve = "12";
         private int supplyPriority = 1;
         private Vector2? shipSelectionStart;
+        private Vector2 shipSelectionCurrent;
+        private long pressedShip;
         private int supplyTask, selectedTechnology;
         private bool portPickerOpen;
         private long supplyEditPort;
@@ -27,8 +30,9 @@ namespace PlanetOne.Runtime
         public int SupplyWorkspace { get { return supplyTask; } }
         public void SetSpaceWorkspace(int section,int task=0)
         {
+            if(section==0 && task==2){OpenPresentationSection(ShipbuildingSection);return;}
             ShowSpacePanel(section);
-            if(section==0)fleetTask=Mathf.Clamp(task,0,3);
+            if(section==0)fleetTask=Mathf.Clamp(task,0,4);
             if(section==2)supplyTask=Mathf.Clamp(task,0,1);
             if(section==3)invasionTask=Mathf.Clamp(task,0,2);
         }
@@ -42,35 +46,47 @@ namespace PlanetOne.Runtime
         }
         public bool SelectShip(long id, bool additive=false)
         {
-            if(!simulation.State.Ships.Exists(s=>s.Id==id && s.OwnerId==PlayerFactionId && !s.Destroyed && !s.Consumed)) return false;
+            var selected=simulation.State.Ships.Find(s=>s.Id==id && s.OwnerId==PlayerFactionId && !s.Destroyed && !s.Consumed);
+            if(selected==null)return false;
             CloseCommandMenu();selectedAsteroidId=0;
             if(!additive) selectedShips.Clear(); if(!selectedShips.Contains(id)) selectedShips.Add(id);
-            contextOpen=true;panelOpen=false;showingDiplomacy=false;showingSpacePanel=true;presentationSection=3;spacePanelTab=0;return true;
+            contextOpen=true;panelOpen=false;showingDiplomacy=false;showingSpacePanel=true;presentationSection=3;spacePanelTab=0;
+            if(!additive && selected.Kind==ShipKind.OrbitalYard)OpenShipbuilding(true,id);
+            if(!additive && selected.Kind==ShipKind.Salvager)OpenSalvagePanel();
+            return true;
         }
         public bool RequestSpaceOrder(CommandKind kind, long actor=0, long target=0, int planet=1, int value=0, int amount=0, int minimum=0, int reserve=0, int priority=1, bool flag=false, long destination=0)
         { return SubmitIntent(new SimCommand {Kind=kind, ActorId=actor, DestinationId=destination, TargetId=target, PlanetId=planet, IntValue=value, Amount=amount, Minimum=minimum, Reserve=reserve, X=priority, BoolValue=flag}); }
         private void UpdateShipViews()
         {
-            foreach(var view in shipViews.Values) view.gameObject.SetActive(false);
+            visibleShipIds.Clear();
             foreach(var ship in simulation.State.Ships)
             {
-                if(!simulation.IsShipVisible(PlayerFactionId,ship)) continue;
                 Transform view;
+                if(!simulation.IsShipVisible(PlayerFactionId,ship))continue;
+                visibleShipIds.Add(ship.Id);
                 if(!shipViews.TryGetValue(ship.Id,out view))
                 {
                     view=new GameObject("Schiff "+ship.Id).transform;view.SetParent(spaceRoot,false);BuildShipModel(view,ship.Kind);
+                    var exhaust=view.gameObject.AddComponent<ShipExhaust>();
+                    exhaust.Plume=ModelParticles(view,"Düsenstrahl",56);
                     Part(view,"Fraktionsmarkierung",new Vector3(0,0.11f,0.35f),new Vector3(0.25f,0.02f,0.08f),DiplomaticColor(ship.OwnerId));
                     shipViews[ship.Id]=view;
                 }
                 view.gameObject.SetActive(true); UpdateMotionPose(view,SpacePosition(ship.X,ship.Y,ShipDisplayHeight),0);
                 view.localScale=Vector3.one*.75f;
+                view.GetComponent<ShipExhaust>().Advance(view.position,openPlanetId==0?AnimationDelta:0);
             }
+            foreach(var entry in shipViews)
+                if(entry.Value.gameObject.activeSelf && !visibleShipIds.Contains(entry.Key))entry.Value.gameObject.SetActive(false);
             selectedShips.RemoveAll(id=>!simulation.State.Ships.Exists(s=>s.Id==id && !s.Destroyed && !s.Consumed));
         }
-        private void HandleSpaceEvents()
+        internal int SelectedShipCount => selectedShips.Count;
+        internal int RenderedShipNameCount {get;private set;}
+        internal void HandleSpaceEvents(Event e)
         {
             if(openPlanetId!=0) return;
-            var e=Event.current; var point=new Vector2(e.mousePosition.x,Screen.height-e.mousePosition.y);
+            var point=new Vector2(e.mousePosition.x,Screen.height-e.mousePosition.y);
             if(suppressShipSelectionUntilUp){if(e.type==EventType.MouseUp)suppressShipSelectionUntilUp=false;return;}
             if(spaceMoveTargetMode)return;
             if(e.type==EventType.KeyDown)
@@ -78,18 +94,68 @@ namespace PlanetOne.Runtime
                 for(int i=1;i<=3;i++) if(e.keyCode==KeyCode.Alpha1+i-1)
                 { if(e.control) shipGroups[i]=new List<long>(selectedShips); else if(shipGroups.ContainsKey(i)) { selectedShips.Clear(); foreach(long id in shipGroups[i]) SelectShip(id,true); } }
             }
-            if(e.type==EventType.MouseDown && e.button==0 && IsWorldPoint(point)) shipSelectionStart=point;
-            if(e.type!=EventType.MouseUp || e.button!=0 || !shipSelectionStart.HasValue) return;
-            var start=shipSelectionStart.Value; shipSelectionStart=null;
-            if(!IsWorldPoint(point))return;
-            bool drag=Vector2.Distance(start,point)>8; if(!e.shift) selectedShips.Clear(); if(!drag && PickAsteroid(point))return;
-            var box=Rect.MinMaxRect(Mathf.Min(start.x,point.x)-8,Mathf.Min(start.y,point.y)-8,Mathf.Max(start.x,point.x)+8,Mathf.Max(start.y,point.y)+8);
-            foreach(var ship in simulation.State.Ships)
+            if(e.button!=0 || viewFlightActive)return;
+            if(e.type==EventType.MouseDown && IsWorldPoint(point))
             {
-                if(ship.OwnerId!=PlayerFactionId || ship.Destroyed || ship.Consumed) continue;
-                Vector3 screen=sceneCamera.WorldToScreenPoint(SpacePosition(ship.X,ship.Y,ShipDisplayHeight));
-                if(drag?box.Contains(screen):Vector2.Distance(screen,point)<20) { SelectShip(ship.Id,true); if(!drag) break; }
+                shipSelectionStart=shipSelectionCurrent=point;
+                var hit=PickSpaceShip(point);pressedShip=hit.Owner==PlayerFactionId?hit.Id:0;
+                e.Use();
             }
+            else if(e.type==EventType.MouseDrag && shipSelectionStart.HasValue)
+            {shipSelectionCurrent=point;e.Use();}
+            else if(e.type==EventType.MouseUp && shipSelectionStart.HasValue)
+            {FinishShipSelection(point,e.shift);e.Use();}
+        }
+
+        private Rect ShipMarquee(Vector2 end)
+        {
+            var start=shipSelectionStart.Value;
+            return Rect.MinMaxRect(Mathf.Min(start.x,end.x),Mathf.Min(start.y,end.y),Mathf.Max(start.x,end.x),Mathf.Max(start.y,end.y));
+        }
+        private void DrawShipMarquee(float scale)
+        {
+            if(Vector2.Distance(shipSelectionStart.Value,shipSelectionCurrent)<6)return;
+            var box=ShipMarquee(shipSelectionCurrent);
+            var rect=new Rect(box.x/scale,(Screen.height-box.yMax)/scale,box.width/scale,box.height/scale);
+            Fill(rect,new Color(.15f,.8f,.9f,.15f));
+            Fill(new Rect(rect.x,rect.y,rect.width,1.5f),Cyan);
+            Fill(new Rect(rect.x,rect.yMax-1.5f,rect.width,1.5f),Cyan);
+            Fill(new Rect(rect.x,rect.y,1.5f,rect.height),Cyan);
+            Fill(new Rect(rect.xMax-1.5f,rect.y,1.5f,rect.height),Cyan);
+        }
+        private void FinishShipSelection(Vector2 point,bool additive)
+        {
+            var start=shipSelectionStart.Value;var box=ShipMarquee(point);shipSelectionStart=null;
+            if(Vector2.Distance(start,point)>=6)
+            {
+                if(!additive)selectedShips.Clear();
+                foreach(var s in simulation.State.Ships)
+                {
+                    if(s.OwnerId!=PlayerFactionId || !visibleShipIds.Contains(s.Id))continue;
+                    var bounds=UnitSelectionScreenRect(s.Id,true);
+                    if(bounds.width>0 && bounds.Overlaps(box))SelectShip(s.Id,true);
+                }
+                return;
+            }
+            if(!IsWorldPoint(point))return;
+            if(pressedShip!=0 && visibleShipIds.Contains(pressedShip) && SelectShip(pressedShip,additive))return;
+            var hit=PickSpaceShip(point);
+            if(hit.Id!=0 && hit.Owner==PlayerFactionId){SelectShip(hit.Id,additive);return;}
+            if(PickWreck(point) || PickCargoDock(point))return;
+            if(!additive)selectedShips.Clear();
+            if(PickAsteroid(point))return;
+            int chosen=0;float nearest=float.MaxValue;
+            foreach(var pair in planetViews)
+            {
+                if(!simulation.IsPlanetKnown(PlayerFactionId,pair.Key))continue;
+                var screen=sceneCamera.WorldToScreenPoint(pair.Value.position);
+                float distance=Vector2.Distance(screen,point);
+                if(screen.z>0 && distance<Mathf.Max(24,PlanetScreenRadius(pair.Key)+8) && distance<nearest){nearest=distance;chosen=pair.Key;}
+            }
+            if(chosen==0){SelectStarAtScreen(point);lastClickedPlanet=0;return;}
+            SelectPlanet(chosen);
+            if(lastClickedPlanet==chosen && Time.unscaledTime-lastPlanetClick<.35f)OpenSelectedPlanet();
+            lastClickedPlanet=chosen;lastPlanetClick=Time.unscaledTime;
         }
         public bool IsShipMovePending {get{return spaceMoveTargetMode;}}
         public void BeginShipMove()
@@ -125,33 +191,21 @@ namespace PlanetOne.Runtime
             if(accepted && spaceMoveTargetMode){spaceMoveTargetMode=false;suppressShipSelectionUntilUp=true;shipSelectionStart=null;}
             return accepted;
         }
-        private bool HandleSpacePointer()
-        {
-            if(spaceMoveTargetMode && Input.GetMouseButtonDown(0) && selectedShips.Count>0)
-                return RequestShipMoveAtScreen(Input.mousePosition);
-            if(Input.GetMouseButtonDown(0) && PickAsteroid(Input.mousePosition))return true;
-            if(Input.GetMouseButtonDown(0)) foreach(var ship in simulation.State.Ships)
-            {
-                if(ship.OwnerId!=PlayerFactionId || ship.Destroyed || ship.Consumed) continue;
-                var screen=sceneCamera.WorldToScreenPoint(SpacePosition(ship.X,ship.Y,ShipDisplayHeight));
-                if(Vector2.Distance(screen,Input.mousePosition)<20) return true;
-            }
-            return false;
-        }
         private void DrawShipLabels(float scale)
         {
-            var labelRects = new List<Rect>();
-            foreach(var ship in simulation.State.Ships)
+            RenderedShipNameCount=0;
+            if(showShipNames)foreach(var ship in simulation.State.Ships)
             {
                 if(!simulation.IsShipVisible(PlayerFactionId,ship)) continue;
-                var screen=sceneCamera.WorldToScreenPoint(SpacePosition(ship.X,ship.Y,ShipDisplayHeight));
+                if(!shipViews.TryGetValue(ship.Id,out var view) || !view.gameObject.activeInHierarchy)continue;
+                var screen=sceneCamera.WorldToScreenPoint(view.position);
                 if(!sceneCamera.pixelRect.Contains(screen)) continue;
+                RenderedShipNameCount++;
                 string name=Definitions.Ships[(int)ship.Kind].Name+" #"+ship.Id;
                 Vector2 size=smallStyle.CalcSize(new GUIContent(name));
                 var labelRect = new Rect(screen.x/scale-size.x*.5f-4,(Screen.height-screen.y)/scale-size.y-12,size.x+8,size.y+4);
-                while(labelRects.Exists(rect=>rect.Overlaps(labelRect))) labelRect.y-=labelRect.height+2;
-                labelRects.Add(labelRect);
-                Fill(labelRect,new Color(0.015f,0.035f,0.05f,0.88f));
+
+                Fill(labelRect,new Color(0.015f,0.035f,0.05f,0.37f));
                 GUI.Label(labelRect,name,smallStyle);
                 if(selectedShips.Contains(ship.Id) && (ship.Order==ShipOrder.Fly || ship.Order==ShipOrder.Guard))
                     GUI.Label(new Rect(screen.x/scale-50,(Screen.height-screen.y)/scale+8,260,UiRowHeight(30)),"→ "+simulation.FindPlanet(ship.TargetPlanetId).Name,smallStyle);
@@ -183,7 +237,7 @@ namespace PlanetOne.Runtime
         {return GUILayout.Button(label,selected?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(36)));}
         private void WorkspaceHeading(string title,string hint=null)
         {GUILayout.Space(10);GUILayout.Label(title,headingStyle);if(!string.IsNullOrEmpty(hint))GUILayout.Label(hint,smallStyle);GUILayout.Space(6);}
-        private BuildingState ChoosePort()
+        private BuildingState ChoosePort(bool forShipbuilding=false)
         {
             var ports=new List<BuildingState>();
             foreach(var p in simulation.State.Planets) if(p.OwnerId==PlayerFactionId) foreach(var b in p.Buildings)
@@ -191,23 +245,31 @@ namespace PlanetOne.Runtime
                 if(b.Kind==BuildingKind.Spaceport && b.Built && !b.Destroyed && !b.Deconstructing && GameSimulation.BuildingOwner(p,b)==PlayerFactionId)ports.Add(b);
             }
             BuildingState selected=ports.Find(b=>b.Id==chosenPort);
-            if(selected==null && ports.Count>0){selected=ports[0];chosenPort=selected.Id;}
-            WorkspaceHeading("RAUMHAFEN");
-            if(selected==null) GUILayout.Label(AtmosphereSurface?"Eine Raumhafen-Plattform für Importe bauen.":"Einen Raumhafen an das Straßennetz bauen.",mutedStyle);
+            if(selected==null && ports.Count>0){selected=ports.Find(b=>b.PlanetId==selectedPlanetId) ?? ports[0];chosenPort=selected.Id;}
+            if(!forShipbuilding)WorkspaceHeading("RAUMHAFEN");
+            if(selected==null) GUILayout.Label(AtmosphereSurface?"Eine Raumhafen-Plattform auf einer eigenen Gaswelt bauen.":"Auf einer eigenen Kolonie einen Raumhafen bauen.",mutedStyle);
             else
             {
                 if(WorkspaceButton(simulation.FindPlanet(selected.PlanetId).Name+" · Hafen #"+selected.Id+(ports.Count>1?"  ▾":""),true) && ports.Count>1)portPickerOpen=!portPickerOpen;
                 if(portPickerOpen && ports.Count>1)foreach(var port in ports)
                     if(WorkspaceButton(simulation.FindPlanet(port.PlanetId).Name+" · Hafen #"+port.Id,port.Id==chosenPort)){chosenPort=port.Id;selected=port;portPickerOpen=false;}
-                GUILayout.Label(selected.Status,smallStyle);GUILayout.Label("Verfügbar: "+GoodsText(selected.Inventory),smallStyle);
+                if(!forShipbuilding){GUILayout.Label(selected.Status,smallStyle);GUILayout.Label("Verfügbar: "+GoodsText(selected.Inventory),smallStyle);}
             }
             return selected;
         }
         private void DrawFleetPanel()
         {
-            int next=DrawWorkspaceTabs(fleetTask,new[]{"Schiffe","Aufträge","Schiffbau","Abbau"});
+            if (simulation.OtherSystem!=null)
+            {
+                if (WorkspaceButton("Sprungverbindung · "+simulation.SystemName+" ↔ "+simulation.OtherSystem.SystemName,jumpPanelOpen))
+                    jumpPanelOpen=!jumpPanelOpen;
+                if (jumpPanelOpen) { DrawJumpConnection(); return; }
+            }
+            int next=DrawWorkspaceTabs(fleetTask,new[]{"Schiffe","Aufträge","Schiffbau","Abbau","Bergung"});
+            if(next==2){OpenPresentationSection(ShipbuildingSection);return;}
             if(next!=fleetTask){fleetTask=next;sidebarScroll=Vector2.zero;}
             GUILayout.Space(12);
+            if(fleetTask==4){DrawSalvagePanel();return;}
             if(fleetTask==3){miningPanel=true;DrawMiningPanel();return;}
             if(fleetTask==0)
             {
@@ -221,7 +283,7 @@ namespace PlanetOne.Runtime
                 if(selectedShips.Contains(s.Id)) { GUILayout.Label(s.Status,bodyStyle); GUILayout.Label("An Bord: "+GoodsText(s.Cargo),smallStyle);GUILayout.Space(6); }
             }
             if(!any)GUILayout.Label("Noch keine Schiffe. Unter Schiffbau einen eigenen Raumhafen wählen.",mutedStyle);
-            if(!any && WorkspaceButton("Zum Schiffbau")){fleetTask=2;sidebarScroll=Vector2.zero;}
+            if(!any && WorkspaceButton("Zum Schiffbau"))OpenPresentationSection(ShipbuildingSection);
             if(selectedShips.Count>0 && WorkspaceButton("Befehle für die Auswahl …",true))OpenSelectionCommandMenu(Input.mousePosition);
             GUILayout.Space(12);GUILayout.Label("Ein Schiff auswählen. Rechtsklick fliegt zum Ziel oder greift einen Gegner an. Strg + Rechtsklick öffnet weitere Befehle.",smallStyle);return;
             }
@@ -245,31 +307,182 @@ namespace PlanetOne.Runtime
             if(selectedShips.Count>1 && WorkspaceButton("Erstes ausgewähltes Schiff eskortieren")) for(int i=1;i<selectedShips.Count;i++) RequestSpaceOrder(CommandKind.EscortShip,selectedShips[i],selectedShips[0]);
             return;
             }
-            GUILayout.Space(12); var port=ChoosePort(); if(port==null) return;
-            DrawPortProduction(port);
         }
-        private void DrawPortProduction(BuildingState port)
+        private bool jumpPanelOpen;
+        private int jumpResource=(int)ResourceKind.Metal;
+        private string jumpAmount="12";
+
+        internal void OpenJumpConnection()
         {
-            GUILayout.Label("SCHIFFBAU",headingStyle);
-            int columns=ProductionColumns,total=(int)ShipKind.OrbitalYard+1;
-            for(int i=0;i<total;i++)
+            CloseSessionMenu();
+            if (openPlanetId!=0) SetView(0);
+            if (openPlanetId==0 && selectedShips.Count==0) FocusPlanet(GameSimulation.JumpPortPlanet,false);
+            SetSpaceWorkspace(0); jumpPanelOpen=true;
+        }
+
+        internal void ViewLinkedSystem()
+        {
+            var next=simulation.OtherSystem;
+            if (next==null) return;
+            ReplaceSession(next,0);
+            chosenPort=0; selectedAsteroidId=0; spaceTarget=GameSimulation.JumpPortPlanet;
+            OpenJumpConnection();
+        }
+
+        private void DrawJumpConnection()
+        {
+            var destination=simulation.OtherSystem;
+            WorkspaceHeading(simulation.SystemName+" → "+destination.SystemName,
+                simulation.FindPlanet(GameSimulation.JumpPortPlanet).Name+" → "+destination.FindPlanet(GameSimulation.JumpPortPlanet).Name+
+                " · "+(GameSimulation.JumpTravelTicks*Definitions.TickSeconds).ToString("0")+" s Flugzeit");
+            if (WorkspaceButton(destination.SystemName+" ansehen")) { ViewLinkedSystem(); GUIUtility.ExitGUI(); }
+            DrawJumpFlights(simulation); DrawJumpFlights(destination);
+            WorkspaceHeading("Schiff am Sprunghafen");
+            foreach(var ship in simulation.State.Ships)
             {
-                if(i%columns==0)GUILayout.BeginHorizontal();
-                var def=Definitions.Ships[i];bool active=port.ShipBuildKind==i;
-                bool locked=!simulation.HasTechnology(PlayerFactionId,def.Required);
-                int[] missing=LocalShortfall(port,def.Cost,active && port.ShipBuildPaid);
-                float progress=active?Mathf.Clamp01((float)(port.ShipBuildProgress/def.Seconds)):0;
-                bool stopped=active && (!port.Operational || !port.Enabled || Array.Exists(missing,n=>n>0) || progress>=1);
-                string detail=locked?"Forschung: "+Definitions.Technologies[(int)def.Required].Name:active?port.Status:def.Crew+" Bewohner · "+def.Seconds+" s";
-                if(ProductionTile(ProductionRect(columns),def.Name,ShipPortrait((ShipKind)i),def.Cost,missing,detail,false,active?1:0,
-                    stopped?"Wartet":Mathf.FloorToInt(progress*100)+" %",progress,stopped,locked))
-                {
-                    if(port.ShipBuildKind<0)RequestSpaceOrder(CommandKind.BuildShip,target:port.Id,planet:port.PlanetId,value:i);
-                    else Notify("Schiffswerft belegt");
-                }
-                if((i+1)%columns==0)GUILayout.EndHorizontal();
+                if(ship.OwnerId!=PlayerFactionId || ship.Destroyed || ship.Consumed || ship.Kind==ShipKind.OrbitalYard) continue;
+                if(WorkspaceButton(Definitions.Ships[(int)ship.Kind].Name+" #"+ship.Id,selectedShips.Contains(ship.Id)))
+                { SelectShip(ship.Id); panelOpen=true; }
             }
-            if(total%columns!=0)GUILayout.EndHorizontal();
+            if(selectedShips.Count!=1) { GUILayout.Label("Ein Schiff für den Sprung auswählen.",smallStyle);return; }
+            long actor=selectedShips[0];
+            string error=simulation.JumpError(PlayerFactionId,actor,jumpResource,0);
+            if(error!=null)
+            {
+                GUILayout.Label(error,smallStyle);
+                var ship=simulation.State.Ships.Find(s=>s.Id==actor);
+                if(ship!=null && !simulation.AtPlanetDock(ship,GameSimulation.JumpPortPlanet) && WorkspaceButton("Sprunghafen anfliegen"))
+                    RequestSpaceOrder(CommandKind.FlyShip,actor,planet:GameSimulation.JumpPortPlanet);
+                return;
+            }
+            if(WorkspaceButton("Mit vorhandener Ladung springen"))
+                RequestSpaceOrder(CommandKind.JumpSystem,actor,value:jumpResource);
+            WorkspaceHeading("Zusätzliche Hafenfracht");
+            var names=new string[Definitions.ResourceCount];
+            for(int i=0;i<names.Length;i++) names[i]=Definitions.ResourceName((ResourceKind)i);
+            jumpResource=GUILayout.SelectionGrid(jumpResource,names,3,buttonStyle);
+            GUILayout.BeginHorizontal(); GUILayout.Label("Menge",smallStyle);
+            jumpAmount=GUILayout.TextField(jumpAmount,3,GUILayout.Width(72)); GUILayout.EndHorizontal();
+            int amount;
+            error=int.TryParse(jumpAmount,out amount) && amount>0 ? simulation.JumpError(PlayerFactionId,actor,jumpResource,amount) : "Positive Menge eingeben.";
+            if(error==null)
+            {
+                if(WorkspaceButton(amount+" "+names[jumpResource]+" verladen und springen",true))
+                    RequestSpaceOrder(CommandKind.JumpSystem,actor,value:jumpResource,amount:amount);
+            }
+            else GUILayout.Label(error,smallStyle);
+        }
+
+        private void DrawJumpFlights(GameSimulation origin)
+        {
+            foreach(var flight in origin.State.JumpFlights)
+            {
+                var ship=flight.Ship;
+                if(ship.OwnerId!=PlayerFactionId) continue;
+                double seconds=(GameSimulation.JumpTravelTicks-(origin.State.Tick-flight.Departed))*Definitions.TickSeconds;
+                string eta=seconds>0?Math.Ceiling(seconds)+" s":"wartet auf freien Zielorbit";
+                GUILayout.Label(Definitions.Ships[(int)ship.Kind].Name+" #"+ship.Id+" → "+origin.OtherSystem.SystemName+" · "+eta,bodyStyle);
+                GUILayout.Label("An Bord: "+GoodsText(ship.Cargo),smallStyle);
+            }
+        }
+
+        private const int ShipbuildingSection=7;
+        private bool orbitalCatalogue, yardPickerOpen;
+        private long chosenYard;
+        internal bool ShipbuildingVisible => panelOpen && presentationSection==ShipbuildingSection;
+
+        private void OpenShipbuilding(bool orbital,long siteId)
+        {
+            orbitalCatalogue=orbital;
+            if(orbital)chosenYard=siteId; else chosenPort=siteId;
+            yardPickerOpen=portPickerOpen=false;
+            OpenPresentationSection(ShipbuildingSection);
+        }
+
+        private void DrawShipbuilding()
+        {
+            int tab=DrawWorkspaceTabs(orbitalCatalogue?1:0,new[]{"Raumhafen","Orbitalwerft"});
+            if((tab==1)!=orbitalCatalogue)
+            {
+                orbitalCatalogue=tab==1; sidebarScroll=Vector2.zero; yardPickerOpen=portPickerOpen=false;
+            }
+            if(!orbitalCatalogue)
+            {
+                var port=ChoosePort(true);
+                if(port!=null)DrawPortProduction(port);
+                else
+                {
+                    var colony=simulation.FindPlanet(selectedPlanetId);
+                    if(colony==null || colony.OwnerId!=PlayerFactionId)colony=simulation.State.Planets.Find(p=>p.OwnerId==PlayerFactionId);
+                    if(colony!=null && WorkspaceButton("Baukatalog auf "+colony.Name+" öffnen"))
+                    { SetView(colony.Id); OpenPresentationSection(1); SelectBuildCategory(1); }
+                }
+                return;
+            }
+            var yards=simulation.State.Ships.FindAll(s=>s.OwnerId==PlayerFactionId && s.Kind==ShipKind.OrbitalYard && !s.Destroyed && !s.Consumed);
+            if(yards.Count==0)
+            {
+                GUILayout.Label("Baue zuerst eine Orbitalwerft an einem eigenen Raumhafen.",bodyStyle);
+                if(WorkspaceButton("Zum Raumhafen"))orbitalCatalogue=false;
+                return;
+            }
+            var yard=yards.Find(s=>s.Id==chosenYard) ?? yards.Find(s=>s.TargetPlanetId==selectedPlanetId) ?? yards[0];
+            chosenYard=yard.Id;
+            if(WorkspaceButton(YardLabel(yard)+(yards.Count>1?"  ▾":""),true) && yards.Count>1)yardPickerOpen=!yardPickerOpen;
+            if(yardPickerOpen && yards.Count>1)foreach(var site in yards)
+                if(WorkspaceButton(YardLabel(site),site==yard)){chosenYard=site.Id;yard=site;yardPickerOpen=false;}
+            DrawShipTiles(null,yard);
+        }
+
+        private string YardLabel(ShipState yard)
+        {return simulation.FindPlanet(yard.TargetPlanetId).Name+" · Werft #"+yard.Id;}
+
+        private void DrawPortProduction(BuildingState port) { DrawShipTiles(port,null); }
+
+        private void DrawShipTiles(BuildingState port,ShipState yard)
+        {
+            bool orbital=yard!=null;
+            var world=simulation.FindPlanet(orbital?yard.TargetPlanetId:port.PlanetId);
+            if(orbital)port=world.Buildings.Find(b=>b.Kind==BuildingKind.Spaceport && b.Built && b.Enabled && b.Operational &&
+                !b.Destroyed && !b.Deconstructing && GameSimulation.BuildingOwner(world,b)==PlayerFactionId);
+            int current=orbital?yard.ProductionKind:port.ShipBuildKind;
+            bool paid=orbital?yard.ProductionPaid:port.ShipBuildPaid;
+            var queue=orbital?yard.ShipQueue:port.ShipQueue;
+            int orders=(current<0?0:1)+(queue==null?0:queue.Count);
+            GUILayout.Label((orbital?"Werftschiffe":"Zivile Schiffe")+" · "+orders+" / "+GameSimulation.ShipBuildLimit+" Aufträge",headingStyle);
+            GUILayout.Label("Linksklick bestellt · Rechtsklick entfernt einen Auftrag",smallStyle);
+            bool connected=port!=null && port.Enabled && port.Operational;
+            if(orbital && yard.Rocket!=null && port!=null)DrawPadManifest(port);
+            if(orbital && !connected)GUILayout.Label("Ein betriebsfähiger eigener Raumhafen im selben Orbit fehlt.",bodyStyle);
+            int[] supply=port==null?null:ProductionSupply(world,port);
+            int first=orbital?(int)ShipKind.Scout:0, end=orbital?Definitions.Ships.Length:(int)ShipKind.OrbitalYard+1;
+            int columns=ProductionColumns;
+            for(int i=first;i<end;i++)
+            {
+                if((i-first)%columns==0)GUILayout.BeginHorizontal();
+                var def=Definitions.Ships[i];
+                bool active=current==i,locked=!simulation.HasTechnology(PlayerFactionId,def.Required);
+                int[] missing=new int[Definitions.ResourceCount];
+                if(!active || !paid)for(int r=0;r<missing.Length;r++)
+                    missing[r]=Math.Max(0,def.Cost[r]-(supply==null?0:supply[r])-(orbital?yard.Cargo[r]:0)-(orbital && yard.Rocket!=null && yard.Rocket.Mission==RocketMission.Yard?yard.Rocket.Manifest[r]:0));
+                float progress=active?Mathf.Clamp01((float)((orbital?yard.ProductionProgress:port.ShipBuildProgress)/def.Seconds)):0;
+                bool crewMissing=(!active || !paid) && world.Population-def.Crew<4;
+                bool stopped=active && (!connected || crewMissing || Array.Exists(missing,n=>n>0) || progress>=1);
+                int count=(active?1:0)+(queue==null?0:queue.FindAll(k=>(int)k==i).Count);
+                string status=!active?"Eingereiht":stopped?"Wartet":!paid?"Anlieferung":Mathf.FloorToInt(progress*100)+" %";
+                string detail=locked?"Forschung: "+Definitions.Technologies[(int)def.Required].Name:
+                    def.Crew+" Besatzung · "+def.Seconds+" s"+(crewMissing?" · Zu wenig Besatzung":"");
+                if(active)detail+="\n"+(orbital?yard.Status:port.Status);
+                Rect tile=ProductionRect(columns);
+                bool remove=productionPointerInContent && tile.Contains(Event.current.mousePosition) &&
+                    Event.current.type==EventType.MouseDown && Event.current.button==1;
+                if(remove)Event.current.Use();
+                bool add=ProductionTile(tile,def.Name,ShipPortrait((ShipKind)i),def.Cost,missing,detail,active,count,status,progress,stopped,locked);
+                if(add || remove && count>0)
+                    RequestSpaceOrder(remove?CommandKind.CancelShipBuild:orbital?CommandKind.BuildWarship:CommandKind.BuildShip,
+                        actor:orbital?yard.Id:0,target:orbital?0:port.Id,planet:world.Id,value:i);
+                if((i-first+1)%columns==0 || i==end-1)GUILayout.EndHorizontal();
+            }
         }
         private void DrawResearchPanel()
         {
@@ -307,8 +520,9 @@ namespace PlanetOne.Runtime
             int next=DrawWorkspaceTabs(supplyTask,new[]{"Hafenregeln","Transport"});
             if(next!=supplyTask){supplyTask=next;sidebarScroll=Vector2.zero;supplyFormError=null;}
             var port=ChoosePort(); if(port==null) return;
+            DrawPadManifest(port);
             WorkspaceHeading("WARE");
-            freightResource=DrawWorkspaceTabs(freightResource,new[]{"Nahrung","Erz","Metall","Bauteile","Kristalle","Elektronik"});
+            freightResource=DrawWorkspaceTabs(freightResource,new[]{"Nahrung","Erz","Metall","Bauteile","Kristalle","Elektronik","Wasserstoff"});
             int r=freightResource;
             if(supplyEditPort!=port.Id || supplyEditResource!=r)
             {

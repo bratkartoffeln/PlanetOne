@@ -34,7 +34,7 @@ namespace PlanetOne.Runtime
             DrawInvasionNotice();
             foreach(var s in simulation.State.Ships)
                 if(s.OwnerId==PlayerFactionId && !s.Destroyed && !s.Consumed && WorkspaceButton(Definitions.Ships[(int)s.Kind].Name+" #"+s.Id,selectedShips.Contains(s.Id)))
-                { SelectShip(s.Id);spacePanelTab=3;panelOpen=true; }
+                { SelectShip(s.Id);if(s.Kind!=ShipKind.OrbitalYard)ShowSpacePanel(3); }
             ShipState chosen=selectedShips.Count==0?null:simulation.State.Ships.Find(s=>s.Id==selectedShips[0] && s.OwnerId==PlayerFactionId && !s.Destroyed && !s.Consumed);
             if(chosen==null) {GUILayout.Label("Wähle ein eigenes Schiff, um passende Manöver, Kampf- oder Landungsaufträge zu öffnen.",smallStyle);return;}
             GUILayout.Label("Hülle "+chosen.Health.ToString("0")+" · Munition "+chosen.Ammunition+"\n"+chosen.Status,bodyStyle);
@@ -64,8 +64,7 @@ namespace PlanetOne.Runtime
                 if(!yardFound)GUILayout.Label("Keine sichtbare Werft mit Reparaturzugang.",smallStyle);
                 if(chosen.Kind==ShipKind.OrbitalYard)
                 {
-                    WorkspaceHeading("KRIEGSSCHIFFBAU","Werftbestand: "+GoodsText(chosen.Cargo));
-                    for(int k=(int)ShipKind.Scout;k<Definitions.Ships.Length;k++)if(WorkspaceButton(Definitions.Ships[k].Name+" bauen"))RequestInvasionOrder(CommandKind.BuildWarship,chosen.Id,value:k);
+                    if(WorkspaceButton("Schiffbau öffnen"))OpenShipbuilding(true,chosen.Id);
                 }
                 if(chosen.Kind==ShipKind.TorpedoShip)
                 {int x,y;bool valid=DrawLandingCoordinates(out x,out y);GUI.enabled=enabled && targetKnown && valid;if(WorkspaceButton("Orbitalfeuer vorbereiten"))RequestInvasionOrder(CommandKind.OrbitalBombard,chosen.Id,planet:spaceTarget,x:x,y:y);GUI.enabled=enabled;}

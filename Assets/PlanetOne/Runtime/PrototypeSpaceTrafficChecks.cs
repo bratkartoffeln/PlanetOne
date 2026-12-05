@@ -14,6 +14,49 @@ namespace PlanetOne.Runtime
             controller.StartInvasionFixture();controller.SetSimulationPaused(true);controller.SetView(0);controller.CloseContextPanel();
             var actual=controller.Simulation;
             foreach(var old in actual.State.Ships)actual.DestroyShip(old.Id);
+            var runner=TrafficVisualShip(actual,ShipKind.Scout,29,30,40,30);
+            yield return null;yield return null;
+            var movingScout=controller.ShipView(runner.Id);
+            var companion=TrafficVisualShip(actual,ShipKind.Freighter,31,30,31,30);
+            companion.Order=ShipOrder.Hold;
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(30,30,2.3f));Camera.main.orthographicSize=6;
+            yield return null;yield return null;
+            var aBox=controller.UnitSelectionScreenRect(runner.Id,true);var bBox=controller.UnitSelectionScreenRect(companion.Id,true);
+            var low=Vector2.Min(aBox.min,bBox.min)-Vector2.one*5;var high=Vector2.Max(aBox.max,bBox.max)+Vector2.one*5;
+            ShipPointerEvent(EventType.MouseDown,high);ShipPointerEvent(EventType.MouseDrag,low);
+            yield return Capture("space-selection-rectangle.png");
+            ShipPointerEvent(EventType.MouseUp,low);
+            Require(controller.SelectedShipCount==2,"Dragging backwards encloses both visible ship models");
+            controller.CloseContextPanel();
+            Camera.main.orthographicSize=6;
+            aBox=controller.UnitSelectionScreenRect(runner.Id,true);
+            ShipPointerEvent(EventType.MouseDown,aBox.center);
+            // The pressed ship has moved by the time the button is released.
+            runner.Y+=.8;yield return null;yield return null;
+            ShipPointerEvent(EventType.MouseUp,aBox.center);
+            Require(controller.SelectedShipCount==1,"Click selects one rendered ship from the previous group");
+            Require(controller.RenderedShipNameCount==0,"Ship labels start hidden");
+            controller.HandleShortcut(KeyCode.F3);yield return null;yield return null;
+            Require(controller.RenderedShipNameCount>=2,"F3 reveals the visible ship names");
+            controller.HandleShortcut(KeyCode.F3);yield return null;yield return null;
+            Require(controller.RenderedShipNameCount==0,"Second F3 hides ship names");
+            actual.DestroyShip(companion.Id);controller.CloseContextPanel();
+            Require(controller.RequestSpaceOrder(CommandKind.MoveShipPosition,runner.Id),
+                "Selected ship accepts a flight towards the star");
+            controller.SetSpaceFocus(Vector3.zero);Camera.main.orthographicSize=60;
+            yield return Capture("space-flight-preview.png");
+            Require(controller.VisibleOrderArrowCount==1,"Selected ship shows its predicted approach");
+            // Resume the original trip for the existing engine and traffic checks.
+            controller.RequestSpaceOrder(CommandKind.FlyShip,runner.Id,planet:1);
+            var plume=movingScout.GetComponent<ShipExhaust>().Plume;
+            controller.SetSimulationPaused(false);
+            float deadline=Time.realtimeSinceStartup+2;
+            while(plume.particleCount<4 && Time.realtimeSinceStartup<deadline)yield return null;
+            Require(plume.particleCount>=4,"Moving scout emits paired engine particles");
+            controller.SetSimulationPaused(true);
+            controller.SetSpaceFocus(movingScout.position);Camera.main.orthographicSize=1.25f;
+            controller.CaptureWorld(Path.Combine(outputDirectory,"space-engine-plume.png"));
+            actual.DestroyShip(runner.Id);
             var ships=new Dictionary<ShipKind,ShipState>();
             foreach(ShipKind kind in Enum.GetValues(typeof(ShipKind)))ships[kind]=InvasionFixture.AddShip(actual,1,1,kind);
             yield return null;yield return null;
@@ -71,6 +114,11 @@ namespace PlanetOne.Runtime
             motionA.MoveTick(skipped,0,Vector3.up,simulation.State.Tick+3,.2f);
             Require(Vector3.Distance(first.transform.position,skipped)<.0001f,"Skipped movement ticks use the safe authoritative sample instead of cutting across unobserved segments");
             Destroy(first);Destroy(second);yield return null;
+        }
+
+        private void ShipPointerEvent(EventType type,Vector2 point)
+        {
+            controller.HandleSpaceEvents(new Event{type=type,button=0,mousePosition=new Vector2(point.x,Screen.height-point.y)});
         }
 
         private static ShipState TrafficVisualShip(GameSimulation simulation,ShipKind kind,double x,double y,int goalX,int goalY)

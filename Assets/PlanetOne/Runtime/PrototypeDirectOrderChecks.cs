@@ -63,7 +63,8 @@ namespace PlanetOne.Runtime
             Vector2 dragStart=controller.WorldViewport.center,dragEnd=dragStart+new Vector2(74,27);pending=ground.State.PendingCommands.Count;
             Vector3 beforePan=controller.SurfaceFocus;
             Require(controller.BeginSurfacePan(dragStart),"Ground camera drag starts in the world");controller.ContinueSpacePan(dragEnd);
-            Require(!controller.EndSpacePan(dragEnd)&&!controller.IsCommandMenuOpen&&ground.State.PendingCommands.Count==pending&&Vector3.Distance(beforePan,controller.SurfaceFocus)>.01f,"Ground dragging pans without an accidental move or attack");
+            bool dragCommand=controller.EndSpacePan(dragEnd);SettleGlobeGrab();
+            Require(!dragCommand&&!controller.IsCommandMenuOpen&&ground.State.PendingCommands.Count==pending&&Vector3.Distance(beforePan,controller.SurfaceFocus)>.01f,"Ground dragging pans without an accidental move or attack");
             controller.SetSurfaceFocus(controller.UnitView(enemy.Id).position);yield return null;
             var relation=ground.State.Relations.Find(r=>(r.FirstId==1&&r.SecondId==2)||(r.FirstId==2&&r.SecondId==1));relation.Relation=RelationKind.Peace;
             attackPoint=controller.UnitSelectionScreenRect(enemy.Id,false).center;pending=ground.State.PendingCommands.Count;
@@ -140,15 +141,26 @@ namespace PlanetOne.Runtime
             int count=0;bool encloses=true;
             foreach(var part in model.GetComponentsInChildren<Renderer>())
             {
-                if(part is LineRenderer||!part.enabled||!part.gameObject.activeInHierarchy)continue;count++;
+                if(part is LineRenderer||part is ParticleSystemRenderer||!part.enabled||!part.gameObject.activeInHierarchy)continue;count++;
                 Bounds bounds=part.bounds;
                 for(int corner=0;corner<8;corner++)
                 {
                     var world=bounds.center+Vector3.Scale(bounds.extents,new Vector3((corner&1)==0?-1:1,(corner&2)==0?-1:1,(corner&4)==0?-1:1));
-                    encloses&=frame.Contains(Camera.main.WorldToScreenPoint(world));
+                    encloses&=frame.Contains(controller.ModelScreen(model,world));
                 }
             }
             Require(count>1&&encloses,"Selection frame encloses every visible part of the actual multipart model");
+            if(space)
+            {
+                var exhaust=model.GetComponentInChildren<ParticleSystemRenderer>();
+                var original=exhaust.localBounds;
+                try
+                {
+                    exhaust.localBounds=new Bounds(Vector3.back*8,Vector3.one*10);
+                    Require(controller.UnitSelectionScreenRect(id,true)==frame,"Engine plume extent cannot move or enlarge the ship selection target");
+                }
+                finally{exhaust.localBounds=original;exhaust.ResetLocalBounds();}
+            }
         }
         private void CheckAttackPointerPixels(string file,Vector2 center)
         {

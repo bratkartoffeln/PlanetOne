@@ -19,7 +19,7 @@ namespace PlanetOne.Core
                 Require((b.OwnerId==-1 || b.OwnerId==0 || factions.Contains(b.OwnerId)) && (b.CapturingFaction==0 || factions.Contains(b.CapturingFaction)) && Finite(b.CaptureProgress) && b.CaptureProgress>=0 && b.CaptureProgress<=Definitions.CaptureSeconds,"Ungültige Besetzung.");
                 Require(b.RestoreWorkerId>=0 && Finite(b.RestoreProgress) && b.RestoreProgress>=0 && b.RestoreProgress<Definitions.BeachheadSeconds && (b.RestoreWorkerId==0?b.RestoreProgress==0:b.Destroyed && b.Kind==BuildingKind.Headquarters && p.Units.Exists(u=>u.Id==b.RestoreWorkerId && u.Kind==UnitKind.Engineer)),"Ungültige Verwaltungsreparatur.");
             }
-            foreach(var s in state.Ships)
+            foreach(var s in state.ShipsIncludingTransit())
             {
                 var d=Definitions.SpaceWeapons[(int)s.Kind];
                 Require(Finite(s.Health) && s.Health>=0 && s.Health<=d.Health && s.Destroyed==(s.Health==0) && s.Ammunition>=0 && s.Ammunition<=d.Ammo && Finite(s.Cooldown) && s.Cooldown>=0 && Finite(s.ActionProgress) && s.ActionProgress>=0,"Ungültiger Schiffskampfzustand.");
@@ -27,6 +27,7 @@ namespace PlanetOne.Core
                 if(s.TransportPhase!=TransportPhase.Space)
                 { var p=state.Planets.Find(v=>v.Id==s.TargetPlanetId); Require(p!=null && s.LandingX>=0 && s.LandingY>=0 && s.LandingX<p.Width && s.LandingY<p.Height && s.ActionProgress<=Definitions.TransitionSeconds+0.001,"Ungültige Landung."); }
                 Require(s.ProductionKind==-1 || s.Kind==ShipKind.OrbitalYard && s.ProductionKind>=(int)ShipKind.Scout && s.ProductionKind<Definitions.Ships.Length,"Ungültiger Werftauftrag.");
+                ValidateShipQueue(s.ShipQueue,s.ProductionKind,(int)ShipKind.Scout,Definitions.Ships.Length-1);
                 Require(Finite(s.ProductionProgress) && s.ProductionProgress>=0 && (s.ProductionKind>=0?s.ProductionProgress<=Definitions.Ships[s.ProductionKind].Seconds && (s.ProductionProgress==0 || s.ProductionPaid):s.ProductionProgress==0 && !s.ProductionPaid),"Ungültiger Werftfortschritt.");
                 foreach(var u in s.Troops) Require(u.OwnerId==s.OwnerId && (!s.Destroyed || u.Destroyed),"Ungültiger Truppeneigentümer oder Transportverlust.");
                 // Reuse all existing troop invariants and the global identity set for actual embarked objects.
