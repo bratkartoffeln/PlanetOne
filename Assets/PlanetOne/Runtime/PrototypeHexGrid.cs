@@ -34,27 +34,46 @@ namespace PlanetOne.Runtime
         public void CaptureWorld(string path)
         {
             var target = RenderTexture.GetTemporary(1440, 900, 24);
-            var previous = RenderTexture.active; var oldTarget = sceneCamera.targetTexture;
-            var oldRect = sceneCamera.rect; var oldAspect = sceneCamera.aspect;
-            var backdropTarget=spaceBackdropCamera==null?null:spaceBackdropCamera.targetTexture;
-            var backdropRect=spaceBackdropCamera==null?new Rect():spaceBackdropCamera.rect;
-            float backdropAspect=spaceBackdropCamera==null?1:spaceBackdropCamera.aspect;
-            var pixels = new Texture2D(1440, 900, TextureFormat.RGB24, false);
+            var previous=RenderTexture.active;
+            var pixels=new Texture2D(target.width,target.height,TextureFormat.RGB24,false);
             try
             {
-                sceneCamera.targetTexture = target; sceneCamera.rect = new Rect(0, 0, 1, 1); sceneCamera.aspect = 1440f / 900;
-                if(openPlanetId==0 && spaceBackdropCamera!=null)
-                {spaceBackdropCamera.targetTexture=target;spaceBackdropCamera.rect=new Rect(0,0,1,1);spaceBackdropCamera.aspect=1440f/900;spaceBackdropCamera.Render();}
-                sceneCamera.Render(); RenderTexture.active = target;
-                pixels.ReadPixels(new Rect(0, 0, 1440, 900), 0, 0); pixels.Apply();
-                System.IO.File.WriteAllBytes(path, pixels.EncodeToPNG());
+                RenderWorldTo(target);
+                RenderTexture.active=target;
+                pixels.ReadPixels(new Rect(0,0,target.width,target.height),0,0);pixels.Apply();
+                System.IO.File.WriteAllBytes(path,pixels.EncodeToPNG());
             }
             finally
             {
-                sceneCamera.targetTexture = oldTarget; sceneCamera.rect = oldRect; sceneCamera.aspect = oldAspect;
-                if(spaceBackdropCamera!=null){spaceBackdropCamera.targetTexture=backdropTarget;spaceBackdropCamera.rect=backdropRect;spaceBackdropCamera.aspect=backdropAspect;}
-                RenderTexture.active = previous; RenderTexture.ReleaseTemporary(target); Destroy(pixels);
+                RenderTexture.active=previous;RenderTexture.ReleaseTemporary(target);Destroy(pixels);
             }
+        }
+
+        private void RenderWorldTo(RenderTexture target)
+        {
+            var previous=RenderTexture.active;
+            void Render(Camera camera)
+            {
+                var oldTarget=camera.targetTexture;var oldRect=camera.rect;float oldAspect=camera.aspect;
+                try
+                {
+                    camera.targetTexture=target;camera.rect=new Rect(0,0,1,1);
+                    camera.aspect=target.width/(float)target.height;
+                    camera.Render();
+                }
+                finally
+                {
+                    camera.targetTexture=oldTarget;camera.rect=oldRect;
+                    camera.ResetAspect();
+                    if(!Mathf.Approximately(camera.aspect,oldAspect))camera.aspect=oldAspect;
+                }
+            }
+            try
+            {
+                if(openPlanetId==0 && spaceBackdropCamera!=null)Render(spaceBackdropCamera);
+                Render(sceneCamera);
+            }
+            finally{RenderTexture.active=previous;}
         }
 
         private Vector3 SurfacePosition(double x, float height, double y)
