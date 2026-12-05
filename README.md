@@ -1,5 +1,7 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**Sonnensystem in 1.0.45.** Gestrichelte Ellipsen zeigen dir im Weltraum und auf der Systemkarte, wo sich die Suche nach weiteren Planeten lohnt. Sobald deine Sensoren einen Planeten entdecken, erscheint er auf seiner Bahn und lässt sich auswählen. [M15 und Windows-Abnahme](docs/M15_NACHWEIS.md)
+
 **Planetengeografie in 1.0.38.** Höhenzüge, Waldgebiete, Schluchten und Inselküsten setzen sich über die Übergänge der Wabenkarte fort. Die Beleuchtung folgt der gemeinsamen Geländeform bis auf die gegenüberliegende Halbkugel. [Vorher und nachher auf Aster](docs/GELAENDEUEBERGANG_1_0_38.jpg)
 
 **Planetenoberfläche in 1.0.37.** Halte die rechte Maustaste über einer Geländestelle und ziehe sie an die gewünschte Bildschirmposition. Das funktioniert in der Kolonie und beim Blick auf den ganzen Planeten, auch über die Pole hinweg. Das Mausrad regelt den Abstand. Gebäude, Fahrzeuge und ihre Bauvorschauen richten sich nach dem Untergrund und behalten auch an Kartenübergängen ihre Proportionen. Je nach Welt triffst du auf Wälder, Eisblöcke, Sandsteinschluchten, felsige Höhen oder bewachsene Inseln mit Flachwasser. Auf Gasriesen schweben die Stationen über Wolkenbändern. [Bilder der sechs Landschaften](docs/PLANETENLANDSCHAFTEN_1_0_37.jpg) · [Spielregeln](docs/GAME_DESIGN.md#4-kolonie-und-oberfläche)

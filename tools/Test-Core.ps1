@@ -21,6 +21,7 @@ if (-not $CompilerPath -or -not (Test-Path -LiteralPath $CompilerPath)) {
 
 $coreFiles = @(Get-ChildItem -LiteralPath (Join-Path $projectRoot 'Assets\PlanetOne\Core') -Filter *.cs -File -Recurse)
 $platformFiles = @(Get-ChildItem -LiteralPath (Join-Path $projectRoot 'Assets\PlanetOne\Platform') -Filter *.cs -File -Recurse)
+$referenceFiles = @(Get-ChildItem -LiteralPath (Join-Path $projectRoot 'Assets\PlanetOne\Runtime\Verification') -Filter *.cs -File)
 $testFiles = @(Get-ChildItem -LiteralPath (Join-Path $projectRoot 'Tests\Core') -Filter *.cs -File -Recurse)
 if ($coreFiles.Count -eq 0 -or $testFiles.Count -eq 0) { throw 'Simulationsquellen oder Kernpruefungen fehlen.' }
 $testExecutable = Join-Path $outputDirectory 'PlanetOne.Core.Tests.exe'
@@ -28,7 +29,7 @@ $compilerArguments = @(
     '/nologo', '/langversion:7.3', '/target:exe', '/platform:anycpu', '/optimize+', '/warn:4', '/warnaserror+',
     '/reference:System.Runtime.Serialization.dll', '/reference:System.Xml.dll',
     ('/out:' + $testExecutable)
-) + @($coreFiles.FullName) + @($platformFiles.FullName) + @($testFiles.FullName)
+) + @($coreFiles.FullName) + @($platformFiles.FullName) + @($referenceFiles.FullName) + @($testFiles.FullName)
 
 Write-Output ('Compiler: ' + $CompilerPath)
 & $CompilerPath @compilerArguments

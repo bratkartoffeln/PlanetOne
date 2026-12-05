@@ -42,7 +42,9 @@ namespace PlanetOne.Runtime
             catch (Exception exception) { setupFailure = exception; }
             if (setupFailure != null) { Complete(false, setupFailure); yield break; }
 
-            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-flightOnly")>=0?RunFlightVisibilityChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-campaignOnly")>=0?RunCampaignChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-cargoRocketOnly")>=0?RunCargoRocketChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
+            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-performanceOnly")>=0 ? RunPerformanceChecks() :
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-balanceOnly")>=0 ? RunBalanceChecks() :
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-flightOnly")>=0?RunFlightVisibilityChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-campaignOnly")>=0?RunCampaignChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-cargoRocketOnly")>=0?RunCargoRocketChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
             while (true)
             {
                 bool hasNext = false;
@@ -975,10 +977,20 @@ namespace PlanetOne.Runtime
             controller.SetView(1);var shortcutWorld=controller.Simulation;
             Require(controller.HandleShortcut(KeyCode.Tab),"Tab starts the return flight");while(controller.IsViewTransitioning)yield return null;
             Require(controller.OpenPlanetId==0&&ReferenceEquals(shortcutWorld,controller.Simulation),"Return flight preserves the simulation");
+            var performance=RunPerformanceChecks();
+            while(performance.MoveNext())yield return performance.Current;
+            var commandChecks=RunCommandChecks();while(commandChecks.MoveNext())yield return commandChecks.Current;
+            var sessionChecks=RunSessionChecks();while(sessionChecks.MoveNext())yield return sessionChecks.Current;
+            var polishChecks=RunPolishChecks();while(polishChecks.MoveNext())yield return polishChecks.Current;
+        }
+
+        private IEnumerator RunPerformanceChecks()
+        {
             string referenceFile=null;var arguments=Environment.GetCommandLineArgs();
             for(int i=0;i<arguments.Length-1;i++)if(arguments[i]=="-referenceSave")referenceFile=arguments[i+1];
             if(referenceFile!=null)
             {
+                controller.SetMenuVisible(false);
                 var startup=GameSimulation.CreateReferenceScenario(8026);startup.Metrics=new SimulationMetrics();startup.Step(5000);
                 File.WriteAllText(Path.Combine(outputDirectory,"startup-performance.csv"),startup.Metrics.Csv());
                 Require(SimulationMetrics.Percentile(startup.Metrics.TickMilliseconds,.95)<20,"Reference startup simulation p95 stays within 20 ms during the first 5000 ticks");
@@ -1007,9 +1019,6 @@ namespace PlanetOne.Runtime
                 Require(measured.State.Winners.Contains(1)&&controller.ScenarioOutcomeText.Contains("Koloniekonsortium"),"Completed reference outcome names the player in the persistent result display");
                 if(measured.State.Winners.Contains(3))Require(controller.ScenarioOutcomeText.Contains("Helios-Verbund"),"Shared victory names the actual coalition partner in the result display");
             }
-            var commandChecks=RunCommandChecks();while(commandChecks.MoveNext())yield return commandChecks.Current;
-            var sessionChecks=RunSessionChecks();while(sessionChecks.MoveNext())yield return sessionChecks.Current;
-            var polishChecks=RunPolishChecks();while(polishChecks.MoveNext())yield return polishChecks.Current;
         }
 
         private void QueueBuild(int planetId, BuildingKind kind, int x, int y)

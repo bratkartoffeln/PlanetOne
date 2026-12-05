@@ -13,7 +13,7 @@ internal static class ReferenceTests
         run("M8 F05 real partner delivery and shared coalition victory",CooperativeVictory);
     }
     private static bool prepared;
-    private static readonly string Output=Path.Combine(Environment.CurrentDirectory,"TestResults","Reference");
+    internal static string Output {get;private set;}=Path.Combine(Environment.CurrentDirectory,"TestResults","Reference");
     internal static void Check(bool value,string message){if(!value)throw new Exception(message);}
     private static void Start()
     {
@@ -115,7 +115,11 @@ internal static class ReferenceTests
     }
     private static void Economy()
     {
-        Directory.CreateDirectory(Output);prepared=false;var s=GameSimulation.CreateReferenceScenario();
+        PlaySolo(GameSimulation.CreateReferenceScenario(),Output);
+    }
+    internal static void PlaySolo(GameSimulation s,string directory)
+    {
+        Output=directory;Directory.CreateDirectory(Output);prepared=false;
         // Shorter connections leave the four real couriers available for productive work.
         foreach(int x in new[]{5,6,7})Command(s,new SimCommand {PlanetId=1,Kind=CommandKind.PlaceRoad,X=x,Y=4});
         Build(s,1,BuildingKind.SolarPlant,10,5);Build(s,1,BuildingKind.Farm,9,7);
@@ -187,7 +191,7 @@ internal static class ReferenceTests
         return gate;
     }
     private static bool Enough(int[] actual,int[] needed){for(int r=0;r<Definitions.ResourceCount;r++)if(actual[r]<needed[r])return false;return true;}
-    private static void CooperativeVictory()
+    internal static void CooperativeVictory()
     {
         Check(prepared,"Current run did not produce a valid cooperative baseline");
         var s=new GameSimulation(SnapshotStore.Load(Path.Combine(Output,"military-ready.json")));

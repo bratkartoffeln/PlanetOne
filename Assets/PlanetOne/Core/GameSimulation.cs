@@ -427,7 +427,7 @@ namespace PlanetOne.Core
             return "InvalidTerrain";
         }
 
-        internal static bool IsStorage(BuildingState b)
+        public static bool IsStorage(BuildingState b)
         { return b.Kind == BuildingKind.Headquarters || b.Kind == BuildingKind.Warehouse; }
 
         private static int Total(int[] goods)
