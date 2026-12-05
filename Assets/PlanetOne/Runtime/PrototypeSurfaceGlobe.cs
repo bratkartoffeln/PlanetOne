@@ -164,6 +164,17 @@ namespace PlanetOne.Runtime
             if(sceneCamera!=null)sceneCamera.ResetCullingMatrix();
         }
 
+        private const float DefaultColonyZoom=6.2f;
+        internal static float ColonyRadius(PlanetState planet){return planet.Width*.25f;}
+
+        private static float SurfaceOrthoSize(float radius,float zoom)
+        {
+            float farSize=radius*1.30f;
+            float t=Mathf.InverseLerp(3,24,zoom);
+            float exponent=Mathf.Clamp(21/(farSize-2.7f),.8f,4);
+            return Mathf.Lerp(2.7f,farSize,1-Mathf.Pow(1-t,exponent));
+        }
+
         private void AimSurfaceCamera(PlanetState p)
         {
             var chart=surfaceFocus+launchCameraOffset;
@@ -179,10 +190,7 @@ namespace PlanetOne.Runtime
             if(!carriedBasis.HasValue)focusRadius=globeRadius+level*ReliefScale;
             var target=cameraSurfaceBasis*Vector3.up*focusRadius;
             sceneCamera.transform.SetPositionAndRotation(target-rotation*Vector3.forward*(globeRadius+30),rotation);
-            float farSize=globeRadius*1.30f;
-            float t=Mathf.InverseLerp(3,24,surfaceZoom);
-            float exponent=Mathf.Clamp(21/(farSize-2.7f),.8f,4);
-            sceneCamera.orthographicSize=Mathf.Lerp(2.7f,farSize,1-Mathf.Pow(1-t,exponent));
+            sceneCamera.orthographicSize=viewFlightActive?flightSpan*globeRadius:SurfaceOrthoSize(globeRadius,surfaceZoom);
             // Unity culls model bounds before their vertex shaders place them
             // on the sphere. Include both the authoring chart and the rendered body.
             float extent=p.Width+24;

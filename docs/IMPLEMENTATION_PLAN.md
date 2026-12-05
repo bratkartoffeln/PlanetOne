@@ -207,7 +207,7 @@ P08/P09 sowie P11/P12 erhalten in 1.0.33 einen gemeinsamen Umschlag zwischen Sta
 ### P08 Sonnensystem und Ansichtswechsel
 
 - **Status:** Abgeschlossen in 1.0.3. Bezahlter Schiffsbau, freie Flüge, bewegte Ziele, Eskorte, Bewachen, Sensorwissen und eindeutige Koloniegründung. Core-, Grafik- und native Bediennachweise in [M4_NACHWEIS](M4_NACHWEIS.md). **Abhängigkeit:** P02/P05 erfüllt.
-- **Kameraflüge in 1.0.40.** Das Gelände wird während des Anflugs vorbereitet. Beide Flugrichtungen verbinden Orbitalmodell und Geländekugel bei vergleichbarer Bildgröße. [Abnahme TEST-057](ACCEPTANCE_TESTS.md#test-057--sichtbarer-planet-beim-kamerawechsel)
+- **Kameraflüge in 1.0.40.** Das Gelände wird während des Anflugs vorbereitet. Seit 1.0.41 führen beide Flugrichtungen den Zoom auch während der Überblendung zwischen Orbitalmodell und Geländekugel fort. [Abnahme TEST-057](ACCEPTANCE_TESTS.md#test-057--sichtbarer-planet-beim-kamerawechsel)
 - **Module:** Orbitbewegung, Raumnavigation, Sensoren, Raumdarstellung, Kamera.
 - **Umfang:** Stern, Planeten, Mond, vorhersehbare Bahnen, frei bewegliche Schiffe und Wechsel zu bestehenden Oberflächen. Flüge zu bewegten Zielen und dauerhafte Eskorte beziehungsweise Planetenverteidigung. Ein Raumhafen baut aus lokalen Waren einfache Frachter und Kolonisationsschiffe; ein Gründungsbefehl prüft Standort und Besitz und überführt genau ein Schiff samt tatsächlicher Ausrüstung in eine neue Kolonie. Die zugehörigen Basistechnologien sind bis P10 in der Prüfkarte ausdrücklich vorab freigeschaltet.
 - **Nicht enthalten:** Mehrere Sonnensysteme, freie dreidimensionale Kampfbewegung oder realistische Himmelsmechanik.

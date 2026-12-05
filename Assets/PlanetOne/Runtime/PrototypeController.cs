@@ -370,7 +370,7 @@ namespace PlanetOne.Runtime
                 PlanetState planet = simulation.FindPlanet(planetId);
                 var headquarters=planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
                 surfaceFocus = SurfacePosition(headquarters==null?8:headquarters.X,0,headquarters==null?6:headquarters.Y);
-                surfaceZoom = 6.2f;
+                surfaceZoom = DefaultColonyZoom;
                 if(terrainPrepared)
                 {
                     RefreshSurfaceSight(planet);
