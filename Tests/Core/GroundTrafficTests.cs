@@ -52,7 +52,7 @@ internal static class GroundTrafficTests
         var slots=new HashSet<int>();
         foreach(var unit in units)
             Check(unit.Order==UnitOrder.Hold && unit.X==unit.GoalX && unit.Y==unit.GoalY &&
-                HexGrid.Steps(unit.GoalX,unit.GoalY,24,22)<=2 && slots.Add(unit.GoalY*100+unit.GoalX),"Formation failed to settle");
+                HexGrid.Steps(unit.GoalX,unit.GoalY,24,22)<=2 && slots.Add(unit.GoalY*100+unit.GoalX),"Formation failed to settle: "+unit.Id+" at "+unit.X+","+unit.Y+" goal "+unit.GoalX+","+unit.GoalY+" "+unit.Order+" "+unit.Status);
     }
 
     private static void GapDirections()

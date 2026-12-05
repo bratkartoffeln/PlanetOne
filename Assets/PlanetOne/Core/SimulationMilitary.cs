@@ -582,6 +582,7 @@ namespace PlanetOne.Core
                     CenterGroundUnit(p,u);
                     return;
                 }
+                u.X=cx;u.Y=cy;
                 var destination = new GridCell(u.GoalX,u.GoalY);
                 if (!adjacent && SurfaceRoutes.For(p).CanStraighten(p,center,destination) && GroundSegmentClear(p,u,GroundUnitPosition(u),HexGrid.ToWorld(destination.X,destination.Y),true))
                 {

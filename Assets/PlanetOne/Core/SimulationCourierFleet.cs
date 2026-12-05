@@ -49,6 +49,18 @@ namespace PlanetOne.Core
             if(trip.Phase==ShipmentPhase.Returning || trip.Phase==ShipmentPhase.BuilderReturning && !trip.BuilderTurnPending)return trip.HomeId==0?trip.SourceId:trip.HomeId;
             return trip.TargetId;
         }
+        public static BuildingState CourierEndpoint(PlanetState p,ShipmentState trip,bool start)
+        {
+            if(trip.Path.Count==0)return null;
+            var cell=trip.Path[start?0:trip.Path.Count-1];
+            long destination=CourierDestination(trip);
+            long origin=trip.ApproachingSource?trip.HomeId:
+                trip.Phase==ShipmentPhase.Returning || trip.Phase==ShipmentPhase.BuilderReturning && !trip.BuilderTurnPending?trip.TargetId:trip.SourceId;
+            var b=p.Buildings.Find(v=>v.Id==(start?origin:destination));
+            if(b!=null && b.X==cell.X && b.Y==cell.Y)return b;
+            return p.Buildings.Find(v=>v.X==cell.X && v.Y==cell.Y);
+        }
+
         private void EvacuateGarage(PlanetState p,BuildingState old)
         {
             if(old.Couriers==null || old.Couriers.Count==0)return;

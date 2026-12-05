@@ -7,6 +7,25 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private Transform placementModel;
+        private SurfaceSite hoverSite,drawnSite;
+        private float placementYaw;
+        private GridCell PickBuildSite(Vector2 screen,BuildingKind kind)
+        {
+            hoverSite=null;
+            if(!SurfaceHit(sceneCamera.ScreenPointToRay(screen),out var hit))return new GridCell(-1,-1);
+            var p=surfacePlanet;
+            if(SurfaceSite.Snapped(kind))
+            {
+                int i=hit.triangleIndex/TrianglesPerTerrainCell;
+                return new GridCell(i%p.Width,i/p.Width);
+            }
+            if(Input.GetKeyDown(KeyCode.R))placementYaw=Mathf.Repeat(placementYaw+(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?-15:15),360);
+            var uv=hit.textureCoord;var cell=HexGrid.FromWorld(uv.x,uv.y);
+            int x=(cell.X+p.Width)%p.Width,y=Mathf.Clamp(cell.Y,0,p.Height-1);
+            var center=HexGrid.ToWorld(cell.X,y);
+            hoverSite=new SurfaceSite{OffsetX=uv.x-center.X,OffsetZ=uv.y-center.Y,Yaw=placementYaw};
+            return new GridCell(x,y);
+        }
         private int placementModelKind=-999,placementModelX=-1,placementModelY=-1,placementRoadShape;
         private bool placementModelValid;
         private Material validPlacementMaterial,invalidPlacementMaterial;
@@ -20,7 +39,7 @@ namespace PlanetOne.Runtime
         {
             var planet=simulation.FindPlanet(openPlanetId);
             if(planet==null || kind.HasValue&&!Enum.IsDefined(typeof(BuildingKind),kind.Value))return false;
-            placement=kind;placingRoad=!kind.HasValue;removingRoad=false;hoverX=x;hoverY=y;
+            hoverSite=null;placement=kind;placingRoad=!kind.HasValue;removingRoad=false;hoverX=x;hoverY=y;
             bool inside=x>=0&&y>=0&&x<planet.Width&&y<planet.Height;
             bool valid=ValidatePlacementTarget(planet,x,y,inside);
             UpdatePlacementPreview(x,y,inside,valid);return valid;
@@ -30,7 +49,7 @@ namespace PlanetOne.Runtime
         {
             placementReason=null;
             if(!inside || planet.OwnerId!=PlayerFactionId)placementReason="Hier ist kein eigener Bauplatz.";
-            else if(placement.HasValue)placementReason=simulation.ValidatePlacement(openPlanetId,placement.Value,x,y,PlayerFactionId);
+            else if(placement.HasValue)placementReason=simulation.ValidatePlacement(openPlanetId,placement.Value,x,y,PlayerFactionId,hoverSite);
             else if(PlanetEnvironment.Airborne(planet))placementReason="Gasstationen nutzen Frachtdrohnen; Straßen sind hier nicht möglich.";
             else if(placingRoad)
             {
@@ -46,7 +65,7 @@ namespace PlanetOne.Runtime
             if(ghost==null)return;
             ghost.gameObject.SetActive(inside);
             if(!inside){if(placementModel!=null)placementModel.gameObject.SetActive(false);return;}
-            ConformMarker(ghost,x,y);
+            ConformMarker(ghost,x,y,placement.HasValue?hoverSite:null);
             Color tint=valid?new Color(.333f,.937f,.569f):new Color(.945f,.271f,.271f);
             ghost.GetComponent<LineRenderer>().sharedMaterial=MaterialFor(tint);
             int kind=placement.HasValue?(int)placement.Value:removingRoad?-2:-1;
@@ -55,7 +74,10 @@ namespace PlanetOne.Runtime
             {var cell=HexGrid.Neighbor(x,y,i);if(cell.X>=0&&cell.Y>=0&&cell.X<planet.Width&&cell.Y<planet.Height&&planet.Roads[cell.Y*planet.Width+cell.X])shape|=1<<i;}
             bool wall=kind>=0&&HasWallLinks((BuildingKind)kind);
             if(wall)shape=WallShape(planet,x,y,PlayerFactionId,!Definitions.IsTower((BuildingKind)kind));
-            bool moved=placementModelX!=x || placementModelY!=y;
+            bool moved=placementModelX!=x || placementModelY!=y ||
+                (drawnSite?.OffsetX??0)!=(hoverSite?.OffsetX??0) || (drawnSite?.OffsetZ??0)!=(hoverSite?.OffsetZ??0) ||
+                (drawnSite?.Yaw??0)!=(hoverSite?.Yaw??0);
+            drawnSite=hoverSite;
             bool rebuild=placementModel==null || placementModelKind!=kind || (kind<0||wall)&&(moved||placementRoadShape!=shape);
             if(rebuild)
             {
@@ -81,7 +103,7 @@ namespace PlanetOne.Runtime
             placementModel.gameObject.SetActive(true);
             if(kind>=0 && (rebuild || moved))
             {
-                SeatBuilding(placementModel,(BuildingKind)kind,x,y,false);
+                SeatBuilding(placementModel,(BuildingKind)kind,x,y,false,hoverSite);
                 if((BuildingKind)kind==BuildingKind.Bridge)FitBridgeBanks(placementModel,x,y);
                 if(wall)placementModel.Find("Maueranschluss").localPosition=Vector3.up*(SurfacePosition(x,0,y).y-placementModel.localPosition.y);
                 placementModelX=x;placementModelY=y;

@@ -34,16 +34,15 @@ namespace PlanetOne.Runtime
             foreach(var entry in shapes)
             {
                 int x=entry.Key%planet.Width,y=entry.Key/planet.Width;
-                var building=BuildingAt(planet,x,y);
-                ColonyActivity dock=null;
-                if(building!=null && building.Kind!=BuildingKind.Gate && BuildingInSight(planet,building) &&
-                    buildingViews.TryGetValue(building.Id,out var model))dock=model.GetComponent<ColonyActivity>();
-                long dockId=dock==null?0:building.Id;
+                long dockId=0;
+                foreach(var b in planet.Buildings)
+                    if(!b.Destroyed && b.X==x && b.Y==y && b.Kind!=BuildingKind.Gate && BuildingInSight(planet,b) && buildingViews.ContainsKey(b.Id))
+                        dockId=unchecked(dockId*397+b.Id);
                 Transform view;int old;
                 if(!trailViews.TryGetValue(entry.Key,out view)||view==null||!trailShapes.TryGetValue(entry.Key,out old)||old!=entry.Value||trailDocks[entry.Key]!=dockId)
                 {
                     if(view!=null)Destroy(view.gameObject);
-                    view=BuildTrailMesh(planet,entry.Key,entry.Value,dock);trailDocks[entry.Key]=dockId;trailViews[entry.Key]=view;trailShapes[entry.Key]=entry.Value;
+                    view=BuildTrailMesh(planet,entry.Key,entry.Value);trailDocks[entry.Key]=dockId;trailViews[entry.Key]=view;trailShapes[entry.Key]=entry.Value;
                 }
                 var properties=new MaterialPropertyBlock();
                 Color color=planet.Kind==PlanetKind.Ice?new Color(.38f,.43f,.45f):planet.Kind==PlanetKind.Desert?new Color(.35f,.24f,.13f):new Color(.19f,.14f,.08f);
@@ -59,7 +58,7 @@ namespace PlanetOne.Runtime
                 int shape;float prior;shapes.TryGetValue(from,out shape);strengths.TryGetValue(from,out prior);shapes[from]=shape|(1<<d);strengths[from]=Mathf.Max(prior,strength);break;
             }
         }
-        private void AddDockTrail(List<Vector3> vertices,List<int> indices,GridCell cell,GridCell neighbor,SimPoint dock)
+        private void AddDockTrail(List<Vector3> vertices,List<int> indices,GridCell cell,GridCell neighbor,SimPoint dock,bool freeSite)
         {
             var p=surfacePlanet;
             var center=HexGrid.ToWorld(cell.X,cell.Y);
@@ -67,7 +66,8 @@ namespace PlanetOne.Runtime
             {
                 float remaining=.5f*t;
                 var road=PlanetGrid.EdgePosition(p.Width,p.Height,cell,neighbor,remaining);
-                var turn=ApproachServicePoint(cell,neighbor,road,dock,remaining/.85f);
+                var turn=freeSite?PlanetGrid.SurfaceLerp(p,dock,road,Mathf.SmoothStep(0,1,remaining/.85f)):
+                    ApproachServicePoint(cell,neighbor,road,dock,remaining/.85f);
                 var near=PlanetGrid.SurfaceImage(p.Width,p.Height,center,turn,out _);
                 road=PlanetGrid.SurfaceImage(p.Width,p.Height,center,road,out _);
                 // Meet the adjacent ground ribbon on the shared edge with matching tangent.
@@ -84,7 +84,7 @@ namespace PlanetOne.Runtime
             }
         }
 
-        private Transform BuildTrailMesh(PlanetState p,int cell,int shape,ColonyActivity dock)
+        private Transform BuildTrailMesh(PlanetState p,int cell,int shape)
         {
             var vertices=new List<Vector3>();var triangles=new List<int>();var ends=new List<Vector3>();
             var center=SurfacePosition(cell%p.Width,0,cell/p.Width);
@@ -92,12 +92,17 @@ namespace PlanetOne.Runtime
             for(int d=0;d<6;d++)
             {
                 if((shape&(1<<d))==0)continue;
-                if(dock!=null)
+                var neighbor=PlanetGrid.Neighbor(p,at.X,at.Y,d);
+                bool docked=false;
+                foreach(var b in p.Buildings)
                 {
-                    var neighbor=PlanetGrid.Neighbor(p,at.X,at.Y,d);
-                    AddDockTrail(vertices,triangles,at,neighbor,dock.LoadingPoint);
+                    if(b.X!=at.X || b.Y!=at.Y || b.Destroyed || b.Kind==BuildingKind.Gate || !BuildingInSight(p,b) ||
+                        !buildingViews.TryGetValue(b.Id,out var model))continue;
+                    if(b.Site!=null && !SurfaceSite.AccessCell(p,b).Equals(neighbor))continue;
+                    AddDockTrail(vertices,triangles,at,neighbor,model.GetComponent<ColonyActivity>().LoadingPoint,b.Site!=null);
+                    docked=true;
                 }
-                else
+                if(!docked)
                 {
                     var n=HexGrid.Neighbor(at.X,at.Y,d);
                     ends.Add(Vector3.Lerp(center,SurfacePosition(n.X,0,n.Y),.51f));

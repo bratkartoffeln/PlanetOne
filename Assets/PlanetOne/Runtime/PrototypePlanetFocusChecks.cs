@@ -61,6 +61,15 @@ namespace PlanetOne.Runtime
                 Require(samples[1]>.01f,"Seam correction retains actual surface texture contrast: "+world.Kind);
             }
             controller.CancelPlanetFocus();
+            Require(controller.ClickWorldListEntry(first) && controller.ClickWorldListEntry(first) &&
+                controller.IsViewTransitioning,"Double-clicking a list row starts its terrain flight");
+            while(controller.IsViewTransitioning)yield return null;
+            Require(controller.OpenPlanetId==first,"List flight lands on the chosen surface");
+            Require(controller.ClickWorldListEntry(second) && controller.ClickWorldListEntry(second),
+                "Another surface can be selected before the list closes");
+            while(controller.OpenPlanetId!=second || controller.IsViewTransitioning)yield return null;
+            Require(controller.OpenPlanetId==second,"Return flight continues down to the requested terrain");
+            controller.SetView(0);
         }
 
         // Render the true shader with the cut meridian facing the camera, not a CPU

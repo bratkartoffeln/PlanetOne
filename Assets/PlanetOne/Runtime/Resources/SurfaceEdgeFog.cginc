@@ -2,31 +2,25 @@
 #define PLANETONE_SURFACE_FOG
 #include "ColonySight.cginc"
 float _PlanetOneGrid,_SurveyDetail;
-float HexInterior(float2 samplePos,out float2 relative)
+sampler2D _SurveyDistance;
+float _SurveyFrequency;
+float SurveyEdge(float3 direction)
 {
-    float row=round(samplePos.y/.8660254);
-    float2 a=float2(round(samplePos.x-frac(row*.5))+frac(row*.5),row*.8660254);
-    float alt=row+(samplePos.y>=a.y?1:-1);
-    float2 b=float2(round(samplePos.x-frac(alt*.5))+frac(alt*.5),alt*.8660254);
-    relative=dot(samplePos-a,samplePos-a)<dot(samplePos-b,samplePos-b)?samplePos-a:samplePos-b;
-    float2 d=abs(relative);
-    return .5-max(d.x,dot(d,float2(.5,.8660254)));
+    float3 n=direction/(abs(direction.x)+abs(direction.y)+abs(direction.z));
+    float2 uv=n.xy;
+    if(n.z<0)uv=(1-abs(n.yx))*float2(n.x>=0?1:-1,n.y>=0?1:-1);
+    return tex2D(_SurveyDistance,uv*.5+.5).r;
 }
 
 // Both survey boundaries are pigments on the surface. Sunlight, night lighting
 // and shadows are applied afterwards by the same lighting pass as for known terrain.
-float3 SurveyAlbedo(float2 chart,float3 detail,float3 broad)
+float3 SurveyAlbedo(float3 radial,float2 chart,float3 detail,float3 broad)
 {
     float2 coverage=ColonyCoverage((float2(chart.x,chart.y/.8660254)+.5)*_ColonySize.zw);
-    float2 relative;
-    float edge=HexInterior(chart,relative);
-    float grid=1-smoothstep(0,max(.012,fwidth(edge)),edge);
-    float2 pattern;
-    float fine=HexInterior(chart*2,pattern);
-    float ink=(1-smoothstep(.018,max(.065,.018+fwidth(fine)),fine))
-        *smoothstep(.10,.25,abs(pattern.x)+.48*abs(pattern.y));
-    // Break the line at alternate ends of the three edge orientations.
-    ink*=smoothstep(.055,.20,abs(pattern.x+pattern.y*.82));
+    float edge=SurveyEdge(radial);
+    float aa=max(.009,fwidth(edge));
+    float grid=1-smoothstep(.012,.036+aa,edge);
+    float ink=grid*smoothstep(-.4,.4,sin(dot(radial,float3(13,17,7))*_SurveyFrequency));
     float grey=dot(broad,float3(.2126,.7152,.0722));
     float3 paper=lerp(grey*float3(.97,1.00,1.05),broad,.35);
     float3 color=lerp(paper*(1-.33*ink*_SurveyDetail),detail,coverage.g);

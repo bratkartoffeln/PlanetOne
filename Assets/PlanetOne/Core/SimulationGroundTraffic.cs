@@ -45,7 +45,24 @@ namespace PlanetOne.Core
         public static SimPoint GroundCourierPosition(ShipmentState shipment)
         {
             if(shipment.Traffic!=null&&shipment.Traffic.Yielding)return YieldPosition(shipment.ChartWidth,shipment.ChartHeight,shipment.Traffic);
-            return CourierPathPosition(shipment,shipment.DistanceTravelled,0);
+            return CourierPositionAt(shipment,shipment.DistanceTravelled);
+        }
+        private static SimPoint CourierPositionAt(ShipmentState shipment,double distance)
+        {
+            var route=CourierPathPosition(shipment,distance,0);
+            if(shipment.World==null || shipment.Path.Count==0)return route;
+            int last=shipment.Path.Count-1;
+            bool start=distance<=last*.5;
+            double remaining=start?distance:last-distance;
+            double approach=last==1?.5:.85;
+            if(remaining>=approach || start && shipment.RoadEntryCentered)return route;
+            var endpoint=CourierEndpoint(shipment.World,shipment,start);
+            if(endpoint?.Site==null)return route;
+            var shape=new SurfaceSite.Footprint(shipment.World,endpoint.Kind,endpoint.X,endpoint.Y,endpoint.Site);
+            bool work=IsConstructionVehicle(shipment) && endpoint.Id==shipment.TargetId;
+            var dock=PlanetGeography.SurfacePoint(shipment.World,shape.Dock(endpoint.Kind,work));
+            double t=remaining/approach;
+            return PlanetGrid.SurfaceLerp(shipment.World,dock,route,t*t*(3-2*t));
         }
         public static SimPoint CourierDisplayPosition(ShipmentState shipment)
         {
@@ -56,7 +73,7 @@ namespace PlanetOne.Core
         private static SimPoint CourierPathPosition(ShipmentState shipment,double distance,double lane)
         {
             var center=CourierCenterPosition(shipment,distance);
-            if(shipment.Path.Count<2||shipment.Airborne)return center;
+            if(shipment.Path.Count<2||shipment.Airborne || Math.Abs(lane)<1e-10)return center;
             double last=shipment.Path.Count-1;
             var a=CourierCenterPosition(shipment,Math.Max(0,distance-.001));
             var b=CourierCenterPosition(shipment,Math.Min(last,distance+.001));
@@ -80,6 +97,23 @@ namespace PlanetOne.Core
             int last=shipment.Path.Count-1;double d=Math.Max(0,Math.Min(last,distance));
             Func<int,SimPoint> point=i=>HexGrid.ToWorld(shipment.Path[i].X,shipment.Path[i].Y);
             if(last==0)return point(0);
+            if(shipment.World!=null && !shipment.Airborne && last>=2)
+            {
+                if(shipment.SampledPath!=shipment.Path || !shipment.SampledStart.Equals(shipment.Path[0]) ||
+                    shipment.Lane==null || shipment.Lane.Length!=last+1)
+                {
+                    shipment.Lane=CourierLane(shipment.World,shipment.Path);
+                    shipment.SampledPath=shipment.Path;shipment.SampledStart=shipment.Path[0];
+                }
+                var lane=shipment.Lane;
+                SimPoint Mix(SimPoint left,SimPoint right,double weight) =>
+                    PlanetGrid.SurfaceLerp(shipment.ChartWidth,shipment.ChartHeight,left,right,weight);
+                if(d<=.5)return Mix(lane[0],lane[1],d);
+                if(d>=last-.5)return Mix(lane[last-1],lane[last],d-last+1);
+                int bend=(int)Math.Floor(d+.5);double fraction=d-bend+.5;
+                var entry=Mix(lane[bend-1],lane[bend],.5);var exit=Mix(lane[bend],lane[bend+1],.5);
+                return Mix(Mix(entry,lane[bend],fraction),Mix(lane[bend],exit,fraction),fraction);
+            }
             int segment=Math.Min((int)d,last-1);
             // Smoothing a chart cut in screen coordinates would send freight through the planet.
             for(int i=Math.Max(0,segment-1);i<=Math.Min(last-1,segment+1);i++)

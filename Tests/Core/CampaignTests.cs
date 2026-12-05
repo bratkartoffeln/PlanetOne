@@ -36,6 +36,14 @@ internal static class CampaignTests
             var p=g.FindPlanet(id);var body=p.Solar;
             Check(body!=null && p.Name==names[id-1] && p.ParentId==(id<=8?-1:parents[id-9]),"Wrong catalogue entry "+id);
             Check(g.IsPlanetKnown(1,p.Id) && p.OwnerId==(id==1?1:0),"Catalogue disclosed ownership or granted extra colonies");
+            // Recover the 1.0.49 atlas independently for every catalogue body.
+            int w=2*(int)Math.Round(16+8*Math.Log(1+PlanetEnvironment.RadiusEarths(p),2));
+            int h=2*(int)Math.Round(w/(4*HexGrid.RowHeight));
+            int previousWidth=2*(int)Math.Round(w*Math.Sqrt(3)/2);
+            int previousHeight=2*(int)Math.Round(3.0*w*h/(2*previousWidth));
+            Check(p.Width*p.Height==3*previousWidth*previousHeight &&
+                Math.Abs(Math.Pow(PlanetGrid.SurfaceRadius(p)/(previousWidth*.25),2)-3)<1e-10,
+                "Surface area or sample density differs on "+p.Name);
             if(p.ParentId>0)Check(body.RadiusKm*2>=1500 && OrbitalMotion.FitsSatelliteOrbit(p,g.FindPlanet(p.ParentId)),"Invalid satellite");
         }
         double lastYear=0;
@@ -46,7 +54,7 @@ internal static class CampaignTests
             lastYear=planet.OrbitPeriodSeconds;
         }
         var earth=g.FindPlanet(1);
-        Check(earth.Width*earth.Height==3*48*28,"Earth did not triple its surface cells");
+        Check(earth.Width*earth.Height==9*48*28,"Earth must have 12096 relief samples");
         // North-up, looking toward Greenwich: the Sahara is on the eastern (right) side, the Atlantic on the west.
         double Coverage(double degrees)
         {

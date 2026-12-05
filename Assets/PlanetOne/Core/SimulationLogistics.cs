@@ -324,7 +324,8 @@ namespace PlanetOne.Core
             if(shipment.Traffic.Docked && shipment.DistanceTravelled==0 && shipment.Path.Count>1)
             {
                 var first=shipment.Path[0];
-                exit=planet.Buildings.Find(b=>b.X==first.X && b.Y==first.Y && !b.Destroyed);
+                exit=CourierEndpoint(planet,shipment,true);
+                    if(exit!=null && exit.Destroyed)exit=null;
                 if(exit!=null && State.Tick<exit.NextCourierExitTick)return;
                 if(!IsConstructionVehicle(shipment) && planet.Shipments.Exists(other=>other!=shipment && !IsConstructionVehicle(other) &&
                     !GroundCourierDocked(other) && other.Path.Count>0 && other.Path[0].Equals(first) &&
@@ -334,7 +335,7 @@ namespace PlanetOne.Core
             double desired=!shipment.Airborne && PassingTraffic(planet,shipment)?RoadLaneOffset:0;
             double lateralStep=Definitions.CourierSpeed*Definitions.TickSeconds*.5;
             double lane=shipment.PassingOffset+Math.Max(-lateralStep,Math.Min(lateralStep,desired-shipment.PassingOffset));
-            var mover=CourierAgent(planet,shipment);var target=CourierPathPosition(shipment,next,0);GroundAgent blocker;
+            var mover=CourierAgent(planet,shipment);var target=CourierPositionAt(shipment,next);GroundAgent blocker;
             double budget=Definitions.CourierSpeed*Definitions.TickSeconds;
             double StepLength(SimPoint to)
             {
@@ -344,8 +345,8 @@ namespace PlanetOne.Core
             if(StepLength(target)>budget)
             {
                 double low=shipment.DistanceTravelled,high=next;
-                for(int i=0;i<18;i++){double middle=(low+high)*.5;var point=CourierPathPosition(shipment,middle,0);if(StepLength(point)>budget)high=middle;else low=middle;}
-                next=low;target=CourierPathPosition(shipment,next,0);
+                for(int i=0;i<18;i++){double middle=(low+high)*.5;var point=CourierPositionAt(shipment,middle);if(StepLength(point)>budget)high=middle;else low=middle;}
+                next=low;target=CourierPositionAt(shipment,next);
             }
             if(!GroundMoveFree(planet,mover,target,out blocker))
             {
