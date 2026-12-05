@@ -278,7 +278,7 @@ namespace PlanetOne.Core
             { Report(command, false, "UnknownFaction", "Unbekannte Fraktion."); return; }
             if (!FactionActive(command.IssuerId)) { Report(command,false,"FactionInactive","Ausgeschiedene Fraktion kann keine Aufträge erteilen."); return; }
             if(command.Kind==CommandKind.ConnectSupply){ApplySupplyConnection(command);return;}
-            if(command.Kind==CommandKind.CancelRecruitUnit)
+            if(command.Kind==CommandKind.CancelRecruitUnit || command.Kind==CommandKind.WorkshopService)
             {
                 if(p==null)Report(command,false,"UnknownPlanet","Unbekannter Planet.");
                 else ApplyMilitary(p,command);

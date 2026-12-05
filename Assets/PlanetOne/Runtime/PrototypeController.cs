@@ -504,6 +504,8 @@ namespace PlanetOne.Runtime
             else
             {
                 PopulateBuildingModel(root,building.Kind);
+                if(building.X==simulation.FindPlanet(openPlanetId).Width-1 && root.Find("Hallenzufahrt") is Transform entrance)
+                    entrance.localRotation=Quaternion.Euler(0,-90,0);
                 if(Definitions.IsTower(building.Kind))
                 {
                     var collar=ColonyGroup(root,"Maueranschluss",Vector3.up*(SurfacePosition(building.X,0,building.Y).y-root.position.y));

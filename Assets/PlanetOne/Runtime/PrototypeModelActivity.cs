@@ -16,6 +16,13 @@ namespace PlanetOne.Runtime
             Part(root,"Torleuchte",at+new Vector3(width*.42f,height*.52f,side*.018f),new Vector3(.034f,.021f,.018f),Amber);
         }
 
+        private void ProductionDoor(Transform root,Vector3 at,float width,float height)
+        {
+            var shutter=Part(root,"Hallentor",at,new Vector3(width,height,.025f),Steel);
+            shutter.gameObject.AddComponent<RollingDoor>().Initialize();
+            Part(root,"Torleuchte",at+new Vector3(0,height*.57f,0),new Vector3(width*.6f,.025f,.04f),Amber);
+        }
+
         private void UpdateColonyActivity(PlanetState planet)
         {
             float dt=AnimationDelta;
@@ -58,7 +65,10 @@ namespace PlanetOne.Runtime
                         if(GameSimulation.GroundPointSegmentDistance(HexGrid.ToWorld(b.X,b.Y),GameSimulation.GroundUnitPosition(u),HexGrid.ToWorld(next.X,next.Y))<.39)
                         {open=true;break;}
                     }
-                foreach(var door in rig.Doors)door.Drive(open && !b.Deconstructing,dt);
+                bool bayOpen = (b.Kind==BuildingKind.VehicleFactory || b.Kind==BuildingKind.Barracks || b.Kind==BuildingKind.Workshop) &&
+                    planet.Units.Exists(u=>!u.Destroyed && (u.DepartureBuilding==b.Id || u.ServiceBay==b.Id));
+                foreach(var door in rig.Doors)door.Drive((open || door.name=="Hallentor" && bayOpen) && !b.Deconstructing,dt);
+                open |= bayOpen;
                 float phase=Mathf.Repeat(time+b.Id*.37f,open?.55f:2.2f);
                 Color signal=b.Deconstructing?Amber:!b.Enabled?Muted:phase>(open?.28f:.23f)?Trim:
                     open?Amber:b.CycleActive?Cyan:BuildingColor(b.Kind);

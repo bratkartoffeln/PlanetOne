@@ -48,6 +48,10 @@ namespace PlanetOne.Core
                     Enum.IsDefined(typeof(UnitKind), u.Kind) && Enum.IsDefined(typeof(UnitOrder), u.Order) &&
                     Enum.IsDefined(typeof(TargetLayer), u.Layer), "Ungültige Einheit.");
                 var d = Definitions.Get(u.Kind);
+                Require(Finite(u.RepairProgress) && u.RepairProgress >= 0 && u.RepairProgress < Definitions.WorkshopRepairSeconds &&
+                    Finite(u.DockProgress) && u.DockProgress >= 0 && u.DockProgress <= 1 &&
+                    (u.ServiceBay != 0 || u.DockProgress == 0) && u.DepartureTick >= 0 && u.DepartureTick <= state.Tick,
+                    "Ungültiger Reparatur- oder Ausfahrtfortschritt.");
                 Require(u.InfantrySlot>=0 && u.InfantrySlot<=3 && (u.InfantrySlot==0 || Definitions.Producer(u.Kind)==BuildingKind.Barracks),"Ungültiger Infanteriestandplatz.");
                 Require(Finite(u.X) && Finite(u.Y) && u.X >= -1 && u.Y >= -1 && u.X <= p.Width && u.Y <= p.Height &&
                     ValidGroundCell(p,HexGrid.CellAt(u.X,u.Y)) &&

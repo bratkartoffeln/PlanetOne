@@ -292,3 +292,5 @@ Kosten, Reichweiten, Produktionsraten, Schildstärken und Zeitspannen werden dur
 
 - **D-065, Nutzervorgabe und Startbalance.** Das Spielmenü erhält einen Temporegler bis 2×. Das gewählte Minimum beträgt 0,25×, der Startwert 0,5×. Bodengeschütze und Orbitalbatterien schwenken mit 90° je Simulationssekunde und feuern erst in Zielrichtung. Die Geländegröße beider Fußtruppentypen ist halbiert.
 - **D-066, Nutzervorgabe.** Jedes Gebäude hat für Waren jeweils eine aktive Versand- und Empfangsrichtung. Ein am Ziel entladener Transporter kann dort den nächsten reservierten Auftrag übernehmen. Dabei behält er Fahrzeugkennung und Heimatgarage. Gleichartige offene Aufträge lassen sich bis zur Fahrzeugkapazität gemeinsam fahren.
+
+**D-067, Nutzervorgabe und Startbalance.** Kaserne und Fahrzeugwerk geben fertige Einheiten durch ihr Hallentor aus. Die mobile Werkstatt arbeitet im Abstand einer Wabe nacheinander. Ein Rechtsklick mit sortenrein ausgewählten Werkstattfahrzeugen erteilt einen Reparaturauftrag. Beschädigte Fahrzeuge können eine stationäre Werkstatt anfahren. Als Startbalance repariert ein Bauteil in 1,5 Simulationssekunden bis zu 16 Strukturpunkte.

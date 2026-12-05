@@ -10,7 +10,7 @@ namespace PlanetOne.Runtime
             BuildVehicleModel(root,kind,color);
             bool foot=!AtmosphereSurface && (kind==UnitKind.Infantry || kind==UnitKind.AntiTank);
             float scale=foot?.5f:1f;
-            float radius=kind==UnitKind.Infantry?.36f:kind==UnitKind.AntiTank?.38f:.46f;
+            float radius=kind==UnitKind.Infantry?.36f:kind==UnitKind.AntiTank?.38f:kind==UnitKind.MobileWorkshop?.36f:.46f;
             FitVehicleBody(root,radius*scale,scale);
         }
         private void BuildGroundLogisticsModel(Transform root,ShipmentState shipment)

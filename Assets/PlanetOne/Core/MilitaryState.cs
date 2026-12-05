@@ -5,7 +5,7 @@ using System.Runtime.Serialization;
 namespace PlanetOne.Core
 {
     public enum UnitKind { Infantry, AntiTank, Tank, Artillery, Engineer, AntiAir, MobileWorkshop }
-    public enum UnitOrder { Hold, Move, Attack, Retreat, Bombard, Resupply, Repair }
+    public enum UnitOrder { Hold, Move, Attack, Retreat, Bombard, Resupply, Repair, WorkshopService }
     public enum TargetLayer { Ground, LandingTransition, Space }
 
     [DataContract, Serializable]
@@ -22,7 +22,12 @@ namespace PlanetOne.Core
         [DataMember] public int Parts;
         [DataMember] public double Cooldown;
         [DataMember] public double RationTime;
-        [IgnoreDataMember] public long ActiveRepairTarget;
+        [DataMember(EmitDefaultValue=false)] public long ActiveRepairTarget;
+        [DataMember(EmitDefaultValue=false)] public double RepairProgress;
+        [DataMember(EmitDefaultValue=false)] public long DepartureBuilding;
+        [DataMember(EmitDefaultValue=false)] public long DepartureTick;
+        [DataMember(EmitDefaultValue=false)] public long ServiceBay;
+        [DataMember(EmitDefaultValue=false)] public double DockProgress;
         [DataMember] public bool Destroyed;
         [DataMember] public UnitOrder Order;
         [DataMember(EmitDefaultValue=false)] public int InfantrySlot;
@@ -135,7 +140,10 @@ namespace PlanetOne.Core
         public static double ProductionRate(BuildingState b)
         { return ConditionRates[DamageStage(b.Health,BuildingHealth(b.Kind))]; }
         public const int WorkshopStarterParts = 4;
-        public const double WorkshopRadius = 2;
+        public const double WorkshopRadius = 1;
+        public const double WorkshopRepairSeconds = 1.5;
+        public const double DepartureSeconds = 1.6;
+        public const double DockSeconds = 1.2;
         public const int PlanetRecruitmentLimit = 20;
         public static double BuildingHealth(BuildingKind kind)
         { return kind == BuildingKind.Wall ? 200 : kind == BuildingKind.Gate ? 160 : 160; }
