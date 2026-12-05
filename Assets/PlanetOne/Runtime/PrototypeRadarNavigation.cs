@@ -33,6 +33,39 @@ namespace PlanetOne.Runtime
             if(openPlanetId==0)SetSpaceFocus(focus);else SetSurfaceFocus(focus);UpdateCamera();
         }
         internal void EndRadarDrag(){radarDragging=false;}
+        private Matrix4x4 radarCamera;
+        private Rect radarPixels,radarArea;
+        private MeshCollider radarTerrain;
+        private readonly Vector2[] globeOutline=new Vector2[32];
+        private void UpdateGlobeRadar(Rect map)
+        {
+            var viewport=sceneCamera.pixelRect;
+            var cameraMatrix=sceneCamera.projectionMatrix*sceneCamera.worldToCameraMatrix;
+            RadarViewport=globeOutline;
+            if(radarTerrain==reliefCollider && radarCamera==cameraMatrix && radarPixels==viewport && radarArea==map)return;
+            radarTerrain=reliefCollider;radarCamera=cameraMatrix;radarPixels=viewport;radarArea=map;
+            var center=viewport.center;
+            for(int i=0;i<globeOutline.Length;i++)
+            {
+                float t=(i%8)*.25f-1;int side=i/8;
+                var dir=side==0?new Vector2(t,-1):side==1?new Vector2(1,t):side==2?new Vector2(-t,1):new Vector2(-1,-t);
+                dir=Vector2.Scale(dir,viewport.size*.5f);
+                if(!SurfaceHit(sceneCamera.ScreenPointToRay(center+dir),out var hit))
+                {
+                    // When a screen edge looks into space, follow it to the limb.
+                    if(!SurfaceHit(sceneCamera.ScreenPointToRay(center),out hit)){globeOutline[i]=WorldOnRadar(surfaceFocus);continue;}
+                    float low=0,high=1;
+                    for(int j=0;j<9;j++)
+                    {
+                        float mid=(low+high)*.5f;
+                        if(SurfaceHit(sceneCamera.ScreenPointToRay(center+dir*mid),out var found)){low=mid;hit=found;}
+                        else high=mid;
+                    }
+                }
+                var coords=hit.textureCoord;
+                globeOutline[i]=WorldOnRadar(new Vector3(coords.x,0,coords.y));
+            }
+        }
         private void DrawRadarViewport(Rect outer,Rect map,float extent)
         {
             radarOuterRect=outer;radarMapRect=map;radarExtent=extent;
@@ -40,6 +73,18 @@ namespace PlanetOne.Runtime
             if(e.button==0&&e.type==EventType.MouseDown&&BeginRadarDrag(e.mousePosition))e.Use();
             if(radarDragging&&e.type==EventType.MouseDrag){ContinueRadarDrag(e.mousePosition);e.Use();}
             if(radarDragging&&e.button==0&&e.type==EventType.MouseUp){ContinueRadarDrag(e.mousePosition);EndRadarDrag();e.Use();}
+            if(HasPlanetTerrain)
+            {
+                UpdateGlobeRadar(map);
+                GUI.BeginGroup(map);
+                for(int i=0;i<RadarViewport.Length;i++)
+                {
+                    Vector2 a=RadarViewport[i],b=RadarViewport[(i+1)%RadarViewport.Length];
+                    if(Mathf.Abs(a.x-b.x)<map.width*.5f && Mathf.Abs(a.y-b.y)<map.height*.5f)
+                        DrawMapLine(a-map.position,b-map.position,new Color(.85f,1,1,.9f),1.5f);
+                }
+                GUI.EndGroup();return;
+            }
             var viewport=WorldViewport;var corners=new[]{new Vector2(viewport.xMin,viewport.yMin),new Vector2(viewport.xMax,viewport.yMin),new Vector2(viewport.xMax,viewport.yMax),new Vector2(viewport.xMin,viewport.yMax)};
             var plane=new Plane(Vector3.up,Vector3.zero);var points=new Vector2[4];
             for(int i=0;i<4;i++)
