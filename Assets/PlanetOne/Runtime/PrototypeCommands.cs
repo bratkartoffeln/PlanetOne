@@ -73,20 +73,15 @@ namespace PlanetOne.Runtime
             CommandContext c;
             if(openPlanetId==0)
             {
-                ShipState hit=null;float best=22;
-                foreach(var s in simulation.State.Ships)
-                {
-                    if(!simulation.IsShipVisible(PlayerFactionId,s))continue;
-                    Vector3 screen=sceneCamera.WorldToScreenPoint(SpacePosition(s.X,s.Y,ShipDisplayHeight));float d=Vector2.Distance(screen,point);
-                    if(screen.z>0 && d<best){hit=s;best=d;}
-                }
+                var picked=PickSpaceShip(point);
+                ShipState hit=picked.Id==0?null:simulation.State.Ships.Find(s=>s.Id==picked.Id);
                 if(hit!=null)
                 {
                     if(hit.OwnerId==PlayerFactionId){if(!selectedShips.Contains(hit.Id))SelectShip(hit.Id);c=SelectionCommands();}
                     else c=NewContext(CommandSubject.ForeignShip,hit.Id,ShipTitle(hit.Id));
                     return ShowCommandMenu(c,point);
                 }
-                int planet=0;best=float.MaxValue;
+                int planet=0;float best=float.MaxValue;
                 foreach(var p in simulation.State.Planets)
                 {
                     if(!simulation.IsPlanetKnown(PlayerFactionId,p.Id))continue;

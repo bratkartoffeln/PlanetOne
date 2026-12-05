@@ -197,7 +197,14 @@ namespace PlanetOne.Core
                 else if (ship.Order == ShipOrder.Fly || ship.Order == ShipOrder.Guard)
                 {
                     ship.Status = ship.Order == ShipOrder.Fly ? "Flug zu " + FindPlanet(ship.TargetPlanetId).Name : "Bewacht " + FindPlanet(ship.TargetPlanetId).Name;
-                    bool arrived=MoveShip(ship, GetOrbitPosition(ship.TargetPlanetId));
+                    var orbit=GetOrbitPosition(ship.TargetPlanetId);
+                    // A stationary guard already in the local orbit holds its current berth.
+                    if(ship.Order==ShipOrder.Guard && !ship.TrafficGoalSet && Distance(ship.X,ship.Y,orbit)<=Definitions.OrbitalRadius)
+                    {
+                        ship.TrafficGoalSet=true;ship.TrafficAnchorX=orbit.X;ship.TrafficAnchorY=orbit.Y;
+                        ship.TrafficOffsetX=ship.X-orbit.X;ship.TrafficOffsetY=ship.Y-orbit.Y;
+                    }
+                    bool arrived=MoveShip(ship,orbit);
                     if (ship.Order == ShipOrder.Fly && arrived) { ship.Order = ShipOrder.Guard; ship.Status = "Ziel erreicht"; }
                 }
                 else if (ship.Order == ShipOrder.Escort)

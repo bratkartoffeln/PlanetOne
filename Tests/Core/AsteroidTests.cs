@@ -67,7 +67,7 @@ internal static class AsteroidTests
     private static void Reservations()
     {
         var s=Fixture();var a=s.State.Asteroids[0];a.InitialOre=a.RemainingOre=53;Scout(s);Check(Cmd(s),"First claim");
-        var second=new ShipState {Id=s.State.NextEntityId++,Kind=ShipKind.Freighter,OwnerId=1,Crew=2};s.State.Ships.Add(second);Scout(s,second);
+        var second=new ShipState {Id=s.State.NextEntityId++,Kind=ShipKind.Freighter,OwnerId=1,Crew=2};SimPoint free;Check(s.TrySpaceSpawn(second.Kind,1,s.GetAsteroidPosition(a),out free),"No free position at asteroid");second.X=free.X;second.Y=free.Y;s.State.Ships.Add(second);
         Check(Cmd(s,ship:second) && second.Mining.Amount==13,"Overbooked finite deposit");Check(a.ReservedOre==53 && Port(s).ReservedIncoming[1]==53,"Reservations differ");SaveCodec.Validate(s.State);
         Cmd(s,CommandKind.CancelFreight);Check(a.ReservedOre==13,"Cancel released another ship claim");
         var full=Fixture();Scout(full);var port=Port(full);for(int r=0;r<Definitions.ResourceCount;r++)port.Inventory[r]=0;port.Inventory[1]=Definitions.Get(BuildingKind.Spaceport).Capacity;

@@ -19,6 +19,8 @@ namespace PlanetOne.Runtime
         private string freightAmount = "20", supplyMinimum = "8", supplyTarget = "24", supplyReserve = "12";
         private int supplyPriority = 1;
         private Vector2? shipSelectionStart;
+        private Vector2 shipSelectionCurrent;
+        private long pressedShip;
         private int supplyTask, selectedTechnology;
         private bool portPickerOpen;
         private long supplyEditPort;
@@ -74,10 +76,12 @@ namespace PlanetOne.Runtime
                 if(entry.Value.gameObject.activeSelf && !visibleShipIds.Contains(entry.Key))entry.Value.gameObject.SetActive(false);
             selectedShips.RemoveAll(id=>!simulation.State.Ships.Exists(s=>s.Id==id && !s.Destroyed && !s.Consumed));
         }
-        private void HandleSpaceEvents()
+        internal int SelectedShipCount => selectedShips.Count;
+        internal int RenderedShipNameCount {get;private set;}
+        internal void HandleSpaceEvents(Event e)
         {
             if(openPlanetId!=0) return;
-            var e=Event.current; var point=new Vector2(e.mousePosition.x,Screen.height-e.mousePosition.y);
+            var point=new Vector2(e.mousePosition.x,Screen.height-e.mousePosition.y);
             if(suppressShipSelectionUntilUp){if(e.type==EventType.MouseUp)suppressShipSelectionUntilUp=false;return;}
             if(spaceMoveTargetMode)return;
             if(e.type==EventType.KeyDown)
@@ -85,18 +89,67 @@ namespace PlanetOne.Runtime
                 for(int i=1;i<=3;i++) if(e.keyCode==KeyCode.Alpha1+i-1)
                 { if(e.control) shipGroups[i]=new List<long>(selectedShips); else if(shipGroups.ContainsKey(i)) { selectedShips.Clear(); foreach(long id in shipGroups[i]) SelectShip(id,true); } }
             }
-            if(e.type==EventType.MouseDown && e.button==0 && IsWorldPoint(point)) shipSelectionStart=point;
-            if(e.type!=EventType.MouseUp || e.button!=0 || !shipSelectionStart.HasValue) return;
-            var start=shipSelectionStart.Value; shipSelectionStart=null;
-            if(!IsWorldPoint(point))return;
-            bool drag=Vector2.Distance(start,point)>8; if(!e.shift) selectedShips.Clear(); if(!drag && PickAsteroid(point))return;
-            var box=Rect.MinMaxRect(Mathf.Min(start.x,point.x)-8,Mathf.Min(start.y,point.y)-8,Mathf.Max(start.x,point.x)+8,Mathf.Max(start.y,point.y)+8);
-            foreach(var ship in simulation.State.Ships)
+            if(e.button!=0 || viewFlightActive)return;
+            if(e.type==EventType.MouseDown && IsWorldPoint(point))
             {
-                if(ship.OwnerId!=PlayerFactionId || ship.Destroyed || ship.Consumed) continue;
-                Vector3 screen=sceneCamera.WorldToScreenPoint(SpacePosition(ship.X,ship.Y,ShipDisplayHeight));
-                if(drag?box.Contains(screen):Vector2.Distance(screen,point)<20) { SelectShip(ship.Id,true); if(!drag) break; }
+                shipSelectionStart=shipSelectionCurrent=point;
+                var hit=PickSpaceShip(point);pressedShip=hit.Owner==PlayerFactionId?hit.Id:0;
+                e.Use();
             }
+            else if(e.type==EventType.MouseDrag && shipSelectionStart.HasValue)
+            {shipSelectionCurrent=point;e.Use();}
+            else if(e.type==EventType.MouseUp && shipSelectionStart.HasValue)
+            {FinishShipSelection(point,e.shift);e.Use();}
+        }
+
+        private Rect ShipMarquee(Vector2 end)
+        {
+            var start=shipSelectionStart.Value;
+            return Rect.MinMaxRect(Mathf.Min(start.x,end.x),Mathf.Min(start.y,end.y),Mathf.Max(start.x,end.x),Mathf.Max(start.y,end.y));
+        }
+        private void DrawShipMarquee(float scale)
+        {
+            if(Vector2.Distance(shipSelectionStart.Value,shipSelectionCurrent)<6)return;
+            var box=ShipMarquee(shipSelectionCurrent);
+            var rect=new Rect(box.x/scale,(Screen.height-box.yMax)/scale,box.width/scale,box.height/scale);
+            Fill(rect,new Color(.15f,.8f,.9f,.15f));
+            Fill(new Rect(rect.x,rect.y,rect.width,1.5f),Cyan);
+            Fill(new Rect(rect.x,rect.yMax-1.5f,rect.width,1.5f),Cyan);
+            Fill(new Rect(rect.x,rect.y,1.5f,rect.height),Cyan);
+            Fill(new Rect(rect.xMax-1.5f,rect.y,1.5f,rect.height),Cyan);
+        }
+        private void FinishShipSelection(Vector2 point,bool additive)
+        {
+            var start=shipSelectionStart.Value;var box=ShipMarquee(point);shipSelectionStart=null;
+            if(Vector2.Distance(start,point)>=6)
+            {
+                if(!additive)selectedShips.Clear();
+                foreach(var s in simulation.State.Ships)
+                {
+                    if(s.OwnerId!=PlayerFactionId || !visibleShipIds.Contains(s.Id))continue;
+                    var bounds=UnitSelectionScreenRect(s.Id,true);
+                    if(bounds.width>0 && bounds.Overlaps(box))SelectShip(s.Id,true);
+                }
+                return;
+            }
+            if(!IsWorldPoint(point))return;
+            if(pressedShip!=0 && visibleShipIds.Contains(pressedShip) && SelectShip(pressedShip,additive))return;
+            var hit=PickSpaceShip(point);
+            if(hit.Id!=0 && hit.Owner==PlayerFactionId){SelectShip(hit.Id,additive);return;}
+            if(!additive)selectedShips.Clear();
+            if(PickAsteroid(point))return;
+            int chosen=0;float nearest=float.MaxValue;
+            foreach(var pair in planetViews)
+            {
+                if(!simulation.IsPlanetKnown(PlayerFactionId,pair.Key))continue;
+                var screen=sceneCamera.WorldToScreenPoint(pair.Value.position);
+                float distance=Vector2.Distance(screen,point);
+                if(screen.z>0 && distance<Mathf.Max(24,PlanetScreenRadius(pair.Key)+8) && distance<nearest){nearest=distance;chosen=pair.Key;}
+            }
+            if(chosen==0){SelectStarAtScreen(point);lastClickedPlanet=0;return;}
+            SelectPlanet(chosen);
+            if(lastClickedPlanet==chosen && Time.unscaledTime-lastPlanetClick<.35f)OpenSelectedPlanet();
+            lastClickedPlanet=chosen;lastPlanetClick=Time.unscaledTime;
         }
         public bool IsShipMovePending {get{return spaceMoveTargetMode;}}
         public void BeginShipMove()
@@ -132,33 +185,21 @@ namespace PlanetOne.Runtime
             if(accepted && spaceMoveTargetMode){spaceMoveTargetMode=false;suppressShipSelectionUntilUp=true;shipSelectionStart=null;}
             return accepted;
         }
-        private bool HandleSpacePointer()
-        {
-            if(spaceMoveTargetMode && Input.GetMouseButtonDown(0) && selectedShips.Count>0)
-                return RequestShipMoveAtScreen(Input.mousePosition);
-            if(Input.GetMouseButtonDown(0) && PickAsteroid(Input.mousePosition))return true;
-            if(Input.GetMouseButtonDown(0)) foreach(var ship in simulation.State.Ships)
-            {
-                if(ship.OwnerId!=PlayerFactionId || ship.Destroyed || ship.Consumed) continue;
-                var screen=sceneCamera.WorldToScreenPoint(SpacePosition(ship.X,ship.Y,ShipDisplayHeight));
-                if(Vector2.Distance(screen,Input.mousePosition)<20) return true;
-            }
-            return false;
-        }
         private void DrawShipLabels(float scale)
         {
-            var labelRects = new List<Rect>();
-            foreach(var ship in simulation.State.Ships)
+            RenderedShipNameCount=0;
+            if(showShipNames)foreach(var ship in simulation.State.Ships)
             {
                 if(!simulation.IsShipVisible(PlayerFactionId,ship)) continue;
-                var screen=sceneCamera.WorldToScreenPoint(SpacePosition(ship.X,ship.Y,ShipDisplayHeight));
+                if(!shipViews.TryGetValue(ship.Id,out var view) || !view.gameObject.activeInHierarchy)continue;
+                var screen=sceneCamera.WorldToScreenPoint(view.position);
                 if(!sceneCamera.pixelRect.Contains(screen)) continue;
+                RenderedShipNameCount++;
                 string name=Definitions.Ships[(int)ship.Kind].Name+" #"+ship.Id;
                 Vector2 size=smallStyle.CalcSize(new GUIContent(name));
                 var labelRect = new Rect(screen.x/scale-size.x*.5f-4,(Screen.height-screen.y)/scale-size.y-12,size.x+8,size.y+4);
-                while(labelRects.Exists(rect=>rect.Overlaps(labelRect))) labelRect.y-=labelRect.height+2;
-                labelRects.Add(labelRect);
-                Fill(labelRect,new Color(0.015f,0.035f,0.05f,0.88f));
+
+                Fill(labelRect,new Color(0.015f,0.035f,0.05f,0.37f));
                 GUI.Label(labelRect,name,smallStyle);
                 if(selectedShips.Contains(ship.Id) && (ship.Order==ShipOrder.Fly || ship.Order==ShipOrder.Guard))
                     GUI.Label(new Rect(screen.x/scale-50,(Screen.height-screen.y)/scale+8,260,UiRowHeight(30)),"→ "+simulation.FindPlanet(ship.TargetPlanetId).Name,smallStyle);

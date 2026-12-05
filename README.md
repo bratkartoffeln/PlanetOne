@@ -1,5 +1,7 @@
 # PlanetOne
 
+**Raumflug in 1.0.28.** Linkes Ziehen wählt eine Schiffsgruppe, Umschalt ergänzt sie. F3 blendet die Schiffsnamen ein. Grüne Flug- und rote Angriffspfeile zeigen den vorausberechneten Kurs. Schiffe beschleunigen, bremsen und umfliegen die strahlende Sonnenkorona. Im orangefarbenen Nahorbit halten abgestellte Schiffe ihre Position zum jeweiligen Himmelskörper.
+
 **Spieltempo in 1.0.26.** Neue Partien starten mit halber Geschwindigkeit. Unter **Spielmenü → Übersicht → Spielgeschwindigkeit** lässt sich das Tempo in Viertelschritten zwischen 0,25× und 2× einstellen. Der Spielstand merkt sich den Wert. Geschütztürme schwenken vor dem Schuss zum Ziel. Fußtruppen sind auf der Oberfläche halb so groß wie zuvor. Gebäude können gleichzeitig Ware empfangen und versenden. Ein Transporter kann nach dem Entladen direkt eine neue Ladung zum nächsten Gebäude bringen.
 
 **Bodenoperationen in 1.0.23.** Im Fahrzeugwerk lässt sich eine mobile Werkstatt bauen. Im Stand repariert sie beschädigte Fahrzeuge in ihrer Nähe. Panzer können während der Fahrt feuern und hinterlassen kurzlebige Kettenspuren. Die Gebäudeansicht zeigt, wie viele eigene Transporter im Haus oder unterwegs sind. **F3** schaltet auf der Oberfläche Einheitennamen und Ladehinweise ein und aus. [Spielregeln zu Fuhrpark und Gefechtsschäden](docs/GAME_DESIGN.md#log-019--heimatfahrzeuge-und-depotreserve)

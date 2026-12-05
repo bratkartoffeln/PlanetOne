@@ -192,6 +192,7 @@ namespace PlanetOne.Core
             TickSpace();
             if(Metrics!=null)mark=Metrics.Record(SimulationStage.Space,mark);
             TickInvasion();
+            FinishSpaceFlightTick();
             TickJointOperations();
             if(Metrics!=null)mark=Metrics.Record(SimulationStage.Invasion,mark);
             TickAi();
@@ -206,12 +207,17 @@ namespace PlanetOne.Core
 
         public SimPoint GetOrbitPosition(int planetId)
         {
+            return OrbitPositionAt(planetId,State.Tick * Definitions.TickSeconds);
+        }
+
+        private SimPoint OrbitPositionAt(int planetId,double seconds)
+        {
             PlanetState planet = FindPlanet(planetId);
             if (planet == null) throw new ArgumentException("Unbekannter Himmelskörper.");
-            var point = OrbitalMotion.Position(planet, State.Tick * Definitions.TickSeconds);
+            var point = OrbitalMotion.Position(planet, seconds);
             if (planet.ParentId >= 0)
             {
-                var parent = GetOrbitPosition(planet.ParentId);
+                var parent = OrbitPositionAt(planet.ParentId,seconds);
                 point.X += parent.X; point.Y += parent.Y;
             }
             return point;

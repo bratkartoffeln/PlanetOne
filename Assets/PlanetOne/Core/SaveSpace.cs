@@ -64,6 +64,10 @@ namespace PlanetOne.Core
             foreach (var ship in state.Ships)
             {
                 Require(ship != null && ship.Id > 0 && entities.Add(ship.Id) && factions.Contains(ship.OwnerId) && Enum.IsDefined(typeof(ShipKind), ship.Kind) && Enum.IsDefined(typeof(ShipOrder), ship.Order), "Ungültige Schiffskennung.");
+                double speed=Definitions.Ships[(int)ship.Kind].Speed;
+                Require(Finite(ship.VelocityX) && Finite(ship.VelocityY) && ship.VelocityX*ship.VelocityX+ship.VelocityY*ship.VelocityY<=speed*speed+.00001 &&
+                    Finite(ship.StationOffsetX) && Finite(ship.StationOffsetY) && (ship.StationPlanetId==0 || state.Planets.Exists(p=>p.Id==ship.StationPlanetId)),
+                    "Ungültiger Flugimpuls oder Orbitalbezug.");
                 Require(Finite(ship.X) && Finite(ship.Y) && Math.Abs(ship.X) <= 10000 && Math.Abs(ship.Y) <= 10000 && ship.Crew >= 0, "Ungültiger Schiffsstandort."); Goods(ship.Cargo);
                 Require(Finite(ship.GoalX) && Finite(ship.GoalY) && Math.Abs(ship.GoalX) <= 200 && Math.Abs(ship.GoalY) <= 200 && ship.Crew <= Definitions.Ships[(int)ship.Kind].Crew, "Ungültiges Flugziel oder Besatzung.");
                 Require(Finite(ship.TrafficAnchorX) && Finite(ship.TrafficAnchorY) && Finite(ship.TrafficOffsetX) && Finite(ship.TrafficOffsetY) &&

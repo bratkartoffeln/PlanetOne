@@ -16,6 +16,10 @@ namespace PlanetOne.Core
         [DataMember] public int OwnerId;
         [DataMember] public ShipKind Kind;
         [DataMember] public double X, Y;
+        [DataMember(EmitDefaultValue=false)] public double VelocityX, VelocityY;
+        [DataMember(EmitDefaultValue=false)] public int StationPlanetId;
+        [DataMember(EmitDefaultValue=false)] public double StationOffsetX, StationOffsetY;
+        internal ShipState ForecastCopy() { return (ShipState)MemberwiseClone(); }
         [DataMember] public double GoalX, GoalY;
         [DataMember] public ShipOrder Order;
         [DataMember] public int TargetPlanetId;
