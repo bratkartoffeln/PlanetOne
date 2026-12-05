@@ -9,12 +9,6 @@ float2 ColonySightUV(float3 world)
 {
     return (float2(world.x,world.z/.866025404)+.5)/max(_PlanetChart.xy,1);
 }
-float ColonyObjectLight(float2 uv)
-{
-    if(_PlanetChart.x<1)return 1;
-    return lerp(.28,1,ColonySight(uv));
-}
-
 // GPU counterpart to GlobeNormal. Source meshes, including moving parts,
 // particles and wheel tracks, retain their chart coordinates for animation.
 float3 ColonyNormal(float wx,float row)

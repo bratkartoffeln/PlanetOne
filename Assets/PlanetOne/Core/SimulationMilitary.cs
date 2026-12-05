@@ -33,14 +33,16 @@ namespace PlanetOne.Core
             return true;
         }
 
+        private bool GroundSensorSees(PlanetState p,double ax,double ay,double x,double y,double range)
+        {return PlanetGrid.Distance(p,ax,ay,x,y)<=range && HasLineOfSight(p,ax,ay,x,y);}
+
         public bool IsCellVisible(PlanetState p, int faction, double x, double y)
         {
             foreach (var u in p.Units)
                 if (!u.Destroyed && SharesSensors(faction,u.OwnerId) && u.Layer == TargetLayer.Ground &&
-                    PlanetGrid.Distance(p,u.X, u.Y, x, y) <= Definitions.Get(u.Kind).Sight && HasLineOfSight(p, u.X, u.Y, x, y)) return true;
+                    GroundSensorSees(p,u.X,u.Y,x,y,Definitions.Get(u.Kind).Sight)) return true;
             foreach (var b in p.Buildings)
-                    if (SharesSensors(faction,BuildingOwner(p,b)) && b.Built && !b.Destroyed && !b.Deconstructing && PlanetGrid.Distance(p,b.X, b.Y, x, y) <= Definitions.BuildingSight &&
-                        HasLineOfSight(p, b.X, b.Y, x, y)) return true;
+                    if (SharesSensors(faction,BuildingOwner(p,b)) && b.Built && !b.Destroyed && !b.Deconstructing && GroundSensorSees(p,b.X,b.Y,x,y,Definitions.BuildingSight)) return true;
             return false;
         }
 

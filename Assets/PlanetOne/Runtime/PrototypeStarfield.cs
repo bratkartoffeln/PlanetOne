@@ -6,6 +6,7 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private const float SkyUnitsPerAu=(float)PlanetOne.Core.PlanetEnvironment.UnitsPerAu*SpaceDistanceScale;
+        private const float ColonySkyMagnification=2;
         private Transform skyRoot,planetPointRoot;
         private readonly System.Collections.Generic.Dictionary<int,Renderer> planetSkyPoints=new System.Collections.Generic.Dictionary<int,Renderer>();
         private readonly MaterialPropertyBlock skyPointStyle=new MaterialPropertyBlock();
@@ -69,16 +70,19 @@ namespace PlanetOne.Runtime
 
         private void CreatePlanetSkyPoint(PlanetOne.Core.PlanetState planet)
         {
-            var point=GameObject.CreatePrimitive(PrimitiveType.Quad);
+            var point=GameObject.CreatePrimitive(PrimitiveType.Sphere);
             point.name=planet.Name;point.layer=29;point.transform.SetParent(planetPointRoot,false);
             var collider=point.GetComponent<Collider>();collider.enabled=false;Destroy(collider);
-            var renderer=point.GetComponent<Renderer>();renderer.sharedMaterial=starfieldMaterial;
+            var renderer=point.GetComponent<Renderer>();renderer.sharedMaterial=celestialMaterials[planet.Id];
+            skyPointStyle.SetFloat("_ColonySkyBody",1);
+            renderer.SetPropertyBlock(skyPointStyle);
             renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
             planetSkyPoints.Add(planet.Id,renderer);
         }
 
         private Material colonyFlare;
         private Vector2 flarePosition;
+        private float unobscuredSun;
 
         private void DrawColonyFlare()
         {
@@ -118,22 +122,23 @@ namespace PlanetOne.Runtime
 
             var body=planetViews[openPlanetId];
             var observer=body.position;
-            var sunward=-observer.normalized;
-            ColonySunDirection=Quaternion.Inverse(body.rotation)*sunward;
+            var toStar=centralStar.position-observer;
+            var sunward=toStar.normalized;
+            ColonySunDirection=body.InverseTransformDirection(sunward);
             systemSun.transform.rotation=Quaternion.LookRotation(-ColonySunDirection);
             Shader.SetGlobalVector("_ColonySunDirection",ColonySunDirection);
             spaceBackdropCamera.transform.SetPositionAndRotation(observer,body.rotation*sceneCamera.transform.rotation);
             float elevation=Vector3.Dot(cameraSurfaceBasis*Vector3.up,ColonySunDirection);
             float daylight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.16f,.26f,elevation));
             Shader.SetGlobalFloat("_SkyDaylight",daylight*(surfacePlanet.Kind==PlanetOne.Core.PlanetKind.Rocky?.24f:1));
-            float sunRadius=Mathf.Max(.0022f,.00465f*SkyUnitsPerAu/Mathf.Max(.01f,observer.magnitude));
+            float sunRadius=ColonySkyMagnification*Mathf.Max(.0022f,.00465f*SkyUnitsPerAu/Mathf.Max(.01f,toStar.magnitude));
             Shader.SetGlobalVector("_ColonySkySun",new Vector4(sunward.x,sunward.y,sunward.z,sunRadius));
-            UpdatePlanetSkyPoints(observer);
+            UpdatePlanetSkyPoints(observer,toStar,sunRadius);
         }
 
         private void UpdateFlareVisibility()
         {
-            var sunScreen=spaceBackdropCamera.WorldToViewportPoint(Vector3.zero);
+            var sunScreen=spaceBackdropCamera.WorldToViewportPoint(centralStar.position);
             // Off-screen captures can have a different aspect from the HUD viewport.
             sunScreen.x=.5f+(sunScreen.x-.5f)*spaceBackdropCamera.aspect/sceneCamera.aspect;
             flarePosition=sunScreen;
@@ -144,31 +149,38 @@ namespace PlanetOne.Runtime
                 var ray=sceneCamera.ViewportPointToRay(sunScreen);
                 bool hidden=SurfaceHit(ray,out _) || cloudCollider!=null && cloudCollider.Raycast(ray,out _,300);
                 float border=Mathf.Min(Mathf.Min(sunScreen.x,1-sunScreen.x),Mathf.Min(sunScreen.y,1-sunScreen.y));
-                if(!hidden)ColonyFlareVisibility=Mathf.SmoothStep(0,1,Mathf.Clamp01(border*12));
+                if(!hidden)ColonyFlareVisibility=unobscuredSun*Mathf.SmoothStep(0,1,Mathf.Clamp01(border*12));
             }
         }
 
-        private void UpdatePlanetSkyPoints(Vector3 observer)
+        private void UpdatePlanetSkyPoints(Vector3 observer,Vector3 observerToStar,float sunRadius)
         {
+            unobscuredSun=1;
             foreach(var p in simulation.State.Planets)
             {
                 var point=planetSkyPoints[p.Id];
-                point.enabled=p.Id!=openPlanetId && simulation.IsPlanetKnown(PlayerFactionId,p.Id);
+                // The sky shows natural bodies without creating a sensor contact or disclosing a colony.
+                point.enabled=p.Id!=openPlanetId;
                 if(!point.enabled)continue;
                 var position=planetViews[p.Id].position;
                 var offset=position-observer;
                 float distanceAu=Mathf.Max(.0001f,offset.magnitude/SkyUnitsPerAu);
-                const float skyDistance=400;
-                point.transform.position=observer+offset.normalized*skyDistance;
-                float phase=.5f+.5f*Vector3.Dot(-position.normalized,-offset.normalized);
+                float skyDistance=300+50*distanceAu;
+                point.transform.SetPositionAndRotation(observer+offset.normalized*skyDistance,planetViews[p.Id].rotation);
                 float size=(float)PlanetOne.Core.PlanetEnvironment.RadiusEarths(p.Kind);
                 // Keep subpixel discs identifiable. Nearer/larger bodies receive the larger angular footprint.
-                float radius=skyDistance*Mathf.Clamp(.0022f+.0026f*Mathf.Sqrt(size/distanceAu),.0025f,.024f);
-                skyPointStyle.SetFloat("_BodyRadius",radius);
-                var tint=p.Kind==PlanetOne.Core.PlanetKind.GasGiant || p.Kind==PlanetOne.Core.PlanetKind.Desert?
-                    new Color(1,.80f,.58f):new Color(.73f,.86f,1);
-                skyPointStyle.SetColor("_BodyTint",tint*(.48f+.52f*phase));
-                point.SetPropertyBlock(skyPointStyle);
+                float angularRadius=Mathf.Clamp(.0022f+.0026f*Mathf.Sqrt(size/distanceAu),.0025f,.024f);
+                bool localMoon=p.ParentId==openPlanetId;
+                if(localMoon)
+                    angularRadius=Mathf.Max(angularRadius,.5f*PlanetDiameter(p)/offset.magnitude);
+                angularRadius*=ColonySkyMagnification;
+                point.transform.localScale=Vector3.one*(2*skyDistance*angularRadius);
+                if(offset.sqrMagnitude<observerToStar.sqrMagnitude)
+                {
+                    float separation=(offset.normalized-observerToStar.normalized).magnitude;
+                    float overlap=Mathf.Clamp01((sunRadius+angularRadius-separation)/(2*sunRadius));
+                    unobscuredSun=Mathf.Min(unobscuredSun,1-Mathf.Min(overlap,angularRadius*angularRadius/(sunRadius*sunRadius)));
+                }
             }
         }
 

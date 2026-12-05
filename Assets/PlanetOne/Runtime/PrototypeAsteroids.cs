@@ -25,7 +25,8 @@ namespace PlanetOne.Runtime
             if(planet.ParentId>0)return .28f;
             return Mathf.Min(StarDiameter*.5f,planet.Kind==PlanetKind.GasGiant?4.1f:1.2f*(float)PlanetEnvironment.RadiusEarths(planet.Kind));
         }
-        internal Transform StarView {get{return spaceRoot.Find("Stern");}}
+        private Transform centralStar;
+        internal Transform StarView {get{return centralStar;}}
         internal float CoronaSymmetry(float pan,float yaw)
         {
             var origin=new Vector3(0,-10000,0);var probe=GameObject.CreatePrimitive(PrimitiveType.Sphere);probe.layer=28;

@@ -226,6 +226,8 @@ namespace PlanetOne.Runtime
             }
             var groundChecks=CheckPlanetModelsAndGrab();while(groundChecks.MoveNext())yield return groundChecks.Current;
             var skyChecks=CheckNightSkyAndInertia();while(skyChecks.MoveNext())yield return skyChecks.Current;
+            var survey=CheckSurveyRendering();while(survey.MoveNext())yield return survey.Current;
+            var phases=CheckSkyPhases();while(phases.MoveNext())yield return phases.Current;
             controller.SetView(0);
             Require(controller.CameraYaw==17,"System camera keeps its independent bearing");
         }

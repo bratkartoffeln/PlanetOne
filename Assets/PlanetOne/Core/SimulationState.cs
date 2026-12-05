@@ -176,6 +176,7 @@ namespace PlanetOne.Core
         [DataMember] public int[] RecoveredTotals = new int[Definitions.ResourceCount];
         [DataMember] public int[] LostTotals = new int[Definitions.ResourceCount];
         [DataMember] public List<UnitState> Units = new List<UnitState>();
+        [DataMember(EmitDefaultValue=false)] public List<SurfaceSurvey> Surveys;
         [DataMember] public List<SightingState> Sightings = new List<SightingState>();
         [DataMember] public List<GatePermission> GatePermissions = new List<GatePermission>();
     }

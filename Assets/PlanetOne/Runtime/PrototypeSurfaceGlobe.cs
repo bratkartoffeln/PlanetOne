@@ -166,6 +166,7 @@ namespace PlanetOne.Runtime
         private void BeginPlanetRender(Camera camera)
         {
             if(camera!=sceneCamera || surfacePlanet==null || openPlanetId==0)return;
+            Shader.SetGlobalFloat("_SurveyDetail",1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(8,21,surfaceZoom)));
             Shader.SetGlobalVector("_PlanetChart",new Vector4(surfacePlanet.Width,surfacePlanet.Height,globeRadius,ReliefScale));
         }
 

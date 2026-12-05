@@ -8,7 +8,8 @@ namespace PlanetOne.Runtime
         private const int FogSamples=8;
         private struct FogTap { public int A,B,C; public byte WeightA,WeightB; }
         private Texture2D surfaceSight;
-        private bool[] sensorCells;
+        // Unknown = 0, surveyed = 1, live = 2.
+        private byte[] surveyCells;
         private Color32[] sightPixels;
         private FogTap[] fogTaps;
         private bool sightDirty=true;
@@ -54,7 +55,7 @@ namespace PlanetOne.Runtime
             surfaceSight=new Texture2D(width,height,TextureFormat.RGBA32,false,true)
                 {name="Sensornebel auf Waben",filterMode=FilterMode.Bilinear,wrapModeU=TextureWrapMode.Repeat,wrapModeV=TextureWrapMode.Clamp};
             sightPixels=new Color32[width*height];fogTaps=new FogTap[width*height];
-            sensorCells=new bool[p.Width*p.Height];
+            surveyCells=new byte[p.Width*p.Height];
             for(int y=0;y<height;y++)
             {
                 for(int x=0;x<width;x++)
@@ -73,18 +74,22 @@ namespace PlanetOne.Runtime
             nextSightUpdate=Time.unscaledTime+.55f;
             bool changed=sightDirty || sightFaction!=PlayerFactionId;sightDirty=false;
             sightTick=simulation.State.Tick;sightFaction=PlayerFactionId;
+            var survey=GameSimulation.SurveyFor(p,PlayerFactionId);
             for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
             {
                 bool visible=simulation.IsCellVisible(p,PlayerFactionId,x,y);int i=y*p.Width+x;
-                changed|=visible!=sensorCells[i];sensorCells[i]=visible;
-                if(depositViews!=null && depositViews[i]!=null)depositViews[i].SetActive(visible);
+                byte state=visible?(byte)2:survey!=null && survey.Contains(i)?(byte)1:(byte)0;
+                changed|=state!=surveyCells[i];surveyCells[i]=state;
+                if(depositViews!=null && depositViews[i]!=null)depositViews[i].SetActive(state!=0);
             }
             if(!changed)return;
             for(int i=0;i<fogTaps.Length;i++)
             {
                 var t=fogTaps[i];
-                int value=(sensorCells[t.A]?t.WeightA:0)+(sensorCells[t.B]?t.WeightB:0)+(sensorCells[t.C]?255-t.WeightA-t.WeightB:0);
-                sightPixels[i]=new Color32((byte)value,(byte)value,(byte)value,(byte)((255-value)*155/255));
+                int third=255-t.WeightA-t.WeightB;
+                int live=(surveyCells[t.A]==2?t.WeightA:0)+(surveyCells[t.B]==2?t.WeightB:0)+(surveyCells[t.C]==2?third:0);
+                int known=(surveyCells[t.A]>0?t.WeightA:0)+(surveyCells[t.B]>0?t.WeightB:0)+(surveyCells[t.C]>0?third:0);
+                sightPixels[i]=new Color32((byte)live,(byte)known,0,(byte)(255-known+(known-live)/4));
             }
             surfaceSight.SetPixels32(sightPixels);surfaceSight.Apply(false);
         }
@@ -92,7 +97,7 @@ namespace PlanetOne.Runtime
         private void ClearSurfaceSight()
         {
             if(surfaceSight!=null)Destroy(surfaceSight);
-            surfaceSight=null;sensorCells=null;sightPixels=null;fogTaps=null;
+            surfaceSight=null;surveyCells=null;sightPixels=null;fogTaps=null;
         }
     }
 }
