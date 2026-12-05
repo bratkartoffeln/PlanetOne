@@ -127,7 +127,7 @@ namespace PlanetOne.Runtime
                 game.State.Tick=when;yield return null;
                 var moonModel=controller.CelestialView(moon.Id);
                 Require(disc.GetComponent<Renderer>().enabled && Quaternion.Angle(disc.rotation,moonModel.rotation)<.05f &&
-                    Vector3.Angle(disc.position-sky.transform.position,moonModel.position-controller.CelestialView(parent.Id).position)<.05f,
+                    Vector3.Angle(disc.position-sky.transform.position,PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(moon.Id,when*Definitions.TickSeconds+game.State.Accumulator))-sky.transform.position)<.05f,
                     "Sky moon shares its live orbital direction and axial orientation in phase "+names[phase]);
                 // Pick a camera bearing with the whole disc clear of the terrain and screen edges.
                 bool visible=false;
@@ -142,6 +142,9 @@ namespace PlanetOne.Runtime
                         !terrain.Raycast(Camera.main.ViewportPointToRay(v),out _,300);
                 }
                 Require(visible,"The "+names[phase]+" moon is visible beside its parent planet");
+                // Resolve the lunar phases through a telescope with the same sky camera and materials.
+                var pose=sky.transform.rotation;var fov=sky.fieldOfView;int mask=Camera.main.cullingMask;
+                sky.transform.LookAt(disc.position);sky.fieldOfView=3;Camera.main.cullingMask=0;
                 var frame=CaptureSkyFrame("moon-"+names[phase]);
                 float center=SkyLuminance(frame,sky,disc.position);
                 float radius=disc.localScale.x*.5f;
@@ -151,6 +154,7 @@ namespace PlanetOne.Runtime
                 float bright=SkyLuminance(frame,sky,disc.position+tangent*radius*.80f);
                 float dark=SkyLuminance(frame,sky,disc.position-tangent*radius*.80f);
                 Destroy(frame);
+                sky.transform.rotation=pose;sky.fieldOfView=fov;Camera.main.cullingMask=mask;
                 if(phase==0)
                 {
                     darkness=center;
@@ -165,15 +169,17 @@ namespace PlanetOne.Runtime
             game.State.Tick=start;yield return null;
             // Centre each disc with identical projection and isolate its pixels from the sky.
             // Compare at the exact same orbital time in both real colony views.
+            float moonDistance=Vector3.Distance(disc.position,sky.transform.position);
             int moonWidth=MeasureSkyDisc(moon.Name,"khepri-from-nereid");
             controller.SetView(moon.Id);yield return null;
             var at=game.PhysicalOrbitPositionKmAt(moon.Id,game.State.Tick*Definitions.TickSeconds+game.State.Accumulator);
             var expectedSun=controller.CelestialView(moon.Id).InverseTransformDirection(-PrototypeController.SkyPosition(at).normalized);
             Require(Vector3.Angle(expectedSun,controller.ColonySunDirection)<.05f,"The moon's surface is lit from its physical heliocentric position");
             int parentWidth=MeasureSkyDisc(parent.Name,"nereid-from-khepri");
-            float expectedRatio=(float)(PlanetEnvironment.RadiusEarths(parent.Kind)/PlanetEnvironment.RadiusEarths(moon.Kind));
+            float parentDistance=Vector3.Distance(GameObject.Find("Wandelsterne").transform.Find(parent.Name).position,sky.transform.position);
+            float expectedRatio=(float)(PlanetEnvironment.RadiusEarths(parent)/PlanetEnvironment.RadiusEarths(moon))*moonDistance/parentDistance;
             Require(moonWidth>8 && Mathf.Abs(parentWidth/(float)moonWidth/expectedRatio-1)<.06f,
-                "Same-distance sky diameters: moon "+moonWidth+" px, parent "+parentWidth+" px, expected ratio "+expectedRatio.ToString("F2"));
+                "Telescope diameters at the same instant: moon "+moonWidth+" px, parent "+parentWidth+" px, expected ratio "+expectedRatio.ToString("F2"));
         }
 
         private int MeasureSkyDisc(string bodyName,string capture)
@@ -181,12 +187,12 @@ namespace PlanetOne.Runtime
             var sky=controller.SpaceBackdropCamera;
             var disc=GameObject.Find("Wandelsterne").transform.Find(bodyName).GetComponent<Renderer>();
             var foreground=Camera.main;int mask=foreground.cullingMask;
-            var pose=sky.transform.rotation;var flags=foreground.clearFlags;
+            var pose=sky.transform.rotation;var flags=foreground.clearFlags;float fov=sky.fieldOfView;
             Texture2D frame=null,empty=null;
             try
             {
                 foreground.cullingMask=0;foreground.clearFlags=CameraClearFlags.Depth;
-                sky.transform.LookAt(disc.transform.position);
+                sky.transform.LookAt(disc.transform.position);sky.fieldOfView=3;
                 frame=CaptureSkyFrame(capture);
                 disc.enabled=false;empty=CaptureSkyFrame(capture+"-sky");
                 int first=frame.width,last=-1;
@@ -200,7 +206,7 @@ namespace PlanetOne.Runtime
             }
             finally
             {
-                disc.enabled=true;sky.transform.rotation=pose;foreground.cullingMask=mask;foreground.clearFlags=flags;
+                disc.enabled=true;sky.transform.rotation=pose;sky.fieldOfView=fov;foreground.cullingMask=mask;foreground.clearFlags=flags;
                 if(frame!=null)Destroy(frame);if(empty!=null)Destroy(empty);
             }
         }

@@ -599,3 +599,13 @@ Mit `tools/Test-Core.ps1` das erste Kapitel erzeugen und alle 18 Welten anhand v
 Nach `tools/Unity.ps1 -Action Build` mit `tools/Test-Presentation.ps1 -CampaignOnly` über das reguläre Startmenü die Mission öffnen. Karten aller Welten, Saturnringe und Kamera bis Neptun prüfen. Erde, Merkur, Venus, Mars, Io, Europa, Titan und Uranus im Player öffnen und ihre Oberflächen aufnehmen. Auf der Erde eine Hydroponik bauen, während der Bauzeit speichern, den Auftrag nach dem Laden abschließen und den Folgekonvoi nach Vesper spielen.
 
 **Windows-Nachweis für 1.0.48.** Der isolierte Kampagnenlauf hat alle 18 globalen Farbkarten, acht unterschiedliche Oberflächenansichten, den Saturnring und die Kamerafahrt bis Neptun geprüft. Beide Kampagnenkapitel einschließlich Speichern, Laden und Freischaltung wurden im gebauten Player abgeschlossen.
+
+## TEST-064 · Planetenansicht und Ringe
+
+`tools/Test-Core.ps1` prüft die Wabenzahl der Erde, die Lage von Sahara und Atlantik, die Startbauplätze, die Reihenfolge der acht Planetenjahre sowie den Flächensatz auf einer elliptischen Bahn.
+
+Nach `tools/Unity.ps1 -Action Build` prüft `tools/Test-Presentation.ps1 -CampaignOnly` im gebauten Player die von der Erde aus sichtbaren Winkeldurchmesser. Für die Verdeckungsprobe wird die Mondscheibe in zwei Testbildern vor und hinter der Sonne platziert. Der Test vergleicht die Helligkeit im Zentrum beider Bilder. Auf den vier Riesenplaneten müssen die lokalen Ringe dasselbe radiale Profil wie im Orbit besitzen. Von Titan aus sollen die Saturnringe nahe an ihrer Kante erscheinen.
+
+`tools/Test-Presentation.ps1 -FlightOnly` vergleicht Blickrichtung und globale Farbkarte beim Anflug und Rückflug und prüft die Bildfolge auf schwarze oder eingefrorene Frames. `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` prüft den Globus bis über die Kartennähte hinweg, den Tag-Nacht-Wechsel und die Mondphasen. Für die Pixelmessung der kleinen Scheiben verwendet der Test die Himmelskamera mit einem engeren Bildwinkel.
+
+**Windows-Nachweis für 1.0.49.** Im Testlauf betrugen die Winkeldurchmesser von der Erde aus 0,542° für die Sonne und 0,498° für den Mond. Von Titan aus betrug der Öffnungswinkel der Saturnringe 0,35°. In den vier geprüften An- und Abflügen stimmten Ausrichtung und Farbkarte bei der Übergabe überein. Alle 167 ausgewerteten Übergangsbilder zeigten Weltdetails.

@@ -8,6 +8,7 @@ namespace PlanetOne.Core
     public static class PlanetGrid
     {
         public const int BuildRadius = 5;
+        public const int MaximumDimension = 192;
 
         public static GridCell Dimensions(PlanetKind kind, bool moon)
         {
@@ -21,7 +22,10 @@ namespace PlanetOne.Core
         private static GridCell Dimensions(double radius)
         {
             int width = 2 * (int)Math.Round(16 + 8 * Math.Log(1 + radius, 2));
-            return new GridCell(width, 2 * (int)Math.Round(width / (4 * HexGrid.RowHeight)));
+            int height = 2 * (int)Math.Round(width / (4 * HexGrid.RowHeight));
+            int cols = 2 * (int)Math.Round(width * Math.Sqrt(3) / 2);
+            int rows = 2 * (int)Math.Round(3.0 * width * height / (2 * cols));
+            return new GridCell(cols, rows);
         }
 
         public static GridCell Neighbor(int width, int height, int x, int y, int direction)

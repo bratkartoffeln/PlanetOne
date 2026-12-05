@@ -68,6 +68,7 @@ namespace PlanetOne.Runtime
         private float[] CapturePlanetMeridian(Material source,PlanetKind kind)
         {
             var sphere=GameObject.CreatePrimitive(PrimitiveType.Sphere);sphere.name="Isolated planet meridian check";
+            sphere.transform.rotation=Quaternion.Euler(0,-135,0); // Put the shared map seam on the centre column.
             sphere.transform.position=Vector3.one*2400;sphere.gameObject.layer=30;
             var material=new Material(source);sphere.GetComponent<Renderer>().sharedMaterial=material;
             material.SetVector("_SunDirection",new Vector4(0,0,-1,0));

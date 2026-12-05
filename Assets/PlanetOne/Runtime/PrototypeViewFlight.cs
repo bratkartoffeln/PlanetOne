@@ -36,7 +36,7 @@ namespace PlanetOne.Runtime
             flightSurfaceZoom=destination==0?surfaceZoom:DefaultColonyZoom;
             float radius=ColonyRadius(simulation.FindPlanet(flightPlanet));
             orbitLogSpan=Mathf.Log(returnSpaceZoom/orbitRadius);
-            groundLogSpan=Mathf.Log(SurfaceOrthoSize(radius,flightSurfaceZoom)/radius);
+            groundLogSpan=Mathf.Log(SurfaceOrthoSize(simulation.FindPlanet(flightPlanet),flightSurfaceZoom)/radius);
             // Give most of the frame to the globe at the handoff, even from a distant system view.
             midpointWeight=Mathf.Clamp(Mathf.InverseLerp(orbitLogSpan,groundLogSpan,Mathf.Log(1.30f)),.15f,.85f);
             flightProgress=0;flightSpan=FlightSpanAt(0);lastFlightTime=Time.unscaledTimeAsDouble;
@@ -44,6 +44,15 @@ namespace PlanetOne.Runtime
             return true;
         }
         private static float FlightEase(float t){t=Mathf.Clamp01(t);return t*t*t*(t*(t*6-15)+10);}
+        private float GroundApproach
+        {
+            get
+            {
+                if(!viewFlightActive)return 1;
+                float phase=flightDestination!=0?flightProgress:1-flightProgress;
+                return FlightEase(Mathf.InverseLerp(FlightHandoff+FlightBlend,1,phase));
+            }
+        }
         private Vector3 FlightPlanetPosition()
         {Transform view;return planetViews.TryGetValue(flightPlanet,out view)?view.position:spaceFocus;}
         // Orthographic half-height in planet radii. Both scenes and the outgoing image
@@ -70,8 +79,7 @@ namespace PlanetOne.Runtime
             }
             else
             {
-                float approach=Mathf.InverseLerp(FlightHandoff+FlightBlend,1,phase);
-                surfaceZoom=Mathf.Lerp(GlobeZoom,flightSurfaceZoom,FlightEase(approach));
+                surfaceZoom=Mathf.Lerp(GlobeZoom,flightSurfaceZoom,GroundApproach);
             }
             UpdateCamera();
         }

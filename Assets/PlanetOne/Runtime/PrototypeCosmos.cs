@@ -79,7 +79,10 @@ namespace PlanetOne.Runtime
             }
             var body=MakePrimitive(PrimitiveType.Sphere,"Himmelskörper",parent,position,Vector3.one*diameter,Color.white);
             body.GetComponent<Renderer>().sharedMaterial=material;
-            if(p.SolarCatalogueId==699)AddSaturnRing(body);
+            var rings=AddPlanetRings(p,body);
+            var bounds=RingBoundsKm(p.SolarCatalogueId);
+            material.SetVector("_Rings",rings==null?Vector4.zero:new Vector4(bounds.x,bounds.y,p.SolarCatalogueId,(float)p.Solar.RadiusKm));
+            if(rings!=null)material.SetTexture("_RingMap",ringMaterials[p.SolarCatalogueId].mainTexture);
             if(PlanetEnvironment.HasAtmosphere(p.Kind))
             {
                 if(atmosphereMaterial==null){atmosphereMaterial=new Material(Resources.Load<Shader>("AtmosphereGlow"));atmosphereMaterial.color=new Color(0.08f,0.35f,0.7f,0.65f);}
@@ -96,32 +99,54 @@ namespace PlanetOne.Runtime
             return p.Kind==PlanetKind.GasGiant?new Color(.83f,.62f,.42f,.66f):new Color(.23f,.58f,.91f,.74f);
         }
 
-        private Mesh saturnRingMesh;
-        private Material saturnRingMaterial;
-        private void AddSaturnRing(Transform body)
+        private readonly Dictionary<int,Mesh> ringMeshes=new Dictionary<int,Mesh>();
+        private readonly Dictionary<int,Material> ringMaterials=new Dictionary<int,Material>();
+
+        private static Vector2 RingBoundsKm(int catalogueId)
         {
-            if(saturnRingMesh==null)
+            switch(catalogueId)
             {
-                const int segments=128;
+                case 599:return new Vector2(100000,226000);
+                case 699:return new Vector2(67900,136800);
+                case 799:return new Vector2(37800,51700);
+                case 899:return new Vector2(40900,63100);
+                default:return Vector2.zero;
+            }
+        }
+
+        private Transform AddPlanetRings(PlanetState planet,Transform parent)
+        {
+            int id=planet.SolarCatalogueId;
+            var bounds=RingBoundsKm(id);
+            if(bounds.y==0)return null;
+            float inner=bounds.x,outer=bounds.y;
+            if(!ringMeshes.TryGetValue(id,out var mesh))
+            {
+                const int segments=256;
                 var vertices=new Vector3[(segments+1)*2];var uv=new Vector2[vertices.Length];var indices=new int[segments*6];
+                float diameter=(float)(2*PlanetEnvironment.RadiusEarths(planet)*OrbitalMotion.EarthRadiusKm);
                 for(int s=0;s<=segments;s++)
                 {
                     float angle=2*Mathf.PI*s/segments;var radial=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
                     int v=s*2;
-                    vertices[v]=radial*.62f;vertices[v+1]=radial*1.14f;
+                    vertices[v]=radial*(inner/diameter);vertices[v+1]=radial*(outer/diameter);
                     uv[v]=new Vector2(0,.5f);uv[v+1]=new Vector2(1,.5f);
                     if(s==segments)break;
                     int t=s*6;indices[t]=v;indices[t+1]=v+2;indices[t+2]=v+1;
                     indices[t+3]=v+1;indices[t+4]=v+2;indices[t+5]=v+3;
                 }
-                saturnRingMesh=new Mesh{name="Saturnringe",vertices=vertices,uv=uv,triangles=indices};
-                saturnRingMesh.RecalculateBounds();
-                saturnRingMaterial=new Material(Resources.Load<Shader>("SaturnRing"));
-                saturnRingMaterial.mainTexture=Resources.Load<Texture2D>("Sol/SaturnRing");
+                mesh=new Mesh{name=planet.Name+"ringe",vertices=vertices,uv=uv,triangles=indices};
+                mesh.RecalculateBounds();ringMeshes.Add(id,mesh);
+                var material=new Material(Resources.Load<Shader>("SaturnRing"));
+                material.SetFloat("_PlanetId",id);
+                material.SetVector("_BandKm",new Vector4(inner,outer,0,0));
+                if(id==699)material.mainTexture=Resources.Load<Texture2D>("Sol/SaturnRing");
+                ringMaterials.Add(id,material);
             }
-            var ring=new GameObject("Saturnringe");ring.layer=body.gameObject.layer;ring.transform.SetParent(body,false);
-            ring.AddComponent<MeshFilter>().sharedMesh=saturnRingMesh;
-            ring.AddComponent<MeshRenderer>().sharedMaterial=saturnRingMaterial;
+            var ring=new GameObject(mesh.name);ring.layer=parent.gameObject.layer;ring.transform.SetParent(parent,false);
+            ring.AddComponent<MeshFilter>().sharedMesh=mesh;
+            ring.AddComponent<MeshRenderer>().sharedMaterial=ringMaterials[id];
+            return ring.transform;
         }
 
         private void CreateStarCorona(Transform star)

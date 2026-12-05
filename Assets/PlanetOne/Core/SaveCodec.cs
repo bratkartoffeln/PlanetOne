@@ -221,7 +221,7 @@ namespace PlanetOne.Core
                 Require(Finite(p.EnergyStored) && p.EnergyStored >= 0 && Finite(p.EnergyCapacity) && p.EnergyCapacity >= 0,
                     "Ungültiger Energiespeicher.");
                 Goods(p.ProducedTotals); Goods(p.ConsumedTotals); Goods(p.RecoveredTotals);
-                Require(p.Width > 0 && p.Height > 0 && p.Width <= 128 && p.Height <= 128, "Ungültige Oberflächengröße.");
+                Require(p.Width > 0 && p.Height > 0 && p.Width <= PlanetGrid.MaximumDimension && p.Height <= PlanetGrid.MaximumDimension, "Ungültige Oberflächengröße.");
                 if(p.SolarCatalogueId!=0)
                 {
                     var solar=p.Solar;

@@ -1,6 +1,6 @@
 Shader "PlanetOne/SpaceBackdrop" {
  Properties {_MainTex("Nebula",2D)="black"{}}
- SubShader { Tags {"RenderType"="Opaque"} Cull Front ZWrite Off Pass {
+ SubShader { Tags {"RenderType"="Opaque" "Queue"="Background"} Cull Front ZWrite Off Pass {
  CGPROGRAM
  #pragma vertex vert
  #pragma fragment frag
@@ -19,9 +19,8 @@ Shader "PlanetOne/SpaceBackdrop" {
    if(_ColonySkySun.w>0){
      float3 ray=normalize(i.world-_WorldSpaceCameraPos);
      float angle=length(ray-_ColonySkySun.xyz)/_ColonySkySun.w;
-     float disc=1-smoothstep(.78,1.18,angle);
      sky=lerp(sky,float3(.068,.13,.21),.78*_SkyDaylight);
-     sky+=float3(1,.76,.39)*(.45*exp(-angle*.44)+.12*exp(-angle*.10))+float3(1,.95,.79)*disc;
+     sky+=float3(1,.76,.39)*(.45*exp(-angle*.44)+.12*exp(-angle*.10));
    }
    return fixed4(sky,1);
  }

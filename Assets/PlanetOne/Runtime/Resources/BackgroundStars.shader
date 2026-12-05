@@ -1,5 +1,5 @@
 Shader "PlanetOne/BackgroundStars" {
- SubShader {Tags {"Queue"="Transparent" "RenderType"="Transparent"} Cull Off ZWrite Off Blend SrcAlpha One
+ SubShader {Tags {"Queue"="Background+1" "RenderType"="Transparent"} Cull Off ZWrite Off Blend SrcAlpha One
  Pass {
  CGPROGRAM
  #pragma vertex vert

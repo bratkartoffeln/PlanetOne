@@ -39,9 +39,17 @@ namespace PlanetOne.Core
             return (mask[index/8]>>(7-index%8))&1;
         }
 
+        private const double MeridianDegrees=45;
+
+        public static GlobeDirection DirectionAt(double longitude,double latitude)
+        {
+            double lon=(longitude+MeridianDegrees)*Math.PI/180,lat=latitude*Math.PI/180;
+            return new GlobeDirection(Math.Cos(lat)*Math.Sin(lon),Math.Sin(lat),-Math.Cos(lat)*Math.Cos(lon));
+        }
+
         public static double Coverage(GlobeDirection n)
         {
-            double x=(Math.Atan2(n.X,n.Z)/(2*Math.PI)+.5)*Width-.5;
+            double x=(Math.Atan2(n.X,-n.Z)/(2*Math.PI)+.5-MeridianDegrees/360)*Width-.5;
             double y=(.5-Math.Asin(Math.Max(-1,Math.Min(1,n.Y)))/Math.PI)*Height-.5;
             int ix=(int)Math.Floor(x),iy=(int)Math.Floor(y);
             double u=x-ix,v=y-iy;

@@ -26,12 +26,13 @@ namespace PlanetOne.Runtime
                     controller.SetView(0);controller.FocusPlanet(planet,false);controller.CloseContextPanel();
                     yield return null;
                     var focus=controller.SpaceFocus;float zoom=Camera.main.orthographicSize;
+                    var orbitalBearing=Camera.main.transform.rotation;
                     foreach(bool landing in new[]{true,false})
                     {
                         if(!landing && planet==7)controller.SetColonyZoom(24);
                         string leg=(landing?"landing-":"departure-")+planet;
                         Require(landing?controller.OpenSelectedPlanet():controller.HandleShortcut(KeyCode.Tab),"Started "+leg);
-                        int frames=0,empty=0;double lowestContrast=255;
+                        int frames=0,empty=0,matchedFrames=0;double lowestContrast=255;
                         Texture2D handoff=null;
                         float lastSpan=0,cameraPause=0,imagePause=0,maxCameraPause=0,maxImagePause=0,reversal=0;
                         var previousLuma=new byte[(width*height+6)/7];
@@ -42,6 +43,13 @@ namespace PlanetOne.Runtime
                             yield return endOfFrame;
                             float progress=controller.ViewTransitionProgress;
                             if(progress<.38f || progress>.78f)continue;
+                            if(controller.OpenPlanetId==planet && progress>=(landing?.42f:.38f) && progress<=(landing?.58f:.42f))
+                            {
+                                var bearing=controller.CelestialView(planet).rotation*Camera.main.transform.rotation;
+                                var map=controller.CelestialView(planet).GetComponent<Renderer>().sharedMaterial.mainTexture;
+                                if(Quaternion.Angle(orbitalBearing,bearing)<.1f && Shader.GetGlobalTexture("_GroundOrbitMap")==map &&
+                                    Shader.GetGlobalFloat("_GroundOrbitBlend")>.999f)matchedFrames++;
+                            }
                             if(handoff==null && progress>=.50f)handoff=ScreenCapture.CaptureScreenshotAsTexture();
                             // Read the presented backbuffer after cameras and IMGUI, well inside the world viewport.
                             Vector2 center=controller.WorldViewport.center;
@@ -84,6 +92,7 @@ namespace PlanetOne.Runtime
                             File.WriteAllBytes(Path.Combine(outputDirectory,"handoff-"+leg+".png"),handoff.EncodeToPNG());
                             Destroy(handoff);
                         }
+                        Require(matchedFrames>0,"Planet orientation and albedo agree at the "+leg+" handoff");
                         Require(frames>=3 && controller.OpenPlanetId==(landing?planet:0),"Sampled real handoff "+leg);
                         File.AppendAllText(Path.Combine(outputDirectory,"flight-frames.txt"),
                             leg+" frames="+frames+" empty="+empty+" minimum contrast="+lowestContrast.ToString("F2")+

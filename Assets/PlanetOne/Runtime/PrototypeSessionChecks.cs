@@ -9,6 +9,37 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeSmokeRunner
     {
+        private void CheckSolarAngularSizesAndDepth()
+        {
+            var sky=controller.SpaceBackdropCamera;
+            var bodies=GameObject.Find("Wandelsterne").transform;
+            var sun=bodies.Find("Sonnenscheibe");var moon=bodies.Find("Mond");
+            float Diameter(Transform t){return 2*Mathf.Asin(t.lossyScale.x*.5f/Vector3.Distance(t.position,sky.transform.position))*Mathf.Rad2Deg;}
+            float solar=Diameter(sun),lunar=Diameter(moon);
+            Require(solar>.51f && solar<.55f && lunar>.47f && lunar<.59f,"Physical angular diameters from Earth: Sun "+solar+"°, Moon "+lunar+"°");
+            var pose=sky.transform.rotation;float fov=sky.fieldOfView;int mask=Camera.main.cullingMask;
+            var pos=moon.position;var scale=moon.localScale;
+            try
+            {
+                Camera.main.cullingMask=0;sky.transform.LookAt(sun.position);sky.fieldOfView=3;
+                var ray=sun.position-sky.transform.position;
+                float Probe(float depth,string label)
+                {
+                    moon.position=sky.transform.position+depth*ray;
+                    moon.localScale=Vector3.one*(sun.lossyScale.x*.65f*depth);
+                    var frame=CaptureSkyFrame(label);
+                    float value=SkyLuminance(frame,sky,sun.position);
+                    Destroy(frame);return value;
+                }
+                float hidden=Probe(1.5f,"sun-foreground"),transit=Probe(.5f,"moon-foreground");
+                Require(hidden>.8f && transit<hidden-.25f,"Solar occultation and lunar transit rendered in depth order: "+hidden+" / "+transit);
+            }
+            finally
+            {
+                moon.position=pos;moon.localScale=scale;sky.transform.rotation=pose;sky.fieldOfView=fov;Camera.main.cullingMask=mask;
+            }
+        }
+
         private IEnumerator RunCampaignChecks()
         {
             controller.ConfigureSessionTestPath(Path.Combine(outputDirectory,"campaign"),true);
@@ -37,7 +68,7 @@ namespace PlanetOne.Runtime
             controller.ZoomSystem(22);
             controller.FocusPlanet(6,false);controller.ZoomSystem(12);
             yield return null;yield return Capture("campaign-sol-saturn-rings.png");
-            foreach(int id in new[]{1,2,3,4,10,11,15,7})
+            foreach(int id in new[]{1,2,3,4,10,11,5,6,15,7,8})
             {
                 var world=game.FindPlanet(id);
                 controller.SetView(id);controller.SetColonyZoom(13);yield return null;
@@ -45,6 +76,22 @@ namespace PlanetOne.Runtime
                 var mat=surface.GetComponent<Renderer>().sharedMaterial;
                 Require(mat.GetFloat("_Solar")==1 && mat.GetTexture("_WorldMap")!=null && mat.shader.isSupported,
                     "Surface relief and mapped material rendered on "+world.Name);
+                if(id==1)CheckSolarAngularSizesAndDepth();
+                if(id==15)
+                {
+                    var sky=controller.SpaceBackdropCamera;
+                    var saturn=GameObject.Find("Wandelsterne").transform.Find("Saturn");
+                    float opening=Mathf.Asin(Mathf.Abs(Vector3.Dot(saturn.up,(sky.transform.position-saturn.position).normalized)))*Mathf.Rad2Deg;
+                    Require(opening<1 && saturn.Find("Saturnringe").gameObject.activeInHierarchy,"Saturn rings seen nearly edge-on from Titan ("+opening+" degrees)");
+                }
+                if(id>=5 && id<=8)
+                {
+                    controller.SetColonyZoom(24);yield return null;
+                    var ring=surface.transform.parent.Find(world.Name+"ringe");
+                    var orbitalRing=controller.CelestialView(id).Find(world.Name+"ringe");
+                    Require(ring!=null && orbitalRing!=null && ring.GetComponent<MeshFilter>().sharedMesh==orbitalRing.GetComponent<MeshFilter>().sharedMesh &&
+                        Mathf.Abs(ring.lossyScale.x-2*PrototypeController.ColonyRadius(world))<.001f,"Equatorial ring matches the orbital profile and radius on "+world.Name);
+                }
                 yield return Capture("campaign-sol-"+world.Name+".png");
             }
             controller.SetView(1);controller.SetSimulationPaused(false);
