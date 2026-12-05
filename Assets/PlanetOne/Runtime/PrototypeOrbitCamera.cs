@@ -135,6 +135,16 @@ namespace PlanetOne.Runtime
                 float travel=service?1-(float)unit.DockProgress:Mathf.InverseLerp(.23f,(float)PlanetOne.Core.Definitions.DepartureSeconds,age);
                 var entrance=building.Find("Hallenzufahrt");
                 var forward=entrance!=null?entrance.forward:Vector3.right;
+                if(unit.Kind==UnitKind.SurveyBoat)
+                {
+                    var launch=PlanetGrid.SurfaceImage(surfacePlanet.Width,surfacePlanet.Height,
+                        new SimPoint(destination.x,destination.z),new SimPoint(building.position.x,building.position.z),out _);
+                    forward=new Vector3(destination.x-(float)launch.X,0,destination.z-(float)launch.Y).normalized;
+                    // Approach the launch cell from its waterside slip even across the atlas cut.
+                    var slip=destination-forward*.47f;
+                    destination=Vector3.Lerp(slip,destination,Mathf.SmoothStep(0,1,travel));
+                    UpdateSurfaceMotion(view,destination);return;
+                }
                 var inside=building.position-forward*.12f+Vector3.up*.06f;
                 if(service && entrance!=null)inside-=entrance.right*.07f;
                 var apron=inside+forward*.66f;
@@ -153,7 +163,11 @@ namespace PlanetOne.Runtime
             if(!AtmosphereSurface)
             {
                 bool onFoot=unit.Kind==PlanetOne.Core.UnitKind.Infantry || unit.Kind==PlanetOne.Core.UnitKind.AntiTank;
-                SeatOnTerrain(view,onFoot);
+                if(unit.Kind!=UnitKind.SurveyBoat)
+                {
+                    SeatOnTerrain(view,onFoot);
+                    LiftToBridgeDeck(view);
+                }
                 if(view.position.y<platformFloor)view.position+=Vector3.up*(platformFloor-view.position.y);
                 if(onFoot)view.GetComponent<InfantryStride>().Pose(view.position,AnimationDelta);
             }

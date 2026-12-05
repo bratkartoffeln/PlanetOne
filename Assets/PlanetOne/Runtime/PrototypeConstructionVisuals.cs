@@ -82,6 +82,7 @@ namespace PlanetOne.Runtime
             if(kind>=0 && (rebuild || moved))
             {
                 SeatBuilding(placementModel,(BuildingKind)kind,x,y,false);
+                if((BuildingKind)kind==BuildingKind.Bridge)FitBridgeBanks(placementModel,x,y);
                 if(wall)placementModel.Find("Maueranschluss").localPosition=Vector3.up*(SurfacePosition(x,0,y).y-placementModel.localPosition.y);
                 placementModelX=x;placementModelY=y;
             }

@@ -173,9 +173,10 @@ namespace PlanetOne.Runtime
                 float size=(float)PlanetOne.Core.PlanetEnvironment.RadiusEarths(p.Kind);
                 // Keep subpixel discs identifiable. Nearer/larger bodies receive the larger angular footprint.
                 float angularRadius=Mathf.Clamp(.0022f+.0026f*Mathf.Sqrt(size/distanceAu),.0025f,.024f);
-                bool localMoon=p.ParentId==openPlanetId;
-                if(localMoon)
-                    angularRadius=Mathf.Max(angularRadius,.5f*PlanetDiameter(p)/offset.magnitude);
+                // A parent and its satellite share one radius scale in both viewing directions.
+                // System-map icon sizes and the distant-planet readability floor are independent.
+                if(p.ParentId==openPlanetId || surfacePlanet.ParentId==p.Id)
+                    angularRadius=.5f*size/offset.magnitude;
                 angularRadius*=ColonyBodyMagnification;
                 point.transform.localScale=Vector3.one*(2*skyDistance*angularRadius);
                 if(offset.sqrMagnitude<observerToStar.sqrMagnitude)

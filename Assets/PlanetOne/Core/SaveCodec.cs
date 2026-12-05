@@ -9,7 +9,7 @@ namespace PlanetOne.Core
     /// <summary>Portable JSON snapshot codec. File locations and atomic writes belong to the platform adapter.</summary>
     public static partial class SaveCodec
     {
-        public const int CurrentVersion = 19;
+        public const int CurrentVersion = 20;
         private const int MaximumJsonLength = 4 * 1024 * 1024;
 
         // Before 1.0.39, a working builder stopped .78 cells short and a folded
@@ -99,6 +99,11 @@ namespace PlanetOne.Core
                     {
                         state.Version=19;
                         if(state.LinkedSystem!=null && state.LinkedSystem.Version==18)state.LinkedSystem.Version=19;
+                    }
+                    if(state!=null && state.Version==19)
+                    {
+                        MigrateMoonPeriods(state);
+                        if(state.LinkedSystem!=null && state.LinkedSystem.Version==19)MigrateMoonPeriods(state.LinkedSystem);
                     }
                     RestoreSurfaceStops(state);
                     RestoreSurfaceStops(state?.LinkedSystem);
@@ -217,7 +222,7 @@ namespace PlanetOne.Core
                     p.Terrain.Length == p.Width * p.Height && p.OreRemaining.Length == p.Terrain.Length &&
                     p.Roads.Length == p.Terrain.Length, "Unvollständiges Gelände.");
                 for (int i = 0; i < p.Terrain.Length; i++)
-                    Require(p.Terrain[i] >= 0 && p.Terrain[i] <= 4 && p.OreRemaining[i] >= 0 &&
+                    Require(p.Terrain[i] >= 0 && p.Terrain[i] <= Waterways.River && p.OreRemaining[i] >= 0 &&
                         (!PlanetEnvironment.Airborne(p) || (!p.Roads[i] && p.Terrain[i]==0 && p.OreRemaining[i]==0)), "Ungültiger Geländezustand.");
                 Require(p.Buildings != null && p.Deliveries != null && p.Shipments != null, "Koloniezustand fehlt.");
                 Require(p.Trails!=null&&p.Trails.Count<=p.Terrain.Length*3,"Ungültige Fahrspuren.");

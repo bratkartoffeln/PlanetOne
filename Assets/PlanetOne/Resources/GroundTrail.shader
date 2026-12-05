@@ -16,9 +16,9 @@ Shader "PlanetOne/GroundTrail"
             #pragma target 3.0
    #include "../Runtime/Resources/PlanetChart.cginc"
             fixed4 _Color;
-            struct input { float4 vertex:POSITION;float2 uv:TEXCOORD0; };
+            struct input { float4 vertex:POSITION;float2 uv:TEXCOORD0;float2 chart:TEXCOORD1; };
             struct output {float4 vertex:SV_POSITION;float2 uv:TEXCOORD0;float3 world:TEXCOORD1;};
-            output vert(input v){output o;o.vertex=UnityWorldToClipPos(ColonyPoint(mul(unity_ObjectToWorld,v.vertex).xyz));o.uv=v.uv;o.world=mul(unity_ObjectToWorld,v.vertex).xyz;return o;}
+            output vert(input v){output o;o.vertex=UnityObjectToClipPos(v.vertex);o.uv=v.uv;o.world=float3(v.chart.x,0,v.chart.y);return o;}
             fixed4 frag(output i):SV_Target
             {
                 clip(ColonyCoverage(ColonySightUV(i.world)).r-.5);

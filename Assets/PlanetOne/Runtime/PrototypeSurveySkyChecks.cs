@@ -107,13 +107,15 @@ namespace PlanetOne.Runtime
                 "The moon follows its moving parent and rotates between simulation ticks while the terrain is open");
             var terrain=GameObject.Find("Durchgehendes Relief").GetComponent<MeshCollider>();
             float[] phases={.025f,.18f,.50f,.975f};string[] names={"new","crescent","quarter","full"};
+            // Phase repeats with the moon's motion relative to the sun as seen from its parent.
+            double phasePeriod=1/System.Math.Abs(1/moon.OrbitPeriodSeconds-1/parent.OrbitPeriodSeconds);
             float darkness=0,crescent=0,quarter=0;
             for(int phase=0;phase<phases.Length;phase++)
             {
                 float best=2;long when=start;
                 for(int i=0;i<400;i++)
                 {
-                    long tick=start+(long)(i*moon.OrbitPeriodSeconds/90/Definitions.TickSeconds);
+                    long tick=start+(long)(i*phasePeriod/200/Definitions.TickSeconds);
                     double t=tick*Definitions.TickSeconds;
                     var m=game.OrbitPositionAt(moon.Id,t);var p=game.OrbitPositionAt(parent.Id,t);
                     var pos=PrototypeController.SpacePosition(m.X,m.Y);var host=PrototypeController.SpacePosition(p.X,p.Y);
@@ -148,14 +150,55 @@ namespace PlanetOne.Runtime
                 float bright=SkyLuminance(frame,sky,disc.position+tangent*radius*.80f);
                 float dark=SkyLuminance(frame,sky,disc.position-tangent*radius*.80f);
                 Destroy(frame);
-                if(phase==0)darkness=center;
+                if(phase==0)
+                {
+                    darkness=center;
+                    Require(center>.028f,"The nearly new moon retains visible reflected light at disc centre");
+                }
                 if(phase==1)crescent=bright-dark;
                 if(phase==2)quarter=bright-dark;
                 if(phase==3)Require(center>darkness+.12f && crescent>.035f && quarter>.07f,
                     "Rendered new/full centres "+darkness.ToString("F3")+"/"+center.ToString("F3")+
                     ", sunward crescent/quarter limb contrasts "+crescent.ToString("F3")+"/"+quarter.ToString("F3"));
             }
-            game.State.Tick=start;
+            game.State.Tick=start;yield return null;
+            // Centre each disc with identical projection and isolate its pixels from the sky.
+            // Compare at the exact same orbital time in both real colony views.
+            int moonWidth=MeasureSkyDisc(moon.Name,"khepri-from-nereid");
+            controller.SetView(moon.Id);yield return null;
+            int parentWidth=MeasureSkyDisc(parent.Name,"nereid-from-khepri");
+            float expectedRatio=(float)(PlanetEnvironment.RadiusEarths(parent.Kind)/PlanetEnvironment.RadiusEarths(moon.Kind));
+            Require(moonWidth>8 && Mathf.Abs(parentWidth/(float)moonWidth/expectedRatio-1)<.06f,
+                "Same-distance sky diameters: moon "+moonWidth+" px, parent "+parentWidth+" px, expected ratio "+expectedRatio.ToString("F2"));
+        }
+
+        private int MeasureSkyDisc(string bodyName,string capture)
+        {
+            var sky=controller.SpaceBackdropCamera;
+            var disc=GameObject.Find("Wandelsterne").transform.Find(bodyName).GetComponent<Renderer>();
+            var foreground=Camera.main;int mask=foreground.cullingMask;
+            var pose=sky.transform.rotation;var flags=foreground.clearFlags;
+            Texture2D frame=null,empty=null;
+            try
+            {
+                foreground.cullingMask=0;foreground.clearFlags=CameraClearFlags.Depth;
+                sky.transform.LookAt(disc.transform.position);
+                frame=CaptureSkyFrame(capture);
+                disc.enabled=false;empty=CaptureSkyFrame(capture+"-sky");
+                int first=frame.width,last=-1;
+                for(int x=0;x<frame.width;x++)
+                {
+                    Color delta=frame.GetPixel(x,frame.height/2)-empty.GetPixel(x,frame.height/2);
+                    if(Mathf.Max(Mathf.Abs(delta.r),Mathf.Abs(delta.g),Mathf.Abs(delta.b))<.015f)continue;
+                    first=Mathf.Min(first,x);last=x;
+                }
+                return last-first+1;
+            }
+            finally
+            {
+                disc.enabled=true;sky.transform.rotation=pose;foreground.cullingMask=mask;foreground.clearFlags=flags;
+                if(frame!=null)Destroy(frame);if(empty!=null)Destroy(empty);
+            }
         }
     }
 }

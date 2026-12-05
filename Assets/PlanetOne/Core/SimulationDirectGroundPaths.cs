@@ -40,7 +40,7 @@ namespace PlanetOne.Core
             for(int i=1;i<=steps;i++)
             {
                 var point=localSurface?PlanetGrid.SurfaceLerp(p,from,to,i/(double)steps):GroundLerp(from,to,i/(double)steps);var cell=HexGrid.FromWorld(point.X,point.Y);
-                if(!GateEdgeOpen(p,previous,cell) || !CanTraverse(p,unit.OwnerId,unit.Kind,cell.X,cell.Y,unit.Id))return false;
+                if(!GateEdgeOpen(p,previous,cell,unit.Kind==UnitKind.SurveyBoat) || !CanTraverse(p,unit.OwnerId,unit.Kind,cell.X,cell.Y,unit.Id))return false;
                 previous=cell;
             }
             if(traffic){var probe=UnitAgent(unit);probe.Position=from;if(GroundBlocker(p,probe,end,true)!=null)return false;}

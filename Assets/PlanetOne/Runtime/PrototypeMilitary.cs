@@ -229,10 +229,10 @@ namespace PlanetOne.Runtime
             if(militaryTask==2){DrawGroundInvasionPanel(p);return;}
             if(militaryTask==3)
             {
-                WorkspaceHeading("REKRUTIERUNG","Eine Kaserne bildet Infanterie aus; eine Fahrzeugfabrik baut Fahrzeuge.");
+                WorkspaceHeading("REKRUTIERUNG","Kasernen bilden Infanterie aus. Fahrzeugwerke bauen Landfahrzeuge, Küstenwerften bauen Boote.");
                 bool producer=false;
                 foreach(var b in p.Buildings)
-                    if(b.Built && !b.Destroyed && !b.Deconstructing && GameSimulation.BuildingOwner(p,b)==PlayerFactionId && (b.Kind==BuildingKind.Barracks || b.Kind==BuildingKind.VehicleFactory))
+                    if(b.Built && !b.Destroyed && !b.Deconstructing && GameSimulation.BuildingOwner(p,b)==PlayerFactionId && Definitions.RecruitsUnits(b.Kind))
                     {producer=true;DrawRecruitment(b);GUILayout.Space(12);}
                 if(!producer)GUILayout.Label("Noch keine eigene betriebsbereite Ausbildungsstätte auf dieser Welt.",mutedStyle);
                 return;
@@ -305,13 +305,13 @@ namespace PlanetOne.Runtime
             if (Definitions.IsTower(b.Kind)) GUILayout.Label("Munition: " + b.Ammunition + " / " + Definitions.TowerAmmoCapacity +
                 "\nÖrtlicher Energiepuffer: " + b.EnergyStored.ToString("0.0") + " / " + Definitions.Get(b.Kind).EnergyStorageCapacity +
                 "\nReichweite: " + Definitions.GetTower(b.Kind).Range, smallStyle);
-            if (!b.Built || b.Deconstructing || (b.Kind != BuildingKind.Barracks && b.Kind != BuildingKind.VehicleFactory)) return;
+            if (!b.Built || b.Deconstructing || !Definitions.RecruitsUnits(b.Kind)) return;
             GUILayout.Label(Definitions.Get(b.Kind).Name.ToUpperInvariant(),headingStyle);
             var planet=simulation.FindPlanet(b.PlanetId);
             int used=GameSimulation.RecruitmentCount(planet,b.Kind,PlayerFactionId);
             var supply=ProductionSupply(planet,b);
             bool full=used>=Definitions.PlanetRecruitmentLimit;
-            GUILayout.Label((b.Kind==BuildingKind.Barracks?"Fußtruppen":"Fahrzeuge")+" · "+used+" / "+Definitions.PlanetRecruitmentLimit+" Aufträge auf diesem Planeten"+(full?" · voll":""),smallStyle);
+            GUILayout.Label((b.Kind==BuildingKind.Shipyard?"Wasserfahrzeuge":b.Kind==BuildingKind.Barracks?"Fußtruppen":"Fahrzeuge")+" · "+used+" / "+Definitions.PlanetRecruitmentLimit+" Aufträge auf diesem Planeten"+(full?" · voll":""),smallStyle);
             if(b.RecruitKind<0)GUILayout.Label("Warteschlange leer · Einheit zum Bestellen anklicken",smallStyle);
             int columns=ProductionColumns, index=0;
             foreach(UnitKind kind in Enum.GetValues(typeof(UnitKind)))

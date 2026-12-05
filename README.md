@@ -1,5 +1,9 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**Mondhimmel in 1.0.46.** Khepri umrundet Nereid in viereinhalb Simulationsstunden. Beim Laden einer bestehenden Partie setzt er seine Bahn an der gespeicherten Position fort. Schwaches Restlicht lässt die dunkle Seite bei schmaler Sichel erkennen. Von Khepri aus erscheint Nereids Scheibe rund 3,2-mal so breit wie Khepri beim Blick von Nereid.
+
+**Gewässer in 1.0.46.** Auf neu erzeugten erdähnlichen Welten verbinden Flüsse mehrere Seen. Unter **Bauen → Industrie** findest du die **Küstenwerft** für einen Landbauplatz direkt am Wasser und die **Flussbrücke** für einen schmalen Flussabschnitt. Klicke die fertige Werft an, bestelle ein **Aufklärungsboot** und schicke es per Rechtsklick aufs Wasser. Fahrzeuge und Lieferverkehr nutzen die Brücke, Boote fahren darunter hindurch. An Gebäuden führen eingefahrene Spuren bis zur Ladeschleuse. [Spielregeln](docs/GAME_DESIGN.md#surface-013--gewässer-küstenwerft-und-flussbrücke)
+
 **Sonnensystem in 1.0.45.** Gestrichelte Ellipsen zeigen dir im Weltraum und auf der Systemkarte, wo sich die Suche nach weiteren Planeten lohnt. Sobald deine Sensoren einen Planeten entdecken, erscheint er auf seiner Bahn und lässt sich auswählen. [M15 und Windows-Abnahme](docs/M15_NACHWEIS.md)
 
 **Planetengeografie in 1.0.38.** Höhenzüge, Waldgebiete, Schluchten und Inselküsten setzen sich über die Übergänge der Wabenkarte fort. Die Beleuchtung folgt der gemeinsamen Geländeform bis auf die gegenüberliegende Halbkugel. [Vorher und nachher auf Aster](docs/GELAENDEUEBERGANG_1_0_38.jpg)

@@ -23,7 +23,7 @@ namespace PlanetOne.Runtime
         private Color BiomeRadarColor(PlanetKind kind,float height,float slope)
         {
             Color color=kind==PlanetKind.Ice?new Color(.65f,.8f,.9f):kind==PlanetKind.Desert?new Color(.65f,.4f,.17f):kind==PlanetKind.GasGiant?new Color(.64f,.52f,.36f):new Color(.16f,.35f,.18f);
-            if(kind==PlanetKind.Ocean && height<=0)color=new Color(.025f,.19f,.35f);
+            if(Waterways.WetWorld(kind) && height<=0)color=new Color(.025f,.19f,.35f);
             return color*Mathf.Clamp(.65f+height*.12f+slope,.4f,1.3f);
         }
         private void BuildFloatingPlatform(Transform root)

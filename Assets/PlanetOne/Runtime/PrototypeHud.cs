@@ -224,7 +224,7 @@ namespace PlanetOne.Runtime
             if(showingDetails)
             {
                 var b=FindSelected(planet);
-                if(b!=null){if(b.Kind!=BuildingKind.VehicleFactory && b.Kind!=BuildingKind.Barracks && b.Kind!=BuildingKind.Spaceport){Rect image=GUILayoutUtility.GetRect(160,92);GUI.DrawTexture(image,BuildingIcon(b.Kind),ScaleMode.ScaleToFit);}DrawBuildingDetails(b); }
+                if(b!=null){if(!Definitions.RecruitsUnits(b.Kind) && b.Kind!=BuildingKind.Spaceport){Rect image=GUILayoutUtility.GetRect(160,92);GUI.DrawTexture(image,BuildingIcon(b.Kind),ScaleMode.ScaleToFit);}DrawBuildingDetails(b); }
                 else GUILayout.Label("Ein Gebäude auswählen, um seinen Betrieb zu verwalten.",bodyStyle);
                 return;
             }

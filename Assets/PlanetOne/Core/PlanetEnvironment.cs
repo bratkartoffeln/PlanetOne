@@ -47,13 +47,15 @@ namespace PlanetOne.Core
         {return kind==PlanetKind.GasGiant?240:kind==PlanetKind.Rocky?1200:kind==PlanetKind.Desert?900:600;}
         public static bool AllowsBuilding(PlanetKind world,BuildingKind kind)
         {
+            if(kind==BuildingKind.Bridge)return world==PlanetKind.Temperate;
+            if(kind==BuildingKind.Shipyard)return Waterways.WetWorld(world);
             if(kind==BuildingKind.GasExtractor)return world==PlanetKind.GasGiant;
             return world!=PlanetKind.GasGiant || (kind!=BuildingKind.Mine && kind!=BuildingKind.CrystalMine && kind!=BuildingKind.Wall && kind!=BuildingKind.Gate);
         }
         // Recoverable gas in the colony's operating band, measured in freight units.
         public static int InitialHydrogen(int seed,PlanetState planet)
         {return Airborne(planet)?1600+2*(int)(unchecked((uint)(seed+planet.Id*191))%401):0;}
-        public static bool BlocksGround(int terrain) { return terrain==1 || terrain==4; }
+        public static bool BlocksGround(int terrain) { return terrain==1 || Waterways.IsWater(terrain); }
 
         // One hex per segment preserves the existing capacity, speed, return trip and recovery accounting.
         // Drones use air corridors above the platforms, so intermediate buildings do not obstruct freight.

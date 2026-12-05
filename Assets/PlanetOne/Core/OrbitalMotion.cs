@@ -7,7 +7,7 @@ namespace PlanetOne.Core
     {
         public const double Tau = Math.PI * 2;
         public const double StellarReferenceRadius = 10, StellarReferencePeriod = 7200;
-        public const double LunarReferenceRadius = 3, LunarReferencePeriod = 21600;
+        public const double LunarReferenceRadius = 3, LunarReferencePeriod = 16200;
 
         public static double Period(double semiMajorAxis, bool moon)
         {

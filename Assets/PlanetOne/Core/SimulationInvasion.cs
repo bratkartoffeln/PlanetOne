@@ -41,7 +41,8 @@ namespace PlanetOne.Core
             else if(c.Kind==CommandKind.LoadTroop)
             {
                 var u=p.Units.Find(v=>v.Id==c.TargetId);
-                if(!AtLoadingPoint(s,p,u)) error="Truppe muss am eigenen Hafen oder neben dem gelandeten Träger stehen; vier Plätze maximal.";
+                if(u!=null && u.Kind==UnitKind.SurveyBoat)error="Wasserfahrzeuge bleiben auf dem Gewässer.";
+                else if(!AtLoadingPoint(s,p,u)) error="Truppe muss am eigenen Hafen oder neben dem gelandeten Träger stehen; vier Plätze maximal.";
                 else { p.Units.Remove(u); u.Order=UnitOrder.Hold; u.Path.Clear(); u.PathDistance=0;u.Traffic=null; u.X=u.Y=u.GoalX=u.GoalY=0; s.Troops.Add(u); s.Status="Verladen: "+s.Troops.Count+" / 4"; }
             }
             else if(c.Kind==CommandKind.UnloadTroop)

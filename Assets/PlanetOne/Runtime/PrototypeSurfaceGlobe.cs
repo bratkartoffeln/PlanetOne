@@ -229,7 +229,7 @@ namespace PlanetOne.Runtime
             cameraSurfaceBasis=carriedBasis??(Quaternion.LookRotation(Vector3.Cross(right,n),n)*Quaternion.AngleAxis(30,Vector3.up));
             float orbit=Mathf.SmoothStep(0,1,Mathf.InverseLerp(6,23,surfaceZoom));
             var rotation=cameraSurfaceBasis*Quaternion.Euler(Mathf.Lerp(cameraPitch,90,orbit),WorldCameraYaw,0);
-            float level=p.Kind==PlanetKind.Ocean?Mathf.Max(0,chart.y):chart.y;
+            float level=seaVertices!=null?Mathf.Max(0,chart.y):chart.y;
             if(!carriedBasis.HasValue)focusRadius=globeRadius+level*ReliefScale;
             var target=cameraSurfaceBasis*Vector3.up*focusRadius;
             sceneCamera.transform.SetPositionAndRotation(target-rotation*Vector3.forward*(globeRadius+30),rotation);

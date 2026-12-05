@@ -13,6 +13,7 @@ internal static class OrbitTests
         run("Orbital periods obey the common central mass relation and are substantially slower", Periods);
         run("Kepler state preserves pause and exact save-load continuation", Continuation);
         run("Actual v8 migration preserves every non-orbital value and current world positions", Migration);
+        run("Loading the earlier lunar rate retains the current phase and accelerates only the moon", MoonRate);
         run("Invalid eccentricity and inconsistent orbital periods are rejected", InvalidOrbits);
     }
     private static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
@@ -85,6 +86,18 @@ internal static class OrbitTests
             planet.Surveys=null;
         }
         Check(PlanetEnvironmentTests.WithEmptyHydrogenSlots(RawJson(old))==RawJson(comparison),"Migration changed goods, ships, orders or another non-orbital value");
+    }
+    private static void MoonRate()
+    {
+        var old=GameSimulation.CreateDefault();old.State.Version=19;old.State.Tick=987654;old.State.Accumulator=.037;
+        var moon=old.FindPlanet(3);moon.OrbitPeriodSeconds=21600;
+        double now=old.State.Tick*Definitions.TickSeconds+old.State.Accumulator;
+        var before=old.OrbitPositionAt(3,now);var planet=old.OrbitPositionAt(2,now+60);
+        var loaded=new GameSimulation(SaveCodec.FromJson(RawJson(old.State)));
+        Check(Distance(before,loaded.OrbitPositionAt(3,now))<1e-9 && Distance(planet,loaded.OrbitPositionAt(2,now+60))<1e-9,"Load changed the sky position");
+        var revised=loaded.FindPlanet(3);
+        Check(revised.OrbitPeriodSeconds==16200 && Distance(OrbitalMotion.Position(moon,now+80),
+            OrbitalMotion.Position(revised,now+60))<1e-9,"Expected four thirds of the earlier lunar angular speed");
     }
     private static void InvalidOrbits()
     {

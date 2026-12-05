@@ -95,7 +95,9 @@ namespace PlanetOne.Core
             new BuildingDefinition(BuildingKind.OrbitalBattery, "Planetare Abwehrbatterie", 28, 12, 12, 4, 0, 2, 40),
             new BuildingDefinition(BuildingKind.JumpGate, "Interstellares Sprungtor", 40, 16, 30, 8, 0, 4, 160),
             new BuildingDefinition(BuildingKind.GasExtractor, "Gasförderer", 16, 4, 8, 3, 0, 2, 24,
-                6, null, Goods(ResourceKind.Hydrogen, 2))
+                6, null, Goods(ResourceKind.Hydrogen, 2)),
+            new BuildingDefinition(BuildingKind.Shipyard, "Küstenwerft", 14, 4, 6, 2, 0, 2, 64),
+            new BuildingDefinition(BuildingKind.Bridge, "Flussbrücke", 8, 2, 4, 0, 0, 0, 20)
         };
 
         public static BuildingDefinition Get(BuildingKind kind)
