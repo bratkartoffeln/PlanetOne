@@ -15,6 +15,8 @@ namespace PlanetOne.Runtime
         private int lastClickedPlanet;
         public int SelectedPlanetId {get{return selectedPlanetId;}}
         public const float OrbitLinePixels=1.25f;
+        private static readonly Color OrbitColor=new Color(.13f,.27f,.36f);
+        private Material knownOrbitMaterial,unknownOrbitMaterial;
         private void UpdateOrbitLineWidths()
         {
             if(sceneCamera==null || sceneCamera.pixelHeight<=0)return;
@@ -22,15 +24,14 @@ namespace PlanetOne.Runtime
             foreach(var orbit in orbitViews.Values)
             {
                 if(orbit==null)continue;
-                var line=orbit.GetComponent<LineRenderer>();
-                line.alignment=LineAlignment.View;line.widthMultiplier=width;line.numCornerVertices=2;
+                orbit.widthMultiplier=width;
+                orbit.textureScale=new Vector2(1/(12*width),1);
             }
         }
         public float OrbitScreenWidth(int planetId)
         {
-            Transform orbit;
-            return orbitViews.TryGetValue(planetId,out orbit) && orbit!=null
-                ? orbit.GetComponent<LineRenderer>().widthMultiplier*sceneCamera.pixelHeight/(2*sceneCamera.orthographicSize):0;
+            return orbitViews.TryGetValue(planetId,out var orbit) && orbit!=null
+                ? orbit.widthMultiplier*sceneCamera.pixelHeight/(2*sceneCamera.orthographicSize):0;
         }
         internal Transform CelestialView(int id){return planetViews[id];}
         public bool SelectPlanet(int id)

@@ -278,6 +278,18 @@ namespace PlanetOne.Runtime
                 return;
             }
             GUILayout.Label("SPRUNGTORPROJEKT",headingStyle);
+            if(simulation.State.Winners.Count>0)GUILayout.Label(ScenarioOutcomeText,headingStyle);
+            else DrawGatePreparation();
+            foreach(var project in simulation.State.GateProjects)
+            {
+                GUILayout.Space(14);GUILayout.Label("Tor #"+project.BuildingId+" · "+DiplomaticFactionName(project.OwnerId),headingStyle);
+                GUILayout.Label(project.Reason,bodyStyle);
+                GUILayout.Label("Sicherung: "+FormatTime(project.SecureTicks*Definitions.TickSeconds)+" / "+FormatTime(Definitions.GateSecureTicks*Definitions.TickSeconds),smallStyle);
+                GUILayout.Label("Teilnehmer: "+DiplomaticMembers(project.Participants),smallStyle);
+            }
+        }
+        private void DrawGatePreparation()
+        {
             GUILayout.Label("1 · Elektronik und Sensoren erforschen",bodyStyle);
             GUILayout.Label("Der bauliche Betreiber benötigt beide Technologien.",smallStyle);
             GUILayout.Label("2 · Tor bauen und Komponenten anliefern",bodyStyle);
@@ -289,14 +301,6 @@ namespace PlanetOne.Runtime
                 if(building.Kind==BuildingKind.JumpGate&&GameSimulation.BuildingOwner(world,building)==PlayerFactionId)
                 {any=true;DiplomacyAction(world.Name+" · Tor #"+building.Id+" aktivieren",CommandKind.ActivateGate,building.Id);}
             if(!any)GUILayout.Label("Noch kein eigenes Sprungtor vorhanden. Der Baukatalog zeigt die Voraussetzungen.",smallStyle);
-            foreach(var project in simulation.State.GateProjects)
-            {
-                GUILayout.Space(14);GUILayout.Label("Tor #"+project.BuildingId+" · "+DiplomaticFactionName(project.OwnerId),headingStyle);
-                GUILayout.Label(project.Reason,bodyStyle);
-                GUILayout.Label("Sicherung: "+FormatTime(project.SecureTicks*Definitions.TickSeconds)+" / "+FormatTime(Definitions.GateSecureTicks*Definitions.TickSeconds),smallStyle);
-                GUILayout.Label("Teilnehmer: "+DiplomaticMembers(project.Participants),smallStyle);
-            }
-            if(simulation.State.Winners.Count>0){GUILayout.Space(14);GUILayout.Label(ScenarioOutcomeText,headingStyle);}
         }
         private static string AccessLabel(AccessRight r){switch(r){case AccessRight.CivilTransit:return "Ziviler Transit";case AccessRight.MilitaryTransit:return "Militärischer Transit / Tore";case AccessRight.Landing:return "Militärische Landung";case AccessRight.Stationing:return "Stationierung";case AccessRight.Repair:return "Hafenreparatur";default:return "Feldversorgung";}}
         private static string RightsText(AccessRight rights){var labels=new List<string>();foreach(AccessRight r in Enum.GetValues(typeof(AccessRight)))if(r!=AccessRight.None&&(rights&r)!=0)labels.Add(AccessLabel(r));return labels.Count==0?"Keine Zugangsrechte":string.Join(", ",labels);}

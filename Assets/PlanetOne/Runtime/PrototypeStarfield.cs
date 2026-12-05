@@ -113,7 +113,9 @@ namespace PlanetOne.Runtime
             if(planetPointRoot.gameObject.activeSelf!=colony)planetPointRoot.gameObject.SetActive(colony);
             if(!colony)
             {
-                spaceBackdropCamera.transform.SetPositionAndRotation(sceneCamera.transform.position,sceneCamera.transform.rotation);
+                // Keep foreground-to-star parallax subtle even when the map frames the outer orbits.
+                var skyPosition=sceneCamera.transform.position-spaceFocus*.6f;
+                spaceBackdropCamera.transform.SetPositionAndRotation(skyPosition,sceneCamera.transform.rotation);
                 systemSun.transform.rotation=Quaternion.Euler(48,-35,0);
                 Shader.SetGlobalVector("_ColonySkySun",Vector4.zero);
                 Shader.SetGlobalFloat("_SkyDaylight",0);

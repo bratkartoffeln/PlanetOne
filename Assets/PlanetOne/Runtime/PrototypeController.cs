@@ -25,7 +25,7 @@ namespace PlanetOne.Runtime
         private Transform ghost;
         private Transform selectedMarker;
         private readonly Dictionary<int, Transform> planetViews = new Dictionary<int, Transform>();
-        private readonly Dictionary<int, Transform> orbitViews = new Dictionary<int, Transform>();
+        private readonly Dictionary<int, LineRenderer> orbitViews = new Dictionary<int, LineRenderer>();
         private readonly Dictionary<long, Transform> buildingViews = new Dictionary<long, Transform>();
         private readonly Dictionary<long, Transform> shipmentViews = new Dictionary<long, Transform>();
         private readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
@@ -167,6 +167,7 @@ namespace PlanetOne.Runtime
             foreach(var material in celestialMaterials.Values)Destroy(material);
             foreach(var icon in hudIcons.Values)Destroy(icon);
             foreach(var portrait in objectPortraits.Values)Destroy(portrait);
+            if(unknownOrbitMaterial!=null)Destroy(unknownOrbitMaterial);
             if(colonyFlare!=null)Destroy(colonyFlare);
             if(starfieldMesh!=null)Destroy(starfieldMesh);if(starfieldMaterial!=null)Destroy(starfieldMaterial);
             if(atmosphereMaterial!=null)Destroy(atmosphereMaterial);if(coronaMaterial!=null)Destroy(coronaMaterial);
@@ -291,6 +292,8 @@ namespace PlanetOne.Runtime
                 selectedPlanetId=known==null?0:known.Id;
             }
             orbitViews.Clear();
+            knownOrbitMaterial=MaterialFor(OrbitColor);
+            if(unknownOrbitMaterial==null)unknownOrbitMaterial=new Material(Resources.Load<Shader>("UnexploredOrbit"));
             centralStar=MakePrimitive(PrimitiveType.Sphere,"Stern",spaceRoot,Vector3.zero,Vector3.one*StarDiameter,new Color(1,0.50f,0.055f));CreateStarCorona(centralStar);
             spaceFocus=Vector3.zero;BuildSpaceBackdrop();
             float maxOrbit = 12f;
@@ -300,15 +303,17 @@ namespace PlanetOne.Runtime
                 Transform body = CreateCelestial(planet,spaceRoot,Vector3.zero,PlanetDiameter(planet));
                 planetViews[planet.Id] = body;
                 CreatePlanetSkyPoint(planet);
-                var orbit = MakeLine("Umlaufbahn " + planet.Name, spaceRoot, new Color(0.13f,0.27f,0.36f), 0.018f, true);
+                var orbit = MakeLine("Umlaufbahn " + planet.Name, spaceRoot, OrbitColor, 0.018f, true);
                 orbit.positionCount = 96;
                 for (int i = 0; i < 96; i++)
                 {
                     var orbitPoint=OrbitalMotion.PositionAtMeanAnomaly(planet,i*OrbitalMotion.Tau/96);
                     orbit.SetPosition(i,SpacePosition(orbitPoint.X,orbitPoint.Y));
                 }
-                orbitViews[planet.Id] = orbit.transform;
-                if (!isMoon && simulation.IsPlanetKnown(PlayerFactionId,planet.Id)) maxOrbit = Mathf.Max(maxOrbit, (float)(planet.OrbitRadius*(1+planet.OrbitEccentricity)));
+                orbit.textureMode=LineTextureMode.Tile;
+                orbit.alignment=LineAlignment.View;orbit.numCornerVertices=2;
+                orbitViews[planet.Id]=orbit;
+                if (!isMoon) maxOrbit = Mathf.Max(maxOrbit, (float)(planet.OrbitRadius*(1+planet.OrbitEccentricity)));
             }
             BuildAsteroidViews();
             spaceZoom = maxOrbit*SpaceDistanceScale*0.73f+2;
@@ -324,7 +329,12 @@ namespace PlanetOne.Runtime
             foreach (PlanetState planet in simulation.State.Planets)
             {
                 bool known = simulation.IsPlanetKnown(PlayerFactionId, planet.Id);
-                planetViews[planet.Id].gameObject.SetActive(known); orbitViews[planet.Id].gameObject.SetActive(known);
+                planetViews[planet.Id].gameObject.SetActive(known);
+                var orbit=orbitViews[planet.Id];
+                // A moon ellipse is centred on its parent and would pinpoint an undiscovered planet.
+                orbit.enabled=known || planet.ParentId<=0 || simulation.IsPlanetKnown(PlayerFactionId,planet.ParentId);
+                var style=known?knownOrbitMaterial:unknownOrbitMaterial;
+                if(orbit.sharedMaterial!=style)orbit.sharedMaterial=style;
                 SimPoint point=simulation.OrbitPositionAt(planet.Id,seconds);
                 planetViews[planet.Id].position = SpacePosition(point.X,point.Y);
                 planetViews[planet.Id].rotation=PlanetAxialRotation(planet.Id,seconds,planet.Kind);
@@ -332,7 +342,7 @@ namespace PlanetOne.Runtime
                 if (planet.ParentId > 0)
                 {
                     SimPoint parent=simulation.OrbitPositionAt(planet.ParentId,seconds);
-                    orbitViews[planet.Id].position = SpacePosition(parent.X,parent.Y);
+                    orbit.transform.position=SpacePosition(parent.X,parent.Y);
                 }
             }
         }
