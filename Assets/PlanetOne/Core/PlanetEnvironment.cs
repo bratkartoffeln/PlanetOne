@@ -53,14 +53,6 @@ namespace PlanetOne.Core
         // Recoverable gas in the colony's operating band, measured in freight units.
         public static int InitialHydrogen(int seed,PlanetState planet)
         {return Airborne(planet)?1600+2*(int)(unchecked((uint)(seed+planet.Id*191))%401):0;}
-        public static double RockBelt(PlanetState p,int seed,double wx,double row)
-        {
-            double offset=(seed%997)*.017+p.Id;
-            double lon=wx*2*Math.PI/p.Width,lat=((row+.5)/p.Height-.5)*Math.PI;
-            double a=Math.Cos(lat)*Math.Cos(lon),b=Math.Sin(lat),c=Math.Cos(lat)*Math.Sin(lon);
-            return Math.Sin(a*8+c*3+offset)+.56*Math.Sin(b*11-c*6+offset);
-        }
-
         public static bool BlocksGround(int terrain) { return terrain==1 || terrain==4; }
 
         // One hex per segment preserves the existing capacity, speed, return trip and recovery accounting.
@@ -98,21 +90,6 @@ namespace PlanetOne.Core
             }
             return path;
         }
-        public static double OceanHeight(PlanetState p,double worldX,double worldZ)
-        {
-            double x=worldX-.25,y=worldZ/HexGrid.RowHeight;
-            double Island(double cx,double cy,double rx,double ry)
-            {
-                double dx=(x-cx)/rx,dy=(y-cy)/ry;
-                return 1-dx*dx-dy*dy+.13*Math.Sin(x*.79+y*.59)+.08*Math.Cos(y*.91-x*.32);
-            }
-            // The broad landing island also supports the original colony and its ore deposits.
-            double land=Math.Max(Island(8,6,8.5,7),Island(23,16,3.7,3.1));
-            land=Math.Max(land,Island(p.Width*.72,p.Height*.29,4.4,2.4));
-            land=Math.Max(land,Island(p.Width*.82,p.Height*.46,2.4,2.9));
-            land=Math.Max(land,Island(p.Width*.62,p.Height*.77,4.1,3.0));
-            land=Math.Max(land,Island(p.Width*.27,p.Height*.78,3.6,2.2));
-            return Math.Max(-1.6,Math.Min(2.4,land*1.7));
-        }
+
     }
 }

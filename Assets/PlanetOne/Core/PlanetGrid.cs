@@ -26,6 +26,20 @@ namespace PlanetOne.Core
         public static GridCell Neighbor(PlanetState p, int x, int y, int direction)
         { return Neighbor(p.Width, p.Height, x, y, direction); }
 
+        // A sample slightly outside the zigzag rim (e.g. wheels, piers or normals)
+        // lies on the opposite chart. Continue through the shared physical edge.
+        public static void FoldSurfaceSample(PlanetState p,ref double wx,ref double row)
+        {
+            if(row>=0 && row<=p.Height-1)return;
+            int edge=row<0?0:p.Height-1;
+            double col=wx-(edge&1)*.5;
+            double rim=(2.0/3)*(1-Math.Abs(col-Math.Round(col)));
+            double outside=Math.Abs(row-edge)-rim;
+            if(outside<=0)return;
+            wx=p.Width-1+(edge&1)-wx;
+            row+=row<0?2*outside:-2*outside;
+        }
+
         public static bool IsCut(GridCell a, GridCell b)
         { return HexGrid.Steps(a.X, a.Y, b.X, b.Y) > 1; }
 

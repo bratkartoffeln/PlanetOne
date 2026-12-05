@@ -5,8 +5,8 @@ Shader "PlanetOne/BiomeTerrain" {
  #pragma surface surf Standard finalcolor:ApplySurfaceEdgeFog fullforwardshadows addshadow vertex:TerrainInput
  #pragma target 3.0
  sampler2D _MainTex,_RockTex;float _Biome,_PlanetOneSeconds;
- struct Input {float3 worldPos;float3 worldNormal;float4 terrain;};
- void TerrainInput(inout appdata_full v,out Input o){UNITY_INITIALIZE_OUTPUT(Input,o);o.terrain=v.texcoord;}
+ struct Input {float3 worldPos;float3 worldNormal;float4 terrain;float woodland;};
+ void TerrainInput(inout appdata_full v,out Input o){UNITY_INITIALIZE_OUTPUT(Input,o);o.terrain=v.texcoord;o.woodland=v.texcoord1.x;}
  float2 tile(float2 uv){return .012+(1-abs(frac(uv*.5)*2-1))*.976;}
  float3 sampleBiome(float2 uv,float2 cell){return tex2D(_MainTex,(cell+tile(uv))*.5).rgb;}
  float3 sphereBiome(float3 p,float3 weights,float2 cell){
@@ -37,6 +37,7 @@ Shader "PlanetOne/BiomeTerrain" {
    }else if(_Biome<3.5){
      float3 meadow=lerp(float3(.105,.24,.085),float3(.40,.54,.19),saturate(.58*grain+.42*macro));
      col=lerp(meadow,fine*float3(.76,.87,.58),.24);
+     if(_Biome<2.5)col=lerp(col,col*float3(.60,.78,.62),smoothstep(.26,.65,i.woodland));
      col=lerp(col,rock*.85,cliff*.58);
      if(_Biome>2.5)col=lerp(float3(.85,.76,.49)*(.86+.20*grain),col,smoothstep(.04,.57,height));
    }else if(_Biome<4.5){

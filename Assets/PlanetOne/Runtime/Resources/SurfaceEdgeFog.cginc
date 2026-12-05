@@ -1,7 +1,6 @@
 #ifndef PLANETONE_SURFACE_FOG
 #define PLANETONE_SURFACE_FOG
-sampler2D _ColonySight;
-float4 _ColonySize;
+#include "ColonySight.cginc"
 float _PlanetOneGrid;
 float HexInterior(float2 samplePos)
 {
@@ -15,10 +14,10 @@ float HexInterior(float2 samplePos)
 void ApplySurfaceEdgeFog(Input i,SurfaceOutputStandard o,inout fixed4 color)
 {
     float2 chart=i.terrain.xy;
-    float sensor=tex2D(_ColonySight,(float2(chart.x,chart.y/.8660254)+.5)*_ColonySize.zw).r;
+    float sensor=ColonySight((float2(chart.x,chart.y/.8660254)+.5)*_ColonySize.zw);
     float edge=HexInterior(chart);
     float grid=1-smoothstep(0,max(.008,fwidth(edge)*1.1),edge);
-    float fine=HexInterior(chart*2.65);
+    float fine=HexInterior(chart*3);
     float motif=1-smoothstep(.018,max(.065,.018+fwidth(fine)),fine);
     float fringe=4*sensor*(1-sensor);
     float visibility=saturate(sensor-.105*fringe*motif);

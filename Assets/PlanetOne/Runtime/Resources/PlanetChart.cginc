@@ -2,7 +2,7 @@
 #define PLANETONE_CHART
 #include "UnityCG.cginc"
 float4 _PlanetChart;
-sampler2D _ColonySight;
+#include "ColonySight.cginc"
 float _ColonyRigid;
 float4x4 _ColonyModelFrame;
 float2 ColonySightUV(float3 world)
@@ -12,7 +12,7 @@ float2 ColonySightUV(float3 world)
 float ColonyObjectLight(float2 uv)
 {
     if(_PlanetChart.x<1)return 1;
-    return lerp(.28,1,tex2D(_ColonySight,uv).r);
+    return lerp(.28,1,ColonySight(uv));
 }
 
 // GPU counterpart to GlobeNormal. Source meshes, including moving parts,
@@ -20,6 +20,11 @@ float ColonyObjectLight(float2 uv)
 float3 ColonyNormal(float wx,float row)
 {
     float w=_PlanetChart.x,h=_PlanetChart.y;
+    if(row<0 || row>h-1){
+        float edge=row<0?0:h-1,col=wx-fmod(edge,2)*.5;
+        float outside=abs(row-edge)-(.66666667*(1-abs(col-round(col))));
+        if(outside>0){wx=w-1+fmod(edge,2)-wx;row+=row<0?2*outside:-2*outside;}
+    }
     float top=fmod(h-1,2)*.5-.5,t=(row+.5)/h;
     float origin=lerp(-.5,top,saturate(t)),b=2*t-1;
     if(row<0 || row>h-1)
