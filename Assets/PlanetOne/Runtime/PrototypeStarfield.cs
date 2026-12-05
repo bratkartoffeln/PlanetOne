@@ -220,7 +220,7 @@ namespace PlanetOne.Runtime
             return Quaternion.AngleAxis(tilt,Vector3.forward)*Quaternion.AngleAxis(-inclination,axis);
         }
 
-        private static Quaternion PlanetAxialRotation(PlanetOne.Core.PlanetState p,double seconds)
+        internal static Quaternion PlanetAxialRotation(PlanetOne.Core.PlanetState p,double seconds)
         {
             var body=p.Solar;
             if(body==null)return PlanetAxialRotation(p.Id,seconds,p.Kind);
@@ -228,6 +228,15 @@ namespace PlanetOne.Runtime
             {
                 double mean=p.OrbitPhase+(seconds%p.OrbitPeriodSeconds)*PlanetOne.Core.OrbitalMotion.Tau/p.OrbitPeriodSeconds;
                 double direction=p.OrbitPeriapsis+(body.RetrogradeOrbit?-mean:mean);
+                if(body.CatalogueId==301)
+                {
+                    // PlanetUV maps selenographic zero (u=.5) to local azimuth 135 degrees.
+                    // Aim that meridian toward mean Earth; the true anomaly produces libration.
+                    float node=(float)body.AscendingNode*Mathf.Deg2Rad;
+                    var lineOfNodes=new Vector3(Mathf.Cos(node),0,Mathf.Sin(node));
+                    return Quaternion.AngleAxis(6.68f,lineOfNodes)*
+                        Quaternion.AngleAxis(135-(float)(direction*Mathf.Rad2Deg),Vector3.up);
+                }
                 return Quaternion.Euler(0,-90-(float)(direction*Mathf.Rad2Deg),0);
             }
             double spin=body.SpinDays*86400/PlanetOne.Core.OrbitalMotion.ClockRate;

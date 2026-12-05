@@ -137,7 +137,7 @@ namespace PlanetOne.Runtime
                 LineRenderer ring;
                 if(!shieldRings.TryGetValue(b.Id,out ring)||ring==null)
                 {ring=MakeLine("Aktiver Schildbereich",surfaceRoot,GameSimulation.BuildingOwner(planet,b)==PlayerFactionId?Cyan:Danger,0.045f,true);ring.positionCount=64;shieldRings[b.Id]=ring;for(int i=0;i<64;i++){float a=i*Mathf.PI*2/64;ring.SetPosition(i,new Vector3(Mathf.Cos(a)*(float)Definitions.ShieldRadius,0.2f,Mathf.Sin(a)*(float)Definitions.ShieldRadius));}}
-                ring.transform.position=SurfacePosition(b.X,0,b.Y);ring.gameObject.SetActive(true);
+                ring.transform.position=BuildingPosition(b,0);ring.gameObject.SetActive(true);
             }
             foreach(var s in simulation.State.Ships) if(!s.Destroyed && s.TargetPlanetId==openPlanetId && s.TransportPhase!=TransportPhase.Space && (s.OwnerId==PlayerFactionId || simulation.IsCellVisible(planet,PlayerFactionId,s.LandingX,s.LandingY)))
             {

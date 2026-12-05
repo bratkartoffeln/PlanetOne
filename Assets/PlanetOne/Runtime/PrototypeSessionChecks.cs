@@ -58,6 +58,18 @@ namespace PlanetOne.Runtime
                     "Catalogue and global albedo available for "+world.Name);
             }
             Require(controller.CelestialView(6).Find("Saturnringe")!=null,"Saturn displays its ring system");
+            var lunarBody=controller.Simulation.FindPlanet(9);
+            var zeroMeridian=new Vector3(1,0,-1).normalized;
+            for(int i=0;i<32;i++)
+            {
+                double t=lunarBody.OrbitPeriodSeconds*i/32;
+                var pos=OrbitalMotion.Position(lunarBody,t);
+                var earthward=new Vector3(-(float)pos.X,0,-(float)pos.Y).normalized;
+                var rotation=PrototypeController.PlanetAxialRotation(lunarBody,t);
+                Require(Vector3.Angle(rotation*zeroMeridian,earthward)<10 &&
+                    Mathf.Abs(Vector3.Angle(rotation*Vector3.up,Vector3.up)-6.68f)<.01f,
+                    "Lunar near side and inclined pole track mean Earth through a full orbit");
+            }
             controller.FocusPlanet(8,false);var neptune=controller.CelestialView(8).position;
             controller.SetSpaceFocus(neptune);
             Require(Vector3.Distance(neptune,controller.SpaceFocus)<.01f,"Camera can pan to Neptune outside the old system limit");

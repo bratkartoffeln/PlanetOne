@@ -108,8 +108,8 @@ namespace PlanetOne.Runtime
                     if(b!=null)
                     {
                         float progress=Mathf.Clamp01((float)(shipment.PhaseProgress/Definitions.TransferSeconds));
-                        if(showTerrainLabels)SupplyLabel(SurfacePosition(b.X,.6f,b.Y),(shipment.Phase==ShipmentPhase.Loading?"↑ Lädt ":"↓ Entlädt ")+shipment.Amount,Amber,scale);
-                        var screen=WorldScreen(SurfacePosition(b.X,.25f+.25f*(shipment.Phase==ShipmentPhase.Loading?progress:1-progress),b.Y));
+                        if(showTerrainLabels)SupplyLabel(BuildingPosition(b,.6f),(shipment.Phase==ShipmentPhase.Loading?"↑ Lädt ":"↓ Entlädt ")+shipment.Amount,Amber,scale);
+                        var screen=WorldScreen(BuildingPosition(b,.25f+.25f*(shipment.Phase==ShipmentPhase.Loading?progress:1-progress)));
                         if(screen.z>0&&IsWorldPoint(screen))Fill(new Rect(screen.x/scale-4,(Screen.height-screen.y)/scale-4,8,8),Amber);
                     }
                 }
@@ -125,7 +125,7 @@ namespace PlanetOne.Runtime
                     if(path==null)
                     {
                         var destination=p.Buildings.Find(b=>b.Id==delivery.TargetId);
-                        if(destination!=null)SupplyLabel(SurfacePosition(destination.X,.6f,destination.Y),"Zufahrt versperrt",Amber,scale);
+                        if(destination!=null)SupplyLabel(BuildingPosition(destination,.6f),"Zufahrt versperrt",Amber,scale);
                     }
                 }
             if(selectedBuildingId!=0&&!supplyOverlay)
@@ -139,7 +139,7 @@ namespace PlanetOne.Runtime
                 if(supplyStart!=0&&supplyPreview==null)
                 {
                     var b=p.Buildings.Find(v=>v.Id==supplyStart);
-                    if(b!=null)SupplySegment(SurfacePosition(b.X,.2f,b.Y),SurfacePosition(hoverX,.2f,hoverY),new Color(1,.25f,.2f,.8f),scale);
+                    if(b!=null)SupplySegment(BuildingPosition(b,.2f),SurfacePosition(hoverX,.2f,hoverY),new Color(1,.25f,.2f,.8f),scale);
                 }
             }
             if(supplyOverlay||planningSupply)

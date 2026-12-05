@@ -67,7 +67,7 @@ namespace PlanetOne.Runtime
             activity.LoadingPoint=Contact(loading);
             // The material stacks stand on the south side of the scaffold. Keep the
             // crane at the end of that row, including the first frame after completion.
-            activity.WorkPoint=Contact(building.position+new Vector3(.30f,0,-.34f));
+            activity.WorkPoint=Contact(building.TransformPoint(new Vector3(.30f,0,-.34f)));
         }
 
         internal Vector3 ShipmentRoadPosition(ShipmentState shipment)
@@ -83,14 +83,15 @@ namespace PlanetOne.Runtime
                 if(remaining<approach && !(start && shipment.RoadEntryCentered))
                 {
                     var cell=shipment.Path[start?0:last];
-                    var b=BuildingAt(surfacePlanet,cell.X,cell.Y);
+                    var b=GameSimulation.CourierEndpoint(surfacePlanet,shipment,start);
                     if(b!=null && buildingViews.TryGetValue(b.Id,out var model))
                     {
                         var rig=model.GetComponent<ColonyActivity>();
                         var dock=GameSimulation.IsConstructionVehicle(shipment) && b.Id==shipment.TargetId
                             ?rig.WorkPoint:rig.LoadingPoint;
                         var neighbor=shipment.Path[last==0?0:start?1:last-1];
-                        point=ApproachServicePoint(cell,neighbor,point,dock,remaining/approach);
+                        point=b.Site==null?ApproachServicePoint(cell,neighbor,point,dock,remaining/approach):
+                            PlanetGrid.SurfaceLerp(surfacePlanet,dock,point,Mathf.SmoothStep(0,1,remaining/approach));
                     }
                 }
             }

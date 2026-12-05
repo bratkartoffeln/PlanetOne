@@ -20,12 +20,19 @@ namespace PlanetOne.Core
             neighbors=new int[centers.Length*6]; edgeCosts=new double[neighbors.Length];
             for(int i=0;i<centers.Length;i++)
                 centers[i]=PlanetGeography.Direction(p,i%width+(i/width%2)*.5,i/width);
+            var relief=new PlanetGeography(p,p.TerrainSeed);
+            double radius=PlanetGrid.SurfaceRadius(p),verticalScale=p.Solar==null?.64:.23;
+            var elevation=new double[centers.Length];
+            if(!PlanetEnvironment.Airborne(p))for(int i=0;i<centers.Length;i++)
+                elevation[i]=Waterways.IsWater(p.Terrain[i])?0:verticalScale*relief.Elevation(centers[i]);
             for(int i=0;i<centers.Length;i++) for(int d=0;d<6;d++)
             {
                 var cell=PlanetGrid.Neighbor(p,i%width,i/width,d);
                 int next=cell.Y*width+cell.X;
                 neighbors[i*6+d]=next;
-                edgeCosts[i*6+d]=Arc(centers[i],centers[next]);
+                double arc=Arc(centers[i],centers[next]);
+                double grade=Math.Abs(elevation[i]-elevation[next])/Math.Max(.0001,arc*radius);
+                edgeCosts[i*6+d]=arc*(1+2*Math.Max(0,grade-.28));
             }
         }
 

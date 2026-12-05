@@ -193,7 +193,7 @@ namespace PlanetOne.Runtime
                 {
                     GUILayout.Space(18);GUILayout.Label("BEKANNTE WELTEN",smallStyle);
                     foreach(var world in simulation.State.Planets)
-                        if(simulation.IsPlanetKnown(PlayerFactionId,world.Id) && GUILayout.Button(world.Name,world.Id==selectedPlanetId?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(32))))NavigateToPlanet(world.Id);
+                        if(simulation.IsPlanetKnown(PlayerFactionId,world.Id) && GUILayout.Button(world.Name,world.Id==selectedPlanetId?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(32))))ClickWorldListEntry(world.Id);
                 }
                 return;
             }
@@ -222,7 +222,7 @@ namespace PlanetOne.Runtime
                 }
                 GUILayout.Space(18);GUILayout.Label("BEKANNTE WELTEN",smallStyle);
                 foreach(var world in simulation.State.Planets)
-                    if(simulation.IsPlanetKnown(PlayerFactionId,world.Id) && GUILayout.Button(world.Name,world.Id==selectedPlanetId?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(31))))NavigateToPlanet(world.Id);
+                    if(simulation.IsPlanetKnown(PlayerFactionId,world.Id) && GUILayout.Button(world.Name,world.Id==selectedPlanetId?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(31))))ClickWorldListEntry(world.Id);
                 return;
             }
             var planet=simulation.FindPlanet(openPlanetId);
@@ -258,10 +258,10 @@ namespace PlanetOne.Runtime
             {
                 if(!simulation.IsPlanetKnown(PlayerFactionId,p.Id))continue;
                 if(GUILayout.Button(new GUIContent(p.Solar!=null && p.ParentId>0?"   › "+p.Name:p.Name,HudSymbol(HudIcon.Planet)),(openPlanetId==p.Id || openPlanetId==0 && selectedPlanetId==p.Id)?selectedButtonStyle:treeStyle,GUILayout.MinHeight(UiRowHeight(34))))
-                {NavigateToPlanet(p.Id);}
+                {ClickWorldListEntry(p.Id);}
                 if(openPlanetId!=p.Id || p.OwnerId!=PlayerFactionId)continue;
                 foreach(var b in p.Buildings)
-                {if(GameSimulation.BuildingOwner(p,b)!=PlayerFactionId)continue;if(GUILayout.Button("    "+Definitions.Get(b.Kind).Name,treeStyle,GUILayout.MinHeight(UiRowHeight(25)))){SelectBuilding(b.Id);SetSurfaceFocus(SurfacePosition(b.X,0,b.Y));}}
+                {if(GameSimulation.BuildingOwner(p,b)!=PlayerFactionId)continue;if(GUILayout.Button("    "+Definitions.Get(b.Kind).Name,treeStyle,GUILayout.MinHeight(UiRowHeight(25)))){SelectBuilding(b.Id);SetSurfaceFocus(BuildingPosition(b,0));}}
             }
             GUILayout.Space(20);GUILayout.Label("FLOTTE",headingStyle);
             bool any=false;foreach(var ship in simulation.State.Ships)
@@ -299,7 +299,7 @@ namespace PlanetOne.Runtime
                 Texture portrait=CurrentPortrait();if(portrait!=null)GUI.DrawTexture(new Rect(12,y+8,88,BottomHeight-16),portrait,ScaleMode.ScaleToFit);
                 DrawContextCommands(new Rect(108,y+16,w-126,BottomHeight-32),false);
             }
-            string message=Time.unscaledTime<notificationUntil?notification:placement.HasValue || placingRoad || removingRoad?(placementReason??"Bauplatz wählen · Rechtsklick / Esc: abbrechen"):spaceMoveTargetMode?"Flugziel anklicken · Esc: abbrechen":militaryTargetMode.HasValue?"Befehlsziel anklicken · Esc: abbrechen":ScenarioOutcomeText;
+            string message=Time.unscaledTime<notificationUntil?notification:placement.HasValue || placingRoad || removingRoad?(placementReason??"Bauplatz wählen · R drehen · Rechtsklick / Esc abbrechen"):spaceMoveTargetMode?"Flugziel anklicken · Esc: abbrechen":militaryTargetMode.HasValue?"Befehlsziel anklicken · Esc: abbrechen":ScenarioOutcomeText;
             if(MissionState.Mission!=MissionId.None)message=(MissionState.MissionResult==MissionResult.Won?"Mission erfüllt · ":MissionState.MissionResult==MissionResult.Lost?"Zeit abgelaufen · ":"")+MissionStatus()+(string.IsNullOrEmpty(message)?"":"\n"+message);
             if(!string.IsNullOrEmpty(message))
             {

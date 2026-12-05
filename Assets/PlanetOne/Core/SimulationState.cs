@@ -80,6 +80,7 @@ namespace PlanetOne.Core
         [DataMember] public int X;
         [DataMember] public int Y;
         [DataMember] public BuildingKind Building;
+        [DataMember(EmitDefaultValue=false)] public SurfaceSite Site;
         [DataMember] public long TargetId;
         [DataMember] public int IntValue;
         [DataMember(EmitDefaultValue=false)] public double? Speed;
@@ -135,6 +136,7 @@ namespace PlanetOne.Core
     [DataContract, Serializable]
     public sealed class PlanetState
     {
+        [IgnoreDataMember] internal int TerrainSeed;
         [DataMember] public int Id;
         [DataMember] public string Name;
         [DataMember] public int ParentId = -1;
@@ -198,6 +200,7 @@ namespace PlanetOne.Core
         [DataMember] public int X;
         [DataMember] public int Y;
         [DataMember] public BuildingKind Kind;
+        [DataMember(EmitDefaultValue=false)] public SurfaceSite Site;
         [DataMember] public bool Built;
         [DataMember] public bool ConstructionStarted;
         [DataMember] public double BuildProgress;
@@ -251,8 +254,12 @@ namespace PlanetOne.Core
     public sealed class ShipmentState
     {
         [IgnoreDataMember] internal int ChartWidth, ChartHeight;
+        [IgnoreDataMember] internal PlanetState World;
+        [IgnoreDataMember] internal List<GridCell> SampledPath;
+        [IgnoreDataMember] internal GridCell SampledStart;
+        [IgnoreDataMember] internal SimPoint[] Lane;
         public ShipmentState() {}
-        public ShipmentState(PlanetState planet) { ChartWidth=planet.Width; ChartHeight=planet.Height; }
+        public ShipmentState(PlanetState planet) { World=planet; ChartWidth=planet.Width; ChartHeight=planet.Height; }
         [DataMember(EmitDefaultValue=false)] public long CourierId;
         [DataMember(EmitDefaultValue=false)] public long HomeId;
         [DataMember(EmitDefaultValue=false)] public bool ApproachingSource;

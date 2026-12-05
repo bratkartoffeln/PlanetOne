@@ -43,7 +43,9 @@ public static class PlanetOneIsolatedDesktop {
  }
 }
 '@
-$arguments='-planetOneSmoke -screen-width '+$Width+' -screen-height '+$Height+' -screen-fullscreen 0 -force-d3d11 -smokeOutput "'+$outputDirectory+'" -logFile "'+(Join-Path $outputDirectory 'player.log')+'"'
+# An invisible desktop can throttle DXGI flip presentation to four frames per second.
+# Retain a real D3D11 window and IMGUI while presenting test frames through BitBlt.
+$arguments='-force-d3d11-bitblt-model -planetOneSmoke -screen-width '+$Width+' -screen-height '+$Height+' -screen-fullscreen 0 -force-d3d11 -smokeOutput "'+$outputDirectory+'" -logFile "'+(Join-Path $outputDirectory 'player.log')+'"'
 if($WaterOnly){
  if(-not $ReferenceSave){$ReferenceSave=Join-Path $projectRoot 'TestResults\Reference\waterways.json'}
  $arguments+=' -waterOnly'

@@ -51,7 +51,7 @@ Shader "PlanetOne/BiomeTerrain" {
      float relief=clouds?(.92+.09*noise(uv*.12+_PlanetOneSeconds*.004)):(.80+.20*grain+.14*patch);
      float3 local=mapped*relief;
      if(!clouds)local=lerp(local,rock*max(.24,dot(mapped,float3(.3,.55,.15)))*1.5,cliff*.22);
-     o.Albedo=SurveyAlbedo(i.terrain.xy,local,mapped*.90);
+     o.Albedo=SurveyAlbedo(normalize(i.worldPos),i.terrain.xy,local,mapped*.90);
      o.Smoothness=abs(_Biome-10)<.2?.24:.06;return;
    }
    if(_Biome>4.5){float drift=_PlanetOneSeconds*.0007;
@@ -60,11 +60,11 @@ Shader "PlanetOne/BiomeTerrain" {
      float band=.5+.5*sin(latitude*36+sin(latitude*13));
      float3 clouds=sampleBiome(float2(radial.x*.31+radial.z*.19+drift,latitude*1.65),float2(1,0));
      col=lerp(float3(.39,.21,.13),float3(.88,.71,.50),smoothstep(.2,.8,band))*(.7+.4*clouds);
-     col=SurveyAlbedo(i.terrain.xy,col,lerp(float3(.45,.28,.18),float3(.75,.59,.42),band));
+     col=SurveyAlbedo(normalize(i.worldPos),i.terrain.xy,col,lerp(float3(.45,.28,.18),float3(.75,.59,.42),band));
      o.Albedo=col*.94;o.Emission=col*.055;o.Smoothness=0;return;}
    float3 coarse=_Biome<.5?float3(.40,.39,.36):_Biome<1.5?float3(.67,.47,.29):
        _Biome<3.5?float3(.35,.43,.27):float3(.71,.81,.86);
-   o.Albedo=SurveyAlbedo(i.terrain.xy,col,coarse*(.87+.22*macro));o.Smoothness=_Biome>3.5 && _Biome<4.5?.26:.07;o.Metallic=0;
+   o.Albedo=SurveyAlbedo(normalize(i.worldPos),i.terrain.xy,col,coarse*(.87+.22*macro));o.Smoothness=_Biome>3.5 && _Biome<4.5?.26:.07;o.Metallic=0;
  }
  void surf(Input i,inout SurfaceOutputStandard o){localSurface(i,o);BlendOrbitAlbedo(i.worldPos,o);}
  ENDCG
