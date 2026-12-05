@@ -162,12 +162,14 @@ namespace PlanetOne.Runtime
             while(groundMesh.MoveNext())yield return null;
             if(woodland!=null)reliefMesh.uv2=woodland;
             var terrain=new GameObject("Durchgehendes Relief");terrain.transform.SetParent(surfaceRoot,false);
-            terrain.AddComponent<MeshFilter>().sharedMesh=reliefMesh;
-            var renderer=terrain.AddComponent<MeshRenderer>();renderer.sharedMaterial=BiomeMaterial(p);
-            renderer.enabled=!gas;
+            // Configure before adding the MeshFilter so Unity never auto-cooks the globe
+            // with the default fast midphase, which is limited to 2^21 triangles.
             reliefCollider=terrain.AddComponent<MeshCollider>();
             reliefCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
             reliefCollider.sharedMesh=reliefMesh;
+            terrain.AddComponent<MeshFilter>().sharedMesh=reliefMesh;
+            var renderer=terrain.AddComponent<MeshRenderer>();renderer.sharedMaterial=BiomeMaterial(p);
+            renderer.enabled=!gas;
             yield return null;
             if(layer!=null)
             {
@@ -175,11 +177,12 @@ namespace PlanetOne.Runtime
                 var mesh=new Mesh{name=shell.name};
                 var shellMesh=FillTerrainMesh(mesh,layer,layerChart,triangles,owners,false);
                 while(shellMesh.MoveNext())yield return null;
-                shell.AddComponent<OwnedSurfaceMesh>().Mesh=mesh;shell.AddComponent<MeshFilter>().sharedMesh=mesh;
+                shell.AddComponent<OwnedSurfaceMesh>().Mesh=mesh;
                 var mat=gas?BiomeMaterial(p):new Material(Resources.Load<Shader>("OceanSurface"));
                 var surfaceCollider=shell.AddComponent<MeshCollider>();
                 surfaceCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
                 surfaceCollider.sharedMesh=mesh;
+                shell.AddComponent<MeshFilter>().sharedMesh=mesh;
                 if(ocean)
                 {
                     shell.AddComponent<OwnedBiomeMaterial>().Material=mat;

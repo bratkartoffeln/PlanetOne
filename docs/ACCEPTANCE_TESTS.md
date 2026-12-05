@@ -625,3 +625,5 @@ Mit tools/Test-Core.ps1 die Flächen aller 18 Sol-Welten, den Kampagnenstart auf
 Im Windows-Player den Doppelklick von einer geöffneten Oberfläche auf einen anderen bekannten Himmelskörper auslösen. Start und Ziel müssen kurz zentriert erscheinen, die Zwischenfahrt bleibt eng gerahmt. Mit R und T muss die Bauvorschau auf derselben Zelle in beide Richtungen um jeweils 60 Grad drehen. Beide Bedienabläufe prüft `tools/Test-Presentation.ps1 -InteractionOnly`.
 
 Unter Windows bestanden für 1.0.51 alle 272 Core-Tests. Der gebaute Player bestand die Interaktions-, Kampagnen- und Oberflächenprüfungen einschließlich der Polregionen und Kartennähte. `tools/Test-Presentation.ps1 -FlightOnly` erfasste bei vier An- und Abflügen 704 Übergangsbilder mit sichtbarer Landschaft oder Weltraumszene.
+
+Der vollständige Playerdurchlauf speichert die Verteidigungskarte nach dem Rückzug des Panzers. Beim Laden müssen die Transporter dieselben Positionen auf ihren Fahrspuren einnehmen. Der wiederhergestellte Spielstand einschließlich aller Befehle muss mit dem gespeicherten übereinstimmen.

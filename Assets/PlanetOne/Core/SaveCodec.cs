@@ -296,7 +296,6 @@ namespace PlanetOne.Core
                     Require(used <= GameSimulation.StorageCapacity(b), "Überbuchtes Lager.");
                     buildings.Add(b.Id, b);
                 }
-                ValidateMilitary(state, p, factionIds, entityIds);
                 var expectedOutgoing = new Dictionary<long, int[]>();
                 var expectedIncoming = new Dictionary<long, int[]>();
                 var expectedReturn = new Dictionary<long, int>();
@@ -379,6 +378,8 @@ namespace PlanetOne.Core
                     if (shipment.Phase == ShipmentPhase.InTransit || shipment.Phase == ShipmentPhase.Unloading)
                         expectedReturn[shipment.SourceId] += shipment.Amount;
                 }
+                // Collision checks need the restored planet and lane of each courier.
+                ValidateMilitary(state, p, factionIds, entityIds);
                 AddSpaceReservations(state, p, expectedOutgoing, expectedIncoming, expectedReturn);
                 foreach (var b in p.Buildings)
                 {

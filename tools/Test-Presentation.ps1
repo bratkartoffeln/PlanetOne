@@ -72,11 +72,13 @@ try {
  $finished=$false
  # The expanded full suite includes three layouts, model hulls and both reference
  # performance stages. Individual performance budgets remain checked in the player.
- for($i=0;$i -lt 36;$i++){
+ $fullSuite = -not ($PSBoundParameters.Keys -like '*Only')
+ $waitIntervals = if ($fullSuite) { 120 } else { 36 }
+ for($i=0;$i -lt $waitIntervals;$i++){
   if([PlanetOneIsolatedDesktop]::Wait()){$finished=$true;break}
   Write-Output 'Isolierter GUI-Test laeuft; Arbeitsdesktop bleibt unveraendert.'
  }
- if(-not $finished){throw 'Isolierter GUI-Test nach 360 Sekunden beendet.'}
+ if(-not $finished){throw ('Isolierter GUI-Test nach '+($waitIntervals*10)+' Sekunden beendet.')}
  if([PlanetOneIsolatedDesktop]::ExitCode() -ne 0){throw ('Player fehlgeschlagen: '+$outputDirectory)}
  $report=Join-Path $outputDirectory 'smoke-result.txt'
  if(-not (Test-Path -LiteralPath $report)){throw 'Player lieferte kein Pruefprotokoll.'}
