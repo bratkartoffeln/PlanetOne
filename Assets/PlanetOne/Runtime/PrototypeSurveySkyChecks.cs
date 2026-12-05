@@ -1,0 +1,161 @@
+using System.Collections;
+using System.IO;
+using PlanetOne.Core;
+using UnityEngine;
+
+namespace PlanetOne.Runtime
+{
+    public sealed partial class PrototypeSmokeRunner
+    {
+        private Texture2D CaptureSkyFrame(string name)
+        {
+            string path=Path.Combine(outputDirectory,name+".png");
+            controller.CaptureWorld(path);
+            var image=new Texture2D(2,2);
+            image.LoadImage(File.ReadAllBytes(path));
+            return image;
+        }
+
+        private static float SkyLuminance(Texture2D frame,Camera sky,Vector3 position)
+        {
+            var uv=sky.WorldToViewportPoint(position);
+            float x=.5f+(uv.x-.5f)*sky.aspect*frame.height/frame.width;
+            return frame.GetPixelBilinear(x,uv.y).grayscale;
+        }
+
+        private float SurveyBrightness(string name)
+        {
+            var frame=CaptureSkyFrame(name);float light=0;
+            for(int y=-5;y<=5;y++)for(int x=-5;x<=5;x++)
+                light+=frame.GetPixel(frame.width/2+x*7,frame.height/2+y*7).grayscale;
+            Destroy(frame);return light/121;
+        }
+
+        private IEnumerator CheckSurveyRendering()
+        {
+            var game=controller.Simulation;var world=game.FindPlanet(1);
+            var map=GameSimulation.SurveyFor(world,1);
+            int x=world.Width/2,y=world.Height/2;
+            while(x<world.Width-2 && (world.Terrain[y*world.Width+x]!=0 || map.Contains(y*world.Width+x)))x++;
+            Require(x<world.Width-2,"An unexplored terrain hex is available for the render comparison");
+            var site=HexGrid.ToWorld(x,y);
+            controller.SetSurfaceFocus(new Vector3((float)site.X,0,(float)site.Y));controller.SetColonyZoom(3);
+            var normal=PrototypeController.GlobeNormal(world,(float)site.X,y);
+            long start=game.State.Tick,noon=start,night=start;
+            float high=-2,low=2;
+            for(int i=0;i<32;i++)
+            {
+                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(world.Kind)/32/Definitions.TickSeconds);
+                yield return null;
+                float elevation=Vector3.Dot(normal,controller.ColonySunDirection);
+                if(elevation>high){high=elevation;noon=game.State.Tick;}
+                if(elevation<low){low=elevation;night=game.State.Tick;}
+            }
+            Color Coverage()
+            {
+                var mask=(Texture2D)Shader.GetGlobalTexture("_ColonySight");
+                return mask.GetPixelBilinear(((float)site.X+.5f)/world.Width,(y+.5f)/world.Height);
+            }
+            game.State.Tick=noon;yield return null;
+            Require(Coverage().g<.02f && Coverage().r<.02f,"Unexplored terrain has neither survey history nor sensor coverage");
+            float dayLight=SurveyBrightness("survey-unknown-day");
+            game.State.Tick=night;yield return null;
+            float nightLight=SurveyBrightness("survey-unknown-night");
+            Require(dayLight>nightLight+.05f,"Same unexplored terrain at noon and night: "+dayLight.ToString("F3")+" / "+nightLight.ToString("F3"));
+            game.State.Tick=noon;
+            var scout=InvasionFixture.AddUnit(game,1,1,UnitKind.Infantry,x-1,y);
+            var foreign=InvasionFixture.AddBuilding(game,1,BuildingKind.Warehouse,x+1,y);foreign.OwnerId=2;
+            controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+            Require(Coverage().r>.98f && Coverage().g>.98f && controller.ConstructionView(foreign.Id).gameObject.activeInHierarchy,
+                "A scout uncovers the terrain and the foreign depot");
+            float live=SurveyBrightness("survey-live");
+            world.Units.Remove(scout);
+            controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+            Require(Coverage().r<.02f && Coverage().g>.98f && !controller.ConstructionView(foreign.Id).gameObject.activeInHierarchy,
+                "Surveyed ground stays mapped after departure and the foreign depot leaves view");
+            float remembered=SurveyBrightness("survey-remembered");
+            Require(Mathf.Abs(live-remembered)<.06f,"Losing live sight preserves the brightness of surveyed terrain");
+            controller.SetColonyZoom(24);yield return new WaitForEndOfFrame();
+            Require(Shader.GetGlobalFloat("_SurveyDetail")<.01f,"Fine survey hatching fades at globe scale");
+            controller.CaptureWorld(Path.Combine(outputDirectory,"survey-globe.png"));
+        }
+
+        private IEnumerator CheckSkyPhases()
+        {
+            var game=controller.Simulation;
+            var moon=game.FindPlanet(3);var parent=game.FindPlanet(moon.ParentId);
+            controller.SetView(parent.Id);controller.SetColonyZoom(24);yield return null;
+            var sky=controller.SpaceBackdropCamera;
+            // Put a natural body beyond this faction's tactical knowledge in this fixture.
+            var distant=game.FindPlanet(7);distant.OwnerId=0;
+            game.State.SpaceSightings.RemoveAll(s=>s.FactionId==1 && s.PlanetId==distant.Id);
+            yield return null;
+            Require(!game.IsPlanetKnown(1,distant.Id) && GameObject.Find("Wandelsterne").transform.Find(distant.Name).GetComponent<Renderer>().enabled,
+                "An uncatalogued planet appears in the natural sky without granting strategic intelligence");
+            var disc=GameObject.Find("Wandelsterne").transform.Find(moon.Name);
+            var start=game.State.Tick;
+            var moonPose=controller.CelestialView(moon.Id);
+            var priorPosition=moonPose.position;
+            controller.SetSimulationPaused(false);
+            game.Advance((Definitions.TickSeconds-game.State.Accumulator)*.75/game.State.TimeScale);
+            controller.SetSimulationPaused(true);yield return null;
+            double seconds=game.State.Tick*Definitions.TickSeconds+game.State.Accumulator;
+            var expected=game.OrbitPositionAt(moon.Id,seconds);
+            Require(game.State.Tick==start && Vector3.Distance(priorPosition,moonPose.position)>.00001f &&
+                Vector3.Distance(PrototypeController.SpacePosition(expected.X,expected.Y),moonPose.position)<.00001f &&
+                Quaternion.Angle(disc.rotation,PrototypeController.PlanetAxialRotation(moon.Id,seconds,moon.Kind))<.05f,
+                "The moon follows its moving parent and rotates between simulation ticks while the terrain is open");
+            var terrain=GameObject.Find("Durchgehendes Relief").GetComponent<MeshCollider>();
+            float[] phases={.025f,.18f,.50f,.975f};string[] names={"new","crescent","quarter","full"};
+            float darkness=0,crescent=0,quarter=0;
+            for(int phase=0;phase<phases.Length;phase++)
+            {
+                float best=2;long when=start;
+                for(int i=0;i<400;i++)
+                {
+                    long tick=start+(long)(i*moon.OrbitPeriodSeconds/90/Definitions.TickSeconds);
+                    double t=tick*Definitions.TickSeconds;
+                    var m=game.OrbitPositionAt(moon.Id,t);var p=game.OrbitPositionAt(parent.Id,t);
+                    var pos=PrototypeController.SpacePosition(m.X,m.Y);var host=PrototypeController.SpacePosition(p.X,p.Y);
+                    float fraction=.5f+.5f*Vector3.Dot((host-pos).normalized,(controller.StarView.position-pos).normalized);
+                    float error=Mathf.Abs(fraction-phases[phase]);
+                    if(error<best){best=error;when=tick;}
+                }
+                Require(best<.035f,"Orbital geometry supplies the requested "+names[phase]+" moon phase");
+                game.State.Tick=when;yield return null;
+                var moonModel=controller.CelestialView(moon.Id);
+                Require(disc.GetComponent<Renderer>().enabled && Quaternion.Angle(disc.rotation,moonModel.rotation)<.05f &&
+                    Vector3.Angle(disc.position-sky.transform.position,moonModel.position-controller.CelestialView(parent.Id).position)<.05f,
+                    "Sky moon shares its live orbital direction and axial orientation in phase "+names[phase]);
+                // Pick a camera bearing with the whole disc clear of the terrain and screen edges.
+                bool visible=false;
+                for(int y=0;y<parent.Height && !visible;y++)for(int x=0;x<parent.Width && !visible;x++)
+                {
+                    var site=HexGrid.ToWorld(x,y);
+                    controller.SetSurfaceFocus(new Vector3((float)site.X,0,(float)site.Y));
+                    var v=sky.WorldToViewportPoint(disc.position);
+                    if(v.z<=0 || v.x<.08f || v.x>.92f || v.y<.09f || v.y>.91f)continue;
+                    float dx=(v.x-.5f)*sky.aspect;
+                    visible=Mathf.Sqrt(dx*dx+(v.y-.5f)*(v.y-.5f))>.49f &&
+                        !terrain.Raycast(Camera.main.ViewportPointToRay(v),out _,300);
+                }
+                Require(visible,"The "+names[phase]+" moon is visible beside its parent planet");
+                var frame=CaptureSkyFrame("moon-"+names[phase]);
+                float center=SkyLuminance(frame,sky,disc.position);
+                float radius=disc.localScale.x*.5f;
+                var incidence=(controller.StarView.position-moonModel.position).normalized;
+                var tangent=Vector3.ProjectOnPlane(incidence,(sky.transform.position-disc.position).normalized).normalized;
+                float bright=SkyLuminance(frame,sky,disc.position+tangent*radius*.80f);
+                float dark=SkyLuminance(frame,sky,disc.position-tangent*radius*.80f);
+                Destroy(frame);
+                if(phase==0)darkness=center;
+                if(phase==1)crescent=bright-dark;
+                if(phase==2)quarter=bright-dark;
+                if(phase==3)Require(center>darkness+.12f && crescent>.035f && quarter>.07f,
+                    "Rendered new/full centres "+darkness.ToString("F3")+"/"+center.ToString("F3")+
+                    ", sunward crescent/quarter limb contrasts "+crescent.ToString("F3")+"/"+quarter.ToString("F3"));
+            }
+            game.State.Tick=start;
+        }
+    }
+}

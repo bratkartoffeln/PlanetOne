@@ -74,7 +74,16 @@ internal static class OrbitTests
         var comparison=SaveCodec.FromJson(SaveCodec.ToJson(migrated));comparison.Version=old.Version;comparison.Asteroids=null;comparison.AsteroidBelts=null;
         for(int i=0;i<old.Planets.Count;i++)
         {var p=comparison.Planets[i];p.Kind=old.Planets[i].Kind;p.OrbitPhase=old.Planets[i].OrbitPhase;p.OrbitPeriodSeconds=old.Planets[i].OrbitPeriodSeconds;p.OrbitEccentricity=old.Planets[i].OrbitEccentricity;p.OrbitPeriapsis=old.Planets[i].OrbitPeriapsis;}
-        foreach(var planet in comparison.Planets){Check(planet.Trails.Count==0,"Migration invented trail wear");planet.Trails=null;}
+        foreach(var planet in comparison.Planets){Check(planet.Trails.Count==0,"Migration invented trail wear");planet.Trails=null;
+            // V8 had no exploration ledger. Initialization may only import cells covered now.
+            foreach(var faction in migrated.Factions)
+            {
+                var survey=GameSimulation.SurveyFor(planet,faction.Id);
+                for(int y=0;y<planet.Height;y++)for(int x=0;x<planet.Width;x++)
+                    Check((survey!=null && survey.Contains(y*planet.Width+x))==game.IsCellVisible(planet,faction.Id,x,y),"Migration invented terrain history");
+            }
+            planet.Surveys=null;
+        }
         Check(PlanetEnvironmentTests.WithEmptyHydrogenSlots(RawJson(old))==RawJson(comparison),"Migration changed goods, ships, orders or another non-orbital value");
     }
     private static void InvalidOrbits()

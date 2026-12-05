@@ -14,6 +14,8 @@ internal static class MilitaryTests
         run("M3 recruits through construction and physical deliveries exactly once", Recruitment);
         run("M3 planet recruitment limits and one-at-a-time cancellation", RecruitmentLimit);
         run("M3 active recruitment cancellation refunds only paid costs", CancelActiveOrder);
+        run("Ground surveys remember only cells reached by real sensors across chart seams and save/load", Exploration);
+        run("Ground surveys notice reopened sight lines from a stationary observer", SurveyWall);
         run("M3 hidden targets reject commands and stale sightings do not track", Visibility);
         run("M3 peace and ownership prevent unauthorized attacks", Rights);
         run("M3 range and cover change actual damage", Combat);
@@ -53,6 +55,44 @@ internal static class MilitaryTests
     private static void Command(GameSimulation s, UnitState u, CommandKind kind, int x = 0, int y = 0, long target = 0)
     { s.Enqueue(new SimCommand { Id = s.NextCommandId(), IssuerId = u.OwnerId, PlanetId = 1, ActorId = u.Id, Kind = kind, X = x, Y = y, TargetId = target }); s.Step(); }
     private static string Result(GameSimulation s) { return s.State.CommandResults[s.State.CommandResults.Count - 1].Code; }
+    private static void Exploration()
+    {
+        var s=Empty();var p=s.FindPlanet(1);
+        p.Surveys.Clear();
+        var scout=Unit(s,UnitKind.Infantry,1,1,0);
+        var expected=new bool[p.Width*p.Height];
+        foreach(var cell in new[]{new GridCell(1,0),new GridCell(p.Width-1,p.Height-1),new GridCell(13,10)})
+        {
+            scout.X=scout.GoalX=cell.X;scout.Y=scout.GoalY=cell.Y;s.Step();
+            var map=GameSimulation.SurveyFor(p,1);
+            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
+            {
+                int i=y*p.Width+x;expected[i]|=s.IsCellVisible(p,1,x,y);
+                Check(expected[i]==map.Contains(i),"Exploration differs from sensor history at "+x+","+y);
+            }
+        }
+        Check(!s.IsCellVisible(p,1,1,0) && GameSimulation.SurveyFor(p,1).Contains(1),"Departure lost a surveyed cell");
+        Check(GameSimulation.SurveyFor(p,2)==null,"Other faction received the scout's survey");
+        var copy=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        Check(GameSimulation.SurveyFor(copy.FindPlanet(1),1).Contains(1) && !copy.IsCellVisible(copy.FindPlanet(1),1,1,0),
+            "Load lost the distinction between current and historical terrain");
+        p.Surveys=null;
+        var legacy=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        Check(!GameSimulation.SurveyFor(legacy.FindPlanet(1),1).Contains(1) &&
+            GameSimulation.SurveyFor(legacy.FindPlanet(1),1).Contains(10*p.Width+13),"Legacy snapshot fabricated history or lost present sight");
+    }
+
+    private static void SurveyWall()
+    {
+        var s=Empty();var p=s.FindPlanet(1);p.Surveys.Clear();
+        Unit(s,UnitKind.Infantry,1,5,6);
+        var wall=Building(s,BuildingKind.Wall,6,6);wall.OwnerId=2;
+        s.Step();var map=GameSimulation.SurveyFor(p,1);int behind=6*p.Width+7;
+        Check(!map.Contains(behind),"Survey saw through a wall");
+        p.Buildings.Remove(wall);s.Step();
+        Check(s.IsCellVisible(p,1,7,6) && map.Contains(behind),"Removing the wall failed to uncover its far side");
+    }
+
     private static void FieldMaintenance()
     {
         var s=Empty();var p=s.FindPlanet(1);var shop=Unit(s,UnitKind.MobileWorkshop,1,7,7);

@@ -7,7 +7,7 @@ Shader "PlanetOne/MinimalSurface" {
  #include "PlanetChart.cginc"
  fixed4 _Color; sampler2D _MainTex;float _SurfaceKind,_FinishTile,_HexTerrain,_PlanetOneGrid,_Variant;
  struct Input {float3 worldPos;float3 worldNormal;float4 localPosition;float4 modelNormal;};
- void vert(inout appdata_full v,out Input o){UNITY_INITIALIZE_OUTPUT(Input,o);float2 sight=ColonySightUV(mul(unity_ObjectToWorld,v.vertex).xyz);o.localPosition=float4(v.vertex.xyz,sight.x);o.modelNormal=float4(v.normal,sight.y);ColonyVertex(v);}
+ void vert(inout appdata_full v,out Input o){UNITY_INITIALIZE_OUTPUT(Input,o);o.localPosition=float4(v.vertex.xyz,0);o.modelNormal=float4(v.normal,0);ColonyVertex(v);}
  float hash(float3 p){return frac(sin(dot(p,float3(127.1,311.7,74.7)))*43758.5453);}
  float noise(float3 p){float3 a=floor(p),f=frac(p);f=f*f*(3-2*f);return lerp(lerp(lerp(hash(a),hash(a+float3(1,0,0)),f.x),lerp(hash(a+float3(0,1,0)),hash(a+float3(1,1,0)),f.x),f.y),lerp(lerp(hash(a+float3(0,0,1)),hash(a+float3(1,0,1)),f.x),lerp(hash(a+float3(0,1,1)),hash(a+float3(1,1,1)),f.x),f.y),f.z);}
  float3 atlas(float2 uv,float2 cell){uv=1-abs(frac(uv*0.5)*2-1);return tex2D(_MainTex,(cell+0.006+uv*0.988)*0.5).rgb;}
@@ -36,7 +36,6 @@ Shader "PlanetOne/MinimalSurface" {
  if(_SurfaceKind>9.5 && _SurfaceKind<10.5){float cloud=pow(noise(i.localPosition.xyz*8)+noise(i.localPosition.xyz*19)*0.2,3);col=lerp(float3(0.018,0.028,0.045),float3(0.065,0.075,0.12),cloud);light=1;}
  if(_SurfaceKind>10.5)col=_Color.rgb*(0.7+noise(i.worldPos*25)*0.2);
 
- col*=ColonyObjectLight(float2(i.localPosition.w,i.modelNormal.w));
  o.Albedo=col;o.Metallic=(_SurfaceKind>1.5 && _SurfaceKind<2.5)?0.35:0.05;o.Smoothness=_SurfaceKind<1.5?0.12:0.35;
  if(_SurfaceKind<0.5){o.Emission=col*0.55;}
  if(_SurfaceKind>7.5 && _SurfaceKind<8.5 || _SurfaceKind>9.5 && _SurfaceKind<10.5){o.Albedo=0;o.Emission=col;}

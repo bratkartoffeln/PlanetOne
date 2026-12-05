@@ -113,6 +113,13 @@ namespace PlanetOne.Core
                 for(int i=0;i<positions.Count;i++)for(int j=i+1;j<positions.Count;j++)
                 {if(cargoIndices.Contains(i)&&cargoIndices.Contains(j)) continue;double dx=positions[i].X-positions[j].X,dy=positions[i].Y-positions[j].Y;double radius=radii[i]+radii[j]-GameSimulation.GroundTrafficTolerance;Require(dx*dx+dy*dy>=radius*radius,"Bodeneinheiten oder Fahrzeuge überlagern sich.");}
             }
+            if(p.Surveys!=null)
+            {
+                var owners=new HashSet<int>();
+                foreach(var map in p.Surveys)
+                    Require(map!=null && factions.Contains(map.FactionId) && owners.Add(map.FactionId) &&
+                        map.Cells!=null && map.Cells.Length==(p.Terrain.Length+7)/8,"Ungültige Erkundungskarte.");
+            }
             var sightings = new HashSet<string>();
             foreach (var s in p.Sightings)
                 Require(s != null && factions.Contains(s.FactionId) && s.EntityId > 0 && s.EntityId < state.NextEntityId &&

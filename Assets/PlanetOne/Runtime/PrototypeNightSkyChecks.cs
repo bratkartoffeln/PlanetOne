@@ -44,16 +44,21 @@ namespace PlanetOne.Runtime
             var normal=PrototypeController.GlobeNormal(world,(float)site.X,hq.Y);
             var fixedPose=camera.transform.rotation;
             long initial=game.State.Tick,brightest=initial,darkest=initial;
-            float high=-2,low=2;
+            float high=-2,low=2,maxSunError=0;
+            var sunlight=GameObject.Find("Sonnenlicht").transform;
             for(int i=0;i<48;i++)
             {
                 // Sample two spin periods in this paused test fixture. Advance no economic orders.
                 game.State.Tick=initial+(long)(i*PlanetEnvironment.RotationSeconds(world.Kind)/24/Definitions.TickSeconds);
                 yield return null;
+                var toStar=(controller.StarView.position-controller.CelestialView(world.Id).position).normalized;
+                var sunInCamera=sky.transform.InverseTransformDirection(toStar);
+                maxSunError=Mathf.Max(maxSunError,Vector3.Angle(camera.transform.TransformDirection(sunInCamera),-sunlight.forward));
                 float elevation=Vector3.Dot(normal,controller.ColonySunDirection);
                 if(elevation>high){high=elevation;brightest=game.State.Tick;}
                 if(elevation<low){low=elevation;darkest=game.State.Tick;}
             }
+            Require(maxSunError<.05f,"Maximum angle between the sky sun and terrain light over two rotations: "+maxSunError.ToString("F3")+" degrees");
             Require(high>.18f && low<-.18f && Quaternion.Angle(fixedPose,camera.transform.rotation)<.05f,
                 "The moving sky brings day and night to the same fixed colony");
             var courtyard=controller.ConstructionView(hq.Id).GetComponentInChildren<Light>(true);
@@ -96,14 +101,36 @@ namespace PlanetOne.Runtime
             {
                 var cell=HexGrid.ToWorld(x,y);
                 controller.SetSurfaceFocus(new Vector3((float)cell.X,0,(float)cell.Y));
-                var sun=sky.WorldToViewportPoint(Vector3.zero);
+                var sun=sky.WorldToViewportPoint(controller.StarView.position);
                 if(sun.z<=0 || sun.x<=.02f || sun.x>=.98f || sun.y<=.02f || sun.y>=.98f)continue;
                 yield return drawn;
                 if(controller.ColonyFlareVisibility>.2f && !flare)
-                {flare=true;controller.CaptureWorld(Path.Combine(outputDirectory,"colony-sun-flare.png"));}
+                {
+                    var frame=CaptureSkyFrame("colony-sun-flare");
+                    float disc=SkyLuminance(frame,sky,controller.StarView.position);
+                    Destroy(frame);
+                    Require(disc>.60f,"Rendered solar disc occupies the projected light-source direction ("+disc.ToString("F2")+")");
+                    flare=true;
+                }
                 if(terrain.Raycast(camera.ViewportPointToRay(sun),out _,300) && controller.ColonyFlareVisibility==0)occulted=true;
             }
             Require(occulted && flare,"The sun appears beside the limb and terrain occludes its lens flare");
+            controller.SetSurfaceFocus(new Vector3((float)site.X,0,(float)site.Y));
+            var terrainPixel=controller.SurfaceScreenPoint(hq.X,hq.Y);
+            Vector3 star=System.Array.Find(controller.BackgroundStarPositions,s=>{
+                var v=sky.WorldToViewportPoint(s);
+                return v.z>0 && v.x>.08f && v.x<.19f && v.y>.18f && v.y<.82f && !terrain.Raycast(camera.ViewportPointToRay(v),out _,300);
+            });
+            Require(star!=Vector3.zero,"A real background star is visible beside the colony globe");
+            var from=(Vector2)sky.WorldToScreenPoint(star);
+            controller.SetSimulationPaused(false);game.Step(80);controller.SetSimulationPaused(true);
+            yield return null;
+            var to=(Vector2)sky.WorldToScreenPoint(star);
+            float motion=Vector2.Distance(from,to);
+            Require(motion>3 && Vector2.Distance(terrainPixel,controller.SurfaceScreenPoint(hq.X,hq.Y))<.1f,
+                "A background star moves "+motion.ToString("F1")+" px in four simulated seconds at a fixed terrain landmark");
+            yield return null;yield return null;
+            Require(Vector2.Distance(to,sky.WorldToScreenPoint(star))<.05f,"Pausing holds the rendered sky fixed");
         }
     }
 }

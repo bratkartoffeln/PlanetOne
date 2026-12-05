@@ -15,6 +15,7 @@ namespace PlanetOne.Core
             Definitions.ValidateTechnologies(Definitions.Technologies);
             SaveCodec.Validate(state);
             State = state;
+            InitializeSurfaceSurveys();
             if (state.LinkedSystem != null) OtherSystem = new GameSimulation(state.LinkedSystem, this);
         }
 
@@ -208,6 +209,7 @@ namespace PlanetOne.Core
             if(Metrics!=null)mark=Metrics.Record(SimulationStage.Ai,mark);
             TickFactionExit();
             TickGateProjects();
+            foreach(var planet in State.Planets)RecordSurfaceSurveys(planet);
             State.Tick++;
             if(Metrics!=null){Metrics.Record(SimulationStage.Victory,mark);Metrics.End(measuredStart);}
         }
@@ -219,7 +221,7 @@ namespace PlanetOne.Core
             return OrbitPositionAt(planetId,State.Tick * Definitions.TickSeconds);
         }
 
-        private SimPoint OrbitPositionAt(int planetId,double seconds)
+        public SimPoint OrbitPositionAt(int planetId,double seconds)
         {
             PlanetState planet = FindPlanet(planetId);
             if (planet == null) throw new ArgumentException("Unbekannter Himmelskörper.");

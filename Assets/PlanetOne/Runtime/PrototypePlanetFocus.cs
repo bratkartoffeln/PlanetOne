@@ -48,8 +48,7 @@ namespace PlanetOne.Runtime
             if(focusedPlanetId==0)return;
             if(openPlanetId!=0 || simulation.FindPlanet(focusedPlanetId)==null || !simulation.IsPlanetKnown(PlayerFactionId,focusedPlanetId))
             {CancelPlanetFocus();return;}
-            var position=simulation.GetOrbitPosition(focusedPlanetId);
-            Vector3 target=SpacePosition(position.X,position.Y);
+            Vector3 target=planetViews[focusedPlanetId].position;
             float progress=planetFocusAnimating?Mathf.Clamp01((Time.unscaledTime-planetFocusStarted)/PlanetFocusDuration):1;
             spaceFocus=Vector3.Lerp(planetFocusFrom,target,FlightEase(progress));
             if(progress>=1)planetFocusAnimating=false;

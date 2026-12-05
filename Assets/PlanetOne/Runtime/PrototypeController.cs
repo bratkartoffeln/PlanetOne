@@ -291,7 +291,7 @@ namespace PlanetOne.Runtime
                 selectedPlanetId=known==null?0:known.Id;
             }
             orbitViews.Clear();
-            var star=MakePrimitive(PrimitiveType.Sphere,"Stern",spaceRoot,Vector3.zero,Vector3.one*StarDiameter,new Color(1,0.50f,0.055f));CreateStarCorona(star);
+            centralStar=MakePrimitive(PrimitiveType.Sphere,"Stern",spaceRoot,Vector3.zero,Vector3.one*StarDiameter,new Color(1,0.50f,0.055f));CreateStarCorona(centralStar);
             spaceFocus=Vector3.zero;BuildSpaceBackdrop();
             float maxOrbit = 12f;
             foreach (PlanetState planet in simulation.State.Planets)
@@ -320,17 +320,18 @@ namespace PlanetOne.Runtime
             UpdateAsteroidViews();
             UpdateShipViews();
             UpdateInvasionViews();
+            double seconds=simulation.State.Tick*Definitions.TickSeconds+simulation.State.Accumulator;
             foreach (PlanetState planet in simulation.State.Planets)
             {
                 bool known = simulation.IsPlanetKnown(PlayerFactionId, planet.Id);
                 planetViews[planet.Id].gameObject.SetActive(known); orbitViews[planet.Id].gameObject.SetActive(known);
-                SimPoint point = simulation.GetOrbitPosition(planet.Id);
+                SimPoint point=simulation.OrbitPositionAt(planet.Id,seconds);
                 planetViews[planet.Id].position = SpacePosition(point.X,point.Y);
-                planetViews[planet.Id].rotation=PlanetAxialRotation(planet.Id,simulation.State.Tick*Definitions.TickSeconds+simulation.State.Accumulator,planet.Kind);
-                celestialMaterials[planet.Id].SetVector("_SunDirection",-planetViews[planet.Id].position);
+                planetViews[planet.Id].rotation=PlanetAxialRotation(planet.Id,seconds,planet.Kind);
+                celestialMaterials[planet.Id].SetVector("_SunDirection",centralStar.position-planetViews[planet.Id].position);
                 if (planet.ParentId > 0)
                 {
-                    SimPoint parent = simulation.GetOrbitPosition(planet.ParentId);
+                    SimPoint parent=simulation.OrbitPositionAt(planet.ParentId,seconds);
                     orbitViews[planet.Id].position = SpacePosition(parent.X,parent.Y);
                 }
             }
@@ -423,7 +424,8 @@ namespace PlanetOne.Runtime
                 if(terrain==2 || terrain==3)
                 {
                     var node=new GameObject("Vorkommen");node.transform.SetParent(surfaceRoot,false);
-                    depositViews[y*planet.Width+x]=node;deposit=node.transform;
+                    int cell=y*planet.Width+x;
+                    node.SetActive(surveyCells[cell]!=0);depositViews[cell]=node;deposit=node.transform;
                 }
                 if (terrain == 3)
                 {
@@ -443,7 +445,8 @@ namespace PlanetOne.Runtime
             var pendingBuildings=planet.Buildings.ToArray();
             for(int i=0;i<pendingBuildings.Length;i++)
             {
-                var building=pendingBuildings[i];buildingViews[building.Id]=BuildBuilding(building);
+                var building=pendingBuildings[i];var view=BuildBuilding(building);
+                buildingViews[building.Id]=view;view.gameObject.SetActive(BuildingInSight(planet,building));
                 if(i%4==3)yield return null;
             }
             sightDirty=true;
@@ -476,7 +479,9 @@ namespace PlanetOne.Runtime
                     if(HasWallLinks(building.Kind))wallShapes[building.Id]=WallShape(planet,building.X,building.Y,GameSimulation.BuildingOwner(planet,building),!Definitions.IsTower(building.Kind));
                 }
                 UpdateConstructionVisual(view,building);
-                view.gameObject.SetActive(simulation.IsCellVisible(planet,PlayerFactionId,building.X,building.Y) || GameSimulation.BuildingOwner(planet,building)==PlayerFactionId);
+                bool visible=BuildingInSight(planet,building);
+                view.gameObject.SetActive(visible);
+                if(!visible && selectedBuildingId==building.Id)selectedBuildingId=0;
             }
             foreach (long id in obsoleteBuildings)
             {
@@ -524,6 +529,9 @@ namespace PlanetOne.Runtime
             UpdateColonyActivity(planet);
             if(trackField!=null)trackField.Refresh(SurfaceClock);
         }
+
+        private bool BuildingInSight(PlanetState planet,BuildingState building)
+        {return GameSimulation.BuildingOwner(planet,building)==PlayerFactionId || simulation.IsCellVisible(planet,PlayerFactionId,building.X,building.Y);}
 
         private Transform BuildBuilding(BuildingState building)
         {

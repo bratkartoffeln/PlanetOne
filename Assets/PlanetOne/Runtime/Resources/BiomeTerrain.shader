@@ -2,7 +2,7 @@ Shader "PlanetOne/BiomeTerrain" {
  Properties {_MainTex("Biome atlas",2D)="white"{} _RockTex("Rock atlas",2D)="white"{} _Biome("Biome",Float)=0}
  SubShader {Tags {"RenderType"="Opaque"}
  CGPROGRAM
- #pragma surface surf Standard finalcolor:ApplySurfaceEdgeFog fullforwardshadows addshadow vertex:TerrainInput
+ #pragma surface surf Standard fullforwardshadows addshadow vertex:TerrainInput
  #pragma target 3.0
  sampler2D _MainTex,_RockTex;float _Biome,_PlanetOneSeconds;
  struct Input {float3 worldPos;float3 worldNormal;float4 terrain;float woodland;};
@@ -50,8 +50,11 @@ Shader "PlanetOne/BiomeTerrain" {
      float band=.5+.5*sin(latitude*36+sin(latitude*13));
      float3 clouds=sampleBiome(float2(radial.x*.31+radial.z*.19+drift,latitude*1.65),float2(1,0));
      col=lerp(float3(.39,.21,.13),float3(.88,.71,.50),smoothstep(.2,.8,band))*(.7+.4*clouds);
+     col=SurveyAlbedo(i.terrain.xy,col,lerp(float3(.45,.28,.18),float3(.75,.59,.42),band));
      o.Albedo=col*.94;o.Emission=col*.055;o.Smoothness=0;return;}
-   o.Albedo=col;o.Smoothness=_Biome>3.5 && _Biome<4.5?.26:.07;o.Metallic=0;
+   float3 coarse=_Biome<.5?float3(.40,.39,.36):_Biome<1.5?float3(.67,.47,.29):
+       _Biome<3.5?float3(.35,.43,.27):float3(.71,.81,.86);
+   o.Albedo=SurveyAlbedo(i.terrain.xy,col,coarse*(.87+.22*macro));o.Smoothness=_Biome>3.5 && _Biome<4.5?.26:.07;o.Metallic=0;
  }
  ENDCG
  } Fallback "Diffuse"

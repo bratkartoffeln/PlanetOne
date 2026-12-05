@@ -21,6 +21,7 @@ Shader "PlanetOne/GroundTrail"
             output vert(input v){output o;o.vertex=UnityWorldToClipPos(ColonyPoint(mul(unity_ObjectToWorld,v.vertex).xyz));o.uv=v.uv;o.world=mul(unity_ObjectToWorld,v.vertex).xyz;return o;}
             fixed4 frag(output i):SV_Target
             {
+                clip(ColonyCoverage(ColonySightUV(i.world)).r-.5);
                 float noise=frac(sin(dot(floor(i.world.xz*31),float2(12.9898,78.233)))*43758.5453);
                 float edge=smoothstep(0,.55,1-abs(i.uv.y*2-1));
                 fixed4 color=_Color;color.rgb*=.8+noise*.35;color.a*=edge*(.65+noise*.35);return color;

@@ -37,6 +37,7 @@ namespace PlanetOne.Core
         private GameSimulation(GameState local, GameSimulation home)
         {
             State = local;
+            InitializeSurfaceSurveys();
             homeSystem = home;
             OtherSystem = home;
             local.SnapshotRoot = home.State;
