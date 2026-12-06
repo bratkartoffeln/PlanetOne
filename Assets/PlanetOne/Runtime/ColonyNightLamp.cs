@@ -59,7 +59,7 @@ namespace PlanetOne.Runtime
         {
             // Sample the uppermost actual roof at each lamp position. Stacked armour
             // plates and cylindrical command decks can hide lights attached to a box beneath them.
-            if(kind==BuildingKind.Wall)return;
+            if(kind==BuildingKind.Wall || kind==BuildingKind.Gate)return;
             var parts=root.GetComponentsInChildren<MeshFilter>();
             var anchor=ColonyModelFrame(root.position,Quaternion.identity,false,AtmosphereSurface);
             var vertices=new Vector3[12];var triangles=new int[18];
@@ -69,7 +69,7 @@ namespace PlanetOne.Runtime
             var props=new MaterialPropertyBlock();
             var buffers=new System.Collections.Generic.Dictionary<Mesh,(Vector3[] points,int[] faces)>();
             var spots=new[]{new Vector2(-.21f,-.09f),new Vector2(.19f,-.12f),new Vector2(.03f,.20f)};
-            if(kind==BuildingKind.Wall || kind==BuildingKind.Gate || kind==BuildingKind.Bridge)
+            if(kind==BuildingKind.Bridge)
                 spots=new[]{new Vector2(-.24f,0),new Vector2(.06f,.08f),new Vector2(.24f,0)};
             if(kind==BuildingKind.SolarPlant)
             {

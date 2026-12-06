@@ -640,7 +640,7 @@ namespace PlanetOne.Runtime
             activity.Flag=root.GetComponentInChildren<ColonyFlag>();
             activity.FreightDoor=Array.Find(activity.Doors,d=>d.name=="Motorgitter") ??
                 Array.Find(activity.Doors,d=>d.name=="Hallentor");
-            var lantern=building.Kind!=BuildingKind.Wall && building.Kind!=BuildingKind.Bridge?BuildCourtyardLamp(root,building.Kind):null;
+            var lantern=building.Kind!=BuildingKind.Wall && building.Kind!=BuildingKind.Gate && building.Kind!=BuildingKind.Bridge?BuildCourtyardLamp(root,building.Kind):null;
             BuildNightWindows(root,building.Kind);
             AttachConstructionVisual(root,building,activity.FreightDoor);
             BindColonyModel(root);

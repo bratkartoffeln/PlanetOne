@@ -50,6 +50,22 @@ namespace PlanetOne.Core
         private readonly double[] edgeCosts;
         private readonly int[] neighbors;
         private readonly int width, height;
+        private SearchBuffer spareSearch;
+
+        private sealed class SearchBuffer
+        {
+            internal readonly int[] Seen,Parent;
+            internal readonly double[] Cost;
+            internal readonly SortedSet<(double estimate,int cell)> Pending=new SortedSet<(double,int)>();
+            internal int Generation;
+            internal SearchBuffer(int count)
+            {Seen=new int[count];Parent=new int[count];Cost=new double[count];}
+            internal void Begin()
+            {
+                if(Generation==int.MaxValue){Array.Clear(Seen,0,Seen.Length);Generation=0;}
+                Generation++;
+            }
+        }
 
         private SurfaceRoutes(PlanetState p)
         {
@@ -89,9 +105,19 @@ namespace PlanetOne.Core
         // For a firing position or another arrival area use Dijkstra's ordering.
         internal List<GridCell> Find(int start,int goal,Predicate<int> arrived,Func<int,GridCell,int,bool> passable)
         {
-            var cost=new double[centers.Length]; var parent=new int[centers.Length];
-            for(int i=0;i<cost.Length;i++)cost[i]=double.PositiveInfinity;
-            var pending=new SortedSet<(double estimate,int cell)>();
+            // All movement profiles use this search. Only visited cells are written.
+            // A nested query can rent its own buffer while the outer frontier is live.
+            var search=spareSearch??new SearchBuffer(centers.Length);
+            spareSearch=null;search.Begin();
+            try{return Find(search,start,goal,arrived,passable);}
+            finally{search.Pending.Clear();spareSearch=search;}
+        }
+
+        private List<GridCell> Find(SearchBuffer search,int start,int goal,Predicate<int> arrived,Func<int,GridCell,int,bool> passable)
+        {
+            var cost=search.Cost;var parent=search.Parent;var pending=search.Pending;
+            var seen=search.Seen;int generation=search.Generation;
+            seen[start]=generation;
             double Estimate(int cell)=>goal<0?0:Arc(centers[cell],centers[goal]);
             cost[start]=0;parent[start]=start;pending.Add((Estimate(start),start));
             while(pending.Count>0)
@@ -109,10 +135,11 @@ namespace PlanetOne.Core
                 {
                     int edge=at*6+d,next=neighbors[edge];
                     double candidate=cost[at]+edgeCosts[edge];
-                    if(candidate>=cost[next]-1e-12)continue;
+                    if(seen[next]==generation && candidate>=cost[next]-1e-12)continue;
                     if(!passable(at,new GridCell(next%width,next/width),d))continue;
                     double bound=Estimate(next);
-                    if(!double.IsPositiveInfinity(cost[next]))pending.Remove((cost[next]+bound,next));
+                    if(seen[next]==generation)pending.Remove((cost[next]+bound,next));
+                    seen[next]=generation;
                     parent[next]=at;cost[next]=candidate;pending.Add((candidate+bound,next));
                 }
             }

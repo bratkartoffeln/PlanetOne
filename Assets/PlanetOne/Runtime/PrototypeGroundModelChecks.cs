@@ -72,7 +72,12 @@ namespace PlanetOne.Runtime
             controller.SetView(1);controller.CloseContextPanel();controller.SetSimulationPaused(true);yield return null;
             var game=controller.Simulation;planet=game.FindPlanet(1);
             var sites=planet.Buildings.FindAll(b=>!b.Built && !b.Deconstructing && !b.Destroyed);
-            Require(sites.Count>0,"The loaded colony has pending construction orders");
+            if(sites.Count==0)
+            {
+                var outside=RunGatePreviewChecks(planet);
+                while(outside.MoveNext())yield return outside.Current;
+                yield break;
+            }
             var center=SurfaceSite.Position(planet.Buildings[0].X,planet.Buildings[0].Y,planet.Buildings[0].Site);
             controller.SetSurfaceFocus(new Vector3((float)center.X,0,(float)center.Y));controller.SetColonyZoom(6);
             yield return Capture("loaded-freight-before.png");
@@ -121,6 +126,8 @@ namespace PlanetOne.Runtime
                 yield return null;
                 var finished=controller.ConstructionView(wall.Id);
                 var gate=finished.Find("Ausgerichtetes Tor");
+                Require(finished.Find("Laternenmast")==null && finished.Find("Hoflaterne")==null,
+                    "The gate has no courtyard lamp in its vehicle passage");
                 Require(wall.Built && gate!=null && gate.Find("Torschranke").gameObject.activeInHierarchy &&
                     Mathf.Abs(Vector3.Dot(previewAxis,finished.GetComponent<ColonyModelAnchor>().Frame.MultiplyVector(gate.right).normalized))>.999f,
                     "Completed gate keeps the preview alignment and has its moving barrier");
@@ -155,6 +162,73 @@ namespace PlanetOne.Runtime
             yield return Capture("loaded-reopened-site.png");
 
         }
+        private IEnumerator RunGatePreviewChecks(PlanetState planet)
+        {
+            var game=controller.Simulation;
+            var gate=planet.Buildings.Find(b=>b.Kind==BuildingKind.Gate && b.Built);
+            Require(gate!=null,"The finished reference colony has a gate");
+            var gateView=controller.ConstructionView(gate.Id);
+            Require(gateView!=null && gateView.Find("Laternenmast")==null && gateView.Find("Hoflaterne")==null,
+                "The saved gate has no freestanding lamp in the passage");
+            controller.SetSurfaceFocus(gateView.position);controller.SetColonyZoom(3);
+            yield return Capture("saved-gate-clear-passage.png");
+
+            var grid=GeodesicGrid.ForPlacement(planet);
+            GlobeDirection Direction(BuildingState b)
+            {
+                var q=SurfaceSite.Position(b.X,b.Y,b.Site);
+                return PlanetGeography.Direction(planet,q.X,q.Y/HexGrid.RowHeight);
+            }
+            var home=Direction(planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters));
+            var anchors=planet.Buildings.FindAll(b=>b.Built && !b.Destroyed && b.Kind!=BuildingKind.Wall && b.Kind!=BuildingKind.Gate);
+            anchors.Sort((a,b)=>Direction(b).SquaredDistance(home).CompareTo(Direction(a).SquaredDistance(home)));
+            var seen=new HashSet<int>();SurfaceSite site=null;GridCell cell=default;
+            double maxPreviewMs=0;
+            bool Preview(GridCell c,SurfaceSite s)
+            {
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                bool valid=controller.PreviewConstructionAtCell(BuildingKind.SolarPlant,c.X,c.Y,s);
+                maxPreviewMs=Math.Max(maxPreviewMs,timer.Elapsed.TotalMilliseconds);
+                return valid;
+            }
+            foreach(var anchor in anchors)
+            {
+                int field=grid.Nearest(Direction(anchor));
+                for(int d=0;d<grid.Degree(field);d++)
+                {
+                    int next=grid.Neighbor(field,d);if(!seen.Add(next))continue;
+                    var candidate=SurfaceSite.Snap(planet,grid.Center(next),0,out cell);
+                    if(!Preview(cell,candidate))continue;
+                    gate.Kind=BuildingKind.Wall;
+                    bool sealedField;
+                    try{sealedField=!Preview(cell,candidate) &&
+                        controller.PlacementPreviewReason.Contains("Kein befahrbarer Weg");}
+                    finally{gate.Kind=BuildingKind.Gate;}
+                    if(sealedField){site=candidate;break;}
+                }
+                if(site!=null)break;
+            }
+            Require(site!=null,"Found an exterior field accessible only through the gate");
+            var position=SurfaceSite.Position(cell.X,cell.Y,site);
+            controller.SetSurfaceFocus(new Vector3((float)position.X,0,(float)position.Y));yield return null;
+            Require(Preview(cell,site) && controller.PlacementModelPreviewValid,"Reopening the gate immediately restores the green exterior preview");
+            Debug.Log("Exterior field preview maximum including model updates: "+maxPreviewMs.ToString("F1",CultureInfo.InvariantCulture)+" ms");
+            yield return Capture("exterior-site-preview.png");
+            controller.EndConstructionPreview();long firstId=game.State.NextEntityId;
+            Require(controller.RequestConstruction(planet.Id,BuildingKind.SolarPlant,cell.X,cell.Y,site),"Submitted the exterior building order");
+            controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+            var building=planet.Buildings.Find(b=>b.Id>=firstId && b.Kind==BuildingKind.SolarPlant && b.X==cell.X && b.Y==cell.Y);
+            Require(building!=null,"The exterior preview agrees with authoritative placement");
+            long tick=game.State.Tick;
+            while(!building.Built && game.State.Tick-tick<3600)
+            {
+                controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);
+                if((game.State.Tick-tick)%12==0)yield return null;
+            }
+            Require(building.Built,"Freight and builder finished the new exterior building in "+(game.State.Tick-tick+1)+" ticks");
+            yield return Capture("exterior-site-completed.png");
+        }
+
         private IEnumerator RunGroundModelRadiusChecks()
         {
             var exits=RunProductionDoorChecks();while(exits.MoveNext())yield return exits.Current;

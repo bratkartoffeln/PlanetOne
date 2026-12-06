@@ -394,13 +394,34 @@ namespace PlanetOne.Core
                 return "Kein befahrbarer Weg vom Kommandozentrum zum Bauplatz. Gelände und Gebäude versperren die Zufahrt.";
             var definition = Definitions.Get(kind);
             var shortages = new List<string>();
+            var total=new int[Definitions.ResourceCount];
+            var reachable=new int[Definitions.ResourceCount];
+            foreach(var source in p.Buildings)
+            {
+                if(!IsStorage(source) || !source.Built || source.Deconstructing || source.Destroyed || BuildingOwner(p,source)!=factionId)continue;
+                bool useful=false;
+                for(int r=0;r<total.Length;r++)
+                {
+                    int free=FreeSupplyStock(p,factionId,source,r);
+                    total[r]+=free;
+                    if(free>0 && reachable[r]<definition.Cost[r])useful=true;
+                }
+                if(!useful || source!=headquarters && FindPath(p,source,proposedSite)==null)continue;
+                bool supplied=true;
+                for(int r=0;r<reachable.Length;r++)
+                {
+                    reachable[r]+=FreeSupplyStock(p,factionId,source,r);
+                    if(reachable[r]<definition.Cost[r])supplied=false;
+                }
+                if(supplied)return null;
+            }
             for (int r = 0; r < Definitions.ResourceCount; r++)
             {
                 if(definition.Cost[r]==0)continue;
-                int available = FreeBuildingStock(p,factionId,r,proposedSite);
+                int available = reachable[r];
                 if (available >= definition.Cost[r]) continue;
                 string missing = (definition.Cost[r]-available) + " " + Definitions.ResourceName((ResourceKind)r);
-                if (FreeBuildingStock(p,factionId,r) >= definition.Cost[r]) missing += " (Lager nicht erreichbar)";
+                if (total[r] >= definition.Cost[r]) missing += " (Lager nicht erreichbar)";
                 shortages.Add(missing);
             }
             return shortages.Count == 0 ? null : "Am Bauplatz fehlen: " + string.Join(", ",shortages);
