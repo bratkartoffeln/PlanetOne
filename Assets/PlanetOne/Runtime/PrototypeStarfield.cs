@@ -169,7 +169,7 @@ namespace PlanetOne.Runtime
             {
                 // Both cameras share a viewport. Test the actual terrain at the position of the stellar disc.
                 var ray=sceneCamera.ViewportPointToRay(sunScreen);
-                bool hidden=SurfaceHit(ray,out _) || cloudCollider!=null && cloudCollider.Raycast(ray,out _,300);
+                bool hidden=SurfaceHit(ray,out _) || cloudCollider!=null && cloudCollider.Raycast(ray,out _,sceneCamera.farClipPlane);
                 float border=Mathf.Min(Mathf.Min(sunScreen.x,1-sunScreen.x),Mathf.Min(sunScreen.y,1-sunScreen.y));
                 if(!hidden)ColonyFlareVisibility=unobscuredSun*Mathf.SmoothStep(0,1,Mathf.Clamp01(border*12));
             }
@@ -220,7 +220,7 @@ namespace PlanetOne.Runtime
             return Quaternion.AngleAxis(tilt,Vector3.forward)*Quaternion.AngleAxis(-inclination,axis);
         }
 
-        private static Quaternion PlanetAxialRotation(PlanetOne.Core.PlanetState p,double seconds)
+        internal static Quaternion PlanetAxialRotation(PlanetOne.Core.PlanetState p,double seconds)
         {
             var body=p.Solar;
             if(body==null)return PlanetAxialRotation(p.Id,seconds,p.Kind);
@@ -228,9 +228,18 @@ namespace PlanetOne.Runtime
             {
                 double mean=p.OrbitPhase+(seconds%p.OrbitPeriodSeconds)*PlanetOne.Core.OrbitalMotion.Tau/p.OrbitPeriodSeconds;
                 double direction=p.OrbitPeriapsis+(body.RetrogradeOrbit?-mean:mean);
+                if(body.CatalogueId==301)
+                {
+                    // PlanetUV maps selenographic zero (u=.5) to local azimuth 135 degrees.
+                    // Aim that meridian toward mean Earth; the true anomaly produces libration.
+                    float node=(float)body.AscendingNode*Mathf.Deg2Rad;
+                    var lineOfNodes=new Vector3(Mathf.Cos(node),0,Mathf.Sin(node));
+                    return Quaternion.AngleAxis(6.68f,lineOfNodes)*
+                        Quaternion.AngleAxis(135-(float)(direction*Mathf.Rad2Deg),Vector3.up);
+                }
                 return Quaternion.Euler(0,-90-(float)(direction*Mathf.Rad2Deg),0);
             }
-            double spin=body.SpinDays*86400/PlanetOne.Core.OrbitalMotion.ClockRate;
+            double spin=body.SpinPeriodSeconds;
             return Quaternion.Euler(0,0,(float)body.Tilt)*Quaternion.Euler(0,-(float)(360*(seconds%spin)/spin),0);
         }
 

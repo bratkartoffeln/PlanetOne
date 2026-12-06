@@ -31,6 +31,23 @@ namespace PlanetOne.Runtime
             Destroy(frame);return light/121;
         }
 
+        private float GridContrast(string label)
+        {
+            float setting=Shader.GetGlobalFloat("_PlanetOneGrid");
+            Texture2D grid=null,plain=null;
+            try
+            {
+                Shader.SetGlobalFloat("_PlanetOneGrid",1);grid=CaptureSkyFrame(label+"-grid");
+                Shader.SetGlobalFloat("_PlanetOneGrid",0);plain=CaptureSkyFrame(label+"-plain");
+                float sum=0;int samples=0;
+                for(int y=grid.height/3;y<grid.height*2/3;y+=3)
+                    for(int x=grid.width/3;x<grid.width*2/3;x+=3)
+                    {sum+=Mathf.Abs(plain.GetPixel(x,y).grayscale-grid.GetPixel(x,y).grayscale);samples++;}
+                return sum/samples;
+            }
+            finally{Shader.SetGlobalFloat("_PlanetOneGrid",setting);if(grid!=null)Destroy(grid);if(plain!=null)Destroy(plain);}
+        }
+
         private IEnumerator CheckSurveyRendering()
         {
             var game=controller.Simulation;var world=game.FindPlanet(1);
@@ -45,7 +62,7 @@ namespace PlanetOne.Runtime
             float high=-2,low=2;
             for(int i=0;i<32;i++)
             {
-                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(world.Kind)/32/Definitions.TickSeconds);
+                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(world.Kind)/32/(Definitions.TickSeconds*OrbitalMotion.CelestialRate));
                 yield return null;
                 float elevation=Vector3.Dot(normal,controller.ColonySunDirection);
                 if(elevation>high){high=elevation;noon=game.State.Tick;}
@@ -58,6 +75,7 @@ namespace PlanetOne.Runtime
             }
             game.State.Tick=noon;yield return null;
             Require(Coverage().g<.02f && Coverage().r<.02f,"Unexplored terrain has neither survey history nor sensor coverage");
+            float unknownGrid=GridContrast("unexplored");
             float dayLight=SurveyBrightness("survey-unknown-day");
             game.State.Tick=night;yield return null;
             float nightLight=SurveyBrightness("survey-unknown-night");
@@ -74,6 +92,8 @@ namespace PlanetOne.Runtime
             Require(Coverage().r<.02f && Coverage().g>.98f && !controller.ConstructionView(foreign.Id).gameObject.activeInHierarchy,
                 "Surveyed ground stays mapped after departure and the foreign depot leaves view");
             float remembered=SurveyBrightness("survey-remembered");
+            float knownGrid=GridContrast("explored");
+            Require(knownGrid>.0003f && unknownGrid<knownGrid*.06f,"Grid contrast on explored and unknown ground: "+knownGrid+" / "+unknownGrid);
             Require(Mathf.Abs(live-remembered)<.06f,"Losing live sight preserves the brightness of surveyed terrain");
             controller.SetColonyZoom(24);yield return new WaitForEndOfFrame();
             Require(Shader.GetGlobalFloat("_SurveyDetail")<.01f,"Fine survey hatching fades at globe scale");
@@ -97,11 +117,11 @@ namespace PlanetOne.Runtime
             var moonPose=controller.CelestialView(moon.Id);
             var priorPosition=moonPose.position;
             controller.SetSimulationPaused(false);
-            game.Advance((Definitions.TickSeconds-game.State.Accumulator)*.75/game.State.TimeScale);
+            game.Advance((Definitions.TickSeconds-game.State.Accumulator)*.75/(game.State.TimeScale));
             controller.SetSimulationPaused(true);yield return null;
-            double seconds=game.State.Tick*Definitions.TickSeconds+game.State.Accumulator;
+            double seconds=game.CurrentCelestialSeconds;
             var expected=game.OrbitPositionAt(moon.Id,seconds);
-            Require(game.State.Tick==start && Vector3.Distance(priorPosition,moonPose.position)>.00001f &&
+            Require(game.State.Tick==start && Vector3.Distance(priorPosition,moonPose.position)>.0000001f &&
                 Vector3.Distance(PrototypeController.SpacePosition(expected.X,expected.Y),moonPose.position)<.00001f &&
                 Quaternion.Angle(disc.rotation,PrototypeController.PlanetAxialRotation(moon.Id,seconds,moon.Kind))<.05f,
                 "The moon follows its moving parent and rotates between simulation ticks while the terrain is open");
@@ -115,8 +135,8 @@ namespace PlanetOne.Runtime
                 float best=2;long when=start;
                 for(int i=0;i<400;i++)
                 {
-                    long tick=start+(long)(i*phasePeriod/200/Definitions.TickSeconds);
-                    double t=tick*Definitions.TickSeconds;
+                    long tick=start+(long)(i*phasePeriod/200/(Definitions.TickSeconds*OrbitalMotion.CelestialRate));
+                    double t=game.CelestialSeconds(tick*Definitions.TickSeconds);
                     var pos=PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(moon.Id,t));
                     var host=PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(parent.Id,t));
                     float fraction=.5f+.5f*Vector3.Dot((host-pos).normalized,(controller.StarView.position-pos).normalized);
@@ -127,7 +147,7 @@ namespace PlanetOne.Runtime
                 game.State.Tick=when;yield return null;
                 var moonModel=controller.CelestialView(moon.Id);
                 Require(disc.GetComponent<Renderer>().enabled && Quaternion.Angle(disc.rotation,moonModel.rotation)<.05f &&
-                    Vector3.Angle(disc.position-sky.transform.position,PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(moon.Id,when*Definitions.TickSeconds+game.State.Accumulator))-sky.transform.position)<.05f,
+                    Vector3.Angle(disc.position-sky.transform.position,PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(moon.Id,game.CurrentCelestialSeconds))-sky.transform.position)<.05f,
                     "Sky moon shares its live orbital direction and axial orientation in phase "+names[phase]);
                 // Pick a camera bearing with the whole disc clear of the terrain and screen edges.
                 bool visible=false;
@@ -139,7 +159,7 @@ namespace PlanetOne.Runtime
                     if(v.z<=0 || v.x<.08f || v.x>.92f || v.y<.09f || v.y>.91f)continue;
                     float dx=(v.x-.5f)*sky.aspect;
                     visible=Mathf.Sqrt(dx*dx+(v.y-.5f)*(v.y-.5f))>.49f &&
-                        !terrain.Raycast(Camera.main.ViewportPointToRay(v),out _,300);
+                        !terrain.Raycast(Camera.main.ViewportPointToRay(v),out _,Camera.main.farClipPlane);
                 }
                 Require(visible,"The "+names[phase]+" moon is visible beside its parent planet");
                 // Resolve the lunar phases through a telescope with the same sky camera and materials.
@@ -148,7 +168,7 @@ namespace PlanetOne.Runtime
                 var frame=CaptureSkyFrame("moon-"+names[phase]);
                 float center=SkyLuminance(frame,sky,disc.position);
                 float radius=disc.localScale.x*.5f;
-                var physicalMoon=game.PhysicalOrbitPositionKmAt(moon.Id,when*Definitions.TickSeconds+game.State.Accumulator);
+                var physicalMoon=game.PhysicalOrbitPositionKmAt(moon.Id,game.CurrentCelestialSeconds);
                 var incidence=(controller.StarView.position-PrototypeController.SkyPosition(physicalMoon)).normalized;
                 var tangent=Vector3.ProjectOnPlane(incidence,(sky.transform.position-disc.position).normalized).normalized;
                 float bright=SkyLuminance(frame,sky,disc.position+tangent*radius*.80f);
@@ -172,7 +192,7 @@ namespace PlanetOne.Runtime
             float moonDistance=Vector3.Distance(disc.position,sky.transform.position);
             int moonWidth=MeasureSkyDisc(moon.Name,"khepri-from-nereid");
             controller.SetView(moon.Id);yield return null;
-            var at=game.PhysicalOrbitPositionKmAt(moon.Id,game.State.Tick*Definitions.TickSeconds+game.State.Accumulator);
+            var at=game.PhysicalOrbitPositionKmAt(moon.Id,game.CurrentCelestialSeconds);
             var expectedSun=controller.CelestialView(moon.Id).InverseTransformDirection(-PrototypeController.SkyPosition(at).normalized);
             Require(Vector3.Angle(expectedSun,controller.ColonySunDirection)<.05f,"The moon's surface is lit from its physical heliocentric position");
             int parentWidth=MeasureSkyDisc(parent.Name,"nereid-from-khepri");

@@ -1,3 +1,5 @@
+#include "PlanetWeather.cginc"
+float _GroundWeatherSeed;
 #include "PlanetAlbedo.cginc"
 #include "PlanetRings.cginc"
 sampler2D _GroundOrbitMap,_GroundRingMap;
@@ -10,6 +12,7 @@ void BlendOrbitAlbedo(float3 position,inout SurfaceOutputStandard o) {
  o.Albedo*=transmission;
  if(_GroundOrbitBlend<=0)return;
  float3 map=SamplePlanetMap(_GroundOrbitMap,PlanetUV(n),_GroundOrbitWhole,_GroundOrbitRow);
+ map=WeatherAlbedo(map,n,_PlanetOneSeconds,_GroundWeatherSeed);
  float3 rgb=OrbitColor(map,dot(n,_ColonySunDirection),dot(n,normalize(_WorldSpaceCameraPos-position)),_GroundOrbitRow,1);
  o.Albedo*=1-_GroundOrbitBlend;
  o.Emission=lerp(o.Emission,rgb*transmission,_GroundOrbitBlend);

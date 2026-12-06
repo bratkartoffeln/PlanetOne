@@ -5,11 +5,13 @@ namespace PlanetOne.Core
 {
     public sealed partial class GameSimulation
     {
-        internal static SimPoint DirectGroundPosition(UnitState unit,int segment,double fraction)
+        internal static SimPoint DirectGroundPosition(PlanetState planet,UnitState unit,int segment,double fraction)
         {
             var path=unit.Path;
             var a=HexGrid.ToWorld(path[segment].X,path[segment].Y);
             var b=HexGrid.ToWorld(path[segment+1].X,path[segment+1].Y);
+            var leg=new SurfaceLeg(planet,a,b);
+            if(unit.SurfacePath && leg.Curved)return leg.Point(fraction);
             if(unit.RoundedPath && path.Count>2)
             {
                 // The entry, control point and exit all lie inside the waypoint hex.
@@ -24,6 +26,8 @@ namespace PlanetOne.Core
                     var center=entering?b:a;
                     var before=HexGrid.ToWorld(path[corner-1].X,path[corner-1].Y);
                     var after=HexGrid.ToWorld(path[corner+1].X,path[corner+1].Y);
+                    if(unit.SurfacePath && (new SurfaceLeg(planet,before,center).Curved || new SurfaceLeg(planet,center,after).Curved))
+                        return leg.Point(fraction);
                     var entry=GroundLerp(center,before,lead/Distance(center.X,center.Y,before.X,before.Y));
                     var exit=GroundLerp(center,after,lead/Distance(center.X,center.Y,after.X,after.Y));
                     double t=(offset+lead)/(2*lead);
@@ -46,6 +50,25 @@ namespace PlanetOne.Core
             if(traffic){var probe=UnitAgent(unit);probe.Position=from;if(GroundBlocker(p,probe,end,true)!=null)return false;}
             return true;
         }
+        private bool SurfaceLegClear(PlanetState p,UnitState unit,SimPoint from,SimPoint to)
+        {
+            var leg=new SurfaceLeg(p,from,to);
+            if(!leg.Curved)return GroundSegmentClear(p,unit,from,to,true);
+            if(leg.Ambiguous)return false;
+            var probe=UnitAgent(unit);
+            int steps=Math.Max(1,(int)Math.Ceiling(leg.Length*8));
+            var previous=from;
+            for(int i=1;i<=steps;i++)
+            {
+                var point=leg.Point(i/(double)steps);
+                if(!GroundSegmentClear(p,unit,previous,point,false,true))return false;
+                probe.Position=previous;
+                if(GroundBlocker(p,probe,PlanetGrid.SurfaceImage(p.Width,p.Height,previous,point,out _),true)!=null)return false;
+                previous=point;
+            }
+            return true;
+        }
+
         private List<GridCell> StraightenGroundPath(PlanetState p,UnitState unit,List<GridCell> path)
         {
             if(path==null||path.Count<3)return path;
@@ -53,7 +76,7 @@ namespace PlanetOne.Core
             while(at<path.Count-1)
             {
                 int next=path.Count-1;var from=HexGrid.ToWorld(path[at].X,path[at].Y);
-                while(next>at+1 && (!SurfaceRoutes.For(p).CanStraighten(p,path[at],path[next]) || !GroundSegmentClear(p,unit,from,HexGrid.ToWorld(path[next].X,path[next].Y),true)))next--;
+                while(next>at+1 && !SurfaceLegClear(p,unit,from,HexGrid.ToWorld(path[next].X,path[next].Y)))next--;
                 result.Add(path[next]);at=next;
             }
             return result;

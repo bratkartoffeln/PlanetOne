@@ -384,6 +384,7 @@ namespace PlanetOne.Core
             bool boat=kind==UnitKind.SurveyBoat;
             foreach (int direction in boat?LaunchDirections:DepartureDirections)
             {
+                if(boat && b.Site!=null && !b.Site.AutomaticApproach && direction!=Waterways.ShoreDirection(p,b.X,b.Y,b.Site))continue;
                 var neighbor = boat?PlanetGrid.Neighbor(p,b.X,b.Y,direction):HallApproach(p,b,direction); int x = neighbor.X, y = neighbor.Y;
                 if (!GroundCellAvailable(p,p.OwnerId,kind,x,y)) continue;
                 int spareParts = kind == UnitKind.MobileWorkshop ? Definitions.WorkshopStarterParts : 0;
@@ -402,7 +403,9 @@ namespace PlanetOne.Core
 
         private static GridCell HallApproach(PlanetState p,BuildingState hall,int direction)
         {
-            return HexGrid.Neighbor(hall.X,hall.Y,hall.X==p.Width-1?(direction+3)%6:direction);
+            if(hall.Site==null || hall.Site.AutomaticApproach)
+                return HexGrid.Neighbor(hall.X,hall.Y,hall.X==p.Width-1?(direction+3)%6:direction);
+            return PlanetGrid.Neighbor(p,hall.X,hall.Y,(direction-(int)(hall.Site.Yaw/60)+6)%6);
         }
 
         private GridCell WorkshopApproach(PlanetState p,UnitState vehicle,BuildingState station)
@@ -568,6 +571,8 @@ namespace PlanetOne.Core
             if(!adjacent && u.InfantrySlot==0 && (u.Order==UnitOrder.Move||u.Order==UnitOrder.Retreat))
                 foreach(var other in p.Units)
                     if(other.Id!=u.Id&&!other.Destroyed&&other.Layer==TargetLayer.Ground&&other.Order==UnitOrder.Hold&&
+                        (other.Traffic==null || !other.Traffic.Yielding) &&
+                        (other.OwnerId!=u.OwnerId || other.GoalX==u.GoalX && other.GoalY==u.GoalY) &&
                         (other.OwnerId==u.OwnerId||CanSeeEntity(p,u.OwnerId,other.Id))&&
                         HexGrid.Distance(other.X,other.Y,u.GoalX,u.GoalY)<GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind)&&
                         HexGrid.Distance(u.X,u.Y,u.GoalX,u.GoalY)<=Math.Ceiling(GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind)))
@@ -582,8 +587,9 @@ namespace PlanetOne.Core
                     CenterGroundUnit(p,u);
                     return;
                 }
+                u.X=cx;u.Y=cy;
                 var destination = new GridCell(u.GoalX,u.GoalY);
-                if (!adjacent && SurfaceRoutes.For(p).CanStraighten(p,center,destination) && GroundSegmentClear(p,u,GroundUnitPosition(u),HexGrid.ToWorld(destination.X,destination.Y),true))
+                if (!adjacent && SurfaceLegClear(p,u,GroundUnitPosition(u),HexGrid.ToWorld(destination.X,destination.Y)))
                 {
                     u.DirectPath = true;
                     u.Path = center.X == destination.X && center.Y == destination.Y ? new List<GridCell>{center} : new List<GridCell>{center,destination};
@@ -591,11 +597,10 @@ namespace PlanetOne.Core
                 else
                 {
                     var route = GroundPath(p,u,u.GoalX,u.GoalY,adjacent);
-                    bool crossesCut = PlanetGrid.HasCut(route);
-                    u.Path = crossesCut ? route : StraightenGroundPath(p,u,route) ?? new List<GridCell>();
-                    u.DirectPath = !crossesCut;
+                    u.Path=StraightenGroundPath(p,u,route) ?? new List<GridCell>();
+                    u.DirectPath=true;
                 }
-                u.PathDistance=0;u.RoundedPath=u.DirectPath;
+                u.PathDistance=0;u.SurfacePath=true;u.RoundedPath=u.DirectPath;
                 if (u.Path.Count == 0) { u.Status = "Weg blockiert; Durchbruch oder andere Route nötig"; return; }
                 if (u.Path.Count == 1)
                 { if (u.Order == UnitOrder.Move || u.Order == UnitOrder.Retreat) u.Order = UnitOrder.Hold; u.Status = "Ziel erreicht"; return; }
@@ -607,10 +612,10 @@ namespace PlanetOne.Core
             if(u.DirectPath)
             {
                 var previousCell=u.Path[index];var from=HexGrid.ToWorld(previousCell.X,previousCell.Y);var to=HexGrid.ToWorld(next.X,next.Y);
-                double distance=Distance(from.X,from.Y,to.X,to.Y);
+                double distance=u.SurfacePath?new SurfaceLeg(p,from,to).Length:Distance(from.X,from.Y,to.X,to.Y);
                 double progress=Math.Min(index+1,u.PathDistance+speed*Definitions.TickSeconds/Math.Max(.000001,distance));
-                var position=DirectGroundPosition(u,index,progress-index);
-                if(!GroundSegmentClear(p,u,GroundUnitPosition(u),position,false)){u.Path.Clear();u.PathDistance=0;u.RecenterToCell=true;u.Status="Weg geändert; zentriert sich";return;}
+                var position=DirectGroundPosition(p,u,index,progress-index);
+                if(!GroundSegmentClear(p,u,GroundUnitPosition(u),position,false,u.SurfacePath)){u.Path.Clear();u.PathDistance=0;u.RecenterToCell=true;u.Status="Weg geändert; zentriert sich";return;}
                 if(MoveGroundTraffic(p,u,position))
                 {u.PathDistance=progress;SetGroundUnitPosition(u,position);if(progress==u.Path.Count-1){u.X=next.X;u.Y=next.Y;}u.Status="Unterwegs";}
                 return;

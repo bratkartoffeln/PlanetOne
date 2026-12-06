@@ -92,7 +92,7 @@ namespace PlanetOne.Core
         public readonly double Seconds, Speed, Sight;
         public readonly Technology Required;
         public ShipDefinition(string name, int[] cost, int crew, int capacity, double seconds, double speed, double sight, Technology required, int[] cargo = null)
-        { Name = name; Cost = cost; Crew = crew; Capacity = capacity; Seconds = seconds; Speed = speed; Sight = sight; Required = required; ColonyCargo = cargo ?? new int[Definitions.ResourceCount]; }
+        { Name = name; Cost = cost; Crew = crew; Capacity = capacity; Seconds = seconds; Speed = speed * Definitions.MobileSpeedFactor; Sight = sight; Required = required; ColonyCargo = cargo ?? new int[Definitions.ResourceCount]; }
     }
     public sealed class TechnologyDefinition
     {

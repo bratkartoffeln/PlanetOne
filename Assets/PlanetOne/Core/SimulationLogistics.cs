@@ -324,7 +324,8 @@ namespace PlanetOne.Core
             if(shipment.Traffic.Docked && shipment.DistanceTravelled==0 && shipment.Path.Count>1)
             {
                 var first=shipment.Path[0];
-                exit=planet.Buildings.Find(b=>b.X==first.X && b.Y==first.Y && !b.Destroyed);
+                exit=CourierEndpoint(planet,shipment,true);
+                    if(exit!=null && exit.Destroyed)exit=null;
                 if(exit!=null && State.Tick<exit.NextCourierExitTick)return;
                 if(!IsConstructionVehicle(shipment) && planet.Shipments.Exists(other=>other!=shipment && !IsConstructionVehicle(other) &&
                     !GroundCourierDocked(other) && other.Path.Count>0 && other.Path[0].Equals(first) &&
@@ -334,7 +335,7 @@ namespace PlanetOne.Core
             double desired=!shipment.Airborne && PassingTraffic(planet,shipment)?RoadLaneOffset:0;
             double lateralStep=Definitions.CourierSpeed*Definitions.TickSeconds*.5;
             double lane=shipment.PassingOffset+Math.Max(-lateralStep,Math.Min(lateralStep,desired-shipment.PassingOffset));
-            var mover=CourierAgent(planet,shipment);var target=CourierPathPosition(shipment,next,0);GroundAgent blocker;
+            var mover=CourierAgent(planet,shipment);var target=CourierPositionAt(shipment,next);GroundAgent blocker;
             double budget=Definitions.CourierSpeed*Definitions.TickSeconds;
             double StepLength(SimPoint to)
             {
@@ -344,8 +345,8 @@ namespace PlanetOne.Core
             if(StepLength(target)>budget)
             {
                 double low=shipment.DistanceTravelled,high=next;
-                for(int i=0;i<18;i++){double middle=(low+high)*.5;var point=CourierPathPosition(shipment,middle,0);if(StepLength(point)>budget)high=middle;else low=middle;}
-                next=low;target=CourierPathPosition(shipment,next,0);
+                for(int i=0;i<18;i++){double middle=(low+high)*.5;var point=CourierPositionAt(shipment,middle);if(StepLength(point)>budget)high=middle;else low=middle;}
+                next=low;target=CourierPositionAt(shipment,next);
             }
             if(!GroundMoveFree(planet,mover,target,out blocker))
             {
@@ -354,7 +355,7 @@ namespace PlanetOne.Core
                 else GroundWait(planet,mover,blocker);
                 return;
             }
-            RecordGroundTrail(planet,shipment,next,StepLength(target));
+            RecordGroundTrail(planet,shipment,next,StepLength(target),lane);
             // Reserve only a short launch interval. Traffic already on the route cannot hold this exit.
             if(exit!=null && next>0)exit.NextCourierExitTick=State.Tick+Definitions.CourierExitIntervalTicks;
             RecordGroundMove(planet,mover,target);shipment.Traffic.Docked=false;shipment.DistanceTravelled=next;
@@ -393,6 +394,15 @@ namespace PlanetOne.Core
             int currentIndex = Math.Min((int)shipment.DistanceTravelled, shipment.Path.Count - 1);
             for (int i = currentIndex + 1; i < shipment.Path.Count; i++)
                 if (!PlanetEnvironment.Airborne(planet) && (!GateEdgeOpen(planet,shipment.Path[i-1],shipment.Path[i]) || i<shipment.Path.Count-1 && !CargoCellOpen(planet,shipment.Path[i].X,shipment.Path[i].Y))) routeValid = false;
+            if(routeValid && !shipment.Airborne && currentIndex+1<shipment.Path.Count)
+            {
+                var current=GroundCourierPosition(shipment);
+                double ahead=Math.Min(shipment.Path.Count-1,shipment.DistanceTravelled+Definitions.CourierSpeed*Definitions.TickSeconds);
+                var goal=CourierPositionAt(shipment,ahead);
+                var a=HexGrid.FromWorld(current.X,current.Y);var b=HexGrid.FromWorld(goal.X,goal.Y);
+                routeValid=a.Equals(b) || GateEdgeOpen(planet,a,b) && (CargoCellOpen(planet,b.X,b.Y) ||
+                    b.Equals(shipment.Path[0]) || b.Equals(last));
+            }
             if (!routeValid)
             {
                 // Curved movement also depends on the next/previous segment. Preserve the exact world
@@ -404,7 +414,13 @@ namespace PlanetOne.Core
                 var b = shipment.Path[Math.Min(currentIndex + 1, shipment.Path.Count - 1)];
                 List<GridCell> replacement;
                 GridCell anchor=a;
-                if (fraction < 0.000000001 || IsConstructionVehicle(shipment)&&shipment.Phase!=ShipmentPhase.BuilderReturning&&b.X==destination.X&&b.Y==destination.Y)
+                var physical=HexGrid.FromWorld(originalPosition.X,originalPosition.Y);
+                if(!insideDepot && !physical.Equals(a) && !physical.Equals(b) && Inside(planet,physical.X,physical.Y))
+                {
+                    anchor=physical;
+                    replacement=FindPath(planet,new BuildingState{X=physical.X,Y=physical.Y},destination);
+                }
+                else if (fraction < 0.000000001 || IsConstructionVehicle(shipment)&&shipment.Phase!=ShipmentPhase.BuilderReturning&&b.X==destination.X&&b.Y==destination.Y)
                 {
                     replacement = FindPath(planet, new BuildingState { X = a.X, Y = a.Y }, destination);
                 }

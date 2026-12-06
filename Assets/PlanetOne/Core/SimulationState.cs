@@ -80,6 +80,7 @@ namespace PlanetOne.Core
         [DataMember] public int X;
         [DataMember] public int Y;
         [DataMember] public BuildingKind Building;
+        [DataMember(EmitDefaultValue=false)] public SurfaceSite Site;
         [DataMember] public long TargetId;
         [DataMember] public int IntValue;
         [DataMember(EmitDefaultValue=false)] public double? Speed;
@@ -94,6 +95,12 @@ namespace PlanetOne.Core
     public sealed partial class GameState
     {
         [DataMember] public int Version = SaveCodec.CurrentVersion;
+        [DataMember(EmitDefaultValue=false)] public long? CelestialEpochTick=0;
+        [OnDeserialized] private void RestoreCelestialEpoch(StreamingContext context)
+        {
+            // Previous saves advanced both clocks at the astronomical rate.
+            if(!CelestialEpochTick.HasValue)CelestialEpochTick=Tick;
+        }
         [DataMember] public List<AsteroidBelt> AsteroidBelts = new List<AsteroidBelt>();
         [DataMember] public List<AsteroidState> Asteroids = new List<AsteroidState>();
         [DataMember] public int SpaceMinedOre;
@@ -135,6 +142,9 @@ namespace PlanetOne.Core
     [DataContract, Serializable]
     public sealed class PlanetState
     {
+        [IgnoreDataMember] internal bool InsideTick;
+        [IgnoreDataMember] internal long? RouteTerrainHash;
+        [IgnoreDataMember] internal int TerrainSeed;
         [DataMember] public int Id;
         [DataMember] public string Name;
         [DataMember] public int ParentId = -1;
@@ -198,6 +208,7 @@ namespace PlanetOne.Core
         [DataMember] public int X;
         [DataMember] public int Y;
         [DataMember] public BuildingKind Kind;
+        [DataMember(EmitDefaultValue=false)] public SurfaceSite Site;
         [DataMember] public bool Built;
         [DataMember] public bool ConstructionStarted;
         [DataMember] public double BuildProgress;
@@ -251,8 +262,24 @@ namespace PlanetOne.Core
     public sealed class ShipmentState
     {
         [IgnoreDataMember] internal int ChartWidth, ChartHeight;
+        [IgnoreDataMember] internal PlanetState World;
+        [IgnoreDataMember] internal List<GridCell> SampledPath;
+        [IgnoreDataMember] internal GridCell SampledStart;
+        [IgnoreDataMember] internal SimPoint[] Lane;
+        // A lane depends on which obstacles existed when this trip was planned.
+        // Persist its geometry so loading in front of a temporary barrier is exact.
+        [DataMember(EmitDefaultValue=false)] private SimPoint[] DrivingLane
+        {
+            get => Path!=null && Path.Count>1 && SampledPath==Path && SampledStart.Equals(Path[0]) ? Lane : null;
+            set => Lane=value;
+        }
+        [OnDeserialized] private void RestoreLane(StreamingContext context)
+        {
+            if(Lane==null || Path==null || Path.Count==0)return;
+            SampledPath=Path;SampledStart=Path[0];
+        }
         public ShipmentState() {}
-        public ShipmentState(PlanetState planet) { ChartWidth=planet.Width; ChartHeight=planet.Height; }
+        public ShipmentState(PlanetState planet) { World=planet; ChartWidth=planet.Width; ChartHeight=planet.Height; }
         [DataMember(EmitDefaultValue=false)] public long CourierId;
         [DataMember(EmitDefaultValue=false)] public long HomeId;
         [DataMember(EmitDefaultValue=false)] public bool ApproachingSource;

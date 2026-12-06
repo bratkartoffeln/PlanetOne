@@ -8,7 +8,7 @@ namespace PlanetOne.Core
     public static class PlanetGrid
     {
         public const int BuildRadius = 5;
-        public const int MaximumDimension = 192;
+        public const int MaximumDimension = 1024;
 
         public static GridCell Dimensions(PlanetKind kind, bool moon)
         {
@@ -19,13 +19,54 @@ namespace PlanetOne.Core
         public static GridCell Dimensions(PlanetState p)
         {return p.Solar==null?Dimensions(p.Kind,p.ParentId>=0):Dimensions(PlanetEnvironment.RadiusEarths(p));}
 
+        private static readonly Dictionary<double,GridCell> sizes=new Dictionary<double,GridCell>();
         private static GridCell Dimensions(double radius)
+        {
+            lock(sizes)
+            {
+                if(sizes.TryGetValue(radius,out var value))return value;
+                var old=PreviousDimensions(radius);
+                int area=5*old.X*old.Y;
+                // Keep both chart edges even and choose the factor pair nearest
+                // the previous aspect ratio. This gives five times the exact area.
+                double target=Math.Sqrt(area*(double)old.Y/old.X),best=double.MaxValue;
+                value=new GridCell(old.X,5*old.Y);
+                for(int rows=2;rows*rows<=area;rows+=2)
+                    if(area%(2*rows)==0 && Math.Abs(rows-target)<best)
+                    {best=Math.Abs(rows-target);value=new GridCell(area/rows,rows);}
+                sizes.Add(radius,value);return value;
+            }
+        }
+
+        private static GridCell PreviousDimensions(double radius)
         {
             int width = 2 * (int)Math.Round(16 + 8 * Math.Log(1 + radius, 2));
             int height = 2 * (int)Math.Round(width / (4 * HexGrid.RowHeight));
             int cols = 2 * (int)Math.Round(width * Math.Sqrt(3) / 2);
             int rows = 2 * (int)Math.Round(3.0 * width * height / (2 * cols));
-            return new GridCell(cols, rows);
+            // The previous atlas is approximately sqrt(3):1. Transposing it and
+            // tripling the shorter side preserves that aspect and triples area exactly.
+            return new GridCell(3 * rows, cols);
+        }
+
+        internal static double AtlasAreaScale(PlanetState p)
+        {
+            var old=PreviousDimensions(p.Solar!=null?PlanetEnvironment.RadiusEarths(p):
+                p.ParentId>=0?.28:PlanetEnvironment.RadiusEarths(p.Kind));
+            if(p.Width*p.Height==5*old.X*old.Y)return 15;
+            return p.Width==old.X && p.Height==old.Y?3:1;
+        }
+
+        public static double SurfaceRadius(PlanetState p)=>NavigationRadius(p)*Math.Sqrt(5);
+
+        internal static double NavigationRadius(PlanetState p)
+        {
+            // Expand physical terrain area while preserving the address of every saved terrain sample.
+            var old=PreviousDimensions(p.Solar!=null?PlanetEnvironment.RadiusEarths(p):
+                p.ParentId>=0?.28:PlanetEnvironment.RadiusEarths(p.Kind));
+            int area=p.Width*p.Height,previousArea=old.X*old.Y;
+            return area==5*previousArea?old.Y*Math.Sqrt(15)*.25:
+                p.Width==old.X && p.Height==old.Y?old.Y*Math.Sqrt(3)*.25:p.Width*.25;
         }
 
         public static GridCell Neighbor(int width, int height, int x, int y, int direction)
@@ -96,7 +137,7 @@ namespace PlanetOne.Core
             return CanonicalPoint(width,height,new SimPoint(x,z));
         }
 
-        internal static SimPoint CanonicalPoint(int width,int height,SimPoint point)
+        public static SimPoint CanonicalPoint(int width,int height,SimPoint point)
         {
             double x=point.X,row=point.Y/HexGrid.RowHeight;
             FoldSurfaceSample(width,height,ref x,ref row);
@@ -233,6 +274,37 @@ namespace PlanetOne.Core
                     int edge = (x + offset + width) % width;
                     if (BeltSteps(width, x, y, edge, row) + 1 +
                         BeltSteps(width, width - 1 - edge, row, tx, ty) <= limit) return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool CanExpand(PlanetState p,int faction,int x,int y,SurfaceSite site)
+        {
+            if(site==null && !p.Buildings.Exists(b=>b.Site!=null && !b.Site.AutomaticApproach))
+                return CanExpand(p.Width,p.Height,p.Buildings,p.OwnerId,faction,x,y);
+            var point=SurfaceSite.Position(x,y,site);
+            var normal=PlanetGeography.Direction(p,point.X,point.Y/HexGrid.RowHeight);
+            var grid=site!=null && !site.AutomaticApproach?GeodesicGrid.ForPlacement(p):GeodesicGrid.For(p);
+            var anchors=new HashSet<int>();
+            foreach(var b in p.Buildings)
+            {
+                if(!b.Built || b.Deconstructing || b.Destroyed || GameSimulation.BuildingOwner(p,b)!=faction)continue;
+                var origin=SurfaceSite.Position(b.X,b.Y,b.Site);
+                anchors.Add(grid.Nearest(PlanetGeography.Direction(p,origin.X,origin.Y/HexGrid.RowHeight)));
+            }
+            var queue=new Queue<(int id,int steps)>();
+            int source=grid.Nearest(normal);
+            var seen=new HashSet<int>{source};queue.Enqueue((source,0));
+            while(queue.Count>0)
+            {
+                var cell=queue.Dequeue();
+                if(anchors.Contains(cell.id))return true;
+                if(cell.steps==BuildRadius)continue;
+                for(int d=0;d<grid.Degree(cell.id);d++)
+                {
+                    int next=grid.Neighbor(cell.id,d);
+                    if(seen.Add(next))queue.Enqueue((next,cell.steps+1));
                 }
             }
             return false;

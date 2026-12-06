@@ -52,7 +52,7 @@ internal static class GroundTrafficTests
         var slots=new HashSet<int>();
         foreach(var unit in units)
             Check(unit.Order==UnitOrder.Hold && unit.X==unit.GoalX && unit.Y==unit.GoalY &&
-                HexGrid.Steps(unit.GoalX,unit.GoalY,24,22)<=2 && slots.Add(unit.GoalY*100+unit.GoalX),"Formation failed to settle");
+                HexGrid.Steps(unit.GoalX,unit.GoalY,24,22)<=2 && slots.Add(unit.GoalY*100+unit.GoalX),"Formation failed to settle: "+unit.Id+" at "+unit.X+","+unit.Y+" goal "+unit.GoalX+","+unit.GoalY+" "+unit.Order+" "+unit.Status);
     }
 
     private static void GapDirections()
@@ -212,8 +212,9 @@ internal static class GroundTrafficTests
         sim.Step(5);
         var convoy=sim.FindPlanet(1).Shipments;
         Check(convoy.FindAll(c=>c.DistanceTravelled>0).Count==1,"Reload lost the depot departure interval");
+        double lead=Math.Max(convoy[0].DistanceTravelled,convoy[1].DistanceTravelled);
         sim.Step();
-        Check(convoy.FindAll(c=>c.DistanceTravelled>0).Count==1,"Second return departed before its direction was free");
+        Check(convoy.FindAll(c=>c.DistanceTravelled>0).Count==(lead>=1.15?2:1),"Second return did not respect the exit clearance");
         sim.Step(120);
         Check(sim.FindPlanet(1).Shipments.Count==0,"Overlapping deliveries failed to finish");
     }
@@ -260,7 +261,10 @@ internal static class GroundTrafficTests
                 double center=HexGrid.ToWorld(8,6).Y;
                 bool centered=Math.Abs(first.Y-center)<.000001 && Math.Abs(second.Y-center)<.000001;
                 approachedCentered|=second.X-first.X>4 && centered;
-                passedApart|=Math.Abs(second.X-first.X)<.4 && second.Y-first.Y>.48;
+                var normal=PlanetGeography.Direction(p,first.X,first.Y/HexGrid.RowHeight);
+                var other=PlanetGeography.Direction(p,first.X,second.Y/HexGrid.RowHeight);
+                double lateral=PlanetGrid.SurfaceRadius(p)*Math.Sqrt(normal.SquaredDistance(other));
+                passedApart|=Math.Abs(second.X-first.X)<.4 && second.Y>first.Y && lateral>.48;
                 returnedToCenter|=first.X-second.X>4 && centered;
             }
             simultaneous|=p.Shipments.Count==2&&!GameSimulation.GroundCourierDocked(a)&&!GameSimulation.GroundCourierDocked(b);Check(!a.Traffic.Yielding&&!b.Traffic.Yielding,"Opposing lanes triggered an evasive maneuver");}

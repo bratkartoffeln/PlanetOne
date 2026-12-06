@@ -20,14 +20,24 @@ namespace PlanetOne.Runtime
             {
                 for(int x=0;x<p.Width;x++)
                 {
+                    if(x>0 && (x&31)==0)yield return null;
                     int i=y*p.Width+x,terrain=p.Terrain[i];
                     if(Waterways.IsWater(terrain) || terrain==2 || terrain==3)continue;
                     float roll=(float)random.NextDouble();
                     bool dense=terrain==1;
                     bool plants=p.Kind==PlanetKind.Temperate || p.Kind==PlanetKind.Ocean;
                     float scattered=p.Kind==PlanetKind.Ocean?.29f:.13f;
-                    if(p.Kind==PlanetKind.Temperate)
-                        scattered=.09f+.55f*(float)geography.Woodland(PlanetGeography.Direction(p,x+(y&1)*.5,y));
+                    bool conifer=false;
+                    if(plants)
+                    {
+                        var normal=PlanetGeography.Direction(p,x+(y&1)*.5,y);
+                        float forest=(float)geography.Woodland(normal);
+                        float cold=(float)System.Math.Abs(normal.Y);
+                        float moisture=(float)geography.Moisture(normal);
+                        if(cold>.94f || moisture<.24f){if(!dense)continue;plants=false;}
+                        scattered=forest*.57f;
+                        conifer=cold>.64f;
+                    }
                     if(!dense && (roll>scattered || p.Roads[i] || BuildingAt(p,x,y)!=null))continue;
                     if(dense && p.Kind==PlanetKind.Desert && geography.Terrain(PlanetGeography.Direction(p,x+(y&1)*.5,y))==1)continue;
                     int count=dense?(plants?3:4):1;
@@ -41,7 +51,7 @@ namespace PlanetOne.Runtime
                         var frame=ColonyModelFrame(at,Quaternion.identity,false,false);
                         float size=(dense?.64f:.16f)*(1+(float)random.NextDouble()*.65f);
                         batch.Place(frame*Matrix4x4.TRS(at,Quaternion.Euler(0,angle*Mathf.Rad2Deg,0),Vector3.one*size),new Vector2(wx,wz),roll);
-                        if(plants)batch.Plant(dense,p.Kind==PlanetKind.Ocean,roll);
+                        if(plants)batch.Plant(dense,p.Kind==PlanetKind.Ocean,conifer,roll);
                         else batch.Stone(p.Kind,dense,roll);
                     }
                 }
@@ -63,12 +73,12 @@ namespace PlanetOne.Runtime
         private Vector2 chart;
         private float variation;
         internal void Place(Matrix4x4 frame,Vector2 coordinates,float seed){pose=frame;chart=coordinates;variation=seed;}
-        internal void Plant(bool tall,bool coastal,float tint)
+        internal void Plant(bool tall,bool coastal,bool conifer,float tint)
         {
             Color green=Color.Lerp(new Color(.10f,.26f,.13f),new Color(.31f,.49f,.12f),tint);
             if(!tall){Crown(new Vector3(0,.18f,0),new Vector3(.66f,.49f,.55f),green,6,.24f);return;}
             Crown(new Vector3(0,.34f,0),new Vector3(.10f,.82f,.12f),new Color(.30f,.19f,.095f),5,.72f);
-            if(!coastal && tint<.47f)
+            if(conifer)
             {
                 for(int j=0;j<3;j++)
                     Crown(Vector3.up*(.44f+j*.22f),new Vector3(.82f-j*.19f,.62f,.78f-j*.17f),green*(.79f+.13f*j),7,.025f);

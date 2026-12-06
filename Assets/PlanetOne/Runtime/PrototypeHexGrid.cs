@@ -49,7 +49,7 @@ namespace PlanetOne.Runtime
             }
         }
 
-        private void RenderWorldTo(RenderTexture target)
+        private void RenderWorldTo(RenderTexture target,float aspect=0)
         {
             var previous=RenderTexture.active;
             void Render(Camera camera)
@@ -58,7 +58,7 @@ namespace PlanetOne.Runtime
                 try
                 {
                     camera.targetTexture=target;camera.rect=new Rect(0,0,1,1);
-                    camera.aspect=target.width/(float)target.height;
+                    camera.aspect=aspect>0?aspect:target.width/(float)target.height;
                     camera.Render();
                 }
                 finally
@@ -80,6 +80,12 @@ namespace PlanetOne.Runtime
         {
             var point = HexGrid.ToWorld(x, y);
             return new Vector3((float)point.X, height+ReliefHeight((float)point.X,(float)point.Y), (float)point.Y);
+        }
+
+        private Vector3 BuildingPosition(BuildingState building,float height)
+        {
+            var p=SurfaceSite.Position(building.X,building.Y,building.Site);
+            return new Vector3((float)p.X,height+ReliefHeight((float)p.X,(float)p.Y),(float)p.Y);
         }
 
         private static Vector3 HexCorner(int corner, float scale)

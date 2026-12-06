@@ -23,6 +23,6 @@ float2 PlanetUV(float3 n) {
 float3 OrbitColor(float3 land,float light,float facing,float air,float exposure) {
  float day=smoothstep(-.18,.7,light);
  float rim=pow(1-saturate(facing),3);
- return land*(.055+day*1.1+.23*exposure*(1-day))+(air>.5?rim*day*float3(.07,.23,.39):0);
+ return land*(.055+day*1.1+.36*exposure*(1-day))+(air>.5?rim*day*float3(.07,.23,.39):0);
 }
 #endif

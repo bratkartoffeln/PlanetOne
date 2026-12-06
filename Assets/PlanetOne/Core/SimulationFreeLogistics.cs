@@ -6,15 +6,48 @@ namespace PlanetOne.Core
 {
     public sealed partial class GameSimulation
     {
-        public static int FortificationMask(PlanetState p,int x,int y,int owner,bool includeTowers=true)
+        public static List<BuildingState> FortificationNeighbours(PlanetState p,int x,int y,SurfaceSite site,int owner,bool towers)
+        {
+            var result=new List<BuildingState>(6);
+            bool snapped=site!=null && !site.AutomaticApproach;
+            GeodesicGrid grid=null;int field=-1;
+            foreach(var b in p.Buildings)
+            {
+                if(b.Destroyed || BuildingOwner(p,b)!=owner || b.Kind!=BuildingKind.Wall && b.Kind!=BuildingKind.Gate && !(towers && Definitions.IsTower(b.Kind)))continue;
+                if(!snapped && (b.Site==null || b.Site.AutomaticApproach))
+                {
+                    for(int d=0;d<6;d++)if(PlanetGrid.Neighbor(p,x,y,d).Equals(new GridCell(b.X,b.Y))){result.Add(b);break;}
+                    continue;
+                }
+                if(grid==null)
+                {
+                    grid=GeodesicGrid.ForPlacement(p);
+                    var origin=SurfaceSite.Position(x,y,site);
+                    field=grid.Nearest(PlanetGeography.Direction(p,origin.X,origin.Y/HexGrid.RowHeight));
+                }
+                var at=SurfaceSite.Position(b.X,b.Y,b.Site);
+                int other=grid.Nearest(PlanetGeography.Direction(p,at.X,at.Y/HexGrid.RowHeight));
+                for(int d=0;d<grid.Degree(field);d++)if(grid.Neighbor(field,d)==other){result.Add(b);break;}
+            }
+            return result;
+        }
+
+        public static int FortificationMask(PlanetState p,int x,int y,int owner,bool includeTowers=true,SurfaceSite site=null)
         {
             int mask=0;
-            for(int d=0;d<6;d++)
+            var origin=SurfaceSite.Position(x,y,site);
+            foreach(var neighbour in FortificationNeighbours(p,x,y,site,owner,includeTowers))
             {
-                var cell=PlanetGrid.Neighbor(p,x,y,d);
-                foreach(var b in p.Buildings)
-                    if(!b.Destroyed && b.X==cell.X && b.Y==cell.Y && (b.Kind==BuildingKind.Wall || b.Kind==BuildingKind.Gate || includeTowers && Definitions.IsTower(b.Kind)) && BuildingOwner(p,b)==owner)
-                    { mask |= 1<<d; break; }
+                if((site==null || site.AutomaticApproach) && (neighbour.Site==null || neighbour.Site.AutomaticApproach))
+                {
+                    for(int d=0;d<6;d++)if(PlanetGrid.Neighbor(p,x,y,d).Equals(new GridCell(neighbour.X,neighbour.Y)))mask|=1<<d;
+                    continue;
+                }
+                var chart=SurfaceSite.Position(neighbour.X,neighbour.Y,neighbour.Site);
+                var image=PlanetGrid.SurfaceImage(p.Width,p.Height,origin,chart,out _);
+                double angle=Math.Atan2(image.Y-origin.Y,image.X-origin.X);
+                int direction=((int)Math.Round(angle/(Math.PI/3))+6)%6;
+                mask|=1<<direction;
             }
             return mask;
         }
@@ -39,6 +72,12 @@ namespace PlanetOne.Core
             }
             return axis;
         }
+        public static int GateAxis(PlanetState p,int x,int y,int owner,SurfaceSite site)
+        {
+            int mask=FortificationMask(p,x,y,owner,true,site);
+            return (GatePassage(mask)-(mask==0?(int)((site?.Yaw??0)/60):0)+6)%3;
+        }
+
         public static bool GateEdgeOpen(PlanetState p,GridCell a,GridCell b,bool afloat=false)
         {
             if(a.X==b.X && a.Y==b.Y)return true;
@@ -49,7 +88,7 @@ namespace PlanetOne.Core
                 bool from=a.X==gate.X && a.Y==gate.Y;
                 if(!from && (b.X!=gate.X || b.Y!=gate.Y))continue;
                 var other=from?b:a;
-                int axis=bridge?Waterways.BridgeAxis(p,gate.X,gate.Y):GatePassage(FortificationMask(p,gate.X,gate.Y,BuildingOwner(p,gate)));
+                int axis=bridge?Waterways.BridgeAxis(p,gate.X,gate.Y,gate.Site):GateAxis(p,gate.X,gate.Y,BuildingOwner(p,gate),gate.Site);
                 if(axis<0)return false;
                 var first=PlanetGrid.Neighbor(p,gate.X,gate.Y,axis);var second=PlanetGrid.Neighbor(p,gate.X,gate.Y,axis+3);
                 if(!(first.X==other.X && first.Y==other.Y || second.X==other.X && second.Y==other.Y))return false;
@@ -66,17 +105,25 @@ namespace PlanetOne.Core
         private static readonly ConditionalWeakTable<PlanetState,CargoRoutes> cargoRoutes=new ConditionalWeakTable<PlanetState,CargoRoutes>();
         private static CargoRoutes CargoTopology(PlanetState p)
         {
-            long hash=17;
+            long hash=p.RouteTerrainHash??17;
             unchecked
             {
-                foreach(int terrain in p.Terrain)hash=hash*31+terrain;
+                // Topography is immutable during one tick. Buildings, gates and owners
+                // can change within it and remain part of every path validation.
+                if(!p.RouteTerrainHash.HasValue)
+                {
+                    foreach(int terrain in p.Terrain)hash=hash*31+terrain;
+                    if(p.InsideTick)p.RouteTerrainHash=hash;
+                }
                 foreach(var b in p.Buildings)if(!b.Destroyed)hash=hash*31+b.X*103+b.Y*13+(int)b.Kind+(b.Built?1024:0)+(b.Deconstructing?2048:0)+BuildingOwner(p,b)*8192;
+                foreach(var b in p.Buildings)if(!b.Destroyed && b.Site!=null && (b.Kind==BuildingKind.Wall || b.Kind==BuildingKind.Gate || Definitions.IsTower(b.Kind)))
+                    hash=hash*31+b.Site.OffsetX.GetHashCode()+b.Site.OffsetZ.GetHashCode()+b.Site.Yaw.GetHashCode();
             }
             var cache=cargoRoutes.GetValue(p,_=>new CargoRoutes());
             if(cache.Topology==hash)return cache;
             cache.Topology=hash;cache.Paths.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
             foreach(var g in p.Buildings)if(g.Kind==BuildingKind.Gate && g.Built && !g.Destroyed && !g.Deconstructing)
-                cache.Passage[g.Y*p.Width+g.X]=1+GatePassage(FortificationMask(p,g.X,g.Y,BuildingOwner(p,g)));
+                cache.Passage[g.Y*p.Width+g.X]=1+GateAxis(p,g.X,g.Y,BuildingOwner(p,g),g.Site);
             for(int i=0;i<p.Terrain.Length;i++)cache.Blocked[i]=PlanetEnvironment.BlocksGround(p.Terrain[i]);
             foreach(var b in p.Buildings)
             {
@@ -87,6 +134,60 @@ namespace PlanetOne.Core
             }
             return cache;
         }
+        // The authoritative A* corridor retains doors, gates, ownership and replanning.
+        // Straighten the driving lane across all traversable terrain between waypoints.
+        // Work from a canonical direction so a return trip retraces the same lane.
+        private static SimPoint[] CourierLane(PlanetState p,List<GridCell> path)
+        {
+            int last=path.Count-1;
+            var samples=new SimPoint[last+1];
+            bool reverse=path[0].Y*p.Width+path[0].X>path[last].Y*p.Width+path[last].X;
+            GridCell At(int i) => path[reverse?last-i:i];
+            void Put(int i,SimPoint point){samples[reverse?last-i:i]=point;}
+            SimPoint Point(GridCell c) => HexGrid.ToWorld(c.X,c.Y);
+            GlobeDirection Direction(SimPoint q) => PlanetGeography.Direction(p,q.X,q.Y/HexGrid.RowHeight);
+            // The navigation mesh supplies a fallback around obstacles. Any open
+            // ground between waypoints is available to the actual driving lane.
+            bool Portal(GridCell cell) => p.Buildings.Exists(b=>!b.Destroyed && b.X==cell.X && b.Y==cell.Y &&
+                b.Site!=null && !b.Site.AutomaticApproach && !SurfaceSite.TerrainAligned(b.Kind));
+            bool firstPortal=Portal(At(0)),lastPortal=Portal(At(last));
+            var terrain=CargoTopology(p);
+            Put(0,Point(At(0)));
+            int start=0;
+            while(start<last)
+            {
+                int end=start==0 && firstPortal?1:lastPortal && start<last-1?last-1:last;
+                for(;end>start+1;end--)
+                {
+                    var a=Direction(Point(At(start)));var b=Direction(Point(At(end)));
+                    double omega=2*Math.Asin(Math.Min(1,Math.Sqrt(a.SquaredDistance(b))*.5));
+                    if(omega>Math.PI*.95)continue;
+                    var previous=At(start);
+                    SimPoint Along(double t)
+                    {
+                        double u=Math.Sin((1-t)*omega),v=Math.Sin(t*omega);
+                        return PlanetGeography.SurfacePoint(p,GeodesicGrid.Unit(a.X*u+b.X*v,a.Y*u+b.Y*v,a.Z*u+b.Z*v));
+                    }
+                    int steps=(end-start)*4;
+                    bool clear=omega>1e-9;
+                    for(int i=1;i<=steps && clear;i++)
+                    {
+                        var q=Along(i/(double)steps);var c=HexGrid.FromWorld(q.X,q.Y);
+                        c.X=(c.X+p.Width)%p.Width;c.Y=Math.Max(0,Math.Min(p.Height-1,c.Y));
+                        int index=c.Y*p.Width+c.X;
+                        clear=(!terrain.Blocked[index] || c.Equals(At(0)) || c.Equals(At(last))) &&
+                            (c.Equals(previous) || PlanetGrid.Adjacent(p,previous,c) && GateEdgeOpen(p,previous,c));
+                        previous=c;
+                    }
+                    if(!clear)continue;
+                    for(int i=start+1;i<end;i++)Put(i,Along((i-start)/(double)(end-start)));
+                    break;
+                }
+                Put(end,Point(At(end)));start=end;
+            }
+            return samples;
+        }
+
         private static bool CargoCellOpen(PlanetState p,int x,int y)
         {
             if(!Inside(p,x,y))return false;
@@ -99,15 +200,45 @@ namespace PlanetOne.Core
             if(source==null||target==null||!Inside(p,source.X,source.Y)||!Inside(p,target.X,target.Y))return null;
             if(PlanetEnvironment.Airborne(p))return PlanetEnvironment.AirPath(p.Width,p.Height,new GridCell(source.X,source.Y),new GridCell(target.X,target.Y));
             var cache=CargoTopology(p);int start=source.Y*p.Width+source.X,finish=target.Y*p.Width+target.X;
-            long key=(long)start*p.Terrain.Length+finish;List<GridCell> found;
+            int Portal(BuildingState b)
+            {
+                if(b.Site==null || b.Site.AutomaticApproach || SurfaceSite.TerrainAligned(b.Kind))return -1;
+                var cell=SurfaceSite.AccessCell(p,b);
+                return cell.Y*p.Width+cell.X;
+            }
+            int departure=Portal(source),arrival=Portal(target);
+            int EdgeNumber(BuildingState b,int portal)
+            {
+                if(portal<0)return 0;
+                for(int d=0;d<6;d++){var c=PlanetGrid.Neighbor(p,b.X,b.Y,d);if(c.Y*p.Width+c.X==portal)return d+1;}
+                return 0;
+            }
+            long key=(((long)start*p.Terrain.Length+finish)*7+EdgeNumber(source,departure))*7+EdgeNumber(target,arrival);
+            List<GridCell> found;
             if(cache.Paths.TryGetValue(key,out found))return found==null?null:new List<GridCell>(found);
-            found=SurfaceRoutes.For(p).Find(start,finish,cell=>cell==finish,(at,n,d)=>
+            bool courtyard=start==finish && source.Id>0 && source.Id!=target.Id && (source.Site!=null || target.Site!=null);
+            // Separate doors in one atlas sample still need an actual out-and-back leg.
+            if(courtyard && (departure<0 || arrival<0))
+            {
+                int shared=Math.Max(departure,arrival);
+                departure=arrival=shared;
+            }
+            int from=courtyard?departure:start,to=courtyard?arrival:finish;
+            if(courtyard && (cache.Blocked[from] || cache.Blocked[to]))return null;
+            found=SurfaceRoutes.For(p).Find(from,to,cell=>cell==to,(at,n,d)=>
             {
                 int next=n.Y*p.Width+n.X;
+                if(courtyard && next==start)return false;
+                if(!courtyard && (at==start && departure>=0 && next!=departure || next==finish && arrival>=0 && at!=arrival))return false;
                 if(next!=finish && cache.Blocked[next])return false;
                 if(cache.Passage[at]==0 && cache.Passage[next]==0)return true;
                 return GateEdgeOpen(p,new GridCell(at%p.Width,at/p.Width),n);
             });
+            if(courtyard && found!=null)
+            {
+                found.Insert(0,new GridCell(source.X,source.Y));
+                found.Add(new GridCell(target.X,target.Y));
+            }
             cache.Paths[key]=found;
             return found==null?null:new List<GridCell>(found);
         }
