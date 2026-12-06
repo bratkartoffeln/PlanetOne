@@ -159,7 +159,7 @@ namespace PlanetOne.Core
 
             public GlobeDirection ServiceSide(int side,bool outside)
             {
-                double gap=outside?.36:.18;
+                double gap=outside?.36:.255;
                 if(side>=13)return Offset((side%2==0?1:-1)*halfWidth*.75,(side<=14?1:-1)*(halfDepth+gap));
                 if(side>=9)return Offset((side<=10?1:-1)*(halfWidth+gap),(side%2==0?1:-1)*halfDepth*.75);
                 if(side>=5)return Offset((side==5 || side==6?1:-1)*(halfWidth+gap),(side==5 || side==7?1:-1)*(halfDepth+gap));

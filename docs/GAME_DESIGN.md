@@ -363,6 +363,8 @@ Der Stationsspeicher fasst 24 Waren. Bei fehlendem Platz wartet der nächste Zyk
 
 ### LOG-019 · Heimatfahrzeuge und Depotreserve
 
+Bei Gegenverkehr weichen Bodenfahrzeuge auf der nutzbaren Wegbreite nach rechts aus. An engen Stellen wartet ein Fahrzeug auf der breiteren Zufahrt. Gebäude, Mauerstücke und Torpfosten begrenzen den Platz für den gesamten Fahrzeugrumpf. Der Transporter entlädt nach dem Halt am zugewiesenen Gebäuderand.
+
 Pro Gebäude kann gleichzeitig eine Warenlieferung abgehen und eine ankommen. Neue Transporter sind im Kontrollzentrum (vier Fahrzeuge) oder einem gebauten Lager (zwei Fahrzeuge) stationiert. Eine Produktion oder Baustelle kann Waren anfordern und bereitstellen. Für jede Fahrt wird der nächstgelegene erreichbare eigene Parkplatz mit einem freien Fahrzeug gewählt. Liegt die Ware bereits an diesem Parkplatz, beginnt dort die Beladung.
 
 Der Transporter fährt leer zur Abholstelle, lädt die reservierte Ware, liefert sie beim Empfänger ab und kehrt leer zum eigenen Parkplatz zurück. Ist der Empfänger sein Parkplatz, ist die Fahrt mit der Entladung beendet. Erst nach der Rückkehr kann dieselbe Fahrzeugkennung einen neuen Auftrag übernehmen. Auf Gaswelten bedienen Frachtdrohnen die gleichen Stationen. Beim Rückbau eines Lagers wechseln seine Fahrzeuge in ein erreichbares eigenes Depot. Bis zu zwei Fahrzeuge des Kontrollzentrums können gleichzeitig Bauaufträge übernehmen.
@@ -370,6 +372,8 @@ Der Transporter fährt leer zur Abholstelle, lädt die reservierte Ware, liefert
 Das Kontrollzentrum bestellt Nahrung für seinen Vorrat in Ladungen von bis zu acht Einheiten. Bei knappem Vorrat haben Nahrungslieferungen Vorrang. Die Gebäudeansicht zeigt belegte und freie Fahrzeuge am Parkplatz, die Logistikansicht auch die leeren An- und Rückwege. Auf Baustellen bleibt das Fahrzeug beim Umschlag sichtbar.
 
 ### Bodenverteidigung und Instandsetzung
+
+Beim gemeinsamen Bewegungsbefehl erhält jede ausgewählte Bodeneinheit ein eigenes erreichbares Feld um den angeklickten Punkt. Die Zielpfeile enden in diesen Feldern. Ein abgestelltes Fahrzeug belegt sein sichtbares Feld. Die freie Nachbarzelle bleibt auch für eine diagonale Durchfahrt nutzbar.
 
 Eine Toröffnung verbindet zwei gegenüberliegende Hexkanten. Benachbarte eigene Mauern, Tore und Türme bestimmen die Ausrichtung. Geschütztürme schließen an die Mauer an und behalten ihren unabhängigen Geschützaufsatz. Eigene Fußtruppen können beim Bewegen zu einer Wabe drei getrennte Standplätze belegen. Weitere Gruppenmitglieder suchen ein Nachbarfeld.
 

@@ -83,6 +83,7 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public SurfaceSite Site;
         [DataMember] public long TargetId;
         [DataMember] public int IntValue;
+        [DataMember(EmitDefaultValue=false)] public int? GroundField;
         [DataMember(EmitDefaultValue=false)] public double? Speed;
         [DataMember] public bool BoolValue;
         [DataMember] public long ActorId;
@@ -290,11 +291,13 @@ namespace PlanetOne.Core
         }
         [OnDeserialized] private void RestoreLane(StreamingContext context)
         {
+            DrivingSampleTick=-1;
             if((Lane==null && Course==null) || Path==null || Path.Count==0)return;
             SampledPath=Path;SampledStart=Path[0];
         }
         internal void ReverseDrivingPath(bool retrace)
         {
+            DrivingSampleTick=-1;YieldingToCourier=0;
             bool reuse=retrace && Path.Count>1 && Path==SampledPath && Path[0].Equals(SampledStart);
             Course=reuse?Course?.Reversed():null;
             if(reuse && Lane!=null)Array.Reverse(Lane);
@@ -325,6 +328,9 @@ namespace PlanetOne.Core
         [DataMember] public bool Airborne;
         [DataMember] public bool BuilderTurnPending;
         [DataMember] public bool RoadEntryCentered;
+        [IgnoreDataMember] internal long DrivingSampleTick=-1;
+        [IgnoreDataMember] internal SimPoint PreviousDrivePoint,CurrentDrivePoint;
+        [DataMember(EmitDefaultValue=false)] internal long YieldingToCourier;
         [DataMember] public double PassingOffset;
     }
 }

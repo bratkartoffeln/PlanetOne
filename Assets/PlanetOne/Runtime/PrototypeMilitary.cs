@@ -44,6 +44,27 @@ namespace PlanetOne.Runtime
             selectedBuildingId = 0; showingMilitary = true; CancelPlacement(); return true;
         }
 
+        private int GroundFieldAtScreen(Vector2 point)
+        {
+            if(!SurfaceHit(sceneCamera.ScreenPointToRay(point),out var hit))return -1;
+            var n=hit.point.normalized;
+            return GeodesicGrid.ForPlacement(surfacePlanet).Nearest(new GlobeDirection(n.x,n.y,n.z));
+        }
+        private bool RequestGroupMove(IList<long> actors,GridCell cell,int field)
+        {
+            if(actors.Count==1)
+            {
+                var unit=surfacePlanet.Units.Find(u=>u.Id==actors[0]);
+                if(unit!=null && Definitions.Producer(unit.Kind)==BuildingKind.Barracks)
+                    return RequestUnitOrder(actors[0],CommandKind.MoveUnit,cell.X,cell.Y);
+            }
+            var orders=simulation.PlanGroupMove(surfacePlanet,PlayerFactionId,actors,field);
+            bool moved=false;
+            foreach(var order in orders)moved=SubmitIntent(order)||moved;
+            if(orders.Count==0)Notify("Am Ziel ist kein erreichbares Feld frei.");
+            else if(orders.Count<actors.Count)Notify("Für einen Teil der Auswahl ist am Ziel kein erreichbares Feld frei.");
+            return moved;
+        }
         public bool RequestUnitOrder(long unitId, CommandKind kind, int x = 0, int y = 0, long target = 0)
         { return SubmitIntent(new SimCommand { PlanetId = openPlanetId, ActorId = unitId, Kind = kind, X = x, Y = y, TargetId = target }); }
         public bool RequestRecruitment(long buildingId, UnitKind kind, bool cancel=false)
@@ -72,7 +93,8 @@ namespace PlanetOne.Runtime
             if (Input.GetMouseButtonDown(0) && militaryTargetMode.HasValue && selectedUnits.Count > 0)
             {
                 long target = PointerTargetAtScreen(Input.mousePosition).Id;
-                foreach (long id in selectedUnits) RequestUnitOrder(id, militaryTargetMode.Value, hoverX, hoverY, target);
+                if(militaryTargetMode==CommandKind.MoveUnit)RequestGroupMove(selectedUnits,new GridCell(hoverX,hoverY),GroundFieldAtScreen(Input.mousePosition));
+                else foreach (long id in selectedUnits) RequestUnitOrder(id, militaryTargetMode.Value, hoverX, hoverY, target);
                 militaryTargetMode = null; return true;
             }
             return false;

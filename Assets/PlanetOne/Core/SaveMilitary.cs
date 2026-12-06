@@ -52,6 +52,12 @@ namespace PlanetOne.Core
                     Finite(u.DockProgress) && u.DockProgress >= 0 && u.DockProgress <= 1 &&
                     (u.ServiceBay != 0 || u.DockProgress == 0) && u.DepartureTick >= 0 && u.DepartureTick <= state.Tick,
                     "Ungültiger Reparatur- oder Ausfahrtfortschritt.");
+                if(u.GroundField.HasValue || u.NextGroundField.HasValue)
+                {
+                    int count=GeodesicGrid.ForPlacement(p).Count;
+                    Require(u.GroundField>=0 && u.GroundField<count && (!u.NextGroundField.HasValue ||
+                        u.NextGroundField>=0 && u.NextGroundField<count),"Ungültiges Formationsfeld.");
+                }
                 Require(u.InfantrySlot>=0 && u.InfantrySlot<=3 && (u.InfantrySlot==0 || Definitions.Producer(u.Kind)==BuildingKind.Barracks),"Ungültiger Infanteriestandplatz.");
                 Require(Finite(u.X) && Finite(u.Y) && u.X >= -1 && u.Y >= -1 && u.X <= p.Width && u.Y <= p.Height &&
                     ValidGroundCell(p,HexGrid.CellAt(u.X,u.Y)) &&
@@ -98,8 +104,8 @@ namespace PlanetOne.Core
             }
             if(p.Id>0)
             {
-                var cargoIndices=new HashSet<int>();var positions=new List<SimPoint>();var radii=new List<double>();
-                foreach(var unit in p.Units)if(!unit.Destroyed&&unit.Layer==TargetLayer.Ground){positions.Add(GameSimulation.GroundUnitPosition(unit));radii.Add(GameSimulation.GroundUnitRadius(unit.Kind));}
+                var cargoIndices=new HashSet<int>();var fieldIndices=new HashSet<int>();var positions=new List<SimPoint>();var radii=new List<double>();
+                foreach(var unit in p.Units)if(!unit.Destroyed&&unit.Layer==TargetLayer.Ground){if(unit.GroundField.HasValue)fieldIndices.Add(positions.Count);positions.Add(GameSimulation.GroundUnitPosition(unit));radii.Add(GameSimulation.GroundUnitRadius(unit.Kind));}
                 foreach(var shipment in p.Shipments)
                 {
                     ValidateGroundTraffic(state,p,shipment.Traffic);
@@ -111,7 +117,7 @@ namespace PlanetOne.Core
                     else {cargoIndices.Add(positions.Count);positions.Add(GameSimulation.GroundCourierPosition(shipment));radii.Add(GameSimulation.GroundCourierRadius(shipment));}
                 }
                 for(int i=0;i<positions.Count;i++)for(int j=i+1;j<positions.Count;j++)
-                {if(cargoIndices.Contains(i)&&cargoIndices.Contains(j)) continue;double dx=positions[i].X-positions[j].X,dy=positions[i].Y-positions[j].Y;double radius=radii[i]+radii[j]-GameSimulation.GroundTrafficTolerance;Require(dx*dx+dy*dy>=radius*radius,"Bodeneinheiten oder Fahrzeuge überlagern sich.");}
+                {if(cargoIndices.Contains(i)&&cargoIndices.Contains(j)) continue;double dx=positions[i].X-positions[j].X,dy=positions[i].Y-positions[j].Y;double radius=radii[i]+radii[j]-GameSimulation.GroundTrafficTolerance;Require(fieldIndices.Contains(i)||fieldIndices.Contains(j)?CourierCourse.Distance(p,positions[i],positions[j])>=radius:dx*dx+dy*dy>=radius*radius,"Bodeneinheiten oder Fahrzeuge überlagern sich.");}
             }
             if(p.Surveys!=null)
             {

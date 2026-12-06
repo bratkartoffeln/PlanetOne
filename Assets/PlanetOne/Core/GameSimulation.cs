@@ -158,7 +158,7 @@ namespace PlanetOne.Core
             }
             // Copy the intent. The presentation cannot change an already queued command afterwards.
             State.PendingCommands.Add(new SimCommand { Id = command.Id, IssuerId = command.IssuerId,
-                Kind = command.Kind, PlanetId = command.PlanetId, X = command.X, Y = command.Y,
+                Kind = command.Kind, PlanetId = command.PlanetId, X = command.X, Y = command.Y, GroundField=command.GroundField,
                 Site=command.Site==null?null:new SurfaceSite{OffsetX=command.Site.OffsetX,OffsetZ=command.Site.OffsetZ,Yaw=command.Site.Yaw,AutomaticApproach=command.Site.AutomaticApproach},
                 Building = command.Building, TargetId = command.TargetId, ActorId = command.ActorId, DestinationId = command.DestinationId, IntValue = command.IntValue, BoolValue = command.BoolValue, Amount = command.Amount, Minimum = command.Minimum, Reserve = command.Reserve, Terms = command.Terms==null?null:CopyAiValue(command.Terms) });
             if(command.IssuerId==State.PlayerFactionId) State.LastMessage = State.Paused ? "Befehl für die Fortsetzung vorgemerkt." : "Befehl vorgemerkt.";

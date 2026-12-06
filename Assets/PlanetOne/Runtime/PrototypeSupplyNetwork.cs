@@ -159,11 +159,12 @@ namespace PlanetOne.Runtime
                 if(relevant)
                 {
                     SupplyLine(shipment.Path,color,scale,shipment);
-                    var at=ShipmentRoadPosition(shipment);
+                    var at=shipmentViews.TryGetValue(shipment.Id,out var model)?model.position:ShipmentRoadPosition(shipment);
                     string label=GameSimulation.IsConstructionVehicle(shipment)?"Baufahrzeug":shipment.ApproachingSource?"Leer zur Abholung":shipment.Phase==ShipmentPhase.Returning?"Rückfahrt zum Parkplatz":shipment.Amount>0?shipment.Amount+" "+Definitions.ResourceName(shipment.Resource):"Leerfahrt";
                     if(showTerrainLabels)SupplyLabel(at,label+(trafficWait?" · wartet":""),color,scale);
                 }
-                if(shipment.Phase==ShipmentPhase.Loading&&!shipment.ApproachingSource||shipment.Phase==ShipmentPhase.Unloading)
+                if(shipment.Phase==ShipmentPhase.Loading&&!shipment.ApproachingSource || shipment.Phase==ShipmentPhase.Unloading &&
+                    shipmentViews.TryGetValue(shipment.Id,out var unloadingModel) && AtRenderedBerth(shipment,unloadingModel))
                 {
                     var b=shipment.Phase==ShipmentPhase.Loading?source:target;
                     if(b!=null)

@@ -36,6 +36,7 @@ namespace PlanetOne.Core
             Array.Reverse(points);
             return new CourierCourse{Points=points,CheckedTopology=CheckedTopology,EdgeBerths=EdgeBerths};
         }
+        internal double VertexFraction(PlanetState p,int i){double length=Length(p);return cumulative[i]/Math.Max(1e-10,length);}
         internal int NextVertex(PlanetState p,double fraction)
         {
             double at=Length(p)*fraction;

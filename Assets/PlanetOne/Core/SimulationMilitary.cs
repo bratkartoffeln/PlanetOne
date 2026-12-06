@@ -70,6 +70,59 @@ namespace PlanetOne.Core
                 building.Kind < BuildingKind.Barracks;
         }
 
+        public List<SimCommand> PlanGroupMove(PlanetState p,int owner,IEnumerable<long> actors,int center)
+        {
+            var result=new List<SimCommand>();
+            var grid=GeodesicGrid.ForPlacement(p);
+            if(center<0 || center>=grid.Count)return result;
+            var ids=new HashSet<long>(actors);
+            var units=p.Units.FindAll(u=>ids.Contains(u.Id) && u.OwnerId==owner && !u.Destroyed && u.Layer==TargetLayer.Ground);
+            if(units.Count==0)return result;
+            var reserved=new HashSet<int>();
+            foreach(var u in p.Units)
+            {
+                if(ids.Contains(u.Id) || u.Destroyed || u.Layer!=TargetLayer.Ground ||
+                    u.OwnerId!=owner && !CanSeeEntity(p,owner,u.Id))continue;
+                reserved.Add(grid.Nearest(CourierCourse.Normal(p,GroundUnitPosition(u))));
+                if(u.OwnerId==owner && u.Order==UnitOrder.Move && u.GroundField.HasValue)reserved.Add(u.GroundField.Value);
+            }
+            foreach(var c in State.PendingCommands)
+                if(c.Kind==CommandKind.MoveUnit && c.PlanetId==p.Id && c.IssuerId==owner &&
+                    !ids.Contains(c.ActorId) && c.GroundField.HasValue)reserved.Add(c.GroundField.Value);
+            var origin=new Dictionary<long,GlobeDirection>();
+            foreach(var u in units)origin[u.Id]=CourierCourse.Normal(p,GroundUnitPosition(u));
+            units.Sort((a,b)=>a.Id.CompareTo(b.Id));
+            var layer=new List<int>{center};var seen=new HashSet<int>{center};
+            // Fill the innermost reachable ring first. At equal radius give the
+            // field to the closest unit, independent of selection enumeration.
+            int rings=3+(int)Math.Ceiling(Math.Sqrt(units.Count));
+            for(int ring=0;ring<=rings && units.Count>0;ring++)
+            {
+                var next=new List<int>();
+                foreach(int field in layer)
+                {
+                    for(int i=0;i<grid.Degree(field);i++){int n=grid.Neighbor(field,i);if(seen.Add(n))next.Add(n);}
+                    if(reserved.Contains(field) || units.Count==0)continue;
+                    var nrm=grid.Center(field);var cell=SurfaceSite.Cell(p,nrm);
+                    var point=PlanetGeography.SurfacePoint(p,nrm);
+                    UnitState best=null;double nearest=double.MaxValue;
+                    foreach(var u in units)
+                    {
+                        double cost=origin[u.Id].SquaredDistance(nrm);
+                        if(cost>=nearest || !CanTraverse(p,owner,u.Kind,cell.X,cell.Y,u.Id))continue;
+                        if(!GroundSegmentClear(p,u,GroundUnitPosition(u),point,false,true) &&
+                            GroundPath(p,u,cell.X,cell.Y,false,false,false)==null)continue;
+                        best=u;nearest=cost;
+                    }
+                    if(best==null)continue;
+                    units.Remove(best);result.Add(new SimCommand{Kind=CommandKind.MoveUnit,PlanetId=p.Id,IssuerId=owner,
+                        ActorId=best.Id,X=cell.X,Y=cell.Y,GroundField=field});
+                }
+                layer=next;
+            }
+            return result;
+        }
+
         // Consecutive move orders to the same hex claim separate arrival cells.
         // Search over walkable terrain so an adjacent slot behind a wall is not assigned.
         private GridCell FormationDestination(PlanetState planet, UnitState unit, int x, int y)
@@ -119,7 +172,7 @@ namespace PlanetOne.Core
             if(firingPosition&&u.Order==UnitOrder.Attack&&
                 (!Target(p,u.TargetId,out targetX,out targetY,out targetOwner,out targetLayer)||!CanSeeEntity(p,u.OwnerId,u.TargetId)))return null;
             var weapon=Definitions.Get(u.Kind);
-            if(avoidTraffic&&!adjacent)foreach(var other in p.Units)
+            if(avoidTraffic&&!adjacent&&!u.GroundField.HasValue)foreach(var other in p.Units)
                 if((other.Kind==UnitKind.SurveyBoat)==(u.Kind==UnitKind.SurveyBoat) && other.Id!=u.Id&&!other.Destroyed&&other.Layer==TargetLayer.Ground&&other.Order==UnitOrder.Hold&&(other.OwnerId==u.OwnerId||CanSeeEntity(p,u.OwnerId,other.Id))&&HexGrid.Distance(other.X,other.Y,x,y)<GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind))
                     arrivalRadius=Math.Max(arrivalRadius,(int)Math.Ceiling(GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind)));
 
@@ -132,7 +185,7 @@ namespace PlanetOne.Core
                     if (agent.Id == u.Id || agent.Afloat!=(u.Kind==UnitKind.SurveyBoat)) continue;
                     var at = HexGrid.FromWorld(agent.Position.X,agent.Position.Y);
                     if (agent.Owner != u.OwnerId && !(agent.Unit != null ? CanSeeEntity(p,u.OwnerId,agent.Id) : IsCellVisible(p,u.OwnerId,at.X,at.Y))) continue;
-                    occupied.Add(at.Y*p.Width+at.X);
+                    if(!u.GroundField.HasValue || agent.Unit==null)occupied.Add(at.Y*p.Width+at.X);
                     traffic.Add(agent);
                 }
             var probe = UnitAgent(u);
@@ -301,12 +354,20 @@ namespace PlanetOne.Core
             { Report(c, false, "InvalidPosition", "Ziel liegt außerhalb der Oberfläche."); return; }
             if((order==UnitOrder.Move || order==UnitOrder.Retreat) && u.Kind==UnitKind.SurveyBoat && !Waterways.IsWater(p.Terrain[y*p.Width+x]))
             { Report(c,false,"WaterRequired","Das Aufklärungsboot benötigt ein Ziel auf dem Wasser."); return; }
+            if(order==UnitOrder.Move && c.GroundField.HasValue)
+            {
+                var grid=GeodesicGrid.ForPlacement(p);int field=c.GroundField.Value;
+                if(field<0 || field>=grid.Count || !SurfaceSite.Cell(p,grid.Center(field)).Equals(new GridCell(x,y)) ||
+                    !CanTraverse(p,u.OwnerId,u.Kind,x,y,u.Id))
+                {Report(c,false,"InvalidPosition","Das gewählte Zielfeld ist nicht befahrbar.");return;}
+            }
+            u.GroundField=order==UnitOrder.Move?c.GroundField:null;u.NextGroundField=null;u.FieldRetryTick=0;
             if(u.Traffic!=null&&u.Traffic.Yielding){u.Traffic.Yielding=false;u.Traffic.YieldForId=0;u.Traffic.Progress=0;}
             bool holdStand=order==UnitOrder.Hold && u.InfantrySlot>0;
             if(!holdStand)u.InfantrySlot=0;
             ResetRepair(u); u.Path.Clear(); u.PathDistance = 0; u.Order = order; u.TargetId = c.TargetId;
-            var currentCell=HexGrid.CellAt(u.X,u.Y);u.RecenterToCell=HexGrid.Distance(u.X,u.Y,currentCell.X,currentCell.Y)>.000001;
-            if (order == UnitOrder.Move) { var slot = InfantryDestination(p,u,x,y) ?? FormationDestination(p,u,x,y); x = slot.X; y = slot.Y; }
+            var currentCell=HexGrid.CellAt(u.X,u.Y);u.RecenterToCell=!u.GroundField.HasValue && HexGrid.Distance(u.X,u.Y,currentCell.X,currentCell.Y)>.000001;
+            if (order == UnitOrder.Move && !u.GroundField.HasValue) { var slot = InfantryDestination(p,u,x,y) ?? FormationDestination(p,u,x,y); x = slot.X; y = slot.Y; }
             if(holdStand){x=currentCell.X;y=currentCell.Y;u.RecenterToCell=false;}
             if(u.InfantrySlot>0 && currentCell.X==x && currentCell.Y==y)u.RecenterToCell=false;
             u.GoalX = x; u.GoalY = y; u.Status = "Befehl übernommen";
@@ -568,8 +629,9 @@ namespace PlanetOne.Core
 
         private void MoveGround(PlanetState p, UnitState u, bool adjacent)
         {
+            if(!adjacent && u.Order==UnitOrder.Move && u.GroundField.HasValue && ApproachGroupField(p,u))return;
             if(!adjacent && u.InfantrySlot>0 && ApproachInfantrySlot(p,u))return;
-            if(!adjacent && u.InfantrySlot==0 && (u.Order==UnitOrder.Move||u.Order==UnitOrder.Retreat))
+            if(!adjacent && !u.GroundField.HasValue && u.InfantrySlot==0 && (u.Order==UnitOrder.Move||u.Order==UnitOrder.Retreat))
                 foreach(var other in p.Units)
                     if(other.Id!=u.Id&&!other.Destroyed&&other.Layer==TargetLayer.Ground&&other.Order==UnitOrder.Hold&&
                         (other.Traffic==null || !other.Traffic.Yielding) &&

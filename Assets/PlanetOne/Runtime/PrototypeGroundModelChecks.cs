@@ -224,7 +224,7 @@ namespace PlanetOne.Runtime
             var returning=new HashSet<long>();var crossed=new HashSet<long>();var builders=new HashSet<long>();
             var previous=new Dictionary<long,GlobeDirection>();
             var gateCenter=Direction(gate);double radius=PlanetGrid.SurfaceRadius(planet);
-            int sweeps=0;
+            int sweeps=0,unloadingSamples=0;
             while(game.State.Tick-tick<3600)
             {
                 controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);
@@ -239,7 +239,7 @@ namespace PlanetOne.Runtime
                     if(watched.Contains(trip.Id) && (trip.Phase==ShipmentPhase.Returning ||
                         trip.Phase==ShipmentPhase.BuilderReturning))returning.Add(trip.Id);
                 }
-                var walls=GameSimulation.CourierFortifications(planet);
+                var walls=GameSimulation.CourierFootprints(planet);
                 foreach(long id in watched)
                 {
                     var model=controller.ShipmentModel(id);
@@ -248,7 +248,19 @@ namespace PlanetOne.Runtime
                     var point=PlanetGeography.Direction(planet,pos.x,pos.z/HexGrid.RowHeight);
                     if(previous.TryGetValue(id,out var before))
                     {
-                        if(!walls.Clear(before,point,.235))throw new InvalidOperationException("Rendered vehicle "+id+" crosses a wall or gate post at tick "+game.State.Tick);
+                        var size=model.GetComponent<VehicleModelSize>();
+                        if(!walls.Clear(before,point,.235,size.EnteringGarage?size.ArrivalGarage:0))
+                            throw new InvalidOperationException("Vehicle "+id+" intersects a building or fortification at tick "+game.State.Tick);
+                        var trip=planet.Shipments.Find(t=>t.Id==id);
+                        var crate=model.GetComponentInChildren<CargoTransferPose>(true);
+                        if(trip!=null && trip.Phase==ShipmentPhase.Unloading && trip.PhaseProgress>0 && trip.Amount>0)
+                        {
+                            var dock=GameSimulation.CourierPathPosition(trip,trip.Path.Count-1,0);
+                            var normal=PlanetGeography.Direction(planet,dock.X,dock.Y/HexGrid.RowHeight);
+                            Require(radius*Math.Sqrt(point.SquaredDistance(normal))<.02 && radius*Math.Sqrt(before.SquaredDistance(point))<.003 &&
+                                crate!=null && crate.Progress>0,"Cargo leaves a stationary vehicle at its assigned service berth");
+                            unloadingSamples++;
+                        }
                         sweeps++;
                     }
                     previous[id]=point;
@@ -256,11 +268,11 @@ namespace PlanetOne.Runtime
                 }
                 if(building.Built && watched.Count>0 && completed.Count==watched.Count)break;
             }
-            Require(building.Built && sweeps>0 && crossed.Overlaps(builders) && !crossed.IsSubsetOf(builders) &&
+            Require(building.Built && unloadingSamples>0 && sweeps>0 && crossed.Overlaps(builders) && !crossed.IsSubsetOf(builders) &&
                 completed.SetEquals(watched),
                 "Freight returns through the open gate and reaches its garage. Built="+building.Built+
                 ", returned through gate="+crossed.Count+", retired="+completed.Count+"/"+watched.Count+", sweeps="+sweeps);
-            Debug.Log("Rendered exterior freight and builder: "+sweeps+" clear sweeps, "+crossed.Count+" returns through gate.");
+            Debug.Log("Rendered exterior freight and builder: "+sweeps+" clear sweeps, "+unloadingSamples+" stationary unloading samples, "+crossed.Count+" returns through gate.");
             yield return Capture("exterior-site-completed.png");
         }
 

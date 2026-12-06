@@ -145,7 +145,7 @@ namespace PlanetOne.Core
             public bool[] Blocked;
             public int[] Passage;
             public List<CourseNode> Waypoints;
-            public CourierWalls Fortifications;
+            public CourierObstacles Footprints;
             public long TerrainHash;
             public readonly Dictionary<(long,bool),List<CourseBerth>> Berths=new Dictionary<(long,bool),List<CourseBerth>>();
             public int NextNode;
@@ -231,27 +231,30 @@ namespace PlanetOne.Core
                     cache.Obstacles.Add((b,new SurfaceSite.Footprint(n,middle,radius)));
                 }
             }
-            cache.Fortifications=new CourierWalls(cache.Obstacles.FindAll(o=>o.building.Kind==BuildingKind.Wall ||
-                o.building.Kind==BuildingKind.Gate).ConvertAll(o=>o.shape).ToArray());
+            cache.Footprints=new CourierObstacles(cache.Obstacles.ToArray());
             return cache;
         }
 
         // Obstacle snapshots are replaced as a whole when the navigation topology changes.
-        public sealed class CourierWalls
+        public sealed class CourierObstacles
         {
-            private readonly SurfaceSite.Footprint[] shapes;
-            internal CourierWalls(SurfaceSite.Footprint[] shapes){this.shapes=shapes;}
+            private readonly (BuildingState building,SurfaceSite.Footprint shape)[] shapes;
+            internal CourierObstacles((BuildingState,SurfaceSite.Footprint)[] shapes){this.shapes=shapes;}
             public bool Empty=>shapes.Length==0;
-            public bool Clear(GlobeDirection from,GlobeDirection to,double clearance)
+            public bool Clear(GlobeDirection from,GlobeDirection to,double clearance,long garage=0,long berth=0)
             {
-                foreach(var shape in shapes)if(shape.Blocks(from,to,clearance))return false;
+                foreach(var obstacle in shapes)
+                    if((garage==0 || obstacle.building.Id!=garage || obstacle.building.Kind==BuildingKind.Wall ||
+                        obstacle.building.Kind==BuildingKind.Gate) && obstacle.shape.Blocks(from,to,
+                        berth!=0 && obstacle.building.Id==berth?Math.Min(.165,clearance):clearance))return false;
                 return true;
             }
         }
-        public static CourierWalls CourierFortifications(PlanetState planet)
+        public static CourierObstacles CourierFootprints(PlanetState planet)
         {
-            if(cargoRoutes.TryGetValue(planet,out var routes) && routes.Fortifications!=null && routes.Topology==CourierBuildingHash(planet,routes.TerrainHash))return routes.Fortifications;
-            return CargoTopology(planet).Fortifications;
+            if(cargoRoutes.TryGetValue(planet,out var routes) && routes.Footprints!=null &&
+                routes.Topology==CourierBuildingHash(planet,routes.TerrainHash))return routes.Footprints;
+            return CargoTopology(planet).Footprints;
         }
 
         public static IReadOnlyList<SimPoint> CourierWaypoints(ShipmentState shipment,out int reached)

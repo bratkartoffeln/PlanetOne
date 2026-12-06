@@ -70,6 +70,12 @@ namespace PlanetOne.Runtime
                     if(unit==null){expiredOrderArrows.Add(entry.Key);continue;}
                     active=arrow.Attack?(unit.Order==UnitOrder.Attack&&unit.TargetId==command.TargetId||unit.Order==UnitOrder.Bombard):unit.Order==UnitOrder.Move;
                     start=SurfacePosition(unit.X,.3f,unit.Y);end=SurfacePosition(command.X,.3f,command.Y);
+                    if(command.GroundField.HasValue)
+                    {
+                        var field=GeodesicGrid.ForPlacement(planet).Center(command.GroundField.Value);
+                        var point=PlanetGeography.SurfacePoint(planet,field);
+                        end=new Vector3((float)point.X,.3f+ReliefHeight((float)point.X,(float)point.Y),(float)point.Y);
+                    }
                     if(arrow.Attack&&command.TargetId!=0)
                     {
                         var target=planet.Units.Find(u=>u.Id==command.TargetId&&!u.Destroyed);

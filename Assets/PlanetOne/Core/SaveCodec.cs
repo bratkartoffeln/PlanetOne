@@ -367,7 +367,7 @@ namespace PlanetOne.Core
                     Require(shipment.Phase != ShipmentPhase.Returning || shipment.Amount == 0, "Rückfahrt enthält duplizierte Ladung.");
                     Require(shipment.Amount <= Definitions.CourierCapacity && shipment.Path != null && shipment.Path.Count > 0,
                         "Ungültige Fracht oder Strecke.");
-                    Require(Finite(shipment.PassingOffset) && shipment.PassingOffset>=0 && shipment.PassingOffset<=GameSimulation.RoadLaneOffset,"Ungültiger Ausweichabstand.");
+                    Require(Finite(shipment.PassingOffset) && shipment.PassingOffset>=0 && shipment.PassingOffset<=2*GameSimulation.RoadLaneOffset,"Ungültiger Ausweichabstand.");
                     Require(Finite(shipment.DistanceTravelled) && shipment.DistanceTravelled >= 0 &&
                         shipment.DistanceTravelled <= shipment.Path.Count - 1 && Finite(shipment.PhaseProgress) &&
                         shipment.PhaseProgress >= 0, "Ungültiger Transportfortschritt.");

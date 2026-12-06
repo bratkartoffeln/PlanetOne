@@ -351,7 +351,8 @@ namespace PlanetOne.Core
             double budget=Definitions.CourierSpeed*Definitions.TickSeconds;
             double end=ShipmentArrivalDistance(shipment);
             double next=Math.Min(end,shipment.DistanceTravelled+CourierStep(planet,shipment));
-            double desired=!shipment.Airborne && PassingTraffic(planet,shipment)?RoadLaneOffset:0;
+            bool drive=!shipment.Airborne && UsesEdgeBerths(shipment);
+            double desired=!drive && !shipment.Airborne && PassingTraffic(planet,shipment)?RoadLaneOffset:0;
             double lateralStep=Definitions.CourierSpeed*Definitions.TickSeconds*.5;
             double lane=shipment.PassingOffset+Math.Max(-lateralStep,Math.Min(lateralStep,desired-shipment.PassingOffset));
             var target=CourierPositionAt(shipment,next);GroundAgent blocker;
@@ -367,6 +368,12 @@ namespace PlanetOne.Core
                 for(int i=0;i<18;i++){double middle=(low+high)*.5;var point=CourierPositionAt(shipment,middle);if(StepLength(point)>budget)high=middle;else low=middle;}
                 next=low;target=CourierPositionAt(shipment,next);
             }
+            SimPoint driveFrom=default,driveTo=default;
+            if(drive)
+            {
+                if(!AdvanceCourseTraffic(planet,shipment,budget,ref next,ref lane,out driveFrom,out driveTo))return;
+                target=CourierPositionAt(shipment,next);
+            }
             if(!GroundMoveFree(planet,mover,target,out blocker))
             {
                 if(!shipment.Airborne&&blocker!=null&&blocker.Shipment!=null)
@@ -379,10 +386,17 @@ namespace PlanetOne.Core
             if(exit!=null && next>0)exit.NextCourierExitTick=State.Tick+Definitions.CourierExitIntervalTicks;
             RecordGroundMove(planet,mover,target);shipment.Traffic.Docked=false;shipment.DistanceTravelled=next;
             shipment.PassingOffset=lane;
+            if(drive)
+            {
+                shipment.PreviousDrivePoint=driveFrom;shipment.CurrentDrivePoint=driveTo;
+                shipment.DrivingSampleTick=State.Tick;
+            }
+            else shipment.DrivingSampleTick=-1;
         }
 
         private static bool AtRouteEnd(ShipmentState shipment)
-        { return shipment.DistanceTravelled + 0.000000001 >= ShipmentArrivalDistance(shipment); }
+        { return shipment.DistanceTravelled + 0.000000001 >= ShipmentArrivalDistance(shipment) &&
+            (!UsesEdgeBerths(shipment) || shipment.PassingOffset<.00001); }
 
         public static bool IsConstructionVehicle(ShipmentState shipment)
         { return shipment.Phase == ShipmentPhase.BuilderOutbound || shipment.Phase == ShipmentPhase.Building || shipment.Phase == ShipmentPhase.BuilderReturning; }
@@ -457,6 +471,7 @@ namespace PlanetOne.Core
             // into traffic. MoveShipment undocks it only after its first clear movement.
             bool docked=trip.Traffic?.Docked==true;
             trip.Path=path;trip.SampledPath=path;trip.SampledStart=cell;trip.Course=course;trip.Lane=null;
+            trip.DrivingSampleTick=-1;trip.YieldingToCourier=0;
             trip.DistanceTravelled=0;trip.RoadEntryCentered=true;trip.PassingOffset=0;
             trip.Traffic=new GroundTrafficState{Docked=docked};trip.RouteBlocked=false;trip.FailedTopology=null;
             return true;
@@ -555,6 +570,7 @@ namespace PlanetOne.Core
                             shipment.RouteBlocked=true;return false;
                         }
                         shipment.Path=newPath;shipment.SampledPath=newPath;shipment.SampledStart=newPath[0];
+                        shipment.DrivingSampleTick=-1;shipment.YieldingToCourier=0;
                         shipment.Lane=null;shipment.Course=replacementCourse;shipment.DistanceTravelled=0;shipment.RoadEntryCentered=true;
                     }
                     shipment.Course.CheckedTopology=map.Topology;

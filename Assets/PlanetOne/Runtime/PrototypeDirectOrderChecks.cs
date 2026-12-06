@@ -76,6 +76,16 @@ namespace PlanetOne.Runtime
             Require(controller.PointerActionAtScreen(hidden)!=WorldPointerAction.Attack,"Hidden ground enemy does not reveal an attack cursor");controller.IssueDefaultOrderAtScreen(hidden);
             CheckNoHiddenAttack(ground,pending,"Hidden ground position");
 
+            var companion=planet.Units.Find(u=>u.Id!=tank.Id && u.OwnerId==1 && !u.Destroyed && u.Layer==TargetLayer.Ground && u.Kind!=UnitKind.SurveyBoat);
+            Require(companion!=null && controller.SelectUnit(tank.Id) && controller.SelectUnit(companion.Id,true),"Two ground units selected for a formation order");
+            controller.CloseContextPanel();controller.SetSurfaceFocus(controller.UnitView(tank.Id).position);yield return null;
+            movePoint=controller.SurfaceScreenPoint(12,17);pending=ground.State.PendingCommands.Count;
+            Require(controller.IssueDefaultOrderAtScreen(movePoint),"Direct group click on open ground");
+            var orders=ground.State.PendingCommands.GetRange(pending,ground.State.PendingCommands.Count-pending);
+            Require(orders.Count==2 && orders[0].GroundField.HasValue && orders[1].GroundField.HasValue &&
+                orders[0].GroundField!=orders[1].GroundField && orders[0].ActorId!=orders[1].ActorId,
+                "The group click reserves two distinct visible destination fields before the first simulation tick");
+
             controller.StartInvasionFixture();controller.SetSimulationPaused(true);controller.CloseContextPanel();
             var space=controller.Simulation;var frigate=space.State.Ships.Find(s=>s.OwnerId==1&&s.Kind==ShipKind.EscortFrigate);
             var opponent=space.State.Ships.Find(s=>s.OwnerId==2&&s.Kind==ShipKind.Corvette);

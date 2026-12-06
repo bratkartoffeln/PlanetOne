@@ -134,9 +134,7 @@ namespace PlanetOne.Runtime
             if(action==WorldPointerAction.Move)
             {
                 if(openPlanetId==0)return RequestShipMoveAtScreen(point);
-                var cell=SurfaceCellAtScreen(point);bool moved=false;
-                foreach(long id in selectedUnits)moved=RequestUnitOrder(id,CommandKind.MoveUnit,cell.X,cell.Y)||moved;
-                return moved;
+                return RequestGroupMove(selectedUnits,SurfaceCellAtScreen(point),GroundFieldAtScreen(point));
             }
             var target=PointerTargetAtScreen(point);bool accepted=false;
             if(action==WorldPointerAction.Repair || action==WorldPointerAction.WorkshopService)

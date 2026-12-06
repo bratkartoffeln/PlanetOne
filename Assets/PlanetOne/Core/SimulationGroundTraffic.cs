@@ -32,7 +32,7 @@ namespace PlanetOne.Core
                 set{if(Unit!=null)Unit.Traffic=value;else Shipment.Traffic=value;}
             }
         }
-        private struct GroundSweep {public bool Cargo,Afloat;public int Planet;public long Id;public double Radius;public SimPoint From,To;}
+        private struct GroundSweep {public bool Cargo,Afloat,UsesFields;public int Planet;public long Id;public double Radius;public SimPoint From,To;}
         private readonly List<GroundSweep> groundSweeps=new List<GroundSweep>();
         private long groundSweepTick=-1;
         public static double GroundUnitRadius(UnitKind kind)
@@ -76,6 +76,7 @@ namespace PlanetOne.Core
         public static SimPoint CourierPathPosition(ShipmentState shipment,double distance,double lane)
         {
             var center=CourierCenterPosition(shipment,distance);
+            if(lane!=0 && UsesEdgeBerths(shipment) && shipment.World!=null)return OnShoulder(shipment.World,shipment,distance,lane);
             if(shipment.Path.Count<2||shipment.Airborne || Math.Abs(lane)<1e-10)return center;
             double last=shipment.Path.Count-1;
             var a=CourierCenterPosition(shipment,Math.Max(0,distance-.001));
@@ -102,6 +103,160 @@ namespace PlanetOne.Core
             }
             return new SimPoint(center.X+rightX*offset,center.Y+rightY*offset);
         }
+        // For free surface courses the side of the road is defined in the local
+        // tangent plane. This stays consistent across both charts of the globe.
+        private static GlobeDirection CourseRight(PlanetState p,ShipmentState trip,double distance)
+        {
+            double end=ShipmentArrivalDistance(trip);
+            var a=CourierCourse.Normal(p,CourierCenterPosition(trip,Math.Max(0,distance-.01)));
+            var b=CourierCourse.Normal(p,CourierCenterPosition(trip,Math.Min(end,distance+.01)));
+            double x=a.Y*b.Z-a.Z*b.Y,y=a.Z*b.X-a.X*b.Z,z=a.X*b.Y-a.Y*b.X;
+            if(x*x+y*y+z*z<1e-22)return Math.Abs(a.Y)<.9?GeodesicGrid.Unit(a.Z,0,-a.X):GeodesicGrid.Unit(0,a.Z,-a.Y);
+            return GeodesicGrid.Unit(x,y,z);
+        }
+        private static GlobeDirection Shoulder(GlobeDirection center,GlobeDirection right,double offset,double radius) =>
+            GeodesicGrid.Unit(center.X+right.X*offset/radius,center.Y+right.Y*offset/radius,center.Z+right.Z*offset/radius);
+
+        // A lane is only as wide as the space available to the entire vehicle.
+        private static double ShoulderRoom(CourierObstacles obstacles,GlobeDirection at,GlobeDirection right,double radius,double wanted)
+        {
+            bool Fits(double offset)=>obstacles.Clear(at,Shoulder(at,right,offset,radius),GroundCourierRadius(null));
+            if(Fits(wanted))return wanted;
+            double low=0,high=wanted;
+            for(int i=0;i<6;i++){double middle=(low+high)*.5;if(Fits(middle))low=middle;else high=middle;}
+            return low;
+        }
+
+        private const double PassingWidth=RoadLaneOffset*2;
+        private static void PlanMeeting(PlanetState p,ShipmentState trip,CourierObstacles obstacles,
+            out double offset,out bool wait,out double followingRoom)
+        {
+            offset=0;wait=false;followingRoom=double.MaxValue;
+            var at=CourierCourse.Normal(p,CourierCenterPosition(trip,trip.DistanceTravelled));
+            double radius=PlanetGrid.SurfaceRadius(p);
+            var right=CourseRight(p,trip,trip.DistanceTravelled);
+            var ahead=new GlobeDirection(right.Y*at.Z-right.Z*at.Y,right.Z*at.X-right.X*at.Z,right.X*at.Y-right.Y*at.X);
+            long holdingFor=trip.YieldingToCourier;trip.YieldingToCourier=0;
+            foreach(var other in p.Shipments)
+            {
+                if(other==trip || !UsesEdgeBerths(other) || other.Airborne || other.Phase==ShipmentPhase.Building)continue;
+                var n=CourierCourse.Normal(p,CourierCenterPosition(other,other.DistanceTravelled));
+                if(at.SquaredDistance(n)*radius*radius>9)continue;
+                double along=GeodesicGrid.Dot(n,ahead)*radius,side=GeodesicGrid.Dot(n,right)*radius;
+                if(along<-.65 || Math.Abs(side)>.82)continue;
+                var otherRight=CourseRight(p,other,other.DistanceTravelled);
+                double alignment=GeodesicGrid.Dot(right,otherRight);
+                // Meter a convoy only when both vehicles are progressing along the
+                // same route. Converging delivery berths and crossing routes have
+                // independent stopping points and must never form a wait cycle.
+                if(alignment>.80 && along>.001 && other.SourceId==trip.SourceId && other.TargetId==trip.TargetId &&
+                    trip.Phase==other.Phase && trip.ApproachingSource==other.ApproachingSource &&
+                    other.Path.Count==trip.Path.Count && other.DistanceTravelled>trip.DistanceTravelled)
+                {
+                    double across=side+other.PassingOffset-trip.PassingOffset;
+                    double separation=GroundCourierRadius(trip)+GroundCourierRadius(other)+.035;
+                    if(Math.Abs(across)<separation)
+                        followingRoom=Math.Min(followingRoom,Math.Max(0,along-Math.Sqrt(separation*separation-across*across)));
+                }
+                if(alignment>-.65)continue;
+                double travel=Math.Max(0,along*.5);
+                double meetingDistance=Math.Min(ShipmentArrivalDistance(trip),trip.DistanceTravelled+
+                    travel*ShipmentArrivalDistance(trip)/Math.Max(.001,trip.Course.Length(p)));
+                var mid=CourierCourse.Normal(p,CourierCenterPosition(trip,meetingDistance));
+                var direction=CourseRight(p,trip,meetingDistance);
+                var otherMid=Shoulder(mid,direction,side,radius);
+                var opposite=new GlobeDirection(-direction.X,-direction.Y,-direction.Z);
+                double room=ShoulderRoom(obstacles,mid,direction,radius,PassingWidth);
+                double theirs=ShoulderRoom(obstacles,otherMid,opposite,radius,PassingWidth);
+                double need=Math.Max(0,GroundCourierRadius(trip)+GroundCourierRadius(other)+.065+side);
+                double share=Math.Min(room,Math.Max(need*.5,need-theirs));
+                if(holdingFor==other.Id && !GroundCourierDocked(other))
+                {
+                    wait=true;share=Math.Max(trip.PassingOffset,need);trip.YieldingToCourier=other.Id;
+                }
+                else if(room+theirs+.005<need && along>0 && other.YieldingToCourier!=trip.Id)
+                {
+                    // There is only one lane here. The other vehicle can pass the
+                    // waiting hull on the wider approach before the gate.
+                    bool theirApproachIsNarrow=ShoulderRoom(obstacles,n,otherRight,radius,PassingWidth)<need-.01;
+                    if((trip.Id>other.Id || theirApproachIsNarrow) && along<2.8 &&
+                        ShoulderRoom(obstacles,at,right,radius,PassingWidth)>=need-.01)
+                    {wait=true;share=need;trip.YieldingToCourier=other.Id;}
+                }
+                offset=Math.Max(offset,Math.Min(PassingWidth,share));
+            }
+        }
+
+        public static bool CourierDriveSample(ShipmentState trip,long tick,double blend,out SimPoint point)
+        {
+            point=trip.CurrentDrivePoint;
+            if(trip.DrivingSampleTick<0 || trip.World==null || trip.Airborne || trip.Traffic?.Yielding==true)return false;
+            if(trip.DrivingSampleTick==tick && blend<1)
+                point=PlanetGrid.SurfaceLerp(trip.World,trip.PreviousDrivePoint,point,Math.Max(0,blend));
+            return true;
+        }
+
+        private static SimPoint OnShoulder(PlanetState p,ShipmentState trip,double distance,double offset)
+        {
+            var point=CourierCenterPosition(trip,distance);
+            if(offset<1e-8)return point;
+            return PlanetGeography.SurfacePoint(p,Shoulder(CourierCourse.Normal(p,point),CourseRight(p,trip,distance),offset,PlanetGrid.SurfaceRadius(p)));
+        }
+
+        private bool AdvanceCourseTraffic(PlanetState p,ShipmentState trip,double budget,ref double next,ref double lane,
+            out SimPoint from,out SimPoint to)
+        {
+            var obstacles=CargoTopology(p).Footprints;
+            PlanMeeting(p,trip,obstacles,out double desired,out bool wait,out double followingRoom);
+            double distance=trip.DistanceTravelled,end=ShipmentArrivalDistance(trip);
+            if(wait)next=distance;
+            // The final approach always straightens into its actual service berth.
+            double metersPerUnit=trip.Course.Length(p)/Math.Max(1,end);
+            next=Math.Min(next,distance+followingRoom/Math.Max(.000001,metersPerUnit));
+            desired=Math.Min(desired,Math.Max(0,(end-next)*metersPerUnit*.65));
+            from=OnShoulder(p,trip,distance,trip.PassingOffset);
+            var origin=CourierCourse.Normal(p,from);
+            long berth=0;
+            // Earlier saves can have a loading lip 0.18 m outside the destination.
+            // Only its own short service approach may use that clearance.
+            if(distance*metersPerUnit<.65)berth=CourierEndpoint(p,trip,true)?.Id??0;
+            if((end-next)*metersPerUnit<.65)berth=CourierEndpoint(p,trip,false)?.Id??0;
+            bool Clear(GlobeDirection dest)=>obstacles.Clear(origin,dest,GroundCourierRadius(trip),berth:berth);
+            lane=trip.PassingOffset+Math.Max(-budget*.65,Math.Min(budget*.65,desired-trip.PassingOffset));
+            var center=CourierCenterPosition(trip,next);
+            var normal=CourierCourse.Normal(p,center);
+            if(lane>0)lane=ShoulderRoom(obstacles,normal,CourseRight(p,trip,next),PlanetGrid.SurfaceRadius(p),lane);
+            to=OnShoulder(p,trip,next,lane);
+            if(!Clear(CourierCourse.Normal(p,to)))
+            {
+                // Step back onto the proven centreline before rounding a tight corner.
+                lane=0;to=center;
+                if(!Clear(normal))
+                {
+                    int vertex=trip.Course.NextVertex(p,distance/end);
+                    if(vertex<trip.Course.Points.Length)
+                    {
+                        next=Math.Min(next,trip.Course.VertexFraction(p,vertex)*end);
+                        to=CourierCenterPosition(trip,next);
+                    }
+                    if(!Clear(CourierCourse.Normal(p,to)))
+                    {
+                        next=distance;to=CourierCenterPosition(trip,distance);
+                        if(!Clear(CourierCourse.Normal(p,to)))return false;
+                    }
+                }
+            }
+            double length=CourierCourse.Distance(p,from,to);
+            if(length>budget)
+            {
+                double fraction=budget/length;
+                next=distance+(next-distance)*fraction;
+                lane=trip.PassingOffset+(lane-trip.PassingOffset)*fraction;
+                to=OnShoulder(p,trip,next,lane);
+                if(!Clear(CourierCourse.Normal(p,to)))return false;
+            }
+            return true;
+        }
         public const double RoadHalfWidth=.13;
         public const double RoadLaneOffset=.30;
         private static SimPoint CourierCenterPosition(ShipmentState shipment,double distance)
@@ -120,6 +275,7 @@ namespace PlanetOne.Core
                     shipment.Course=(source?.Site!=null || target?.Site!=null) && target!=null
                         ?PlanCourierCourse(p,shipment.Path,source,target,IsConstructionVehicle(shipment) && source?.Id==shipment.TargetId,
                             IsConstructionVehicle(shipment) && target.Id==shipment.TargetId):null;
+                    shipment.DrivingSampleTick=-1;shipment.YieldingToCourier=0;
                     shipment.Lane=null;shipment.SampledPath=shipment.Path;shipment.SampledStart=shipment.Path[0];
                 }
                 if(shipment.Course!=null)return shipment.Course.Position(shipment.World,d/last);
@@ -270,9 +426,49 @@ namespace PlanetOne.Core
             }
             return true;
         }
+        private static double PhysicalSweepGap(PlanetState planet,SimPoint a,SimPoint b,SimPoint c,SimPoint d)
+        {
+            var n=CourierCourse.Normal(planet,a);double radius=PlanetGrid.SurfaceRadius(planet);
+            var east=Math.Abs(n.Y)<.9?GeodesicGrid.Unit(n.Z,0,-n.X):GeodesicGrid.Unit(0,n.Z,-n.Y);
+            var north=new GlobeDirection(n.Y*east.Z-n.Z*east.Y,n.Z*east.X-n.X*east.Z,n.X*east.Y-n.Y*east.X);
+            SimPoint Local(GlobeDirection q)=>new SimPoint(GeodesicGrid.Dot(q,east)*radius,GeodesicGrid.Dot(q,north)*radius);
+            var end=CourierCourse.Normal(planet,b);var near=CourierCourse.Normal(planet,c);var far=CourierCourse.Normal(planet,d);
+            double distance=Math.Sqrt(n.SquaredDistance(near))*radius;
+            if(distance>2+radius*(Math.Sqrt(n.SquaredDistance(end))+Math.Sqrt(near.SquaredDistance(far))))return distance;
+            return GroundSegmentDistance(new SimPoint(),Local(end),Local(near),Local(far));
+        }
+
+        private static bool EntersOccupiedField(PlanetState p,SimPoint from,SimPoint to,SimPoint parked)
+        {
+            var grid=GeodesicGrid.ForPlacement(p);
+            var a=CourierCourse.Normal(p,from);var b=CourierCourse.Normal(p,to);var n=CourierCourse.Normal(p,parked);
+            if(Math.Sqrt(n.SquaredDistance(a))>Math.Sqrt(a.SquaredDistance(b))+2/PlanetGrid.SurfaceRadius(p))return false;
+            int id=grid.Nearest(n);var center=grid.Center(id);
+            if(grid.Nearest(a)==id && GeodesicGrid.Dot(new GlobeDirection(a.X-n.X,a.Y-n.Y,a.Z-n.Z),new GlobeDirection(b.X-a.X,b.Y-a.Y,b.Z-a.Z))>=0)return false;
+            double enter=0,leave=1;
+            for(int i=0;i<grid.Degree(id);i++)
+            {
+                var other=grid.Center(grid.Neighbor(id,i));
+                var axis=GeodesicGrid.Unit(center.X-other.X,center.Y-other.Y,center.Z-other.Z);
+                double start=GeodesicGrid.Dot(a,axis)-1e-8,end=GeodesicGrid.Dot(b,axis)-1e-8;
+                if(start<=0 && end<=0)return false;
+                if(start<=0)enter=Math.Max(enter,start/(start-end));
+                else if(end<=0)leave=Math.Min(leave,start/(start-end));
+                if(enter>=leave)return false;
+            }
+            return true;
+        }
+
         private static bool BlocksGroundSegment(PlanetState planet,GroundAgent mover,SimPoint destination,GroundAgent other)
         {
             if (mover.Afloat!=other.Afloat || mover.Cargo && other.Cargo) return false;
+            if(mover.Unit?.GroundField!=null || other.Unit?.GroundField!=null)
+            {
+                if(other.Unit!=null && other.Unit.Order==UnitOrder.Hold && !FootSoldier(other.Unit) && other.Traffic?.Yielding!=true)
+                    return EntersOccupiedField(planet,mover.Position,destination,other.Position);
+                return PhysicalSweepGap(planet,mover.Position,destination,other.Position,other.Position)<
+                    mover.Radius+other.Radius-GroundTrafficTolerance;
+            }
             var occupied=PlanetGrid.SurfaceImage(planet.Width,planet.Height,mover.Position,other.Position,out _);
             double distance=GroundPointSegmentDistance(occupied,mover.Position,destination);
             if (distance < mover.Radius+other.Radius-GroundTrafficTolerance) return true;
@@ -301,16 +497,21 @@ namespace PlanetOne.Core
             if(blocker!=null)return false;
             if(FootSoldier(mover.Unit))
             {
-                var cell=HexGrid.FromWorld(destination.X,destination.Y);
-                var start=HexGrid.FromWorld(mover.Position.X,mover.Position.Y);
-                if(start.X!=cell.X || start.Y!=cell.Y)
+                var grid=mover.Unit.GroundField.HasValue?GeodesicGrid.ForPlacement(planet):null;
+                int Cell(SimPoint point)
+                {
+                    if(grid!=null)return grid.Nearest(CourierCourse.Normal(planet,point));
+                    var cell=HexGrid.FromWorld(point.X,point.Y);
+                    return cell.Y*planet.Width+cell.X;
+                }
+                int destinationCell=Cell(destination);
+                if(Cell(mover.Position)!=destinationCell)
                 {
                     int count=0;
                     foreach(var other in planet.Units)
                     {
                         if(other==mover.Unit || other.Destroyed || other.Layer!=TargetLayer.Ground || !FootSoldier(other))continue;
-                        var at=HexGrid.CellAt(other.X,other.Y);
-                        if(at.X==cell.X && at.Y==cell.Y && ++count>=3)return false;
+                        if(Cell(GroundUnitPosition(other))==destinationCell && ++count>=3)return false;
                     }
                 }
             }
@@ -343,12 +544,14 @@ namespace PlanetOne.Core
                 if(mover.Afloat!=sweep.Afloat || mover.Cargo&&sweep.Cargo || sweep.Planet!=planet.Id || sweep.Id==mover.Id)continue;
                 var a=PlanetGrid.SurfaceImage(planet.Width,planet.Height,mover.Position,sweep.From,out _);
                 var b=PlanetGrid.SurfaceImage(planet.Width,planet.Height,a,sweep.To,out _);
-                if(GroundSegmentDistance(mover.Position,destination,a,b)<mover.Radius+sweep.Radius-GroundTrafficTolerance)return false;
+                double gap=sweep.UsesFields || mover.Unit?.GroundField!=null?
+                    PhysicalSweepGap(planet,mover.Position,destination,sweep.From,sweep.To):GroundSegmentDistance(mover.Position,destination,a,b);
+                if(gap<mover.Radius+sweep.Radius-GroundTrafficTolerance)return false;
             }
             return true;
         }
         private void RecordGroundMove(PlanetState planet,GroundAgent mover,SimPoint destination)
-        {PrepareGroundSweeps();groundSweeps.Add(new GroundSweep{Cargo=mover.Cargo,Afloat=mover.Afloat,Planet=planet.Id,Id=mover.Id,Radius=mover.Radius,From=mover.Position,To=destination});if(mover.Traffic!=null)mover.Traffic.WaitTicks=0;}
+        {PrepareGroundSweeps();groundSweeps.Add(new GroundSweep{UsesFields=mover.Unit?.GroundField!=null,Cargo=mover.Cargo,Afloat=mover.Afloat,Planet=planet.Id,Id=mover.Id,Radius=mover.Radius,From=mover.Position,To=destination});if(mover.Traffic!=null)mover.Traffic.WaitTicks=0;}
         public bool GroundCellAvailable(PlanetState planet,int faction,UnitKind kind,int x,int y,long except=0)
         {
             if(!CanTraverse(planet,faction,kind,x,y,except))return false;
@@ -542,6 +745,7 @@ namespace PlanetOne.Core
                 agent.Unit.Path.Clear();agent.Unit.PathDistance=0;
                 var unit=agent.Unit;
                 var assigned=new GridCell(unit.GoalX,unit.GoalY);
+                if(unit.GroundField.HasValue && unit.Order==UnitOrder.Hold)unit.Order=UnitOrder.Move;
                 if(unit.Order==UnitOrder.Hold && (HexGrid.FromWorld(traffic.StartX,traffic.StartY).Equals(assigned) ||
                     !planet.Units.Exists(other=>other!=unit && !other.Destroyed && other.GoalX==assigned.X && other.GoalY==assigned.Y)))
                 {

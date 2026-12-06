@@ -12,6 +12,9 @@ internal static class GroundTrafficTests
         run("A tank rounds a parked vehicle with continuous heading and resumes a saved bend",RoundedDetour);
         run("Changing destination and holding first center the unit and preserve saved continuation",RecenterOrders);
         run("Tanks pass a one-hex gap horizontally vertically and diagonally",GapDirections);
+        run("A group reserves reachable visible fields before travelling and occupies those same fields",GroupFields);
+        run("A free visible field remains drivable between two parked tanks along all three axes",FieldPassages);
+        run("Free-course freight passes with clear shoulders, a building and a one-lane wall opening",()=>{for(int sides=0;sides<=2;sides++)FreeCourseMeeting(sides);});
         run("Nine units settle on separate destination hexes",LargeGroup);
         run("Diagonal passage follows the shared edge between parked tanks",DiagonalPassage);
         run("Adjacent hexes accommodate two tanks without moving the parked tank",AdjacentTanks);
@@ -37,6 +40,122 @@ internal static class GroundTrafficTests
         run("Occupied transport exits retain the actual embarked troop until a legal place is free",Unloading);
     }
     private static void Check(bool value,string message){if(!value)throw new Exception(message);}
+    internal static void GroupFields()
+    {
+        var sim=Fixture();var p=sim.FindPlanet(1);
+        var grid=GeodesicGrid.ForPlacement(p);
+        int target=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(22,18)));
+        var stationary=Add(sim,22,18);
+        GameSimulation.SetGroundUnitPosition(stationary,PlanetGeography.SurfacePoint(p,grid.Center(target)));
+        var ids=new List<long>();
+        for(int i=0;i<6;i++)ids.Add(Add(sim,16+i%2,16+i/2*2).Id);
+        var orders=sim.PlanGroupMove(p,1,ids,target);var fields=new HashSet<int>();
+        Check(orders.Count==ids.Count,"Missing accessible group destinations");
+        foreach(var c in orders)
+        {
+            Check(c.GroundField.HasValue && c.GroundField!=target && fields.Add(c.GroundField.Value),"Occupied or duplicate group destination");
+            c.Id=sim.NextCommandId();Check(sim.Enqueue(c),"Rejected preplanned move");
+        }
+        sim.Step(10);
+        sim=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(sim.State)));p=sim.FindPlanet(1);
+        for(int i=0;i<650 && p.Units.Exists(u=>ids.Contains(u.Id) && u.Order!=UnitOrder.Hold);i++)sim.Step();
+        foreach(var c in orders)
+        {
+            var u=p.Units.Find(v=>v.Id==c.ActorId);
+            Check(u.GroundField==c.GroundField && u.Order==UnitOrder.Hold &&
+                CourierCourse.Distance(p,GameSimulation.GroundUnitPosition(u),PlanetGeography.SurfacePoint(p,grid.Center(c.GroundField.Value)))<.0001,
+                "Unit "+u.Id+" missed reserved field "+c.GroundField+" at "+u.X+"/"+u.Y+" "+u.Status);
+        }
+        SaveCodec.Validate(sim.State);
+    }
+
+    internal static void FieldPassages()
+    {
+        for(int axis=0;axis<3;axis++)
+        {
+            var sim=Fixture();var p=sim.FindPlanet(1);var grid=GeodesicGrid.ForPlacement(p);
+            int center=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(22,18)));
+            var remaining=new List<int>();
+            for(int i=0;i<grid.Degree(center);i++)remaining.Add(grid.Neighbor(center,i));
+            Check(remaining.Count==6,"Test passage requires a hexagonal field");
+            var first=new List<int>();var second=new List<int>();
+            while(remaining.Count>0)
+            {
+                int field=remaining[0];remaining.RemoveAt(0);first.Add(field);
+                remaining.Sort((a,b)=>grid.Center(b).SquaredDistance(grid.Center(field)).CompareTo(grid.Center(a).SquaredDistance(grid.Center(field))));
+                second.Add(remaining[0]);remaining.RemoveAt(0);
+            }
+            SimPoint Point(int field)=>PlanetGeography.SurfacePoint(p,grid.Center(field));
+            UnitState Park(int field)
+            {
+                var cell=SurfaceSite.Cell(p,grid.Center(field));var unit=Add(sim,cell.X,cell.Y);
+                GameSimulation.SetGroundUnitPosition(unit,Point(field));return unit;
+            }
+            var left=Park(first[axis]);var right=Park(second[axis]);
+            int cross=(axis+1)%3,goal=second[cross];var mover=Park(first[cross]);
+            var orders=sim.PlanGroupMove(p,1,new[]{mover.Id},goal);
+            Check(orders.Count==1 && orders[0].GroundField==goal,"Free passage destination was displaced");
+            orders[0].Id=sim.NextCommandId();sim.Enqueue(orders[0]);
+            bool crossed=false;
+            for(int tick=0;tick<90;tick++)
+            {
+                sim.Step();
+                crossed|=grid.Nearest(CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(mover)))==center;
+                if(mover.Order==UnitOrder.Hold)break;
+            }
+            Check(crossed && mover.Order==UnitOrder.Hold && CourierCourse.Distance(p,GameSimulation.GroundUnitPosition(mover),Point(goal))<.0001 &&
+                CourierCourse.Distance(p,GameSimulation.GroundUnitPosition(left),Point(first[axis]))<.0001 &&
+                CourierCourse.Distance(p,GameSimulation.GroundUnitPosition(right),Point(second[axis]))<.0001,"Blocked one-field passage on axis "+axis);
+        }
+    }
+
+    internal static void FreeCourseMeeting(int shoulders)
+    {
+        var sim=GameSimulation.CreateDefault();var p=sim.FindPlanet(1);
+        p.Buildings.Clear();p.Shipments.Clear();p.Units.Clear();
+        var axis=new SurfaceSite.Footprint(p,BuildingKind.Warehouse,20,16,null);
+        SimPoint Point(double along,double side)=>PlanetGeography.SurfacePoint(p,axis.Offset(along,side));
+        BuildingState Place(BuildingKind kind,double along,double side)
+        {
+            var q=Point(along,side);var cell=HexGrid.FromWorld(q.X,q.Y);var c=HexGrid.ToWorld(cell.X,cell.Y);
+            var building=new BuildingState{Id=sim.State.NextEntityId++,Kind=kind,Built=true,X=cell.X,Y=cell.Y,
+                Site=new SurfaceSite{OffsetX=q.X-c.X,OffsetZ=q.Y-c.Y}};
+            p.Buildings.Add(building);return building;
+        }
+        var left=Place(BuildingKind.Warehouse,-5,0);var right=Place(BuildingKind.Warehouse,5,0);
+        if(shoulders>=1)Place(BuildingKind.Workshop,0,.70);
+        if(shoulders>=2)Place(BuildingKind.Wall,0,-.47);
+        ShipmentState Add(BuildingState source,BuildingState target,double sign)
+        {
+            var t=new ShipmentState(p){Id=sim.State.NextEntityId++,SourceId=source.Id,TargetId=target.Id,Phase=ShipmentPhase.InTransit,
+                Traffic=new GroundTrafficState(),Path=new List<GridCell>{new GridCell(source.X,source.Y),new GridCell(target.X,target.Y)}};
+            t.Course=new CourierCourse{EdgeBerths=true,Points=new[]{Point(-4*sign,0),Point(4*sign,0)}};
+            t.SampledPath=t.Path;t.SampledStart=t.Path[0];p.Shipments.Add(t);return t;
+        }
+        var a=Add(left,right,1);var b=Add(right,left,-1);
+        var move=typeof(GameSimulation).GetMethod("MoveShipment",BindingFlags.NonPublic|BindingFlags.Instance);
+        var walls=GameSimulation.CourierFootprints(p);
+        var prevA=GameSimulation.CourierDisplayPosition(a);var prevB=GameSimulation.CourierDisplayPosition(b);
+        double min=10,maxA=0,maxB=0;
+        for(int tick=0;tick<150 && (a.DistanceTravelled<.99999 || b.DistanceTravelled<.99999);tick++)
+        {
+            sim.State.Tick++;move.Invoke(sim,new object[]{p,a});move.Invoke(sim,new object[]{p,b});
+            var pa=GameSimulation.CourierDisplayPosition(a);var pb=GameSimulation.CourierDisplayPosition(b);
+            var na=CourierCourse.Normal(p,pa);var nb=CourierCourse.Normal(p,pb);
+            Check(walls.Clear(CourierCourse.Normal(p,prevA),na,.239) && walls.Clear(CourierCourse.Normal(p,prevB),nb,.239),"Passing hull intersects scenery");
+            for(int j=0;j<=8;j++)
+            {
+                double t=j/8.0;
+                var qa=PlanetGrid.SurfaceLerp(p,prevA,pa,t);var qb=PlanetGrid.SurfaceLerp(p,prevB,pb,t);
+                min=Math.Min(min,CourierCourse.Distance(p,qa,qb));
+            }
+            maxA=Math.Max(maxA,a.PassingOffset);maxB=Math.Max(maxB,b.PassingOffset);
+            prevA=pa;prevB=pb;
+        }
+        Check(a.DistanceTravelled>=.99999 && b.DistanceTravelled>=.99999 && a.PassingOffset<.00001 && b.PassingOffset<.00001 &&
+            min>=.478 && (shoulders>0 || maxA>.20 && maxB>.20),"Passing scenario "+shoulders+" gap="+min+" arrivals="+a.DistanceTravelled+"/"+b.DistanceTravelled+" shoulders="+maxA+"/"+maxB);
+    }
+
     private static void LargeGroup()
     {
         var sim=Fixture();
