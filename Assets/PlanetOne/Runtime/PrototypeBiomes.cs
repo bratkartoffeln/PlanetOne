@@ -6,8 +6,16 @@ namespace PlanetOne.Runtime
     {
         public void StartPlanetEnvironmentFixture()
         {
+            OpenWorldFixture(PlanetEnvironmentFixture.Create());
+        }
+        public void StartSolarTestMap()
+        {
+            OpenWorldFixture(GameSimulation.CreateSolarTestMap(251126));
+        }
+        private void OpenWorldFixture(GameSimulation fixture)
+        {
             if(!simulation.State.SpaceTestFixture && !simulation.State.MilitaryTestFixture && !simulation.State.InvasionTestFixture)priorSession=simulation;
-            simulation=PlanetEnvironmentFixture.Create();foodRates.Clear();controlGroups.Clear();shipGroups.Clear();
+            simulation=fixture;foodRates.Clear();controlGroups.Clear();shipGroups.Clear();
             showingSpacePanel=false;showingMilitary=false;BuildSpace();SetView(0);Notify(simulation.State.LastMessage);
         }
         private readonly System.Collections.Generic.Dictionary<int,Material> biomeMaterials=new System.Collections.Generic.Dictionary<int,Material>();
@@ -66,7 +74,7 @@ namespace PlanetOne.Runtime
                 Part(root,"Antrieb",at-Vector3.up*.08f,new Vector3(.15f,.10f,.15f),Cyan,PrimitiveType.Sphere);
             }
             if(!courier && kind==UnitKind.MobileWorkshop)WorkshopBody(root,color);
-            else if(!courier && kind==UnitKind.Engineer)Rod(root,"Werkzeugarm",new Vector3(0,.35f,.1f),new Vector3(0,.36f,.58f),.045f,Steel);
+            else if(!courier && kind==UnitKind.Engineer)BuildConstructionArm(root);
             else if(!courier)
             {
                 var turret=new GameObject("Turret").transform;turret.SetParent(root,false);turret.localPosition=new Vector3(0,.39f,.05f);

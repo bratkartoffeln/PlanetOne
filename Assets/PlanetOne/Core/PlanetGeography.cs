@@ -82,6 +82,53 @@ namespace PlanetOne.Core
             return new GlobeDirection(-v*lift,side*Math.Cos(arc),u*lift);
         }
 
+        // Invert the continuous hemisphere projection, independently of chart cuts.
+        // Work in one octant where the square-to-disc map is smooth; reflect back
+        // afterwards. This gives routes and survey cells the same spherical address.
+        public static SimPoint SurfacePoint(PlanetState p,GlobeDirection n)
+        {
+            double theta=Math.Acos(Math.Min(1,Math.Abs(n.Y)));
+            double r=Math.Min(1,theta/1.5);
+            for(int i=0;i<4;i++)
+            {
+                double arc=1.2*Math.Asin(r/Math.Sqrt(2))+.8*Math.Atan(r);
+                r=Clamp01(r-(arc-theta)/(1.2/Math.Sqrt(2-r*r)+.8/(1+r*r)));
+            }
+            double length=Math.Sqrt(n.X*n.X+n.Z*n.Z);
+            double u=length>1e-12?r*n.Z/length:0,v=length>1e-12?-r*n.X/length:0;
+            bool swapped=Math.Abs(u)<Math.Abs(v);
+            double tx=Math.Max(Math.Abs(u),Math.Abs(v)),ty=Math.Min(Math.Abs(u),Math.Abs(v));
+            double big=r,small=r*(4/Math.PI)*Math.Atan2(ty,tx);
+            SimPoint Octant(double a,double b)
+            {
+                double blend=Smooth((a-.38)/.52),angle=a>1e-12?Math.PI*.25*b/a:0;
+                return new SimPoint(Lerp(a*Math.Sqrt(Math.Max(0,1-b*b*.5)),a*Math.Cos(angle),blend),
+                    Lerp(b*Math.Sqrt(Math.Max(0,1-a*a*.5)),a*Math.Sin(angle),blend));
+            }
+            const double h=1e-5;
+            for(int i=0;i<5;i++)
+            {
+                var value=Octant(big,small);double dx=tx-value.X,dy=ty-value.Y;
+                if(Math.Abs(dx)+Math.Abs(dy)<1e-10)break;
+                var x=Octant(big+h,small);var y=Octant(big,small+h);
+                double xx=(x.X-value.X)/h,xy=(x.Y-value.Y)/h,yx=(y.X-value.X)/h,yy=(y.Y-value.Y)/h;
+                double det=xx*yy-xy*yx;
+                big=Clamp01(big+(dx*yy-dy*yx)/det);
+                small=Clamp01(small+(dy*xx-dx*xy)/det);
+            }
+            double a0=Math.Sign(u)*(swapped?small:big),b0=Math.Sign(v)*(swapped?big:small);
+            double t=(b0+1)*.5,row=t*p.Height-.5;
+            double origin=-.5+((p.Height-1)&1)*.5*t;
+            double wx=origin+p.Width*.25*(n.Y>=0?1+a0:3-a0);
+            if(row<0 || row>p.Height-1)
+            {
+                int edge=row<0?0:p.Height-1;
+                double col=wx-(edge&1)*.5;
+                row=edge+(row-edge)*(4.0/3)*(1-Math.Abs(col-Math.Round(col)));
+            }
+            return PlanetGrid.CanonicalPoint(p.Width,p.Height,new SimPoint(wx,row*HexGrid.RowHeight));
+        }
+
         private static double Clamp01(double v){return Math.Max(0,Math.Min(1,v));}
         private static double Smooth(double v){v=Clamp01(v);return v*v*(3-2*v);}
         private static double Lerp(double a,double b,double t){return a+(b-a)*t;}
@@ -117,8 +164,9 @@ namespace PlanetOne.Core
                 double dx=e.X-center.X,dy=e.Y-center.Y,dz=e.Z-center.Z;
                 double step=Math.Sqrt(dx*dx+dy*dy+dz*dz);
                 east=new GlobeDirection(dx/step,dy/step,dz/step);
-                along=1/Math.Pow(step*10*width,2);
-                across=1/(center.SquaredDistance(Direction(p,x,y+.1))*100*height*height);
+                double areaScale=PlanetGrid.AtlasAreaScale(p);
+                along=1/(Math.Pow(step*10*width,2)*areaScale);
+                across=1/(center.SquaredDistance(Direction(p,x,y+.1))*100*height*height*areaScale);
             }
             public double Level(GlobeDirection n)
             {
@@ -164,7 +212,13 @@ namespace PlanetOne.Core
                 return Math.Max(-1.6,(shore+coastalShape)*1.65);
             }
             double broad=Noise(n,2.1,3),detail=Noise(n,9,13);
-            if(earth)return (EarthCoasts.Coverage(n)-.48)*2.8+.65*(broad-.5)+.22*detail;
+            if(earth)
+            {
+                double continent=EarthCoasts.Coverage(n)-.48;
+                double ridges=1/(1+85*Math.Pow(Noise(n,5.6,23)-.5,2));
+                return continent*2.8+.65*(broad-.5)+.22*detail+
+                    Smooth(continent*2)*(.72*ridges*Smooth((broad-.4)*3)+.19*(Noise(n,38,7)-.5));
+            }
             if(basins!=null)return .43+.60*broad+.13*detail+BasinRelief(n);
             if(kind==PlanetKind.FracturedIce)
             {
@@ -184,12 +238,21 @@ namespace PlanetOne.Core
             double fold=Noise(n,2.7,23)-.50;
             double ridge=1/(1+48*fold*fold);
             double highlands=Smooth((broad-.25)/.57);
-            return .06+1.18*broad+height*ridge*(.16+.84*highlands)+.16*detail;
+            return .06+1.18*broad+height*ridge*(.16+.84*highlands)+.16*detail+
+                (.08+.15*highlands)*(Noise(n,36,13)-.5);
+        }
+
+        public double Moisture(GlobeDirection n)
+        {
+            double latitude=Math.Abs(n.Y);
+            double desertBelt=Math.Exp(-Math.Pow((latitude-.45)/.15,2));
+            return Clamp01(.37+.62*Noise(n,4.4,5)-.49*desertBelt+.12*(1-latitude));
         }
 
         public double Woodland(GlobeDirection n)
         {
-            return (.72*Noise(n,4.4,5)+.28*Noise(n,10,14))*Wilderness(n);
+            double warmth=1-Smooth((Math.Abs(n.Y)-.79)/.16);
+            return warmth*Smooth((Moisture(n)-.19)/.55)*(.48+.52*Noise(n,10,14))*Wilderness(n);
         }
 
         public int Terrain(GlobeDirection n)

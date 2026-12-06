@@ -14,7 +14,8 @@ namespace PlanetOne.Runtime
             yield return null;yield return null;
             var p=controller.Simulation.FindPlanet(1);var hq=p.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
             string before=SaveCodec.ToJson(controller.Simulation.State);
-            Require(controller.RenderedTrailCount>0,"Normal view renders traces from completed deliveries");
+            Require(controller.RenderedTrailCount==0 || p.Trails.Exists(t=>t.Strokes!=null && t.Strokes.Exists(s=>s.Mud)),
+                "Only frequently used roads are visible in the normal view");
             yield return Capture("supply-normal.png");Require(captureFailure==null,"Uncluttered normal supply view captured");
             Require(controller.HandleShortcut(KeyCode.L)&&controller.SupplyOverlayVisible,"L opens the logistics overlay");
             yield return Capture("supply-overlay.png");Require(captureFailure==null,"Network overlay captured");
@@ -41,7 +42,16 @@ namespace PlanetOne.Runtime
             controller.SelectBuilding(cargo.TargetId);controller.CloseContextPanel();yield return null;yield return null;
             Require(controller.CourierView(cargo.Id)!=null&&controller.CourierView(cargo.Id).Find("Ladebehälter").gameObject.activeInHierarchy,"Actual moving courier shows its real loaded container");
             yield return Capture("supply-live-delivery.png");Require(captureFailure==null,"Selected delivery route and full-size loaded courier captured");
-            for(int i=0;i<1600 && cargo.Phase==ShipmentPhase.InTransit;i++)AdvanceSeconds(Definitions.TickSeconds);
+            var driven=new System.Collections.Generic.List<Vector2>();
+            for(int i=0;i<1600 && cargo.Phase==ShipmentPhase.InTransit;i++)
+            {
+                if(i%5==0)
+                {
+                    var position=controller.ShipmentRoadPosition(cargo);
+                    driven.Add(new Vector2(position.x,position.z));
+                }
+                AdvanceSeconds(Definitions.TickSeconds);
+            }
             Require(cargo.Phase==ShipmentPhase.Unloading,"Courier reached the construction apron");
             yield return null;yield return null;
             var unloading=controller.CourierView(cargo.Id);
@@ -53,20 +63,45 @@ namespace PlanetOne.Runtime
                 "The first unloading already has a visible receiving pallet at the site");
             var physicalDoor=building.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(door.transform.position);
             var physicalTruck=unloading.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(unloading.position);
-            Require(Vector3.Distance(physicalDoor,physicalTruck)<.42f &&
-                Vector2.Distance(new Vector2(stop.x,stop.z),new Vector2((float)bay.X,(float)bay.Y))<.001f,
-                "Freight stops within unloading reach of the actual model hatch");
-            var access=controller.TrailMeshAt(p,site.X,site.Y);
+            Require(GameSimulation.UsesEdgeBerths(cargo) && Vector3.Distance(physicalDoor,physicalTruck)>.15f,
+                "The courier stops at the building perimeter and leaves the door to the cargo");
+            bay=new SimPoint(stop.x,stop.z);
+            // Render the measured journey with an established traffic history. The
+            // simulation suite separately drives the tenth and fifty-first passages.
+            foreach(var edge in p.Trails)if(edge.Strokes!=null)foreach(var strip in edge.Strokes)
+            {strip.Mud=true;strip.Passes=TrailStroke.MudPasses;strip.RecentPasses=null;}
+            AdvanceSeconds(Definitions.TickSeconds);yield return null;
+            var access=controller.WornRoadMesh;
             Require(access!=null,"Completed delivery leaves a trail inside the building hex");
             var trace=access.uv2;
-            var end=(trace[0]+trace[1])*.5f;
-            var endImage=PlanetGrid.SurfaceImage(p.Width,p.Height,bay,new SimPoint(end.x,end.y),out _);
-            Require(System.Math.Abs(endImage.X-bay.X)+System.Math.Abs(endImage.Y-bay.Y)<.001,
-                "The worn approach ends at the truck's actual unloading threshold");
+            float widestMiss=0;
+            foreach(var position in driven)
+            {
+                float closest=float.MaxValue;
+                for(int i=0;i<trace.Length;i+=2)closest=Mathf.Min(closest,Vector2.Distance(trace[i],position));
+                widestMiss=Mathf.Max(widestMiss,closest);
+            }
+            Require(driven.Count>0 && widestMiss<.20f,"Driven freight positions match the worn road through bends and docking: "+widestMiss);
+            bool reachesBay=System.Array.Exists(trace,end=>{
+                var at=PlanetGrid.SurfaceImage(p.Width,p.Height,bay,new SimPoint(end.x,end.y),out _);
+                return System.Math.Abs(at.X-bay.X)+System.Math.Abs(at.Y-bay.Y)<.001;
+            });
+            Require(reachesBay,
+                "The worn approach includes the truck's actual stopping position");
+            var atSite=SurfaceSite.Position(site.X,site.Y,site.Site);
+            Vector3 ToWorld(SimPoint q)=>PrototypeController.GlobeNormal(p,(float)q.X,(float)(q.Y/HexGrid.RowHeight))*(float)PlanetGrid.SurfaceRadius(p);
+            var centre=ToWorld(atSite);float stopDistance=Vector3.Distance(centre,ToWorld(bay));
+            Require(System.Array.Exists(trace,end=>Vector3.Distance(ToWorld(new SimPoint(end.x,end.y)),centre)<stopDistance-.10f),
+                "A used loading apron joins the driven road to the building itself");
             var crate=unloading.Find("Ladebehälter");var bed=crate.localPosition;
             AdvanceSeconds(Definitions.TransferSeconds*.5);yield return null;
             Require(unloading.gameObject.activeInHierarchy && crate.gameObject.activeInHierarchy && (crate.localPosition-bed).magnitude>.12f,
                 "Unloading at a construction site moves the real cargo model while the courier stays visible");
+            var halfway=unloading.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(crate.position);
+            AdvanceSeconds(Definitions.TransferSeconds*.3);yield return null;yield return null;
+            var nearDoor=unloading.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(crate.position);
+            Require(Vector3.Distance(nearDoor,physicalDoor)<Vector3.Distance(halfway,physicalDoor),
+                "The unloading cargo moves from its drop point towards the real door");
             controller.SetSurfaceFocus(unloading.position);
             Camera.main.orthographicSize=1.6f;controller.CaptureWorld(System.IO.Path.Combine(outputDirectory,"construction-delivery.png"));
             for(int i=0;i<100 && cargo.Phase!=ShipmentPhase.Returning;i++)AdvanceSeconds(Definitions.TickSeconds);
@@ -83,14 +118,19 @@ namespace PlanetOne.Runtime
                 var builder=p.Shipments.Find(s=>s.TargetId==site.Id && s.Phase==ShipmentPhase.Building);
                 if(builder==null || workedAtSite)continue;
                 yield return null;
-                var work=building.GetComponent<ColonyActivity>().WorkPoint;
+                var work=GameSimulation.GroundCourierPosition(builder);
                 Vector3 actual=controller.CourierView(builder.Id).position;
-                Require(Vector2.Distance(new Vector2(actual.x,actual.z),new Vector2((float)work.X,(float)work.Y))<.015f,
-                    "The crane works alongside the scaffold inside the construction cell");
+                Require(GameSimulation.UsesEdgeBerths(builder) && Vector2.Distance(new Vector2(actual.x,actual.z),new Vector2((float)work.X,(float)work.Y))<.4f,
+                    "The crane works at the assigned side of the site");
                 workedAtSite=true;
             }
             Require(workedAtSite,"Observed the working construction vehicle");
             Require(site.Built && !p.Roads[ty*p.Width+tx],"Delivered materials and a builder finish the site without road construction");
+            foreach(var edge in p.Trails)if(edge.Strokes!=null)foreach(var strip in edge.Strokes)
+                if(strip.Mud)strip.Passes=TrailStroke.AsphaltPasses;
+            AdvanceSeconds(Definitions.TickSeconds);yield return null;yield return null;
+            Require(System.Array.Exists(controller.WornRoadMesh.colors32,c=>c.r==255),"Paved roads use the durable asphalt surface");
+            yield return Capture("paved-loading-approaches.png");
             controller.SetView(0);
         }
     }

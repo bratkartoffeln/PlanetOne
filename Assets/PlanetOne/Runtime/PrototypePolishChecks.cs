@@ -41,7 +41,7 @@ namespace PlanetOne.Runtime
             while(controller.IsViewTransitioning)yield return null;
             Require(controller.OpenPlanetId==1 && SaveCodec.ToJson(controller.Simulation.State)==state,"Approach completes at the selected surface without changing the paused game");
             File.WriteAllText(Path.Combine(outputDirectory,"flight-performance.txt"),"Surface build ms: "+controller.LastFlightSurfaceBuildMilliseconds.ToString("F3",System.Globalization.CultureInfo.InvariantCulture));
-            File.AppendAllText(Path.Combine(outputDirectory,"flight-performance.txt"),"\nMaximum preparation slice ms: "+controller.LastFlightBuildSliceMilliseconds.ToString("F3",System.Globalization.CultureInfo.InvariantCulture));
+            File.AppendAllText(Path.Combine(outputDirectory,"flight-performance.txt"),"\nMaximum preparation slice ms: "+controller.LastFlightBuildSliceMilliseconds.ToString("F3",System.Globalization.CultureInfo.InvariantCulture)+" ("+controller.SlowestFlightBuildStage+")");
             Require(controller.LastFlightBuildSliceMilliseconds<33.3,"Atmospheric handoff prepares geometry in bounded frame batches");
             var frameTimes=new System.Collections.Generic.List<double>();
             for(int frame=0;frame<180;frame++){yield return null;frameTimes.Add(Time.unscaledDeltaTime*1000);}
@@ -52,7 +52,11 @@ namespace PlanetOne.Runtime
             route.DistanceTravelled=.999;Vector3 beforeTurn=controller.ShipmentRoadPosition(route);
             route.DistanceTravelled=1;Vector3 inTurn=controller.ShipmentRoadPosition(route);
             route.DistanceTravelled=1.001;Vector3 afterTurn=controller.ShipmentRoadPosition(route);
-            Require(Vector3.Angle(inTurn-beforeTurn,afterTurn-inTurn)<1,"Courier path crosses a road bend with a continuous heading");
+            var incoming=inTurn-beforeTurn;var outgoing=afterTurn-inTurn;
+            float headingChange=Vector2.Angle(new Vector2(incoming.x,incoming.z),new Vector2(outgoing.x,outgoing.z));
+            Require(headingChange<1,"Courier maintains heading through the bend ("+headingChange+" degrees)");
+            Require(incoming.magnitude<.003f && outgoing.magnitude<.003f,
+                "Courier remains in continuous terrain contact through the bend ("+incoming.magnitude+", "+outgoing.magnitude+")");
             var motionProbe=new GameObject("Isolated interpolation check");var motion=motionProbe.AddComponent<MotionFacing>();
             motion.MoveTick(Vector3.zero,0,Vector3.up,0,1);yield return null;
             motion.MoveTick(Vector3.right,0,Vector3.up,1,0);

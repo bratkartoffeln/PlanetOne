@@ -267,6 +267,7 @@ namespace PlanetOne.Core
             s.Ammunition-=2; s.Order=ShipOrder.Hold; s.ActionProgress=0;
             RecordCombatShot(CombatVisualKind.Orbital,0,s.Id,s.X,s.Y,p.Id,0,s.LandingX,s.LandingY,s.OwnerId==State.PlayerFactionId,2);
             if(Shielded(p,s.OwnerId,s.LandingX,s.LandingY)) { s.Status="Orbitalfeuer vom Schild abgefangen"; return; }
+            ChangeTrailField(p,HexGrid.ToWorld(s.LandingX,s.LandingY),State.Tick,true);
             foreach(var b in p.Buildings) if(!b.Destroyed && AtWar(s.OwnerId,BuildingOwner(p,b)) && HexGrid.Distance(b.X,b.Y,s.LandingX,s.LandingY)<=1.2) HurtBuilding(p,b,70);
             foreach(var u in p.Units) if(!u.Destroyed && !ProtectedGuest(p,s.OwnerId,u.Id) && AtWar(s.OwnerId,u.OwnerId) && HexGrid.Distance(u.X,u.Y,s.LandingX,s.LandingY)<=1.2) HurtUnit(p,u,70,UnitKind.Artillery);
         }
@@ -328,7 +329,7 @@ namespace PlanetOne.Core
                 b.ReservedIncoming[(int)d.Resource]-=d.Amount;
                 if(d.Phase==ShipmentPhase.Loading) {a.ReservedOutgoing[(int)d.Resource]-=d.Amount;RecallCourier(p,d);continue;}
                 a.ReservedReturnSpace-=d.Amount;a.ReservedIncoming[(int)d.Resource]+=d.Amount;d.RecoveryReserved=true;d.Phase=ShipmentPhase.Recovering;
-                d.Path.Reverse();d.DistanceTravelled=d.Path.Count-1-d.DistanceTravelled;d.PhaseProgress=0;d.RouteBlocked=true;
+                d.ReverseDrivingPath(true);d.DistanceTravelled=d.Path.Count-1-d.DistanceTravelled;d.PhaseProgress=0;d.RouteBlocked=true;
             }
         }
         private void TickBeachhead(BeachheadState h)

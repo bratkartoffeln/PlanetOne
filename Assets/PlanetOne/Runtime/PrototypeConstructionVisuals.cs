@@ -7,6 +7,17 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private Transform placementModel;
+        private SurfaceSite hoverSite,drawnSite;
+        private float placementYaw;
+        internal SurfaceSite PlacementSite => hoverSite;
+        internal GridCell PickBuildSite(Vector2 screen)
+        {
+            hoverSite=null;
+            if(!SurfaceHit(sceneCamera.ScreenPointToRay(screen),out var hit))return new GridCell(-1,-1);
+            var normal=hit.point.normalized;
+            hoverSite=SurfaceSite.Snap(surfacePlanet,new GlobeDirection(normal.x,normal.y,normal.z),placementYaw,out var cell);
+            return cell;
+        }
         private int placementModelKind=-999,placementModelX=-1,placementModelY=-1,placementRoadShape;
         private bool placementModelValid;
         private Material validPlacementMaterial,invalidPlacementMaterial;
@@ -16,11 +27,11 @@ namespace PlanetOne.Runtime
         public string PlacementPreviewReason {get{return placementReason;}}
         internal Transform PlacementPreviewView {get{return placementModel;}}
         internal Transform ConstructionView(long id){Transform view;return buildingViews.TryGetValue(id,out view)?view:null;}
-        public bool PreviewConstructionAtCell(BuildingKind? kind,int x,int y)
+        public bool PreviewConstructionAtCell(BuildingKind? kind,int x,int y,SurfaceSite site=null)
         {
             var planet=simulation.FindPlanet(openPlanetId);
             if(planet==null || kind.HasValue&&!Enum.IsDefined(typeof(BuildingKind),kind.Value))return false;
-            placement=kind;placingRoad=!kind.HasValue;removingRoad=false;hoverX=x;hoverY=y;
+            hoverSite=site;placement=kind;placingRoad=!kind.HasValue;removingRoad=false;hoverX=x;hoverY=y;
             bool inside=x>=0&&y>=0&&x<planet.Width&&y<planet.Height;
             bool valid=ValidatePlacementTarget(planet,x,y,inside);
             UpdatePlacementPreview(x,y,inside,valid);return valid;
@@ -30,7 +41,7 @@ namespace PlanetOne.Runtime
         {
             placementReason=null;
             if(!inside || planet.OwnerId!=PlayerFactionId)placementReason="Hier ist kein eigener Bauplatz.";
-            else if(placement.HasValue)placementReason=simulation.ValidatePlacement(openPlanetId,placement.Value,x,y,PlayerFactionId);
+            else if(placement.HasValue)placementReason=simulation.ValidatePlacement(openPlanetId,placement.Value,x,y,PlayerFactionId,hoverSite);
             else if(PlanetEnvironment.Airborne(planet))placementReason="Gasstationen nutzen Frachtdrohnen; Straßen sind hier nicht möglich.";
             else if(placingRoad)
             {
@@ -38,7 +49,12 @@ namespace PlanetOne.Runtime
                 if(planet.Terrain[index]!=0 || BuildingAt(planet,x,y)!=null || planet.Roads[index])
                     placementReason="Straße benötigt freies Gelände ohne Gebäude, Fels oder Erzvorkommen.";
             }
-            else if(removingRoad&&!planet.Roads[y*planet.Width+x])placementReason="Eine vorhandene Straße zum Entfernen auswählen.";
+            else if(removingRoad && !GameSimulation.RoadAtField(planet,x,y,hoverSite,simulation.State.Tick))placementReason="Eine vorhandene Straße zum Entfernen auswählen.";
+            if(placement==BuildingKind.Gate && placementReason==null)
+            {
+                var existing=GameSimulation.ReplaceableWall(planet,BuildingKind.Gate,x,y,PlayerFactionId,hoverSite);
+                if(existing?.Site!=null && hoverSite!=null)hoverSite.Yaw=existing.Site.Yaw;
+            }
             return placementReason==null;
         }
         private void UpdatePlacementPreview(int x,int y,bool inside,bool valid)
@@ -46,7 +62,13 @@ namespace PlanetOne.Runtime
             if(ghost==null)return;
             ghost.gameObject.SetActive(inside);
             if(!inside){if(placementModel!=null)placementModel.gameObject.SetActive(false);return;}
-            ConformMarker(ghost,x,y);
+            ConformMarker(ghost,x,y,placement.HasValue || removingRoad?hoverSite:null);
+            if(removingRoad)
+            {
+                ghost.GetComponent<LineRenderer>().sharedMaterial=MaterialFor(valid?Amber:Danger);
+                if(placementModel!=null)placementModel.gameObject.SetActive(false);
+                return;
+            }
             Color tint=valid?new Color(.333f,.937f,.569f):new Color(.945f,.271f,.271f);
             ghost.GetComponent<LineRenderer>().sharedMaterial=MaterialFor(tint);
             int kind=placement.HasValue?(int)placement.Value:removingRoad?-2:-1;
@@ -54,8 +76,11 @@ namespace PlanetOne.Runtime
             if(kind<0)for(int i=0;i<6;i++)
             {var cell=HexGrid.Neighbor(x,y,i);if(cell.X>=0&&cell.Y>=0&&cell.X<planet.Width&&cell.Y<planet.Height&&planet.Roads[cell.Y*planet.Width+cell.X])shape|=1<<i;}
             bool wall=kind>=0&&HasWallLinks((BuildingKind)kind);
-            if(wall)shape=WallShape(planet,x,y,PlayerFactionId,!Definitions.IsTower((BuildingKind)kind));
-            bool moved=placementModelX!=x || placementModelY!=y;
+            if(wall)shape=WallShape(planet,x,y,PlayerFactionId,(BuildingKind)kind,hoverSite);
+            bool moved=placementModelX!=x || placementModelY!=y ||
+                (drawnSite?.OffsetX??0)!=(hoverSite?.OffsetX??0) || (drawnSite?.OffsetZ??0)!=(hoverSite?.OffsetZ??0) ||
+                (drawnSite?.Yaw??0)!=(hoverSite?.Yaw??0);
+            drawnSite=hoverSite;
             bool rebuild=placementModel==null || placementModelKind!=kind || (kind<0||wall)&&(moved||placementRoadShape!=shape);
             if(rebuild)
             {
@@ -67,8 +92,9 @@ namespace PlanetOne.Runtime
                     if(!IsFortification((BuildingKind)kind))PopulateBuildingModel(placementModel,(BuildingKind)kind);
                     if(wall)
                     {
+                        SeatBuilding(placementModel,(BuildingKind)kind,x,y,false,hoverSite);
                         var mount=ColonyGroup(placementModel,"Maueranschluss",Vector3.zero);
-                        BuildConnectedWall(mount,(BuildingKind)kind,x,y,PlayerFactionId);
+                        BuildConnectedWall(mount,(BuildingKind)kind,x,y,PlayerFactionId,hoverSite,true);
                     }
                 }
                 else {placementModel=BuildPreviewRoadMesh(x,y);placementModel.SetParent(ghost,false);}
@@ -81,9 +107,9 @@ namespace PlanetOne.Runtime
             placementModel.gameObject.SetActive(true);
             if(kind>=0 && (rebuild || moved))
             {
-                SeatBuilding(placementModel,(BuildingKind)kind,x,y,false);
-                if((BuildingKind)kind==BuildingKind.Bridge)FitBridgeBanks(placementModel,x,y);
-                if(wall)placementModel.Find("Maueranschluss").localPosition=Vector3.up*(SurfacePosition(x,0,y).y-placementModel.localPosition.y);
+                SeatBuilding(placementModel,(BuildingKind)kind,x,y,false,hoverSite);
+                FitFieldFoundation(placementModel);
+                if((BuildingKind)kind==BuildingKind.Bridge)FitBridgeBanks(placementModel,x,y,hoverSite);
                 placementModelX=x;placementModelY=y;
             }
             if(validPlacementMaterial==null)
@@ -111,6 +137,15 @@ namespace PlanetOne.Runtime
             Part(pallet,"Abladepalette",Vector3.zero,new Vector3(.26f,.035f,.14f),Steel);
             for(int i=-1;i<=1;i++)
                 Part(pallet,"Palettenbohle",new Vector3(i*.09f,.026f,0),new Vector3(.068f,.022f,.16f),Industrial);
+            var perimeter=ColonyGroup(construction,"Baufeldmarkierung",Vector3.zero);
+            for(int i=0;i<6;i++)
+            {
+                var foot=HexCorner(i,.83f);
+                Part(perimeter,"Warnpfosten",foot+Vector3.up*.085f,new Vector3(.035f,.15f,.035f),Industrial);
+                Part(perimeter,"Reflektor",foot+Vector3.up*.14f,new Vector3(.039f,.028f,.039f),Amber);
+                var next=HexCorner((i+1)%6,.83f);
+                Rod(perimeter,"Absperrband",foot+Vector3.up*.105f,next+Vector3.up*.105f,.014f,Amber);
+            }
             var frame=ColonyGroup(construction,"Montagerahmen",Vector3.zero);
             for(int i=0;i<6;i++)
             {

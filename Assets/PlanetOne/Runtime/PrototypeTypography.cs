@@ -40,6 +40,7 @@ namespace PlanetOne.Runtime
         {
             titleStyle.fontSize=FontUnitSize(30);headingStyle.fontSize=FontUnitSize(20);
             bodyStyle.fontSize=FontUnitSize(18);mutedStyle.fontSize=FontUnitSize(18);smallStyle.fontSize=FontUnitSize(15);
+            accessLabelStyle.fontSize=smallStyle.fontSize;
             buttonStyle.fontSize=FontUnitSize(17);selectedButtonStyle.fontSize=buttonStyle.fontSize;
             if(buildStyle!=null){buildStyle.fontSize=FontUnitSize(16);selectedBuildStyle.fontSize=buildStyle.fontSize;buildStyle.fixedWidth=0;selectedBuildStyle.fixedWidth=0;}
             if(centerStyle!=null)centerStyle.fontSize=FontUnitSize(17);

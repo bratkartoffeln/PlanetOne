@@ -38,6 +38,7 @@ namespace PlanetOne.Core
         [DataMember] public double PathDistance;
         [DataMember] public bool DirectPath;
         [DataMember(EmitDefaultValue=false)] public bool RoundedPath;
+        [DataMember(EmitDefaultValue=false)] public bool SurfacePath;
         [DataMember] public bool RecenterToCell;
         [DataMember] public string Status = "Hält Stellung";
         // P12 will supply real carriers. Only explicitly marked fixtures may create these targets now.
@@ -73,7 +74,7 @@ namespace PlanetOne.Core
             int damage, int ammo, double interval, bool indirect = false, bool antiAir = false)
         {
             Name = name; Metal = metal; Parts = parts; Food = food; Crew = crew;
-            Seconds = seconds; Health = health; Speed = speed; Range = range; Sight = sight;
+            Seconds = seconds; Health = health; Speed = speed * Definitions.MobileSpeedFactor; Range = range; Sight = sight;
             Damage = damage; Ammo = ammo; Interval = interval; Indirect = indirect; AntiAir = antiAir;
         }
         public int[] Cost { get { return new[] { Food, 0, Metal, Parts, 0, 0, 0 }; } }

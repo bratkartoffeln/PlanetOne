@@ -58,6 +58,10 @@ namespace PlanetOne.Runtime
             var site=colony.Buildings.Find(b=>b.Kind==BuildingKind.SolarPlant&&b.X==10&&b.Y==5);
             Require(site!=null&&!site.Built&&!site.ConstructionStarted,"New site awaits real material delivery");
             controller.SelectBuilding(site.Id);yield return null;
+            var vacantSite=controller.ConstructionView(site.Id);
+            var barrier=vacantSite.Find("Baustellenausstattung/Baufeldmarkierung");
+            Require(barrier!=null && barrier.gameObject.activeInHierarchy && barrier.childCount>=12,
+                "The empty ordered site already has a visible perimeter before freight arrives");
             yield return Capture("colony-construction-delivery.png");Require(captureFailure==null,captureFailure??"Material preparation captured");
             bool builderSeen=false,foundationSeen=false,frameSeen=false,claddingSeen=false,finishedSeen=false;
             for(int step=0;step<960&&!finishedSeen;step++)

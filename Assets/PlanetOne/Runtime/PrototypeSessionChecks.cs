@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Globalization;
 using System.IO;
 using PlanetOne.Core;
 using PlanetOne.Platform;
@@ -40,6 +41,37 @@ namespace PlanetOne.Runtime
             }
         }
 
+        private void CheckCloudMotion(Renderer clouds)
+        {
+            // Fixed camera, light and Earth orientation. Subtract the matching clear
+            // sky at each instant so animated water cannot count as moving weather.
+            float now=Shader.GetGlobalFloat("_PlanetOneSeconds");
+            Texture2D[] frames=new Texture2D[4];
+            try
+            {
+                for(int i=0;i<4;i++)
+                {
+                    clouds.enabled=i%2==0;
+                    Shader.SetGlobalFloat("_PlanetOneSeconds",now+(i/2)*(float)SolarBody.Get(399).SpinPeriodSeconds);
+                    frames[i]=CaptureSkyFrame("earth-weather-"+i);
+                }
+                float difference=0;int samples=0;
+                for(int y=frames[0].height/4;y<frames[0].height*3/4;y+=6)
+                    for(int x=frames[0].width/4;x<frames[0].width*3/4;x+=6)
+                    {
+                        float cloudy=frames[0].GetPixel(x,y).grayscale-frames[1].GetPixel(x,y).grayscale;
+                        float later=frames[2].GetPixel(x,y).grayscale-frames[3].GetPixel(x,y).grayscale;
+                        difference+=Mathf.Abs(later-cloudy);samples++;
+                    }
+                Require(difference/samples>.002f,"Cloud cover moves relative to fixed Earth over one rotation: "+difference/samples);
+            }
+            finally
+            {
+                clouds.enabled=true;Shader.SetGlobalFloat("_PlanetOneSeconds",now);
+                foreach(var frame in frames)if(frame!=null)Destroy(frame);
+            }
+        }
+
         private IEnumerator RunCampaignChecks()
         {
             controller.ConfigureSessionTestPath(Path.Combine(outputDirectory,"campaign"),true);
@@ -58,6 +90,18 @@ namespace PlanetOne.Runtime
                     "Catalogue and global albedo available for "+world.Name);
             }
             Require(controller.CelestialView(6).Find("Saturnringe")!=null,"Saturn displays its ring system");
+            var lunarBody=controller.Simulation.FindPlanet(9);
+            var zeroMeridian=new Vector3(1,0,-1).normalized;
+            for(int i=0;i<32;i++)
+            {
+                double t=lunarBody.OrbitPeriodSeconds*i/32;
+                var pos=OrbitalMotion.Position(lunarBody,t);
+                var earthward=new Vector3(-(float)pos.X,0,-(float)pos.Y).normalized;
+                var rotation=PrototypeController.PlanetAxialRotation(lunarBody,t);
+                Require(Vector3.Angle(rotation*zeroMeridian,earthward)<10 &&
+                    Mathf.Abs(Vector3.Angle(rotation*Vector3.up,Vector3.up)-6.68f)<.01f,
+                    "Lunar near side and inclined pole track mean Earth through a full orbit");
+            }
             controller.FocusPlanet(8,false);var neptune=controller.CelestialView(8).position;
             controller.SetSpaceFocus(neptune);
             Require(Vector3.Distance(neptune,controller.SpaceFocus)<.01f,"Camera can pan to Neptune outside the old system limit");
@@ -76,7 +120,18 @@ namespace PlanetOne.Runtime
                 var mat=surface.GetComponent<Renderer>().sharedMaterial;
                 Require(mat.GetFloat("_Solar")==1 && mat.GetTexture("_WorldMap")!=null && mat.shader.isSupported,
                     "Surface relief and mapped material rendered on "+world.Name);
-                if(id==1)CheckSolarAngularSizesAndDepth();
+                var weather=surface.transform.parent.Find("Wolkenschicht");
+                Require((weather!=null)==(world.Kind==PlanetKind.Temperate),"Climate-appropriate cloud shell on "+world.Name);
+                if(id==1)
+                {
+                    CheckCloudMotion(weather.GetComponent<Renderer>());
+                    CheckSolarAngularSizesAndDepth();
+                    var earth=PrototypeController.PlanetAxialRotation(world,0);
+                    var noon=PrototypeController.PlanetAxialRotation(world,300*OrbitalMotion.CelestialRate);
+                    var midnight=PrototypeController.PlanetAxialRotation(world,600*OrbitalMotion.CelestialRate);
+                    Require(Quaternion.Angle(earth,noon)>179.9f && Quaternion.Angle(earth,midnight)<.05f,
+                        "Earth completes half a sidereal turn in five real minutes and a full turn in ten at 1x");
+                }
                 if(id==15)
                 {
                     var sky=controller.SpaceBackdropCamera;
@@ -95,7 +150,8 @@ namespace PlanetOne.Runtime
                 yield return Capture("campaign-sol-"+world.Name+".png");
             }
             controller.SetView(1);controller.SetSimulationPaused(false);
-            Require(controller.RequestConstruction(1,BuildingKind.Farm,10,5),"Place the first hydroponics farm");
+            var hq=game.FindPlanet(1).Buildings[0];
+            Require(controller.RequestConstruction(1,BuildingKind.Farm,hq.X+2,hq.Y-1),"Place the first hydroponics farm");
             game.Step(45);controller.SetSimulationPaused(true);yield return null;
             Require(controller.SaveSessionSlot("slot-1") && controller.LoadSessionSlot("slot-1"),"Mid-construction campaign slot can be restored");
             game=controller.Simulation;controller.SetSimulationPaused(false);
@@ -152,12 +208,23 @@ namespace PlanetOne.Runtime
             Require(SaveCodec.ToJson(controller.Simulation.State)==SaveCodec.ToJson(GameSimulation.CreateDiplomacyScenario(2026).State),"Diplomatic scenario uses its actual deterministic start");
             controller.RequestNewSession(0,"8026");controller.ResolveSessionConfirmation(true);
             long speedTick=controller.Simulation.State.Tick;
-            Require(controller.Simulation.State.TimeScale==.5 && controller.SetSimulationSpeed(.25) &&
-                controller.Simulation.State.TimeScale==.25 && controller.Simulation.State.Tick==speedTick,"New sessions start at half speed and accept quarter speed while the menu is open");
+            controller.SetView(0);
+            Require(controller.EffectiveGameSpeed==1 && controller.SetSimulationSpeed(10) && controller.EffectiveGameSpeed==10,
+                "The system view starts at normal speed and accepts tenfold speed");
+            controller.SetView(1);
+            Require(controller.EffectiveGameSpeed==2 && !controller.SetSimulationSpeed(3) && controller.Simulation.State.TimeScale==10,
+                "Terrain caps the active clock and blocks higher orders while retaining the system preference");
+            controller.SetView(0);
+            Require(controller.EffectiveGameSpeed==10,"Returning to space restores the selected system speed");
+            controller.SetView(1);
+            Require(controller.SetSimulationSpeed(.25) && controller.EffectiveGameSpeed==.25 && controller.Simulation.State.Tick==speedTick,
+                "The terrain accepts quarter speed without advancing the menu clock");
             controller.SetSimulationPaused(true);reference=SaveCodec.ToJson(controller.Simulation.State);
             for(int page=0;page<4;page++)
             {controller.OpenGuideDestination(page);Require(SaveCodec.ToJson(controller.Simulation.State)==reference,"Guide navigation issues no simulation commands: "+page);controller.ShowSessionPage(SessionPage.Guide);}
-            Require(controller.SaveGame() && controller.ActiveSlotId=="slot-1","First F5 saves to an empty slot");
+            Require(controller.SaveGame() && controller.SessionIoPending,"F5 starts an asynchronous write");
+            while(controller.SessionIoPending)yield return null;
+            Require(controller.ActiveSlotId=="slot-1","First F5 saves to an empty slot");
             Require(SaveCodec.ToJson(slots.Load("slot-1"))==reference,"Quick save stores the complete current state");
             controller.SetSimulationPaused(false);controller.Simulation.Step(20);controller.SetSimulationPaused(true);string second=SaveCodec.ToJson(controller.Simulation.State);
             Require(second!=reference,"Overwrite fixture contains actual simulation progress");
@@ -166,19 +233,29 @@ namespace PlanetOne.Runtime
             controller.ResolveSessionConfirmation(false);
             Require(SaveCodec.ToJson(slots.Load("slot-1"))==reference,"Cancelled overwrite preserves the saved game");
             controller.RequestSaveSessionSlot("slot-1");controller.ResolveSessionConfirmation(true);
+            while(controller.SessionIoPending)yield return null;
             Require(SaveCodec.ToJson(slots.Load("slot-1"))==second && SaveCodec.ToJson(slots.Load("slot-1",true))==reference,"Confirmed overwrite creates the correct independent backup");
             controller.ShowSessionPage(SessionPage.Load);var running=controller.Simulation;
             controller.RequestLoadSessionSlot("slot-1",true);controller.ResolveSessionConfirmation(false);
             Require(ReferenceEquals(running,controller.Simulation) && SaveCodec.ToJson(running.State)==second,"Cancelled backup load keeps the running game");
             File.WriteAllText(slots.PathFor("slot-1"),"{damaged");
-            Require(!controller.LoadSessionSlot("slot-1") && ReferenceEquals(running,controller.Simulation) && controller.ActiveSlotId=="slot-1","Damaged load keeps state and active slot binding");
+            controller.RequestLoadSessionSlot("slot-1");controller.ResolveSessionConfirmation(true);
+            while(controller.SessionIoPending)yield return null;
+            Require(controller.SessionError!=null && ReferenceEquals(running,controller.Simulation) && controller.ActiveSlotId=="slot-1","Damaged load keeps state and active slot binding");
             controller.ShowSessionPage(SessionPage.Load);yield return Capture("sessions-damaged.png");Require(captureFailure==null,captureFailure??"Corrupt slot and explicit backup captured");
-            Require(controller.LoadSessionSlot("slot-1",true) && SaveCodec.ToJson(controller.Simulation.State)==reference,"Explicit backup restores exactly the previous state");
-            Require(controller.SaveGame() && SaveCodec.ToJson(slots.Load("slot-1",true))==reference,"Saving recovery retains the good backup");
+            controller.RequestLoadSessionSlot("slot-1",true);controller.ResolveSessionConfirmation(true);
+            Require(controller.SessionIoPending,"Restoring the backup starts asynchronously");
+            while(controller.SessionIoPending)yield return null;
+            Require(SaveCodec.ToJson(controller.Simulation.State)==reference,"Explicit backup restores exactly the previous state");
+            Require(controller.SaveGame(),"Started recovery save");
+            while(controller.SessionIoPending)yield return null;
+            Require(SaveCodec.ToJson(slots.Load("slot-1",true))==reference,"Saving recovery retains the good backup");
             Require(controller.SaveSessionSlot("slot-2") && controller.ActiveSlotId=="slot-2","Saving a second slot changes only that session's destination");
             string legacy=slots.PathFor("prototype-save");SnapshotStore.Save(legacy,GameSimulation.CreateDefault(19).State);string legacyBytes=File.ReadAllText(legacy);
             Require(controller.LoadSessionSlot("prototype-save") && controller.ActiveSlotId==null,"Old saves load without becoming an overwrite destination");
-            Require(controller.SaveGame() && controller.ActiveSlotId=="slot-3" && File.ReadAllText(legacy)==legacyBytes,"F5 after legacy load chooses a free slot and preserves the old file");
+            Require(controller.SaveGame(),"Started legacy save");
+            while(controller.SessionIoPending)yield return null;
+            Require(controller.ActiveSlotId=="slot-3" && File.ReadAllText(legacy)==legacyBytes,"F5 after legacy load chooses a free slot and preserves the old file");
             controller.StartSpaceFixture();controller.SetSimulationPaused(true);
             Require(controller.ActiveSlotId==null,"Test fixture does not inherit the previous game's save destination");
             Require(controller.RestorePreviousSession() && controller.ActiveSlotId=="slot-3","Returning from a fixture restores the previous save destination");
@@ -201,10 +278,18 @@ namespace PlanetOne.Runtime
                 }
             }
             controller.ShowSessionPage(SessionPage.Home);tick=controller.Simulation.State.Tick;
-            controller.HandleShortcut(KeyCode.Escape);yield return new WaitForSecondsRealtime(.15f);
+            controller.HandleShortcut(KeyCode.Escape);
+            yield return new WaitForSecondsRealtime(RealTimeForSimulation(1.5*Definitions.TickSeconds));
             Require(controller.Simulation.State.Tick>tick,"Closing the menu resumes an unpaused game");
             controller.SetSimulationPaused(true);tick=controller.Simulation.State.Tick;controller.ShowSessionPage(SessionPage.Home);controller.HandleShortcut(KeyCode.Escape);yield return new WaitForSecondsRealtime(.15f);
             Require(controller.Simulation.State.Tick==tick && controller.Simulation.State.Paused,"Closing the menu preserves a player-paused game");
+            controller.ShowSessionPage(SessionPage.Fixtures);yield return null;
+            yield return Capture("sessions-solar-test-map.png");
+            controller.StartSolarTestMap();controller.SetSimulationPaused(true);
+            var free=controller.Simulation;
+            var depot=free.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
+            Require(free.State.SpaceTestFixture && free.State.Mission==MissionId.None && free.State.Planets.Count==18 &&
+                System.Array.TrueForAll(depot.Inventory,n=>n==1000),"Solar free-play fixture starts with a thousand of each stock and no deadline");
             foreach(int previousWorld in new[]{6,7})
             {
                 controller.StartPlanetEnvironmentFixture();controller.SetView(previousWorld);
@@ -244,6 +329,29 @@ namespace PlanetOne.Runtime
             Require(controller.ActiveSlotId=="slot-8" && controller.RenderedShipCount==1 &&
                 controller.Simulation.State.Ships[0].Cargo[(int)ResourceKind.Metal]==12,"Arrival is visible with its original cargo and active slot");
             yield return Capture("m12-arrival.png");Require(captureFailure==null,"Arrival panel rendered");
+            var args=Environment.GetCommandLineArgs();int arg=Array.IndexOf(args,"-referenceSave");
+            if(arg>=0 && arg+1<args.Length && Array.IndexOf(args,"-sessionUiOnly")>=0)
+            {
+                string copy=Path.Combine(outputDirectory,"large-session");
+                var sample=new SaveSlots(copy);string path=sample.PathFor("slot-3");
+                Directory.CreateDirectory(Path.GetDirectoryName(path));File.Copy(args[arg+1],path);
+                controller.ConfigureSessionTestPath(copy);
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                controller.ShowSessionPage(SessionPage.Load);
+                double menuMs=timer.Elapsed.TotalMilliseconds;
+                controller.RequestLoadSessionSlot("slot-3");controller.ResolveSessionConfirmation(true);
+                int loadFrames=0;
+                while(controller.SessionIoPending){loadFrames++;yield return null;}
+                Require(controller.ActiveSlotId=="slot-3" && loadFrames>=2,"Player renders frames while reading the reference slot");
+                controller.SetSimulationPaused(true);long savedTick=controller.Simulation.State.Tick;
+                Require(controller.SaveGame(),"F5 writes back to the isolated reference copy");
+                int writeFrames=0;
+                while(controller.SessionIoPending){writeFrames++;yield return null;}
+                Require(writeFrames>=2 && controller.Simulation.State.Tick==savedTick && sample.Load("slot-3").Tick==savedTick &&
+                    File.Exists(path+".bak"),"Reference slot saves at a stable tick while the player renders");
+                Debug.Log("Reference slot menu "+menuMs.ToString("F1",CultureInfo.InvariantCulture)+
+                    " ms, load "+loadFrames+" frames, save "+writeFrames+" frames.");
+            }
             controller.ConfigureSmokeSavePath(Path.Combine(outputDirectory,"smoke-save.json"));
         }
     }

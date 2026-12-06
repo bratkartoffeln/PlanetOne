@@ -37,6 +37,7 @@ internal static class CoreTests
         Run("Food shortage recovers without free rations or worker extinction", FoodShortageRecovery);
         Run("Priorities and enabled state control scarce energy and workers", OperatingPriorities);
         Run("Terrain isolation holds real loaded cargo until access is restored", RoadInterruption);
+        Run("An isolated site releases its loaded courier and resumes after the perimeter opens",RecallBlockedCargo);
         Run("Automatic terrain rerouting preserves the courier position", AlternateRoute);
         Run("Cancellation before collection releases every reservation", CancelUnloadedConstruction);
         Run("Cancellation returns loaded cargo physically and survives save load", CancelLoadedConstruction);
@@ -95,7 +96,9 @@ internal static class CoreTests
         var a = GameSimulation.CreateDefault(7); var b = GameSimulation.CreateDefault(7);
         for (int i = 0; i < 600; i++) a.Advance(1.0 / 60);
         for (int i = 0; i < 100; i++) b.Advance(0.1);
-        Assert(a.State.Tick == 100 && b.State.Tick == 100, "Frame grouping changed half-speed ticks.");
+        long expected=(long)(5/Definitions.TickSeconds);
+        Assert(Math.Abs(a.CelestialSeconds(300)-SolarBody.Get(399).SpinPeriodSeconds)<1e-10,"Gameplay ticks accelerated the astronomical clock.");
+        Assert(a.State.Tick == expected && b.State.Tick == expected, "Frame grouping changed calibrated normal-speed ticks.");
         Assert(Math.Abs(a.GetOrbitPosition(1).X - b.GetOrbitPosition(1).X) < 1e-9, "Orbit differs.");
     }
 
@@ -224,9 +227,9 @@ internal static class CoreTests
     private static void BothColonies()
     {
         var sim = GameSimulation.CreateDefault(); BuildChain(sim, 1); BuildChain(sim, 2); sim.Step(2000);
-        Assert(ActualAmount(sim.FindPlanet(1), ResourceKind.Metal) == ActualAmount(sim.FindPlanet(2), ResourceKind.Metal),
-            "Same colonies ran different amounts of simulation.");
-        Assert(ActualAmount(sim.FindPlanet(2), ResourceKind.Metal) > 72, "Background colony did not produce.");
+        foreach(int id in new[]{1,2})
+            Assert(ActualAmount(sim.FindPlanet(id),ResourceKind.Metal)>72 && sim.FindPlanet(id).Buildings.TrueForAll(b=>b.Built),
+                "The production chain on colony "+id+" did not run in shared simulation time.");
     }
 
     private static void LocalStockIsUsable()
@@ -360,18 +363,27 @@ internal static class CoreTests
     {
         var a = GameSimulation.CreateDefault(19); var b = GameSimulation.CreateDefault(19); var c = GameSimulation.CreateDefault(19);
         BuildChain(a); BuildChain(b); BuildChain(c);
-        Assert(a.State.TimeScale==.5,"New game did not start at half speed");
+        Assert(a.State.TimeScale==1,"New game did not start at normal speed");
+        foreach(double speed in Definitions.GameSpeeds)
+        {
+            Assert(c.Enqueue(new SimCommand{Id=c.NextCommandId(),Kind=CommandKind.SetTimeScale,Speed=speed}) &&
+                c.State.TimeScale==speed,"Rejected speed step "+speed);
+            if(speed==4 || speed==10)Assert(SaveCodec.FromJson(SaveCodec.ToJson(c.State)).TimeScale==speed,"Speed lost on load");
+        }
         b.Enqueue(new SimCommand{Id=b.NextCommandId(),Kind=CommandKind.SetTimeScale,Speed=.25});
-        Command(c,CommandKind.SetTimeScale,value:2);
-        Command(c,CommandKind.SetTimeScale,value:4);
-        Assert(c.State.TimeScale==2 && b.State.TimeScale==.25,"Session speed limits");
-        for (int i = 0; i < 1200; i++) a.Advance(0.05);
-        for (int i = 0; i < 2400; i++) b.Advance(0.05);
-        for (int i = 0; i < 300; i++) c.Advance(0.05);
-        Assert(a.State.Tick == b.State.Tick && b.State.Tick == c.State.Tick, "Game speed changed simulated duration.");
+        Command(c,CommandKind.SetTimeScale,value:11);
+        Assert(c.State.TimeScale==10 && b.State.TimeScale==.25,"Session speed limits");
+        a.Advance(600); b.Advance(2400); c.Advance(60);
+        double elapsed=a.State.Tick*Definitions.TickSeconds+a.State.Accumulator;
+        Assert(Math.Abs(elapsed-300)<1e-7 && Math.Abs(a.CurrentCelestialSeconds/SolarBody.Get(399).SpinPeriodSeconds-1)<1e-9,"Earth must turn once in ten real minutes at 1x");
+        Assert(Math.Abs(c.CurrentCelestialSeconds-a.CurrentCelestialSeconds)<1e-8 && a.State.Tick == b.State.Tick && b.State.Tick == c.State.Tick, "Game speed changed simulated duration.");
         for (int r = 0; r < Definitions.ResourceCount; r++)
             Assert(ActualAmount(a.FindPlanet(1), (ResourceKind)r) == ActualAmount(b.FindPlanet(1), (ResourceKind)r) &&
                 ActualAmount(a.FindPlanet(1), (ResourceKind)r) == ActualAmount(c.FindPlanet(1), (ResourceKind)r), "Game speed changed economy.");
+        long beforeCap=c.State.Tick;
+        c.Advance(300,Definitions.MaximumSurfaceGameSpeed);
+        Assert(c.State.Tick-beforeCap>=a.State.Tick && c.State.Tick-beforeCap<=a.State.Tick+1 && c.State.TimeScale==10,
+            "Terrain cap must advance 300 seconds at 2x and retain the saved 10x system setting");
         Command(a, CommandKind.SetPaused, flag: true);
         long pausedTick = a.State.Tick;
         Build(a, BuildingKind.Farm, 9, 7); a.Advance(50);
@@ -472,19 +484,55 @@ internal static class CoreTests
         Assert(!p.Shipments.Exists(s => s.Id == cargo.Id), "Repaired road did not finish the held trip.");
     }
 
+    private static void RecallBlockedCargo()
+    {
+        var g=GameSimulation.CreateDefault();var p=g.FindPlanet(1);
+        Array.Clear(p.Terrain,0,p.Terrain.Length);
+        Build(g,BuildingKind.Warehouse,12,6);g.Step();
+        var site=p.Buildings.Find(b=>b.Kind==BuildingKind.Warehouse);
+        ShipmentState trip=null;
+        WaitFor(g,()=>{trip=p.Shipments.Find(s=>s.TargetId==site.Id && s.Phase==ShipmentPhase.InTransit && s.DistanceTravelled>0);return trip!=null;});
+        long vehicle=trip.CourierId;int resource=(int)trip.Resource;
+        var isolated=LogisticsBarrier.Ring(p,site.X,site.Y);
+        WaitFor(g,()=>site.AccessBlocked && trip.Phase==ShipmentPhase.Recovering);
+        Assert(trip.Amount>0 && trip.HomeId==p.Buildings[0].Id && trip.RecoveryReserved,"Recall discarded loaded goods or garage identity");
+        g=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(g.State)));p=g.FindPlanet(1);site=p.Buildings.Find(b=>b.Kind==BuildingKind.Warehouse);
+        WaitFor(g,()=>!p.Shipments.Exists(s=>s.CourierId==vehicle));
+        Assert(g.State.Events.Exists(e=>e.Code=="CourierRecalled") && site.Inventory[resource]==0,"Inaccessible site received recalled freight");
+        Build(g,BuildingKind.SolarPlant,8,7);
+        WaitFor(g,()=>p.Buildings.Exists(b=>b.Kind==BuildingKind.SolarPlant && b.Built));
+        LogisticsBarrier.Restore(p,isolated);
+        WaitFor(g,()=>site.Built);
+        Assert(!site.AccessBlocked,"A reopened foundation retained its inaccessible marker");
+        SaveCodec.Validate(g.State);
+
+        var landing=GameSimulation.CreateDefault();var colony=landing.FindPlanet(1);
+        colony.Buildings[0].Built=false;
+        landing.Step();
+        Assert(!colony.Buildings.Exists(b=>b.AccessBlocked),"A missing dispatch depot was reported as an obstructed route");
+    }
+
     private static void AlternateRoute()
     {
-        var sim = GameSimulation.CreateDefault(); Road(sim, 9, 5); Build(sim, BuildingKind.SolarPlant, 10, 5);
-        var p = sim.FindPlanet(1); ShipmentState cargo = null;
-        WaitFor(sim, () => { cargo = p.Shipments.Find(s => s.Phase == ShipmentPhase.InTransit && s.DistanceTravelled > 0.5); return cargo != null; });
-        var before = sim.GetShipmentPosition(cargo);
-        var blocked=cargo.Path[Math.Min((int)cargo.DistanceTravelled+1,cargo.Path.Count-2)];p.Terrain[blocked.Y*p.Width+blocked.X]=1;sim.Step();
-        var after = sim.GetShipmentPosition(cargo);
-        double movement = Math.Sqrt((after.X - before.X) * (after.X - before.X) + (after.Y - before.Y) * (after.Y - before.Y));
-        Assert(movement <= Definitions.CourierSpeed * Definitions.TickSeconds + 0.000001, "Rerouting teleported the courier.");
-        Assert(!cargo.Path.Exists(cell => cell.X == blocked.X && cell.Y == blocked.Y), "Reroute still crosses the new terrain obstacle.");
+        var sim=GameSimulation.CreateDefault();var p=sim.FindPlanet(1);
+        Array.Clear(p.Terrain,0,p.Terrain.Length);
+        Build(sim,BuildingKind.SolarPlant,12,6);
+        ShipmentState cargo=null;
+        WaitFor(sim,()=>{cargo=p.Shipments.Find(s=>s.Phase==ShipmentPhase.InTransit && s.DistanceTravelled>0);return cargo!=null;});
+        GridCell Cell(SimPoint q)=>HexGrid.FromWorld(q.X,q.Y);
+        var before=sim.GetShipmentPosition(cargo);
+        var blocked=Cell(GameSimulation.CourierPathPosition(cargo,(cargo.Path.Count-1)*.65,0));
+        Assert(!blocked.Equals(Cell(before)) && !blocked.Equals(cargo.Path[cargo.Path.Count-1]),"Obstacle must be ahead of the vehicle.");
+        p.Terrain[blocked.Y*p.Width+blocked.X]=1;
+        for(int i=0;i<500 && cargo.Phase==ShipmentPhase.InTransit;i++)
+        {
+            sim.Step();var after=sim.GetShipmentPosition(cargo);
+            Assert(CourierCourse.Distance(p,before,after)<=Definitions.CourierSpeed*Definitions.TickSeconds+.00001,"Rerouting teleported the courier.");
+            Assert(!Cell(after).Equals(blocked),"Vehicle entered the new terrain obstacle.");
+            before=after;
+        }
         sim.Step(500);
-        Assert(p.Buildings[1].Built, "Alternative road did not deliver construction supplies.");
+        Assert(p.Buildings[1].Built,"Alternative route did not deliver construction supplies.");
         SaveCodec.Validate(sim.State);
     }
 

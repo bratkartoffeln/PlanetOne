@@ -6,7 +6,7 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private float AnimationDelta => hasSession && !menuOpen && !settingsOpen && !simulation.State.Paused
-            ? Mathf.Min(.1f,Time.unscaledDeltaTime)*(float)simulation.State.TimeScale : 0;
+            ? Mathf.Min(.1f,Time.unscaledDeltaTime)*(float)GameplaySecondsPerRealSecond : 0;
 
         private void LoadingDoor(Transform root,Vector3 at,float width,float height,int side)
         {
@@ -41,6 +41,13 @@ namespace PlanetOne.Runtime
                     if(gate)
                     {
                         if(GameSimulation.BuildingOwner(planet,b)!=planet.OwnerId)continue;
+                        if(b.Site!=null && !b.Site.AutomaticApproach && shipmentViews.TryGetValue(s.Id,out var moving))
+                        {
+                            float radius=(float)PlanetGrid.SurfaceRadius(planet);
+                            open=(CourierGlobePoint(moving.position,radius)-CourierGlobePoint(view.position,radius)).sqrMagnitude<1.10f*1.10f;
+                            if(open)break;
+                            continue;
+                        }
                         int edge=Mathf.Clamp((int)s.DistanceTravelled,0,s.Path.Count-1);
                         for(int i=Mathf.Max(0,edge-1);i<=Mathf.Min(s.Path.Count-1,edge+1);i++)
                             if(s.Path[i].X==b.X && s.Path[i].Y==b.Y && System.Math.Abs(i-s.DistanceTravelled)<1)open=true;
@@ -59,7 +66,7 @@ namespace PlanetOne.Runtime
                         if(u.Destroyed || !unitViews.TryGetValue(u.Id,out var unit) || !unit.gameObject.activeSelf)continue;
                         var delta=unit.position-view.position;float distance=delta.x*delta.x+delta.z*delta.z;
                         if(distance>1 || !simulation.CanTraverse(planet,u.OwnerId,u.Kind,b.X,b.Y,u.Id))continue;
-                        if(distance<.28f){open=true;break;}
+                        if(distance<.28f || HexGrid.CellAt(u.X,u.Y).Equals(new GridCell(b.X,b.Y))){open=true;break;}
                         if(u.Path.Count<2)continue;
                         var next=u.Path[Mathf.Clamp((int)u.PathDistance+1,1,u.Path.Count-1)];
                         if(GameSimulation.GroundPointSegmentDistance(HexGrid.ToWorld(b.X,b.Y),GameSimulation.GroundUnitPosition(u),HexGrid.ToWorld(next.X,next.Y))<.39)

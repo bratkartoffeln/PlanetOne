@@ -26,7 +26,6 @@ namespace PlanetOne.Runtime
                     controller.SetView(0);controller.FocusPlanet(planet,false);controller.CloseContextPanel();
                     yield return null;
                     var focus=controller.SpaceFocus;float zoom=Camera.main.orthographicSize;
-                    var orbitalBearing=Camera.main.transform.rotation;
                     foreach(bool landing in new[]{true,false})
                     {
                         if(!landing && planet==7)controller.SetColonyZoom(24);
@@ -38,61 +37,85 @@ namespace PlanetOne.Runtime
                         var previousLuma=new byte[(width*height+6)/7];
                         float orbitRadius=controller.CelestialView(planet).localScale.x*.5f;
                         float groundRadius=PrototypeController.ColonyRadius(controller.Simulation.FindPlanet(planet));
-                        while(controller.IsViewTransitioning)
+                        var landmark=new Vector3(.3f,.6f,-.2f).normalized;
+                        var body=controller.CelestialView(planet);
+                        Vector2 systemLandmark=Vector2.zero;int systemFrame=-1;float maxOrbitPixels=0;
+                        void SampleSystemPass(Camera camera)
                         {
-                            yield return endOfFrame;
-                            float progress=controller.ViewTransitionProgress;
-                            if(progress<.38f || progress>.78f)continue;
-                            if(controller.OpenPlanetId==planet && progress>=(landing?.42f:.38f) && progress<=(landing?.58f:.42f))
-                            {
-                                var bearing=controller.CelestialView(planet).rotation*Camera.main.transform.rotation;
-                                var map=controller.CelestialView(planet).GetComponent<Renderer>().sharedMaterial.mainTexture;
-                                if(Quaternion.Angle(orbitalBearing,bearing)<.1f && Shader.GetGlobalTexture("_GroundOrbitMap")==map &&
-                                    Shader.GetGlobalFloat("_GroundOrbitBlend")>.999f)matchedFrames++;
-                            }
-                            if(handoff==null && progress>=.50f)handoff=ScreenCapture.CaptureScreenshotAsTexture();
-                            // Read the presented backbuffer after cameras and IMGUI, well inside the world viewport.
-                            Vector2 center=controller.WorldViewport.center;
-                            frame.ReadPixels(new Rect((int)center.x-width/2,(int)center.y-height/2,width,height),0,0,false);
-                            var rgb=frame.GetRawTextureData<byte>();
-                            float radius=controller.OpenPlanetId==0?orbitRadius:groundRadius;
-                            float span=Camera.main.orthographicSize/radius;
-                            double sum=0,squares=0,difference=0;int samples=0;
-                            for(int i=0;i<rgb.Length;i+=3*7)
-                            {
-                                int luminance=(rgb[i]*54+rgb[i+1]*183+rgb[i+2]*19)>>8;
-                                difference+=Math.Abs(luminance-previousLuma[samples]);
-                                previousLuma[samples]=(byte)luminance;
-                                sum+=luminance;squares+=luminance*luminance;samples++;
-                            }
-                            if(frames>0)
-                            {
-                                float change=Mathf.Log(span/lastSpan)*(landing?-1:1);
-                                reversal=Mathf.Max(reversal,-change);
-                                cameraPause=Mathf.Abs(change)<.00015f?cameraPause+Time.unscaledDeltaTime:0;
-                                imagePause=difference/samples<.015?imagePause+Time.unscaledDeltaTime:0;
-                                maxCameraPause=Mathf.Max(maxCameraPause,cameraPause);
-                                maxImagePause=Mathf.Max(maxImagePause,imagePause);
-                            }
-                            lastSpan=span;
-                            double mean=sum/samples;
-                            double contrast=Math.Sqrt(Math.Max(0,squares/samples-mean*mean));
-                            if(contrast<lowestContrast)
-                            {
-                                lowestContrast=contrast;
-                                // Keep one diagnostic image per leg, including a failed handoff.
-                                if(contrast<2 || frames==0)
-                                    File.WriteAllBytes(Path.Combine(outputDirectory,"flight-"+leg+".png"),frame.EncodeToPNG());
-                            }
-                            if(contrast<2)empty++;
-                            frames++;
+                            if(camera!=Camera.main || !controller.RenderingFlightSystem)return;
+                            systemFrame=Time.frameCount;
+                            maxOrbitPixels=Mathf.Max(maxOrbitPixels,controller.OrbitScreenWidth(planet));
+                            systemLandmark=camera.WorldToViewportPoint(body.position+body.rotation*(landmark*orbitRadius));
                         }
+                        float worstAlignment=0,maxAngularStep=0;
+                        Quaternion? lastBearing=null;
+                        Camera.onPostRender+=SampleSystemPass;
+                        try
+                        {
+                            while(controller.IsViewTransitioning)
+                            {
+                                yield return endOfFrame;
+                                float progress=controller.ViewTransitionProgress;
+                                var bearing=controller.OpenPlanetId==planet?body.rotation*Camera.main.transform.rotation:Camera.main.transform.rotation;
+                                if(lastBearing.HasValue)
+                                    maxAngularStep=Mathf.Max(maxAngularStep,Quaternion.Angle(lastBearing.Value,bearing));
+                                lastBearing=bearing;
+                                if(progress<.30f || progress>.78f)continue;
+                                if(controller.OpenPlanetId==planet && systemFrame==Time.frameCount)
+                                {
+                                    Vector2 ground=Camera.main.WorldToViewportPoint(landmark*groundRadius);
+                                    worstAlignment=Mathf.Max(worstAlignment,Vector2.Distance(ground,systemLandmark));
+                                    var map=body.GetComponent<Renderer>().sharedMaterial.mainTexture;
+                                    if(Shader.GetGlobalTexture("_GroundOrbitMap")==map && Shader.GetGlobalFloat("_GroundOrbitBlend")>.7f)matchedFrames++;
+                                }
+                                if(handoff==null && progress>=.50f)handoff=ScreenCapture.CaptureScreenshotAsTexture();
+                                // Read the presented backbuffer after cameras and IMGUI, well inside the world viewport.
+                                Vector2 center=controller.WorldViewport.center;
+                                frame.ReadPixels(new Rect((int)center.x-width/2,(int)center.y-height/2,width,height),0,0,false);
+                                var rgb=frame.GetRawTextureData<byte>();
+                                float radius=controller.OpenPlanetId==0?orbitRadius:groundRadius;
+                                float span=Camera.main.orthographicSize/radius;
+                                double sum=0,squares=0,difference=0;int samples=0;
+                                for(int i=0;i<rgb.Length;i+=3*7)
+                                {
+                                    int luminance=(rgb[i]*54+rgb[i+1]*183+rgb[i+2]*19)>>8;
+                                    difference+=Math.Abs(luminance-previousLuma[samples]);
+                                    previousLuma[samples]=(byte)luminance;
+                                    sum+=luminance;squares+=luminance*luminance;samples++;
+                                }
+                                if(frames>0)
+                                {
+                                    float change=Mathf.Log(span/lastSpan)*(landing?-1:1);
+                                    reversal=Mathf.Max(reversal,-change);
+                                    cameraPause=Mathf.Abs(change)<.00015f?cameraPause+Time.unscaledDeltaTime:0;
+                                    imagePause=difference/samples<.015?imagePause+Time.unscaledDeltaTime:0;
+                                    maxCameraPause=Mathf.Max(maxCameraPause,cameraPause);
+                                    maxImagePause=Mathf.Max(maxImagePause,imagePause);
+                                }
+                                lastSpan=span;
+                                double mean=sum/samples;
+                                double contrast=Math.Sqrt(Math.Max(0,squares/samples-mean*mean));
+                                if(contrast<lowestContrast)
+                                {
+                                    lowestContrast=contrast;
+                                    // Keep one diagnostic image per leg, including a failed handoff.
+                                    if(contrast<2 || frames==0)
+                                        File.WriteAllBytes(Path.Combine(outputDirectory,"flight-"+leg+".png"),frame.EncodeToPNG());
+                                }
+                                if(contrast<2)empty++;
+                                frames++;
+                            }
+                        }
+                        finally{Camera.onPostRender-=SampleSystemPass;}
                         if(handoff!=null)
                         {
                             File.WriteAllBytes(Path.Combine(outputDirectory,"handoff-"+leg+".png"),handoff.EncodeToPNG());
                             Destroy(handoff);
                         }
-                        Require(matchedFrames>0,"Planet orientation and albedo agree at the "+leg+" handoff");
+                        Require(maxOrbitPixels>.5f && maxOrbitPixels<3,"Orbital paths keep their screen width during the live dissolve");
+                        Require(matchedFrames>=4 && worstAlignment<.002f && maxAngularStep<10,
+                            "Live system and terrain overlap on "+leg+": "+matchedFrames+" frames, landmark error "+
+                            worstAlignment.ToString("F6")+", maximum camera turn "+maxAngularStep.ToString("F2")+" degrees");
                         Require(frames>=3 && controller.OpenPlanetId==(landing?planet:0),"Sampled real handoff "+leg);
                         File.AppendAllText(Path.Combine(outputDirectory,"flight-frames.txt"),
                             leg+" frames="+frames+" empty="+empty+" minimum contrast="+lowestContrast.ToString("F2")+

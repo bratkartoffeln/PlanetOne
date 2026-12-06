@@ -186,7 +186,8 @@ internal static class AiTests
     }
     private static void Seeds()
     {
-        foreach(int seed in new[]{41,113})
+        // Seed 2026 places infantry at a courier berth while the return route is replanned.
+        foreach(int seed in new[]{41,113,2026})
         {
             var s=GameSimulation.CreateAiScenario(seed);s.Step(24000);SaveCodec.Validate(s.State);var p=s.FindPlanet(2);
             Check(p.Population>=16&&p.ProducedTotals[0]>60&&p.ProducedTotals[2]>30&&p.ProducedTotals[3]>10,"Seed economy failed: "+seed);

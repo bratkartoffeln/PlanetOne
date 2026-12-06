@@ -39,7 +39,13 @@ namespace PlanetOne.Runtime
         private void DrawSupplyControls()
         {
             if(GUILayout.Button(supplyOverlay?"Logistikansicht aus · L":"Logistikansicht · L",buttonStyle,GUILayout.MinHeight(UiRowHeight())))ToggleSupplyOverlay();
-
+            if(supplyOverlay)DrawRoadRemoval();
+        }
+        private void DrawRoadRemoval()
+        {
+            if(AtmosphereSurface || !GUILayout.Button(removingRoad?"Straßenrückbau beenden":"Straßenabschnitt abreißen",buttonStyle))return;
+            bool start=!removingRoad;CancelPlacement();removingRoad=start;
+            if(start)Notify("Straßenfeld anklicken · Esc zum Beenden");
         }
         private bool HandleSupplyPointer(int x,int y)
         {
@@ -51,6 +57,7 @@ namespace PlanetOne.Runtime
         internal bool PreviewSupplyEndpoint(int x,int y)
         {
             hoverX=x;hoverY=y;
+            if(supplyPreview!=null)supplyCurves.Remove(supplyPreview);
             supplyPreview=supplyStart==0?null:simulation.PlanSupplyConnection(openPlanetId,PlayerFactionId,supplyStart,x,y,out supplyError);
             return supplyPreview!=null;
         }
@@ -66,10 +73,57 @@ namespace PlanetOne.Runtime
                 DrawMapLine(tip,tip-direction*6/scale-side*3/scale,color,1.5f/scale);
             }
         }
-        private void SupplyLine(List<GridCell> path,Color color,float scale,bool arrows=false)
+        private readonly Dictionary<List<GridCell>,List<Vector3>> supplyCurves=new Dictionary<List<GridCell>,List<Vector3>>();
+        private readonly Dictionary<(long,long),List<GridCell>> requestedSupplyPaths=new Dictionary<(long,long),List<GridCell>>();
+        private long supplyCacheTick=-1;
+        private PlanetState supplyCachePlanet;
+        private List<GridCell> DisplaySupplyPath(PlanetState p,long from,long to)
         {
-            if(path==null)return;
-            for(int i=1;i<path.Count;i++)SupplySegment(SurfacePosition(path[i-1].X,.12f,path[i-1].Y),SurfacePosition(path[i].X,.12f,path[i].Y),color,scale,arrows);
+            if(!requestedSupplyPaths.TryGetValue((from,to),out var path))
+                requestedSupplyPaths[(from,to)]=path=simulation.SupplyPath(p.Id,from,to);
+            return path;
+        }
+
+        private void SupplyLine(List<GridCell> path,Color color,float scale,ShipmentState trip=null)
+        {
+            if(path==null || path.Count<2)return;
+            if(!supplyCurves.TryGetValue(path,out var points))
+            {
+                var route=trip??new ShipmentState(surfacePlanet){Path=path,Airborne=AtmosphereSurface};
+                points=new List<Vector3>((path.Count-1)*6+1);supplyCurves[path]=points;
+                for(int sample=0;sample<=(path.Count-1)*6;sample++)
+                {
+                    double distance=sample/6.0;
+                    var center=GameSimulation.CourierPathPosition(route,distance,0);
+                    var chart=ShipmentRoadPosition(route,distance,center,true);
+                    var ground=TerrainPoint(chart);
+                    points.Add(ground+ground.normalized*(AtmosphereSurface?.55f:.07f));
+                }
+            }
+            var prev=SurfacePixel(points[0]);float untilTip=14;
+            for(int i=1;i<points.Count;i++)
+            {
+                var next=SurfacePixel(points[i]);
+                if(prev.z>0 && next.z>0)
+                {
+                    var a=new Vector2(prev.x,Screen.height-prev.y);var b=new Vector2(next.x,Screen.height-next.y);
+                    var delta=b-a;float length=delta.magnitude;
+                    DrawMapLine(a/scale,b/scale,color,1.5f/scale);
+                    if(trip!=null && length>.01f)
+                    {
+                        var dir=delta/length;var side=new Vector2(-dir.y,dir.x);
+                        while(untilTip<=length)
+                        {
+                            var tip=a+dir*untilTip;
+                            DrawMapLine(tip/scale,(tip-dir*6+side*3)/scale,color,1.5f/scale);
+                            DrawMapLine(tip/scale,(tip-dir*6-side*3)/scale,color,1.5f/scale);
+                            untilTip+=46;
+                        }
+                        untilTip-=length;
+                    }
+                }
+                prev=next;
+            }
         }
         private void SupplyLabel(Vector3 position,string text,Color color,float scale)
         {
@@ -84,6 +138,13 @@ namespace PlanetOne.Runtime
         }
         private void DrawSupplyNetwork(float scale)
         {
+            if(Event.current.type!=EventType.Repaint || openPlanetId==0 || surfacePlanet==null)return;
+            if(!supplyOverlay && !planningSupply && selectedBuildingId==0 && !showTerrainLabels && surfacePlanet.Shipments.Count==0)return;
+            if(supplyCacheTick!=simulation.State.Tick || supplyCachePlanet!=surfacePlanet)
+            {
+                supplyCacheTick=simulation.State.Tick;supplyCachePlanet=surfacePlanet;
+                supplyCurves.Clear();requestedSupplyPaths.Clear();
+            }
             supplyLabelRects.Clear();
             if(openPlanetId==0)return;var p=simulation.FindPlanet(openPlanetId);if(p.OwnerId!=PlayerFactionId)return;
             int waiting=0,moving=0,pending=0;
@@ -91,16 +152,16 @@ namespace PlanetOne.Runtime
             {
                 var source=p.Buildings.Find(b=>b.Id==shipment.SourceId);var target=p.Buildings.Find(b=>b.Id==shipment.TargetId);
                 if(source==null||GameSimulation.BuildingOwner(p,source)!=PlayerFactionId)continue;
-                bool blocked=shipment.RouteBlocked||shipment.Traffic!=null&&shipment.Traffic.WaitTicks>8;
-                if(blocked)waiting++;else moving++;
+                bool trafficWait=shipment.Traffic!=null && shipment.Traffic.WaitTicks>8 && !shipment.RouteBlocked;
+                if(shipment.RouteBlocked || trafficWait)waiting++;else moving++;
                 bool relevant=supplyOverlay||shipment.SourceId==selectedBuildingId||shipment.TargetId==selectedBuildingId||shipment.HomeId==selectedBuildingId && selectedBuildingId!=0;
-                Color color=blocked?new Color(1,.55f,.2f,.85f):new Color(.3f,.9f,.8f,.65f);
+                Color color=trafficWait?new Color(1,.55f,.2f,.85f):new Color(.3f,.9f,.8f,.65f);
                 if(relevant)
                 {
-                    SupplyLine(shipment.Path,color,scale,true);
+                    SupplyLine(shipment.Path,color,scale,shipment);
                     var at=ShipmentRoadPosition(shipment);
                     string label=GameSimulation.IsConstructionVehicle(shipment)?"Baufahrzeug":shipment.ApproachingSource?"Leer zur Abholung":shipment.Phase==ShipmentPhase.Returning?"Rückfahrt zum Parkplatz":shipment.Amount>0?shipment.Amount+" "+Definitions.ResourceName(shipment.Resource):"Leerfahrt";
-                    if(showTerrainLabels)SupplyLabel(at,label+(blocked?" · wartet":""),color,scale);
+                    if(showTerrainLabels)SupplyLabel(at,label+(trafficWait?" · wartet":""),color,scale);
                 }
                 if(shipment.Phase==ShipmentPhase.Loading&&!shipment.ApproachingSource||shipment.Phase==ShipmentPhase.Unloading)
                 {
@@ -108,8 +169,8 @@ namespace PlanetOne.Runtime
                     if(b!=null)
                     {
                         float progress=Mathf.Clamp01((float)(shipment.PhaseProgress/Definitions.TransferSeconds));
-                        if(showTerrainLabels)SupplyLabel(SurfacePosition(b.X,.6f,b.Y),(shipment.Phase==ShipmentPhase.Loading?"↑ Lädt ":"↓ Entlädt ")+shipment.Amount,Amber,scale);
-                        var screen=WorldScreen(SurfacePosition(b.X,.25f+.25f*(shipment.Phase==ShipmentPhase.Loading?progress:1-progress),b.Y));
+                        if(showTerrainLabels)SupplyLabel(BuildingPosition(b,.6f),(shipment.Phase==ShipmentPhase.Loading?"↑ Lädt ":"↓ Entlädt ")+shipment.Amount,Amber,scale);
+                        var screen=WorldScreen(BuildingPosition(b,.25f+.25f*(shipment.Phase==ShipmentPhase.Loading?progress:1-progress)));
                         if(screen.z>0&&IsWorldPoint(screen))Fill(new Rect(screen.x/scale-4,(Screen.height-screen.y)/scale-4,8,8),Amber);
                     }
                 }
@@ -120,18 +181,13 @@ namespace PlanetOne.Runtime
                     var origin=p.Buildings.Find(b=>b.Id==delivery.SourceId);
                     if(origin==null||GameSimulation.BuildingOwner(p,origin)!=PlayerFactionId)continue;
                     pending++;
-                    var path=simulation.SupplyPath(p.Id,delivery.SourceId,delivery.TargetId);
+                    var path=DisplaySupplyPath(p,delivery.SourceId,delivery.TargetId);
                     SupplyLine(path,new Color(1,.65f,.25f,.4f),scale);
-                    if(path==null)
-                    {
-                        var destination=p.Buildings.Find(b=>b.Id==delivery.TargetId);
-                        if(destination!=null)SupplyLabel(SurfacePosition(destination.X,.6f,destination.Y),"Zufahrt versperrt",Amber,scale);
-                    }
                 }
             if(selectedBuildingId!=0&&!supplyOverlay)
             {
                 var hq=p.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters&&GameSimulation.BuildingOwner(p,b)==PlayerFactionId);
-                if(hq!=null&&p.Buildings.Exists(b=>b.Id==selectedBuildingId&&GameSimulation.BuildingOwner(p,b)==PlayerFactionId))SupplyLine(simulation.SupplyPath(p.Id,hq.Id,selectedBuildingId),new Color(.3f,.8f,.85f,.3f),scale);
+                if(hq!=null&&p.Buildings.Exists(b=>b.Id==selectedBuildingId&&GameSimulation.BuildingOwner(p,b)==PlayerFactionId))SupplyLine(DisplaySupplyPath(p,hq.Id,selectedBuildingId),new Color(.3f,.8f,.85f,.3f),scale);
             }
             if(planningSupply)
             {
@@ -139,7 +195,7 @@ namespace PlanetOne.Runtime
                 if(supplyStart!=0&&supplyPreview==null)
                 {
                     var b=p.Buildings.Find(v=>v.Id==supplyStart);
-                    if(b!=null)SupplySegment(SurfacePosition(b.X,.2f,b.Y),SurfacePosition(hoverX,.2f,hoverY),new Color(1,.25f,.2f,.8f),scale);
+                    if(b!=null)SupplySegment(BuildingPosition(b,.2f),SurfacePosition(hoverX,.2f,hoverY),new Color(1,.25f,.2f,.8f),scale);
                 }
             }
             if(supplyOverlay||planningSupply)

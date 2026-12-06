@@ -609,3 +609,65 @@ Nach `tools/Unity.ps1 -Action Build` prüft `tools/Test-Presentation.ps1 -Campai
 `tools/Test-Presentation.ps1 -FlightOnly` vergleicht Blickrichtung und globale Farbkarte beim Anflug und Rückflug und prüft die Bildfolge auf schwarze oder eingefrorene Frames. `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` prüft den Globus bis über die Kartennähte hinweg, den Tag-Nacht-Wechsel und die Mondphasen. Für die Pixelmessung der kleinen Scheiben verwendet der Test die Himmelskamera mit einem engeren Bildwinkel.
 
 **Windows-Nachweis für 1.0.49.** Im Testlauf betrugen die Winkeldurchmesser von der Erde aus 0,542° für die Sonne und 0,498° für den Mond. Von Titan aus betrug der Öffnungswinkel der Saturnringe 0,35°. In den vier geprüften An- und Abflügen stimmten Ausrichtung und Farbkarte bei der Übergabe überein. Alle 167 ausgewerteten Übergangsbilder zeigten Weltdetails.
+
+### TEST-065 · Kugelraster, Bauplätze und Listenanflug
+
+Mit tools/Test-Core.ps1 die Nachbarschaften, die zwölf Fünfecke und die Rückprojektion jeder Zellmitte prüfen. Ein frei versetztes, um 75 Grad gedrehtes Lager bauen, speichern und laden. Ein überlappendes Fundament im Nachbarfeld muss abgelehnt werden. Bei der Lieferung und beim Bau muss das Fahrzeug die richtige Zufahrt erreichen.
+
+Nach dem Windows-Build prüft tools/Test-Presentation.ps1 -SurfaceEdgeOnly die Polgebiete, Kartennähte und Ladeschleusen auf dem gerenderten Globus. Der Listenanflug gehört zu -InteractionOnly und -PolishOnly. Eine Einfachauswahl im Sonnensystem verfolgt das Ziel, ein Doppelklick landet. Von einer anderen Oberfläche aus muss auch der zweite Flugabschnitt am gewählten Ziel enden. Bei -CampaignOnly wird die erdzugewandte Seite des Mondes an 32 gleichmäßig über den Umlauf verteilten Zeitpunkten geprüft.
+
+Windows-Nachweis für 1.0.50: Alle 271 Core-Tests bestanden. Vier An- und Abflüge lieferten in 1.040 geprüften Übergangsbildern sichtbare Weltdetails. Die Grafikprüfung kontrollierte beide Listenanflüge und die erdzugewandte Mondseite an 32 Bahnpositionen.
+
+### TEST-066 · Baufelder, Fahrwege und Direktflug
+
+Mit tools/Test-Core.ps1 die Flächen aller 18 Sol-Welten, den Kampagnenstart auf trockenem Land, die Belegung desselben Feldes, das Speichern gedrehter Fundamente und die freie Fahrt von Panzer und Boot über eine Kartennaht prüfen. Für Fracht- und Baufahrzeuge auch eine vorübergehend blockierte Fahrt speichern und fortsetzen.
+
+Im Windows-Player den Doppelklick von einer geöffneten Oberfläche auf einen anderen bekannten Himmelskörper auslösen. Start und Ziel müssen kurz zentriert erscheinen, die Zwischenfahrt bleibt eng gerahmt. Mit R und T muss die Bauvorschau auf derselben Zelle in beide Richtungen um jeweils 60 Grad drehen. Beide Bedienabläufe prüft `tools/Test-Presentation.ps1 -InteractionOnly`.
+
+Unter Windows bestanden für 1.0.51 alle 272 Core-Tests. Der gebaute Player bestand die Interaktions-, Kampagnen- und Oberflächenprüfungen einschließlich der Polregionen und Kartennähte. `tools/Test-Presentation.ps1 -FlightOnly` erfasste bei vier An- und Abflügen 704 Übergangsbilder mit sichtbarer Landschaft oder Weltraumszene.
+
+Der vollständige Playerdurchlauf speichert die Verteidigungskarte nach dem Rückzug des Panzers. Beim Laden müssen die Transporter dieselben Positionen auf ihren Fahrspuren einnehmen. Der wiederhergestellte Spielstand einschließlich aller Befehle muss mit dem gespeicherten übereinstimmen.
+
+### TEST-067 · Spieltempo und Planetenoberflächen
+
+Mit `tools/Test-Core.ps1` die Erdrotation bei 1× und 10×, den aktiven Terrainhöchstwert bei gespeichertem Systemtempo 10×, den unveränderten Wirtschaftsablauf bei gleicher Simulationszeit sowie die Speicherung der Stufen 4× und 10× prüfen. Die Erde muss nach 600 realen Sekunden bei 1× eine volle Drehung abgeschlossen haben. Ein Ansichtswechsel oder die Wahl einer Stufe im pausierten Spiel darf keinen Tick auslösen.
+
+Im gebauten Windows-Player prüfen `tools/Test-Presentation.ps1 -SessionUiOnly` und `-CampaignOnly` die Ansichtsgrenzen, die Rückkehr zum gewählten Systemtempo, die Erdrotation und die Wolkenschicht. Bei `-SurfaceEdgeOnly` muss der Vergleich mit ausgeschaltetem Raster nur auf erkundetem Terrain einen Kontrast ergeben. `-SupplyNetworkOnly` vergleicht die Nutzungsspuren mit der Fahrt bis an die Ladeschleuse. `-PolishOnly` prüft die Proportionen der Kettenabdrücke und die gestaffelte Oberflächenvorbereitung. Bei `-FlightOnly` und `-InteractionOnly` müssen Anflug, Kurve und Übergabe an die Zieloberfläche bis zur Landung sichtbar bleiben.
+
+Mit `tools/Test-Core.ps1` bestanden in 1.0.52 alle 272 Core-Prüfungen. Im isolierten Windows-Player zeigten alle 719 geprüften Übergangsbilder bei vier An- und Abflügen Weltdetails. Die längste gemessene Gelände-Vorbereitung pro Bild betrug 26,2 ms, das 95. Perzentil der Bildzeiten auf dem vorbereiteten Terrain 7,1 ms. Der Rastervergleich ergab auf unbekanntem Gelände null Kontrast. Die Abweichung zwischen gemessenen Transporterpositionen und gezeichneter Spur blieb im geprüften Anflug unter 0,05 Spieleinheiten. Die Kampagnenprüfung erfasste nach einer Erddrehung eine veränderte Wolkendecke bei festgehaltener Kamera und Beleuchtung.
+
+### TEST-068 · Flussbett, Maueranschlüsse, Nachtbeleuchtung und freie Sol-Prüfkarte
+
+Mit `tools/Test-Presentation.ps1 -WaterOnly` den gebauten Player mit der Flussfixture prüfen. Der Vergleich zweier Aufnahmen bei umgeschalteter Rasteroption maskiert die tatsächlich vom Wasser bedeckten Pixel. Auf der Fahrt unter der Brücke bis in den See müssen Gewässer, Ufer, Boot und Anlegestelle erhalten bleiben.
+
+`-InteractionOnly` prüft geschlossene Mauerringe, vier Turmtypen, die Öffnung eines Tors sowie die um 120 Grad gedrehte Vorschau zwischen einem Tor und einem Turm auf benachbarten geodätischen Baufeldern. `-SurfaceEdgeOnly` prüft Kartenübergänge und vergleicht das nächtliche Kontrollzentrum mit derselben Aufnahme bei ausgeblendeten Lichtleisten. `-SessionUiOnly` und die Core-Prüfung der freien Sol-Karte prüfen die acht Planeten, zehn Monde und sieben endlichen Startvorräte. Nach Ablauf einer Kampagnenfrist und erneutem Laden muss diese Partie weiterlaufen.
+
+In 1.0.52 bestanden mit der freien Sol-Karte alle 273 Core-Prüfungen. Im Windows-Player blieb der Fluss bei umgeschalteter Rasteranzeige in allen 67.194 geprüften Wasserpixeln gleich. Das Wassermodell der Prüfkarte umfasst 56.560 Dreiecke bei insgesamt 549.270 Geländedreiecken. Die drei Dachleuchten des Kontrollzentrums hellten bei Nacht 194 Bildpunkte auf. In vier Kameraflügen zeigten alle 1.713 geprüften Bilder Weltdetails.
+
+Auf einem i7-13700 mit RTX 3060 Ti benötigte die Startsimulation bei identischem Referenzszenario über 5.000 Ticks vor der Wiederverwendung des Geländeprüfwerts 3,30 ms pro Tick im 95. Perzentil, danach 0,81 ms. Im geladenen Siegspiel mit 100 Gebäuden betrug das 95. Perzentil 2,86 ms pro Tick. Bei pausierter Simulation und 1.440 × 900 Pixeln lagen die getrennt erfassten Bildzeiten bei 3,30 ms im System und 5,87 ms auf der Oberfläche.
+
+### TEST-069 · Fahrwege, Spieltempo und Mauerumbau
+
+Die Kernprüfung vergleicht bei 1× zehn reale Minuten mit 300 Sekunden Spielzeit und einer siderischen Erddrehung. Ein Spielstand aus 1.0.52 muss seinen Himmel einschließlich des angebrochenen Ticks in beiden verbundenen Systemen beibehalten. Beim Transport darf eine freie Verbindung durch ein seitliches Gebäude keinen Umweg erhalten. Ein Gebäude mitten auf der Strecke muss das Fahrzeug mit ausreichendem Abstand passieren. Ein nachträgliches Geländehindernis muss eine Umfahrung aus der aktuellen Position auslösen.
+
+Im Windows-Spieler prüft `tools/Test-Presentation.ps1 -CourierSpacingOnly` vier Fahrzeuge auf Modellabstand und begrenzte Geschwindigkeit beim Begegnen und Einscheren. Mit `-ReferenceSave <Kopie>` lässt sich zusätzlich eine Kolonie mit offenen Baustellen fortsetzen. `-InteractionOnly` prüft die Turmvorschau auf einer fertigen eigenen Mauer und den normalen Bauauftrag am selben Ort. Der Core-Test prüft auch Kosten, Fertigstellung, Besitzgrenzen und die Fortsetzung nach dem Laden.
+
+Nachweis mit einer Kopie von Speicherplatz 1 vom 6. Dezember 2026: Die Erdkolonie begann bei Tick 6131 mit zwei offenen Mauerbaustellen und einer offenen Flugabwehrstellung. In 1.0.52 blieben alle drei nach weiteren 3.600 Ticks offen. Der Windows-Spieler von 1.0.53 stellte alle drei nach 485 Ticks fertig.
+
+### TEST-070 · Gebäudeauswahl, Warenumschlag und gesperrte Baustellen
+
+Zwei verschiedene Baufelder innerhalb derselben Geländeatlaszelle müssen sich getrennt auswählen lassen. Im Slot-1-Nachweis wird jedes der 45 eigenen Gebäude nahe jeder Feldkante angeklickt. Derselbe Spielstand enthielt 25 offene Baustellen. Im ursprünglichen Stand kreisten das Baufahrzeug zu Mauer 203 und der beladene Transporter zu Mauer 222 über weitere 3.600 Ticks. Im Windows-Spieler von 1.0.54 wurden auf der Kopie alle 25 Bauaufträge nach 2.106 weiteren Ticks fertig. Alle 270 Klicks wählten das jeweils belegte Baufeld aus.
+
+Eine gesonderte Geländesperre trennt während der Fahrt eine Baustelle ab. Die Prüfung kontrolliert die rote Schrift „Unzugänglich“, den langsam pulsierenden Feldrand und das Verschwinden beider Hinweise nach Freigabe, die Rückfahrt mit der tatsächlichen Ladung, andere Bauaufträge und die Wiederaufnahme nach Öffnen des Zugangs. Ein Speicherzyklus auf der Rückfahrt muss die Reservierungen erhalten. Der sichtbare Umschlag wird über `tools/Test-Presentation.ps1 -SupplyNetworkOnly` geprüft. Mit `-CourierSpacingOnly -ReferenceSave <Kopie>` lassen sich die Klick- und Verkehrsfälle nachspielen. `-InteractionOnly` prüft die Umbauvorschau und `-PolishOnly` die Bauphasen im Windows-Spieler.
+
+Eine Kopie von Slot 3 bei Tick 6809 enthält das fertige Tor 222 und die offene Kaserne 360. Mit geschlossener Ersatzmauer bleibt die Kaserne unzugänglich. Mit dem Tor fahren drei Materialtransporte und ein Baufahrzeug durch die Öffnung. Die Kaserne ist nach 552 weiteren Ticks fertig. Die Torvorschau und das aus einer weiteren Mauer fertiggestellte Tor müssen in der gleichen Achse stehen.
+
+LOG-019 prüft die neunte, zehnte, fünfzigste und einundfünfzigste Durchfahrt sowie zeitlich verteilte Einzelpassagen. Gegenverkehr zählt auf derselben Strecke. Asphalt überdauert Speichern und Laden sowie lange Stilllegung. Der Test prüft Straßenrückbau, Überbauung und Flächenfeuer. Im isolierten Player werden die Fahrtrichtung beider Fahrzeugtypen beim Ausweichen und die genutzte Zufahrt bis zur Gebäudekante geprüft.
+
+Eine Kopie von Slot 3 bei Tick 10088 enthält eine fertige Kolonie mit Mauerring und Tor. Im isolierten Windows-Spieler eine freie Außenzelle für eine Solaranlage prüfen, das Tor in der Testkopie durch eine geschlossene Mauer ersetzen und wieder öffnen. Die Vorschau muss von Grün auf Rot und wieder auf Grün wechseln. Den Bauauftrag anschließend erteilen und bis zur fertig belieferten und gebauten Solaranlage verfolgen. Am gespeicherten Tor dürfen weder Mast noch Hoflaterne in der Durchfahrt stehen. Ausführung mit `tools/Test-Presentation.ps1 -CourierSpacingOnly -ReferenceSave <Kopie-von-Slot-3>`. Das Playerprotokoll nennt die längste gemessene Vorschauprüfung einschließlich Modellaktualisierung.
+
+Beim Wechsel vom Entladen zur Rückfahrt bleibt der Transporter bis zur ersten freien Bewegung angedockt. Der KI-Startwert 2026 prüft diesen Fall mit Infanterie vor dem Ladeplatz und einem gültigen Spielstand nach 24.000 Ticks.
+
+Die Rückfahrtprüfung ab Tick 10674 in einer Kopie von Slot 3 verfolgt die tatsächlich dargestellten Modelle bis zur Garage. Zwei Transporter und das Baufahrzeug beliefern beziehungsweise bauen eine Solaranlage außerhalb des Mauerrings. Auf dem Rückweg müssen Fracht und Baugerät die Öffnung von Tor 222 passieren. Die Prüfung kontrolliert jeden beobachteten Abschnitt einschließlich der letzten Einfahrt auf Überschneidungen des Fahrzeugrumpfs mit Mauerstücken und Torpfosten. Aufruf wie oben mit einer Kopie von Slot 3.
+
+`tools/Test-Presentation.ps1 -SessionUiOnly` prüft das asynchrone Speichern, bestätigtes Überschreiben, Wiederherstellen der Sicherung und den Erhalt der laufenden Partie bei einem beschädigten Stand. Mit `-ReferenceSave <Kopie-von-Slot-3>` zählt der Windows-Spieler zusätzlich die während des Ladens und Speicherns gerenderten Frames. Im lokalen Vergleich mit Kopien von drei Hauptständen und drei Sicherungen benötigte die frühere vollständige Prüfung für acht Einträge 3549 ms, das Lesen der Dateibelegung 1,4 ms. Die separate Prüfung von Slot 3 und seiner Sicherung benötigte 1309 ms. Im isolierten Windows-Spieler öffnete sich das Menü mit einer Kopie von Slot 3 in 0,3 ms. Der Spieler zeichnete während des Ladens und Speicherns weiter Frames. Auf dem Rückweg schnitt Fahrzeug 412 im Vergleichslauf bei Tick 10758 die Befestigung. Mit der Korrektur blieben alle 503 beobachteten Fahrtabschnitte frei, und alle drei Fahrzeuge erreichten durch das Tor ihre Garage.

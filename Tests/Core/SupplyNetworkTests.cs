@@ -11,6 +11,7 @@ internal static class SupplyNetworkTests
         run("Free logistics builds a roadless site through real paid deliveries",Build);
         run("Terrain barriers reject construction without reserving unreachable goods",Reject);
         run("Actual transport wear saves exactly and fades without changing goods",Persistence);
+        run("Ten recent passes form mud; the fifty-first paves the actual route until local removal",RoadLifecycle);
     }
     private static void Check(bool value,string message){if(!value)throw new Exception(message);}
     private static GameSimulation Fixture()
@@ -119,6 +120,61 @@ internal static class SupplyNetworkTests
         LogisticsBarrier.Column(p,12);
         Check(GameSimulation.RecruitmentSupply(p,factory)[parts]==6,"Unreachable free stock shown as available");
     }
+    private static void RoadLifecycle()
+    {
+        var g=Fixture();var p=g.FindPlanet(1);var a=new GridCell(12,9);var b=PlanetGrid.Neighbor(p,a.X,a.Y,0);
+        void Pass(int number)
+        {
+            var s=new ShipmentState();
+            s.Path.Add(number%2==1?a:b);s.Path.Add(number%2==1?b:a);
+            for(int i=1;i<=16;i++)
+            {
+                g.State.Tick++;
+                g.RecordGroundTrail(p,s,i/16.0,.0625);s.DistanceTravelled=i/16.0;
+            }
+        }
+        for(int i=1;i<=9;i++)Pass(i);
+        var strips=p.Trails[0].Strokes;
+        Check(strips.Count==2 && strips.TrueForAll(s=>s.Passes==9 && s.RoadStrength(g.State.Tick)==0),"Early mud, duplicate counts or independent reverse lanes");
+        Pass(10);
+        Check(strips.TrueForAll(s=>s.Mud && !s.Asphalt && s.RoadStrength(g.State.Tick)>0),"Tenth passage did not expose mud");
+        for(int i=11;i<=50;i++)Pass(i);
+        Check(strips.TrueForAll(s=>s.Passes==50 && !s.Asphalt),"Asphalt appeared before the fifty-first traversal");
+        Pass(51);
+        g=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(g.State)));p=g.FindPlanet(1);strips=p.Trails[0].Strokes;
+        Check(strips.TrueForAll(s=>s.Asphalt && s.RoadStrength(g.State.Tick+10000000)==1),"Pavement faded or was lost in the snapshot");
+        var at=strips[0].Middle;var site=SurfaceSite.Snap(p,CourierCourse.Normal(p,at),0,out var cell);
+        Check(GameSimulation.RoadAtField(p,cell.X,cell.Y,site,g.State.Tick),"Paved field could not be picked");
+        string pavedSave=SaveCodec.ToJson(g.State);
+        var over=new GameSimulation(SaveCodec.FromJson(pavedSave));var colony=over.FindPlanet(1);
+        var grid=GeodesicGrid.ForPlacement(colony);
+        int targetField=grid.Nearest(CourierCourse.Normal(colony,at));
+        int neighbour=grid.Neighbor(targetField,0);
+        int anchorField=grid.Neighbor(neighbour,0);
+        if(anchorField==targetField)anchorField=grid.Neighbor(neighbour,1);
+        var anchor=SurfaceSite.Snap(colony,grid.Center(anchorField),0,out var nearCell);
+        InvasionFixture.AddBuilding(over,1,BuildingKind.Warehouse,nearCell.X,nearCell.Y).Site=anchor;
+        over.Enqueue(new SimCommand{Id=over.NextCommandId(),PlanetId=1,IssuerId=1,Kind=CommandKind.PlaceBuilding,
+            Building=BuildingKind.SolarPlant,X=cell.X,Y=cell.Y,Site=site});over.Step();
+        Check(over.State.CommandResults[over.State.CommandResults.Count-1].Success && !GameSimulation.RoadAtField(colony,cell.X,cell.Y,site,over.State.Tick),
+            "An accepted building order failed to clear pavement under its field: "+over.State.CommandResults[over.State.CommandResults.Count-1].Message);
+        var bombard=new GameSimulation(SaveCodec.FromJson(pavedSave));var underFire=bombard.FindPlanet(1);
+        var gun=InvasionFixture.AddUnit(bombard,1,1,UnitKind.Artillery,a.X-2,a.Y);
+        bombard.Step();
+        Check(GameSimulation.RoadAtField(underFire,a.X,a.Y,null,bombard.State.Tick),"Missing paved bombardment target");
+        bombard.Enqueue(new SimCommand{Id=bombard.NextCommandId(),PlanetId=1,IssuerId=1,ActorId=gun.Id,Kind=CommandKind.AttackPosition,X=a.X,Y=a.Y});
+        bombard.Step(20);
+        Check(bombard.State.CommandResults[bombard.State.CommandResults.Count-1].Success && !GameSimulation.RoadAtField(underFire,a.X,a.Y,null,bombard.State.Tick),
+            "Artillery left the directly hit pavement intact");
+        g.Enqueue(new SimCommand{Id=g.NextCommandId(),PlanetId=1,IssuerId=1,Kind=CommandKind.RemoveRoad,X=cell.X,Y=cell.Y,Site=site});g.Step();
+        Check(g.State.CommandResults[g.State.CommandResults.Count-1].Success && !GameSimulation.RoadAtField(p,cell.X,cell.Y,site,g.State.Tick),
+            "Explicit field demolition retained pavement: "+g.State.CommandResults[g.State.CommandResults.Count-1].Message+" pieces="+strips.Count);
+        SaveCodec.Validate(g.State);
+        var sporadic=new TrailStroke{Wear=.5};
+        for(int i=0;i<60;i++)sporadic.Cross(i*((long)(TrailStroke.TrafficWindowSeconds/Definitions.TickSeconds)+1));
+        Check(!sporadic.Mud && !sporadic.Asphalt,"Infrequent traffic formed a road");
+    }
+
     private static void Persistence()
     {
         var s=Fixture();var p=s.FindPlanet(1);BuildSite(s);

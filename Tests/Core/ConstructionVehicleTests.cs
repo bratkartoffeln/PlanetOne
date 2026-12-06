@@ -128,7 +128,8 @@ internal static class ConstructionVehicleTests
                 TargetId = site.Id, Phase = ShipmentPhase.Returning,
                 DistanceTravelled=i*.65,
                 Path = new List<GridCell> { new GridCell(10,5), new GridCell(10,6), new GridCell(9,6), new GridCell(8,6) } });
-        sim.Step(5);
+        int ticksBeforeGarage=(int)Math.Floor((3-1.95)/(Definitions.CourierSpeed*Definitions.TickSeconds));
+        sim.Step(ticksBeforeGarage);
         Check(Builder(p, site.Id) == null && site.BuildProgress == 0 && site.Inventory[2] == 8,
             "A fifth phantom vehicle was spawned or construction advanced without one.");
         Wait(sim, () => Builder(p, site.Id) != null);
@@ -147,10 +148,9 @@ internal static class ConstructionVehicleTests
         Check(builder != null && builder.Phase == ShipmentPhase.BuilderOutbound, "Missing outbound builder.");
         var terrain=LogisticsBarrier.Column(p,13);sim.Step();
         Check(builder.RouteBlocked && site.BuildProgress == 0, "Builder ignored missing road.");
-        var position = sim.GetShipmentPosition(builder); sim.Step(50);
-        var stopped = sim.GetShipmentPosition(builder);
-        Check(Math.Abs(position.X - stopped.X) < 1e-9 && Math.Abs(position.Y - stopped.Y) < 1e-9,
-            "Blocked builder teleported or moved off its actual road.");
+        for(int i=0;i<180 && p.Shipments.Contains(builder);i++)sim.Step();
+        Check(site.AccessBlocked && !p.Shipments.Contains(builder) && site.BuildProgress==0,
+            "The isolated site kept the construction vehicle away from the garage");
         var restored = new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(sim.State)));
         LogisticsBarrier.Restore(p,terrain);LogisticsBarrier.Restore(restored.FindPlanet(1),terrain);
         for(int i=0;i<700;i++)

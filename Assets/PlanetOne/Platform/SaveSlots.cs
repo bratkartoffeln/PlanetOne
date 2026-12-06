@@ -8,7 +8,7 @@ namespace PlanetOne.Platform
     public sealed class SaveSlotInfo
     {
         public string Id, Label, Error, BackupError;
-        public bool ReadOnly, Exists, Valid, BackupExists, BackupValid;
+        public bool ReadOnly, Exists, Inspected, Valid, BackupExists, BackupValid;
         public long Tick;
         public int Seed;
         public MissionId Mission;
@@ -38,18 +38,23 @@ namespace PlanetOne.Platform
             {string path=PathFor(Id(i));if(!File.Exists(path) && !File.Exists(path+".bak"))return Id(i);}
             return null;
         }
-        public List<SaveSlotInfo> List()
+        public List<SaveSlotInfo> List(bool inspect=true)
         {
+            SaveSlotInfo Read(string id)=>inspect?Inspect(id):Describe(id);
             var result=new List<SaveSlotInfo>();
-            for(int i=1;i<=Count;i++)result.Add(Inspect(Id(i)));
+            for(int i=1;i<=Count;i++)result.Add(Read(Id(i)));
             foreach(string name in LegacyNames)
-            {var info=Inspect(name);if(info.Exists || info.BackupExists)result.Add(info);}
+            {var info=Read(name);if(info.Exists || info.BackupExists)result.Add(info);}
             return result;
+        }
+        public SaveSlotInfo Describe(string id)
+        {
+            string path=PathFor(id);bool legacy=IsReadOnly(id);
+            return new SaveSlotInfo {Id=id,ReadOnly=legacy,Label=legacy?"Bisheriger Stand · "+LegacyLabels[Array.IndexOf(LegacyNames,id)]:"Speicherplatz "+id.Substring(5),Exists=File.Exists(path),BackupExists=File.Exists(path+".bak")};
         }
         public SaveSlotInfo Inspect(string id)
         {
-            string path=PathFor(id);bool legacy=IsReadOnly(id);
-            var info=new SaveSlotInfo {Id=id,ReadOnly=legacy,Label=legacy?"Bisheriger Stand · "+LegacyLabels[Array.IndexOf(LegacyNames,id)]:"Speicherplatz "+id.Substring(5),Exists=File.Exists(path),BackupExists=File.Exists(path+".bak")};
+            string path=PathFor(id);var info=Describe(id);info.Inspected=true;
             try
             {
                 if(info.Exists){var state=SnapshotStore.Load(path);info.Mission=state.Mission;info.Tick=state.Tick;info.Seed=state.Seed;info.SavedUtc=File.GetLastWriteTimeUtc(path);info.Valid=true;}

@@ -11,7 +11,7 @@ namespace PlanetOne.Platform
         public const long MaximumFileBytes=16*1024*1024;
         public static GameState Load(string path)
         {
-            using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+            using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
             {
                 if(stream.Length==0 || stream.Length>MaximumFileBytes)throw new InvalidDataException("Spielstand ist leer oder überschreitet die zulässige Dateigröße.");
                 using(var reader=new StreamReader(stream,new UTF8Encoding(false,true),true))

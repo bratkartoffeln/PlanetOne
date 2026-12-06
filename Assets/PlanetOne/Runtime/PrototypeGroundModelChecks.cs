@@ -25,29 +25,245 @@ namespace PlanetOne.Runtime
                 fleet.Add(vehicle);planet.Shipments.Add(vehicle);
             }
             controller.SetSurfaceFocus(new Vector3(20,0,16*(float)HexGrid.RowHeight));
-            for(int frame=0;frame<=30;frame++)
+            var previous=new Vector3[fleet.Count];
+            int frames=70;
+            for(int frame=0;frame<=frames;frame++)
             {
-                foreach(var vehicle in fleet)vehicle.DistanceTravelled=2.5+frame*.1;
+                // A fixed simulated tick per observation, independent of render or test-machine speed.
+                controller.Simulation.State.Tick++;
+                foreach(var vehicle in fleet)vehicle.DistanceTravelled=2.5+frame*.055;
                 yield return null;
                 for(int i=0;i<fleet.Count;i++)
                 {
                     var first=controller.ShipmentModel(fleet[i].Id);
+                    Vector3 Surface(Transform t)=>PrototypeController.GlobeNormal(planet,t.position.x,t.position.z/(float)HexGrid.RowHeight)*(float)PlanetGrid.SurfaceRadius(planet);
+                    var current=Surface(first);
+                    if(frame>0)Require(Vector3.Distance(current,previous[i])<=Definitions.CourierSpeed*Definitions.TickSeconds+.001,
+                        "Passing and merging stay within the vehicle speed at sample "+frame+"/"+i);
+                    if(frame>0 && (current-previous[i]).sqrMagnitude>.000002f)
+                    {
+                        var frameBasis=first.GetComponent<ColonyModelAnchor>().Frame;
+                        var forward=Vector3.ProjectOnPlane(frameBasis.MultiplyVector(first.forward),current.normalized).normalized;
+                        var travel=Vector3.ProjectOnPlane(current-previous[i],current.normalized).normalized;
+                        Require(Vector3.Dot(forward,travel)>.94f,"The visible chassis drives along its longitudinal axis at "+frame+"/"+i);
+                    }
+                    previous[i]=current;
                     for(int j=i+1;j<fleet.Count;j++)
                     {
                         var second=controller.ShipmentModel(fleet[j].Id);
-                        var delta=first.position-second.position;
+                        var delta=current-Surface(second);
                         float gap=first.GetComponent<VehicleModelSize>().VisualRadius+second.GetComponent<VehicleModelSize>().VisualRadius;
-                        Require(delta.x*delta.x+delta.z*delta.z>=gap*gap,"Rendered vehicles keep model clearance at frame "+frame+" pair "+i+"/"+j);
+                        Require(delta.sqrMagnitude+.0001f>=gap*gap,"Rendered vehicles keep model clearance at frame "+frame+" pair "+i+"/"+j);
                     }
                 }
                 if(frame==15) {Camera.main.orthographicSize=2;controller.CaptureWorld(Path.Combine(outputDirectory,"courier-spacing.png"));}
             }
+            Require(controller.ShipmentModel(fleet[0].Id).position.x>controller.ShipmentModel(fleet[3].Id).position.x,
+                "The opposing vehicles actually pass each other while keeping their wheels aligned");
             planet.Shipments.RemoveRange(1,3);
             fleet[0].PassingOffset=0;
             yield return null;yield return null;
             var display=controller.ShipmentModel(fleet[0].Id).position;
             Require(Mathf.Abs(display.z-16*(float)HexGrid.RowHeight)<.001f,"Lone builder follows the route centre");
+            var arguments=System.Environment.GetCommandLineArgs();int arg=Array.IndexOf(arguments,"-referenceSave");
+            if(arg<0 || arg+1>=arguments.Length)yield break;
+            PlanetOne.Platform.SnapshotStore.Save(controller.ActiveSavePath,PlanetOne.Platform.SnapshotStore.Load(arguments[arg+1]));
+            Require(controller.LoadGame(),"Loaded isolated copy of the active freight fixture");
+            controller.SetView(1);controller.CloseContextPanel();controller.SetSimulationPaused(true);yield return null;
+            var game=controller.Simulation;planet=game.FindPlanet(1);
+            var sites=planet.Buildings.FindAll(b=>!b.Built && !b.Deconstructing && !b.Destroyed);
+            if(sites.Count==0)
+            {
+                var outside=RunGatePreviewChecks(planet);
+                while(outside.MoveNext())yield return outside.Current;
+                yield break;
+            }
+            var center=SurfaceSite.Position(planet.Buildings[0].X,planet.Buildings[0].Y,planet.Buildings[0].Site);
+            controller.SetSurfaceFocus(new Vector3((float)center.X,0,(float)center.Y));controller.SetColonyZoom(6);
+            yield return Capture("loaded-freight-before.png");
+            var grid=GeodesicGrid.ForPlacement(planet);
+            foreach(var building in planet.Buildings)
+            {
+                if(building.Destroyed || GameSimulation.BuildingOwner(planet,building)!=game.State.PlayerFactionId)continue;
+                var pos=SurfaceSite.Position(building.X,building.Y,building.Site);
+                int field=grid.Nearest(PlanetGeography.Direction(planet,pos.X,pos.Y/HexGrid.RowHeight));
+                var n=grid.Center(field);
+                controller.CloseContextPanel();controller.SetSurfaceFocus(new Vector3((float)pos.X,0,(float)pos.Y));yield return null;
+                for(int d=0;d<grid.Degree(field);d++)
+                {
+                    var near=grid.Center(grid.Neighbor(field,d));
+                    var inside=new Vector3((float)(n.X*.6+near.X*.4),(float)(n.Y*.6+near.Y*.4),(float)(n.Z*.6+near.Z*.4)).normalized;
+                    var pixel=controller.FieldScreenPoint(new GlobeDirection(inside.x,inside.y,inside.z));
+                    controller.CloseContextPanel();
+                    Require(controller.BeginSurfaceSelection(pixel) && controller.EndSurfaceSelection(pixel) &&
+                        controller.SelectedBuildingId==building.Id,"Click inside field selects the owning building "+building.Id+" / "+d);
+                }
+            }
+            controller.SelectBuilding(0);controller.CloseContextPanel();
+            controller.SetSurfaceFocus(new Vector3((float)center.X,0,(float)center.Y));
+            long begin=game.State.Tick;
+            while(sites.Exists(b=>!b.Built) && game.State.Tick-begin<3600)
+            {
+                controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+            }
+            Require(sites.TrueForAll(b=>b.Built),"Resumed all "+sites.Count+" original building orders within "+(game.State.Tick-begin)+" ticks");
+            yield return Capture("loaded-freight-completed.png");
+            var wall=planet.Buildings.Find(b=>b.Kind==BuildingKind.Wall && b.Site!=null && !b.Site.AutomaticApproach && b.Built &&
+                game.ValidatePlacement(planet.Id,BuildingKind.Gate,b.X,b.Y,game.State.PlayerFactionId,b.Site)==null);
+            if(wall!=null)
+            {
+                var oldView=controller.ConstructionView(wall.Id);
+                Require(controller.PreviewConstructionAtCell(BuildingKind.Gate,wall.X,wall.Y,wall.Site),"Paid gate can replace this wall");
+                var preview=controller.PlacementPreviewView;
+                var previewGate=preview.Find("Maueranschluss/Ausgerichtetes Tor");
+                var previewAxis=preview.GetComponent<ColonyModelAnchor>().Frame.MultiplyVector(previewGate.right).normalized;
+                controller.EndConstructionPreview();
+                Require(controller.RequestConstruction(planet.Id,BuildingKind.Gate,wall.X,wall.Y,wall.Site),"Gate conversion submitted");
+                controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+                Require(wall.Kind==BuildingKind.Gate && controller.ConstructionView(wall.Id)!=oldView,"Wall mesh replaced while the gate is being built");
+                for(int t=0;t<2400 && !wall.Built;t++)
+                {controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);if(t%16==0)yield return null;}
+                yield return null;
+                var finished=controller.ConstructionView(wall.Id);
+                var gate=finished.Find("Ausgerichtetes Tor");
+                Require(finished.Find("Laternenmast")==null && finished.Find("Hoflaterne")==null,
+                    "The gate has no courtyard lamp in its vehicle passage");
+                Require(wall.Built && gate!=null && gate.Find("Torschranke").gameObject.activeInHierarchy &&
+                    Mathf.Abs(Vector3.Dot(previewAxis,finished.GetComponent<ColonyModelAnchor>().Frame.MultiplyVector(gate.right).normalized))>.999f,
+                    "Completed gate keeps the preview alignment and has its moving barrier");
+                controller.SetSurfaceFocus(finished.position);controller.SetColonyZoom(3);
+                yield return Capture("converted-gate-in-wall.png");
+            }
+            // Close the ground only in this isolated fixture and verify that a reopened
+            // colony clears its warning without any manual changes to a building.
+            var isolated=sites[sites.Count-1];var terrain=(int[])planet.Terrain.Clone();
+            var buildingAt=SurfaceSite.Position(isolated.X,isolated.Y,isolated.Site);
+            controller.SetSurfaceFocus(new Vector3((float)buildingAt.X,0,(float)buildingAt.Y));
+            Require(!isolated.AccessBlocked,"A reachable building has no access warning");
+            for(int side=0;side<6;side++)
+            {
+                var cell=PlanetGrid.Neighbor(planet,isolated.X,isolated.Y,side);
+                planet.Terrain[cell.Y*planet.Width+cell.X]=1;
+            }
+            controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+            Require(isolated.AccessBlocked,"An isolated occupied field is marked inaccessible");
+            Require(!planet.Buildings[0].AccessBlocked,"The reachable headquarters keeps its normal appearance");
+            var outline=GameObject.Find("Gesperrte Zufahrt "+isolated.Id)?.GetComponent<LineRenderer>();
+            Require(outline!=null && outline.loop && outline.positionCount>=20,"The inaccessible building has a surveyed closed field outline");
+            float low=1,high=0,until=Time.unscaledTime+2.9f;
+            while(Time.unscaledTime<until){float a=outline.sharedMaterial.color.a;low=Mathf.Min(low,a);high=Mathf.Max(high,a);yield return null;}
+            Require(high-low>.65f,"Only the field rim pulses slowly while the access text stays steady");
+            yield return Capture("loaded-inaccessible-site.png");
+            System.Array.Copy(terrain,planet.Terrain,terrain.Length);
+            controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);
+            Require(!isolated.AccessBlocked,"The warning clears automatically when access returns");
+            yield return null;
+            Require(outline==null || !outline.enabled,"Reopening the field clears its red outline");
+            yield return Capture("loaded-reopened-site.png");
+
         }
+        private IEnumerator RunGatePreviewChecks(PlanetState planet)
+        {
+            var game=controller.Simulation;
+            var gate=planet.Buildings.Find(b=>b.Kind==BuildingKind.Gate && b.Built);
+            Require(gate!=null,"The finished reference colony has a gate");
+            var gateView=controller.ConstructionView(gate.Id);
+            Require(gateView!=null && gateView.Find("Laternenmast")==null && gateView.Find("Hoflaterne")==null,
+                "The saved gate has no freestanding lamp in the passage");
+            controller.SetSurfaceFocus(gateView.position);controller.SetColonyZoom(3);
+            yield return Capture("saved-gate-clear-passage.png");
+
+            var grid=GeodesicGrid.ForPlacement(planet);
+            GlobeDirection Direction(BuildingState b)
+            {
+                var q=SurfaceSite.Position(b.X,b.Y,b.Site);
+                return PlanetGeography.Direction(planet,q.X,q.Y/HexGrid.RowHeight);
+            }
+            var home=Direction(planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters));
+            var anchors=planet.Buildings.FindAll(b=>b.Built && !b.Destroyed && b.Kind!=BuildingKind.Wall && b.Kind!=BuildingKind.Gate);
+            anchors.Sort((a,b)=>Direction(b).SquaredDistance(home).CompareTo(Direction(a).SquaredDistance(home)));
+            var seen=new HashSet<int>();SurfaceSite site=null;GridCell cell=default;
+            double maxPreviewMs=0;
+            bool Preview(GridCell c,SurfaceSite s)
+            {
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                bool valid=controller.PreviewConstructionAtCell(BuildingKind.SolarPlant,c.X,c.Y,s);
+                maxPreviewMs=Math.Max(maxPreviewMs,timer.Elapsed.TotalMilliseconds);
+                return valid;
+            }
+            foreach(var anchor in anchors)
+            {
+                int field=grid.Nearest(Direction(anchor));
+                for(int d=0;d<grid.Degree(field);d++)
+                {
+                    int next=grid.Neighbor(field,d);if(!seen.Add(next))continue;
+                    var candidate=SurfaceSite.Snap(planet,grid.Center(next),0,out cell);
+                    if(!Preview(cell,candidate))continue;
+                    gate.Kind=BuildingKind.Wall;
+                    bool sealedField;
+                    try{sealedField=!Preview(cell,candidate) &&
+                        controller.PlacementPreviewReason.Contains("Kein befahrbarer Weg");}
+                    finally{gate.Kind=BuildingKind.Gate;}
+                    if(sealedField){site=candidate;break;}
+                }
+                if(site!=null)break;
+            }
+            Require(site!=null,"Found an exterior field accessible only through the gate");
+            var position=SurfaceSite.Position(cell.X,cell.Y,site);
+            controller.SetSurfaceFocus(new Vector3((float)position.X,0,(float)position.Y));yield return null;
+            Require(Preview(cell,site) && controller.PlacementModelPreviewValid,"Reopening the gate immediately restores the green exterior preview");
+            Debug.Log("Exterior field preview maximum including model updates: "+maxPreviewMs.ToString("F1",CultureInfo.InvariantCulture)+" ms");
+            yield return Capture("exterior-site-preview.png");
+            controller.EndConstructionPreview();long firstId=game.State.NextEntityId;
+            Require(controller.RequestConstruction(planet.Id,BuildingKind.SolarPlant,cell.X,cell.Y,site),"Submitted the exterior building order");
+            controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+            var building=planet.Buildings.Find(b=>b.Id>=firstId && b.Kind==BuildingKind.SolarPlant && b.X==cell.X && b.Y==cell.Y);
+            Require(building!=null,"The exterior preview agrees with authoritative placement");
+            long tick=game.State.Tick;
+            var watched=new HashSet<long>();var completed=new HashSet<long>();
+            var returning=new HashSet<long>();var crossed=new HashSet<long>();var builders=new HashSet<long>();
+            var previous=new Dictionary<long,GlobeDirection>();
+            var gateCenter=Direction(gate);double radius=PlanetGrid.SurfaceRadius(planet);
+            int sweeps=0;
+            while(game.State.Tick-tick<3600)
+            {
+                controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);
+                yield return null;
+                foreach(var trip in planet.Shipments)
+                {
+                    if(trip.TargetId==building.Id)
+                    {
+                        watched.Add(trip.Id);
+                        if(GameSimulation.IsConstructionVehicle(trip))builders.Add(trip.Id);
+                    }
+                    if(watched.Contains(trip.Id) && (trip.Phase==ShipmentPhase.Returning ||
+                        trip.Phase==ShipmentPhase.BuilderReturning))returning.Add(trip.Id);
+                }
+                var walls=GameSimulation.CourierFortifications(planet);
+                foreach(long id in watched)
+                {
+                    var model=controller.ShipmentModel(id);
+                    if(model==null){completed.Add(id);continue;}
+                    var pos=model.position;
+                    var point=PlanetGeography.Direction(planet,pos.x,pos.z/HexGrid.RowHeight);
+                    if(previous.TryGetValue(id,out var before))
+                    {
+                        if(!walls.Clear(before,point,.235))throw new InvalidOperationException("Rendered vehicle "+id+" crosses a wall or gate post at tick "+game.State.Tick);
+                        sweeps++;
+                    }
+                    previous[id]=point;
+                    if(returning.Contains(id) && radius*Math.Sqrt(point.SquaredDistance(gateCenter))<.42)crossed.Add(id);
+                }
+                if(building.Built && watched.Count>0 && completed.Count==watched.Count)break;
+            }
+            Require(building.Built && sweeps>0 && crossed.Overlaps(builders) && !crossed.IsSubsetOf(builders) &&
+                completed.SetEquals(watched),
+                "Freight returns through the open gate and reaches its garage. Built="+building.Built+
+                ", returned through gate="+crossed.Count+", retired="+completed.Count+"/"+watched.Count+", sweeps="+sweeps);
+            Debug.Log("Rendered exterior freight and builder: "+sweeps+" clear sweeps, "+crossed.Count+" returns through gate.");
+            yield return Capture("exterior-site-completed.png");
+        }
+
         private IEnumerator RunGroundModelRadiusChecks()
         {
             var exits=RunProductionDoorChecks();while(exits.MoveNext())yield return exits.Current;
@@ -143,8 +359,8 @@ namespace PlanetOne.Runtime
                 var kind=i==0?UnitKind.Infantry:UnitKind.MobileWorkshop;
                 site.RecruitKind=(int)kind;site.RecruitPaid=true;site.RecruitProgress=Definitions.Get(kind).Seconds;
             }
-            controller.SetSimulationSpeed(1);controller.SetSimulationPaused(false);
-            float deadline=Time.realtimeSinceStartup+7;
+            controller.SetSimulationSpeed(2);controller.SetSimulationPaused(false);
+            float deadline=Time.realtimeSinceStartup+RealTimeForSimulation(7);
             while(Time.realtimeSinceStartup<deadline)
             {
                 yield return null;
@@ -205,8 +421,8 @@ namespace PlanetOne.Runtime
             float closed=gateView.transform.localScale.y;
             var flag=infantry.parent.GetComponentInChildren<ColonyFlag>().GetComponent<MeshFilter>().sharedMesh;
             var flagStart=flag.vertices;
-            controller.SetSimulationPaused(false);
-            yield return new WaitForSecondsRealtime(.35f);
+            controller.SetSimulationSpeed(2);controller.SetSimulationPaused(false);
+            yield return new WaitForSecondsRealtime(RealTimeForSimulation(.35));
             Require(gateView.transform.localScale.y<closed*.15f,"Gate retracts for a permitted unit occupying its passage");
             var transverse=gateView.transform.parent.forward;
             controller.SetOrbitCamera(Mathf.Atan2(transverse.x,transverse.z)*Mathf.Rad2Deg-30,42);
@@ -216,7 +432,7 @@ namespace PlanetOne.Runtime
             Require(flagStart[0]==flagEnd[0] && (flagStart[flagStart.Length-1]-flagEnd[flagEnd.Length-1]).magnitude>.0001f,"Flag ripples at its free edge while its mast edge stays pinned");
             var rig=infantry.GetComponent<InfantryStride>();
             sim.Enqueue(new SimCommand{Id=sim.NextCommandId(),IssuerId=1,PlanetId=1,ActorId=foot.Id,Kind=CommandKind.MoveUnit,X=14,Y=6});
-            float until=Time.realtimeSinceStartup+4;bool gait=false;
+            float until=Time.realtimeSinceStartup+RealTimeForSimulation(4);bool gait=false;
             while(Time.realtimeSinceStartup<until)
             {
                 yield return null;
@@ -239,7 +455,7 @@ namespace PlanetOne.Runtime
             var leaving=Array.Find(doors,d=>Mathf.Abs(d.transform.position.x-16)<.36f && Mathf.Abs(d.transform.position.z-16*(float)HexGrid.RowHeight)<.5f);
             var arriving=Array.Find(doors,d=>Mathf.Abs(d.transform.position.x-20)<.36f && Mathf.Abs(d.transform.position.z-16*(float)HexGrid.RowHeight)<.5f);
             float shutter=leaving.transform.localScale.y;bool departed=false,arrived=false;
-            until=Time.realtimeSinceStartup+4;
+            until=Time.realtimeSinceStartup+RealTimeForSimulation(4);
             while(Time.realtimeSinceStartup<until)
             {
                 yield return null;
