@@ -294,7 +294,7 @@ namespace PlanetOne.Core
                     source.ReservedIncoming[(int)shipment.Resource] += shipment.Amount;
                     shipment.RecoveryReserved = true;
                     shipment.Phase = ShipmentPhase.Recovering;
-                    shipment.Path.Reverse();
+                    shipment.ReverseDrivingPath(true);
                     shipment.DistanceTravelled = shipment.Path.Count - 1 - shipment.DistanceTravelled;
                     shipment.PhaseProgress = 0;
                     shipment.RouteBlocked = true; // Recheck the way to its original source next tick.

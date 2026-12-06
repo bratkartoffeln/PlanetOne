@@ -10,6 +10,17 @@ namespace PlanetOne.Core
         [DataMember] public int FactionId;
         [DataMember] public byte[] Cells;
 
+        [DataMember(EmitDefaultValue=false)] public byte[] GeographicCells;
+        public bool Surveyed(int id) => GeographicCells!=null && (GeographicCells[id>>3] & (1<<(id&7)))!=0;
+        internal void RestoreGeography(PlanetState p)
+        {
+            if(GeographicCells!=null)return;
+            var grid=GeodesicGrid.For(p);var mapping=grid.SurveyMap(p);
+            GeographicCells=new byte[(grid.Count+7)/8];
+            for(int i=0;i<mapping.Length;i++)if(Contains(i))foreach(int id in mapping[i])Discover(id);
+        }
+        internal void Discover(int id){GeographicCells[id>>3]|=(byte)(1<<(id&7));}
+
         public bool Contains(int index){return (Cells[index>>3] & (1<<(index&7)))!=0;}
 
         // Derived only from the last tick. Dropping this cache never drops knowledge.
@@ -36,6 +47,7 @@ namespace PlanetOne.Core
         {
             foreach(var planet in State.Planets)
                 if(planet.Surveys==null)RecordSurfaceSurveys(planet);
+                else foreach(var survey in planet.Surveys)survey.RestoreGeography(planet);
         }
 
         private void RecordSurfaceSurveys(PlanetState planet)
@@ -90,6 +102,35 @@ namespace PlanetOne.Core
 
         private void ExploreFootprint(PlanetState p,SurfaceSurvey map,SensorFootprint sensor)
         {
+            map.RestoreGeography(p);
+            var mapping=GeodesicGrid.For(p).SurveyMap(p);
+            VisitSensorArea(p,sensor,(x,y,index)=>
+            {
+                if(map.Contains(index) || !GroundSensorSees(p,sensor.X,sensor.Y,x,y,sensor.Range))return;
+                map.Cells[index>>3]|=(byte)(1<<(index&7));
+                foreach(int id in mapping[index])map.Discover(id);
+            });
+        }
+
+        public void ReadGroundVisibility(PlanetState p,int faction,bool[] visible)
+        {
+            Array.Clear(visible,0,visible.Length);
+            foreach(var u in p.Units)
+                if(!u.Destroyed && u.Layer==TargetLayer.Ground && SharesSensors(faction,u.OwnerId))
+                    Observe(u.X,u.Y,Definitions.Get(u.Kind).Sight);
+            foreach(var b in p.Buildings)
+                if(b.Built && !b.Destroyed && !b.Deconstructing && SharesSensors(faction,BuildingOwner(p,b)))
+                    Observe(b.X,b.Y,Definitions.BuildingSight);
+
+            void Observe(double sx,double sy,double range)
+            {
+                VisitSensorArea(p,new SensorFootprint{X=sx,Y=sy,Range=range},(x,y,i)=>
+                {if(!visible[i])visible[i]=GroundSensorSees(p,sx,sy,x,y,range);});
+            }
+        }
+
+        private static void VisitSensorArea(PlanetState p,SensorFootprint sensor,Action<int,int,int> visit)
+        {
             var origin=HexGrid.ToWorld(sensor.X,sensor.Y);
             double rows=sensor.Range/HexGrid.RowHeight;
             int first=Math.Max(0,(int)Math.Ceiling(sensor.Y-rows)),last=Math.Min(p.Height-1,(int)Math.Floor(sensor.Y+rows));
@@ -108,8 +149,7 @@ namespace PlanetOne.Core
                 for(int col=lo;col<=hi;col++)
                 {
                     int x=(col%p.Width+p.Width)%p.Width,index=y*p.Width+x;
-                    if(!map.Contains(index) && GroundSensorSees(p,sensor.X,sensor.Y,x,y,sensor.Range))
-                        map.Cells[index>>3]|=(byte)(1<<(index&7));
+                    visit(x,y,index);
                 }
             }
         }

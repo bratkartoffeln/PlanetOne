@@ -9,12 +9,15 @@ Shader "PlanetOne/CelestialSurface" {
  sampler2D _MainTex;float _WholeMap,_Row,_FlightExposure,_ColonySkyBody,_SkyDaylight;float4 _SunDirection;
  struct v2f {float4 pos:SV_POSITION;float3 normal:TEXCOORD0;float3 local:TEXCOORD1;float3 world:TEXCOORD2;};
  v2f vert(appdata_base v){v2f o;o.pos=UnityObjectToClipPos(v.vertex);o.normal=UnityObjectToWorldNormal(v.normal);o.local=v.normal;o.world=mul(unity_ObjectToWorld,v.vertex).xyz;return o;}
+ #include "PlanetWeather.cginc"
+ float _PlanetOneSeconds,_WeatherSeed;
  #include "PlanetAlbedo.cginc"
  #include "PlanetRings.cginc"
  sampler2D _RingMap;float4 _Rings;
  fixed4 frag(v2f i):SV_Target {
  float3 n=normalize(i.normal),local=normalize(i.local);
  float3 land=SamplePlanetMap(_MainTex,PlanetUV(local),_WholeMap,_Row);
+ land=WeatherAlbedo(land,local,_PlanetOneSeconds,_WeatherSeed);
  float light=dot(n,normalize(_SunDirection.xyz));
  float3 localSun=normalize(mul((float3x3)unity_WorldToObject,_SunDirection.xyz));
  float transmission=RingTransmission(_RingMap,_Rings,local,localSun);

@@ -4,6 +4,44 @@ using System.Runtime.CompilerServices;
 
 namespace PlanetOne.Core
 {
+    // A local straight segment or, over a chart boundary and longer distances,
+    // a great-circle arc. Terrain sampling and actual motion use the same curve.
+    internal readonly struct SurfaceLeg
+    {
+        private readonly PlanetState planet;
+        private readonly SimPoint start,end;
+        private readonly GlobeDirection a,b;
+        private readonly double angle;
+        public readonly double Length;
+        public bool Curved => angle>0;
+
+        public SurfaceLeg(PlanetState p,SimPoint from,SimPoint to,bool geodesic=false)
+        {
+            planet=p;start=from;end=to;a=default;b=default;angle=0;
+            double dx=to.X-from.X,dy=to.Y-from.Y;
+            Length=Math.Sqrt(dx*dx+dy*dy);
+            if(!geodesic && Length<=16)
+            {
+                var image=PlanetGrid.SurfaceImage(p.Width,p.Height,from,to,out bool folded);
+                if(!folded && Math.Abs(image.X-to.X)<1e-8)return;
+            }
+            a=PlanetGeography.Direction(p,from.X,from.Y/HexGrid.RowHeight);
+            b=PlanetGeography.Direction(p,to.X,to.Y/HexGrid.RowHeight);
+            angle=2*Math.Asin(Math.Min(1,Math.Sqrt(a.SquaredDistance(b))*.5));
+            Length=angle*(geodesic?PlanetGrid.SurfaceRadius(p):PlanetGrid.NavigationRadius(p));
+        }
+
+        public bool Ambiguous => angle>Math.PI-.00001;
+        public SimPoint Point(double t)
+        {
+            if(t<=0)return start;
+            if(t>=1)return end;
+            if(!Curved)return new SimPoint(start.X+(end.X-start.X)*t,start.Y+(end.Y-start.Y)*t);
+            double u=Math.Sin((1-t)*angle),v=Math.Sin(t*angle);
+            return PlanetGeography.SurfacePoint(planet,GeodesicGrid.Unit(a.X*u+b.X*v,a.Y*u+b.Y*v,a.Z*u+b.Z*v));
+        }
+    }
+
     internal sealed class SurfaceRoutes
     {
         private static readonly ConditionalWeakTable<PlanetState,SurfaceRoutes> maps =
@@ -20,12 +58,19 @@ namespace PlanetOne.Core
             neighbors=new int[centers.Length*6]; edgeCosts=new double[neighbors.Length];
             for(int i=0;i<centers.Length;i++)
                 centers[i]=PlanetGeography.Direction(p,i%width+(i/width%2)*.5,i/width);
+            var relief=new PlanetGeography(p,p.TerrainSeed);
+            double radius=PlanetGrid.SurfaceRadius(p),verticalScale=p.Solar==null?.64:.23;
+            var elevation=new double[centers.Length];
+            if(!PlanetEnvironment.Airborne(p))for(int i=0;i<centers.Length;i++)
+                elevation[i]=Waterways.IsWater(p.Terrain[i])?0:verticalScale*relief.Elevation(centers[i]);
             for(int i=0;i<centers.Length;i++) for(int d=0;d<6;d++)
             {
                 var cell=PlanetGrid.Neighbor(p,i%width,i/width,d);
                 int next=cell.Y*width+cell.X;
                 neighbors[i*6+d]=next;
-                edgeCosts[i*6+d]=Arc(centers[i],centers[next]);
+                double arc=Arc(centers[i],centers[next]);
+                double grade=Math.Abs(elevation[i]-elevation[next])/Math.Max(.0001,arc*radius);
+                edgeCosts[i*6+d]=arc*(1+2*Math.Max(0,grade-.28));
             }
         }
 
@@ -38,28 +83,6 @@ namespace PlanetOne.Core
             if(map.width==p.Width && map.height==p.Height)return map;
             maps.Remove(p);
             return maps.GetValue(p,planet=>new SurfaceRoutes(planet));
-        }
-
-        // A straight line on the flat chart can bow away from the shortest arc.
-        // Only smooth a segment while it stays within a fraction of a cell of that arc.
-        internal bool CanStraighten(PlanetState p,GridCell a,GridCell b)
-        {
-            if(PlanetGrid.MayShorten(width,height,a,b))return false;
-            // In one local neighbourhood keep the established straight formation corridors.
-            if(HexGrid.Steps(a.X,a.Y,b.X,b.Y)<=Math.Max(2,width/4))return true;
-            var start=HexGrid.ToWorld(a.X,a.Y);var end=HexGrid.ToWorld(b.X,b.Y);
-            var u=centers[a.Y*width+a.X];var v=centers[b.Y*width+b.X];
-            double nx=u.Y*v.Z-u.Z*v.Y,ny=u.Z*v.X-u.X*v.Z,nz=u.X*v.Y-u.Y*v.X;
-            double length=Math.Sqrt(nx*nx+ny*ny+nz*nz);
-            if(length<.000001)return false;
-            double tolerance=Math.Sin(.25*2*Math.PI/width)*length;
-            for(int i=1;i<4;i++)
-            {
-                double t=i*.25;
-                var n=PlanetGeography.Direction(p,start.X+(end.X-start.X)*t,(start.Y+(end.Y-start.Y)*t)/HexGrid.RowHeight);
-                if(Math.Abs(nx*n.X+ny*n.Y+nz*n.Z)>tolerance)return false;
-            }
-            return true;
         }
 
         // Angular distance is an admissible A* bound for an exact destination.

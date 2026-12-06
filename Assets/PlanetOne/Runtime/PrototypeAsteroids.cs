@@ -94,7 +94,7 @@ namespace PlanetOne.Runtime
             {
                 var p=simulation.GetAsteroidPosition(a);var view=asteroidViews[a.Id];
                 view.position=SpacePosition(p.X,p.Y,(float)(p.Y*System.Math.Sin(a.Inclination))*SpaceDistanceScale);
-                view.rotation=Quaternion.Euler((float)(simulation.State.Tick*Definitions.TickSeconds*.6+a.Id%37),a.Id%360,17);
+                view.rotation=Quaternion.Euler((float)(simulation.CurrentCelestialSeconds*.6+a.Id%37),a.Id%360,17);
             }
         }
         private bool PickAsteroid(Vector2 point)

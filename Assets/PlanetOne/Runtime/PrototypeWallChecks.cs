@@ -24,7 +24,7 @@ namespace PlanetOne.Runtime
                 var view=controller.ConstructionView(b.Id);int arms=0;
                 foreach(var child in view.GetComponentsInChildren<Transform>())if(child.name=="Verbundene Mauer")
                 {arms++;Require(child.Find("Mauerfeld").localScale.x<=.12f,"Connected fortification remains narrower than a building");}
-                Require(arms==2&&view.Find("Fundament")==null,"Each ring segment connects both neighbours without a broad building foundation");
+                Require(arms==2&&view.Find("Fundament")==null && view.Find("Mauerpfeiler")==null,"Each ring segment connects both neighbours without a broad building foundation");
             }
             yield return Capture("connected-walls-gate.png");Require(captureFailure==null,"Closed wall ring and aligned gate captured");
             var removed=ring[2];planet.Buildings.Remove(removed);yield return null;yield return null;
@@ -87,6 +87,37 @@ namespace PlanetOne.Runtime
             int previewArms=0;foreach(var child in controller.PlacementPreviewView.GetComponentsInChildren<Transform>())if(child.name=="Verbundene Mauer")previewArms++;
             Require(previewArms==2,"Wall placement preview connects the actual neighbouring segments");
             yield return Capture("connected-wall-preview.png");Require(captureFailure==null,"Connected wall preview captured");controller.EndConstructionPreview();
+
+            var grid=GeodesicGrid.ForPlacement(planet);
+            int field=grid.Nearest(PlanetGeography.Direction(planet,15,12));
+            var site=SurfaceSite.Snap(planet,grid.Center(field),120,out var centerCell);
+            for(int i=0;i<2;i++)
+            {
+                var fit=SurfaceSite.Snap(planet,grid.Center(grid.Neighbor(field,i)),60,out var n);
+                var kind=i==0?BuildingKind.Gate:BuildingKind.GunTower;
+                planet.Buildings.Add(new BuildingState{Id=sim.State.NextEntityId++,PlanetId=1,Kind=kind,X=n.X,Y=n.Y,Site=fit,
+                    Built=true,Health=Definitions.BuildingHealth(kind)});
+            }
+            controller.PreviewConstructionAtCell(BuildingKind.Wall,centerCell.X,centerCell.Y,site);
+            var preview=controller.PlacementPreviewView;
+            Require(preview.GetComponentsInChildren<ColonyWallSpan>().Length==2 && preview.Find("Mauerpfeiler")==null,
+                "A rotated geodesic preview reaches its actual gate and tower neighbours");
+            controller.EndConstructionPreview();
+            var snapped=new BuildingState{Id=sim.State.NextEntityId++,PlanetId=1,Kind=BuildingKind.Wall,
+                X=centerCell.X,Y=centerCell.Y,Site=site,Built=true,Health=Definitions.BuildingHealth(BuildingKind.Wall)};
+            planet.Buildings.Add(snapped);yield return null;yield return null;
+            var snappedView=controller.ConstructionView(snapped.Id);
+            Require(snappedView.GetComponentsInChildren<ColonyWallSpan>().Length==2 && snappedView.Find("Mauerpfeiler")==null,
+                "The built rotated wall has both geodesic connections and no raised centre pillar");
+            Require(controller.PreviewConstructionAtCell(BuildingKind.GunTower,centerCell.X,centerCell.Y,site),
+                "A tower preview accepts the existing friendly wall: "+sim.ValidatePlacement(1,BuildingKind.GunTower,centerCell.X,centerCell.Y,1,site));
+            controller.EndConstructionPreview();
+            int buildingCount=planet.Buildings.Count;
+            controller.RequestConstruction(1,BuildingKind.GunTower,centerCell.X,centerCell.Y,site);
+            controller.SetSimulationPaused(false);sim.Step();controller.SetSimulationPaused(true);yield return null;yield return null;
+            Require(planet.Buildings.Count==buildingCount && snapped.Kind==BuildingKind.GunTower && !snapped.Built &&
+                controller.ConstructionView(snapped.Id).Find("Turret")!=null,"The order converts the wall to one paid tower construction site");
+            yield return Capture("tower-on-wall.png");
         }
     }
 }

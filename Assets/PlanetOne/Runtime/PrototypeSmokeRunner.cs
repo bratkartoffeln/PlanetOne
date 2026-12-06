@@ -114,30 +114,34 @@ namespace PlanetOne.Runtime
 
         private void CheckPolarHexes(PlanetState p)
         {
-            float worst=1;int count=0;
-            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)
+            var grid=GeodesicGrid.For(p);float worst=1;int count=0;
+            Vector3 Center(int id)
             {
-                float wx=x+(y&1)*.5f;
-                Vector3 n=PrototypeController.GlobeNormal(p,wx,y);
+                var d=grid.Center(id);return new Vector3((float)d.X,(float)d.Y,(float)d.Z);
+            }
+            for(int id=0;id<grid.Count;id++)
+            {
+                Vector3 n=Center(id);
                 if(Mathf.Abs(n.y)<Mathf.Sin(Mathf.PI/3))continue;
-                // Principal axes of the six corners in the local tangent plane.
-                // Looking obliquely at the horizon must not count as grid distortion.
                 Vector3 e=Vector3.Cross(n,Vector3.forward).normalized, f=Vector3.Cross(n,e);
+                // Principal axes of the actual spherical Voronoi corners. Consecutive
+                // bisectors meet at an equidistant point of the three cell centres.
+                var offsets=new Vector3[grid.Degree(id)];
+                for(int i=0;i<offsets.Length;i++)offsets[i]=Center(grid.Neighbor(id,i))-n;
+                Array.Sort(offsets,(a,b)=>Mathf.Atan2(Vector3.Dot(a,f),Vector3.Dot(a,e)).CompareTo(
+                    Mathf.Atan2(Vector3.Dot(b,f),Vector3.Dot(b,e))));
                 float xx=0,yy=0,xy=0;
-                for(int i=0;i<6;i++)
+                for(int i=0;i<offsets.Length;i++)
                 {
-                    float angle=(30+i*60)*Mathf.Deg2Rad;
-                    var corner=PrototypeController.GlobeNormal(p,wx+Mathf.Cos(angle)*(float)HexGrid.Radius,
-                        y+Mathf.Sin(angle)*2/3);
+                    var corner=Vector3.Cross(offsets[i],offsets[(i+1)%offsets.Length]).normalized;
                     float u=Vector3.Dot(corner,e),v=Vector3.Dot(corner,f);
                     xx+=u*u;yy+=v*v;xy+=u*v;
                 }
                 float split=Mathf.Sqrt((xx-yy)*(xx-yy)+4*xy*xy);
-                worst=Mathf.Max(worst,Mathf.Sqrt((xx+yy+split)/(xx+yy-split)));
-                count++;
+                worst=Mathf.Max(worst,Mathf.Sqrt((xx+yy+split)/(xx+yy-split)));count++;
             }
-            Require(count>0 && worst<1.10f,"Polar hexes at |latitude| >= 60 on "+p.Name+
-                " count "+count+" max principal-axis ratio "+worst.ToString("F3",System.Globalization.CultureInfo.InvariantCulture));
+            Require(count>0 && worst<1.28f,"Polar geodesic cells on "+p.Name+" count "+count+
+                " max principal-axis ratio "+worst.ToString("F3",System.Globalization.CultureInfo.InvariantCulture));
         }
 
         private IEnumerator RunSurfaceEdgeChecks()
@@ -1030,6 +1034,11 @@ namespace PlanetOne.Runtime
             if (invalidReason != null) throw new InvalidOperationException("Smoke placement invalid: " + invalidReason);
             bool accepted = controller.RequestConstruction(planetId, kind, x, y);
             if (!accepted) throw new InvalidOperationException("Smoke build command was rejected.");
+        }
+
+        private float RealTimeForSimulation(double seconds)
+        {
+            return (float)(seconds/controller.GameplaySecondsPerRealSecond);
         }
 
         private void AdvanceSeconds(double seconds)

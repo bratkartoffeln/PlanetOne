@@ -44,6 +44,30 @@ namespace PlanetOne.Core
 
     public sealed partial class GameSimulation
     {
+        private static void PopulateSolarSystem(GameState state)
+        {
+            foreach(var body in SolarBody.Worlds)
+                state.Planets.Add(CreatePlanet(state,body.Id,body.Name,body.Parent,body.CatalogueId==399?1:0,
+                    body.MapAxis,body.MeanAnomaly,body.Kind,body));
+            AsteroidGeneration.Populate(state);
+        }
+
+        internal static int SolarTestCapacity => 1000*Definitions.ResourceCount+Definitions.Get(BuildingKind.Headquarters).Capacity;
+
+        public static GameSimulation CreateSolarTestMap(int seed)
+        {
+            var state=new GameState{Seed=seed,SpaceTestFixture=true};
+            state.Factions.Add(new FactionState{Id=1,IsPlayer=true,Name="Koloniekonsortium"});
+            PopulateSolarSystem(state);
+            var depot=state.Planets.Find(p=>p.SolarCatalogueId==399).Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
+            depot.CapacityOverride=SolarTestCapacity;
+            for(int i=0;i<Definitions.ResourceCount;i++)depot.Inventory[i]=1000;
+            var game=new GameSimulation(state);
+            game.UpdateSpaceKnowledge();
+            state.LastMessage="Prüfkarte Sonnensystem · 1.000 je Rohstoff im Kontrollzentrum der Erde · ohne Zeitlimit";
+            return game;
+        }
+
         public static GameSimulation CreateMission(MissionId id, int seed)
         {
             var definition=MissionDefinition.Get(id);
@@ -59,12 +83,7 @@ namespace PlanetOne.Core
                 var state=new GameState { Seed=seed };
                 state.Factions.Add(new FactionState { Id=1, IsPlayer=true, Name="Koloniekonsortium" });
                 if(id==MissionId.FirstHarvest)
-                {
-                    foreach(var body in SolarBody.Worlds)
-                        state.Planets.Add(CreatePlanet(state,body.Id,body.Name,body.Parent,body.CatalogueId==399?1:0,
-                            body.MapAxis,body.MeanAnomaly,body.Kind,body));
-                    AsteroidGeneration.Populate(state);
-                }
+                    PopulateSolarSystem(state);
                 else state.Planets.Add(CreatePlanet(state,1,"Aster",-1,1,10,.2));
                 var colony=state.Planets.Find(p=>p.Id==1);
                 if (id==MissionId.LostFreighter)

@@ -25,19 +25,28 @@ namespace PlanetOne.Runtime
                 fleet.Add(vehicle);planet.Shipments.Add(vehicle);
             }
             controller.SetSurfaceFocus(new Vector3(20,0,16*(float)HexGrid.RowHeight));
-            for(int frame=0;frame<=30;frame++)
+            var previous=new Vector3[fleet.Count];
+            int frames=70;
+            for(int frame=0;frame<=frames;frame++)
             {
-                foreach(var vehicle in fleet)vehicle.DistanceTravelled=2.5+frame*.1;
+                // A fixed simulated tick per observation, independent of render or test-machine speed.
+                controller.Simulation.State.Tick++;
+                foreach(var vehicle in fleet)vehicle.DistanceTravelled=2.5+frame*.055;
                 yield return null;
                 for(int i=0;i<fleet.Count;i++)
                 {
                     var first=controller.ShipmentModel(fleet[i].Id);
+                    Vector3 Surface(Transform t)=>PrototypeController.GlobeNormal(planet,t.position.x,t.position.z/(float)HexGrid.RowHeight)*(float)PlanetGrid.SurfaceRadius(planet);
+                    var current=Surface(first);
+                    if(frame>0)Require(Vector3.Distance(current,previous[i])<=Definitions.CourierSpeed*Definitions.TickSeconds+.001,
+                        "Passing and merging stay within the vehicle speed at sample "+frame+"/"+i);
+                    previous[i]=current;
                     for(int j=i+1;j<fleet.Count;j++)
                     {
                         var second=controller.ShipmentModel(fleet[j].Id);
-                        var delta=first.position-second.position;
+                        var delta=current-Surface(second);
                         float gap=first.GetComponent<VehicleModelSize>().VisualRadius+second.GetComponent<VehicleModelSize>().VisualRadius;
-                        Require(delta.x*delta.x+delta.z*delta.z>=gap*gap,"Rendered vehicles keep model clearance at frame "+frame+" pair "+i+"/"+j);
+                        Require(delta.sqrMagnitude+.0001f>=gap*gap,"Rendered vehicles keep model clearance at frame "+frame+" pair "+i+"/"+j);
                     }
                 }
                 if(frame==15) {Camera.main.orthographicSize=2;controller.CaptureWorld(Path.Combine(outputDirectory,"courier-spacing.png"));}
@@ -47,6 +56,25 @@ namespace PlanetOne.Runtime
             yield return null;yield return null;
             var display=controller.ShipmentModel(fleet[0].Id).position;
             Require(Mathf.Abs(display.z-16*(float)HexGrid.RowHeight)<.001f,"Lone builder follows the route centre");
+            var arguments=System.Environment.GetCommandLineArgs();int arg=Array.IndexOf(arguments,"-referenceSave");
+            if(arg<0 || arg+1>=arguments.Length)yield break;
+            PlanetOne.Platform.SnapshotStore.Save(controller.ActiveSavePath,PlanetOne.Platform.SnapshotStore.Load(arguments[arg+1]));
+            Require(controller.LoadGame(),"Loaded isolated copy of the active freight fixture");
+            controller.SetView(1);controller.CloseContextPanel();controller.SetSimulationPaused(true);yield return null;
+            var game=controller.Simulation;planet=game.FindPlanet(1);
+            var sites=planet.Buildings.FindAll(b=>!b.Built && !b.Deconstructing && !b.Destroyed);
+            Require(sites.Count>0,"The loaded colony has pending construction orders");
+            var center=SurfaceSite.Position(planet.Buildings[0].X,planet.Buildings[0].Y,planet.Buildings[0].Site);
+            controller.SetSurfaceFocus(new Vector3((float)center.X,0,(float)center.Y));controller.SetColonyZoom(6);
+            yield return Capture("loaded-freight-before.png");
+            long begin=game.State.Tick;
+            while(sites.Exists(b=>!b.Built) && game.State.Tick-begin<3600)
+            {
+                controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+            }
+            Require(sites.TrueForAll(b=>b.Built),"Resumed all "+sites.Count+" original building orders within "+(game.State.Tick-begin)+" ticks");
+            yield return Capture("loaded-freight-completed.png");
+
         }
         private IEnumerator RunGroundModelRadiusChecks()
         {
@@ -143,8 +171,8 @@ namespace PlanetOne.Runtime
                 var kind=i==0?UnitKind.Infantry:UnitKind.MobileWorkshop;
                 site.RecruitKind=(int)kind;site.RecruitPaid=true;site.RecruitProgress=Definitions.Get(kind).Seconds;
             }
-            controller.SetSimulationSpeed(1);controller.SetSimulationPaused(false);
-            float deadline=Time.realtimeSinceStartup+7;
+            controller.SetSimulationSpeed(2);controller.SetSimulationPaused(false);
+            float deadline=Time.realtimeSinceStartup+RealTimeForSimulation(7);
             while(Time.realtimeSinceStartup<deadline)
             {
                 yield return null;
@@ -205,8 +233,8 @@ namespace PlanetOne.Runtime
             float closed=gateView.transform.localScale.y;
             var flag=infantry.parent.GetComponentInChildren<ColonyFlag>().GetComponent<MeshFilter>().sharedMesh;
             var flagStart=flag.vertices;
-            controller.SetSimulationPaused(false);
-            yield return new WaitForSecondsRealtime(.35f);
+            controller.SetSimulationSpeed(2);controller.SetSimulationPaused(false);
+            yield return new WaitForSecondsRealtime(RealTimeForSimulation(.35));
             Require(gateView.transform.localScale.y<closed*.15f,"Gate retracts for a permitted unit occupying its passage");
             var transverse=gateView.transform.parent.forward;
             controller.SetOrbitCamera(Mathf.Atan2(transverse.x,transverse.z)*Mathf.Rad2Deg-30,42);
@@ -216,7 +244,7 @@ namespace PlanetOne.Runtime
             Require(flagStart[0]==flagEnd[0] && (flagStart[flagStart.Length-1]-flagEnd[flagEnd.Length-1]).magnitude>.0001f,"Flag ripples at its free edge while its mast edge stays pinned");
             var rig=infantry.GetComponent<InfantryStride>();
             sim.Enqueue(new SimCommand{Id=sim.NextCommandId(),IssuerId=1,PlanetId=1,ActorId=foot.Id,Kind=CommandKind.MoveUnit,X=14,Y=6});
-            float until=Time.realtimeSinceStartup+4;bool gait=false;
+            float until=Time.realtimeSinceStartup+RealTimeForSimulation(4);bool gait=false;
             while(Time.realtimeSinceStartup<until)
             {
                 yield return null;
@@ -239,7 +267,7 @@ namespace PlanetOne.Runtime
             var leaving=Array.Find(doors,d=>Mathf.Abs(d.transform.position.x-16)<.36f && Mathf.Abs(d.transform.position.z-16*(float)HexGrid.RowHeight)<.5f);
             var arriving=Array.Find(doors,d=>Mathf.Abs(d.transform.position.x-20)<.36f && Mathf.Abs(d.transform.position.z-16*(float)HexGrid.RowHeight)<.5f);
             float shutter=leaving.transform.localScale.y;bool departed=false,arrived=false;
-            until=Time.realtimeSinceStartup+4;
+            until=Time.realtimeSinceStartup+RealTimeForSimulation(4);
             while(Time.realtimeSinceStartup<until)
             {
                 yield return null;

@@ -249,7 +249,7 @@ namespace PlanetOne.Core
                     MoveShipment(p,shipment);
                     if (!AtRouteEnd(shipment)) continue;
                     if(shipment.BuilderTurnPending)
-                    {shipment.Path.Reverse();shipment.DistanceTravelled=0;shipment.RoadEntryCentered=false;shipment.BuilderTurnPending=false;shipment.Traffic.Docked=true;shipment.RouteBlocked=true;}
+                    {shipment.ReverseDrivingPath(false);shipment.DistanceTravelled=0;shipment.RoadEntryCentered=false;shipment.BuilderTurnPending=false;shipment.Traffic.Docked=true;shipment.RouteBlocked=true;}
                     else if (shipment.Phase == ShipmentPhase.BuilderReturning) p.Shipments.RemoveAt(i);
                     else {shipment.Phase = ShipmentPhase.Building;shipment.PassingOffset=0;}
                     continue;
@@ -292,7 +292,7 @@ namespace PlanetOne.Core
                         shipment.Amount = 0;
                         if(shipment.HomeId==target.Id || shipment.HomeId==0 && (source.Deconstructing || source.Destroyed)){p.Shipments.RemoveAt(i);break;}
                         shipment.Phase = ShipmentPhase.Returning;
-                        shipment.Path.Reverse(); shipment.DistanceTravelled = 0; shipment.PhaseProgress = 0;
+                        shipment.ReverseDrivingPath(false); shipment.DistanceTravelled = 0; shipment.PhaseProgress = 0;
                         shipment.PassingOffset=0;shipment.RoadEntryCentered=false;
                         // A give-way maneuver may have joined the outbound route halfway along.
                         // The reversed suffix need not end at the original source depot.
@@ -323,29 +323,29 @@ namespace PlanetOne.Core
             BuildingState exit=null;
             if(shipment.Traffic.Docked && shipment.DistanceTravelled==0 && shipment.Path.Count>1)
             {
-                var first=shipment.Path[0];
-                exit=planet.Buildings.Find(b=>b.X==first.X && b.Y==first.Y && !b.Destroyed);
+                exit=CourierEndpoint(planet,shipment,true);
+                if(exit!=null && exit.Destroyed)exit=null;
                 if(exit!=null && State.Tick<exit.NextCourierExitTick)return;
-                if(!IsConstructionVehicle(shipment) && planet.Shipments.Exists(other=>other!=shipment && !IsConstructionVehicle(other) &&
-                    !GroundCourierDocked(other) && other.Path.Count>0 && other.Path[0].Equals(first) &&
-                    other.DistanceTravelled<1.15))return;
             }
-            double next=Math.Min(ShipmentArrivalDistance(shipment),shipment.DistanceTravelled+Definitions.CourierSpeed*Definitions.TickSeconds);
+            var mover=CourierAgent(planet,shipment);
+            double budget=Definitions.CourierSpeed*Definitions.TickSeconds;
+            double end=ShipmentArrivalDistance(shipment);
+            double next=Math.Min(end,shipment.DistanceTravelled+CourierStep(planet,shipment));
             double desired=!shipment.Airborne && PassingTraffic(planet,shipment)?RoadLaneOffset:0;
             double lateralStep=Definitions.CourierSpeed*Definitions.TickSeconds*.5;
             double lane=shipment.PassingOffset+Math.Max(-lateralStep,Math.Min(lateralStep,desired-shipment.PassingOffset));
-            var mover=CourierAgent(planet,shipment);var target=CourierPathPosition(shipment,next,0);GroundAgent blocker;
-            double budget=Definitions.CourierSpeed*Definitions.TickSeconds;
+            var target=CourierPositionAt(shipment,next);GroundAgent blocker;
             double StepLength(SimPoint to)
             {
+                if(shipment.Course!=null)return CourierCourse.Distance(planet,mover.Position,to);
                 var local=PlanetGrid.SurfaceImage(planet.Width,planet.Height,mover.Position,to,out _);
                 return Distance(mover.Position.X,mover.Position.Y,local.X,local.Y);
             }
             if(StepLength(target)>budget)
             {
                 double low=shipment.DistanceTravelled,high=next;
-                for(int i=0;i<18;i++){double middle=(low+high)*.5;var point=CourierPathPosition(shipment,middle,0);if(StepLength(point)>budget)high=middle;else low=middle;}
-                next=low;target=CourierPathPosition(shipment,next,0);
+                for(int i=0;i<18;i++){double middle=(low+high)*.5;var point=CourierPositionAt(shipment,middle);if(StepLength(point)>budget)high=middle;else low=middle;}
+                next=low;target=CourierPositionAt(shipment,next);
             }
             if(!GroundMoveFree(planet,mover,target,out blocker))
             {
@@ -354,7 +354,7 @@ namespace PlanetOne.Core
                 else GroundWait(planet,mover,blocker);
                 return;
             }
-            RecordGroundTrail(planet,shipment,next,StepLength(target));
+            RecordGroundTrail(planet,shipment,next,StepLength(target),lane);
             // Reserve only a short launch interval. Traffic already on the route cannot hold this exit.
             if(exit!=null && next>0)exit.NextCourierExitTick=State.Tick+Definitions.CourierExitIntervalTicks;
             RecordGroundMove(planet,mover,target);shipment.Traffic.Docked=false;shipment.DistanceTravelled=next;
@@ -369,7 +369,7 @@ namespace PlanetOne.Core
 
         private static void ReverseCourierPath(ShipmentState shipment)
         {
-            shipment.Path.Reverse();
+            shipment.ReverseDrivingPath(true);
             shipment.DistanceTravelled=shipment.Path.Count-1-shipment.DistanceTravelled;
             shipment.RouteBlocked=true;
         }
@@ -390,9 +390,55 @@ namespace PlanetOne.Core
             bool routeValid = true;
             var last = shipment.Path[shipment.Path.Count - 1];
             if (last.X != destination.X || last.Y != destination.Y) routeValid = false;
+            var actual=GroundCourierPosition(shipment);
+            if(routeValid && shipment.Course!=null)
+            {
+                var map=CargoTopology(planet);
+                if(shipment.Course.CheckedTopology!=map.Topology)
+                {
+                    // A stored or edited world may have a new obstruction. Validate the remaining
+                    // physical route and, when needed, continue from the vehicle's actual location.
+                    var origin=CourierEndpoint(planet,shipment,true);
+                    var course=shipment.Course;
+                    bool clear=true;var prev=actual;
+                    int first=course.NextVertex(planet,shipment.DistanceTravelled/(shipment.Path.Count-1));
+                    for(int i=first;i<course.Points.Length && clear;i++)
+                    {
+                        var to=course.Points[i];
+                        clear=CourierLegClear(planet,map,prev,to,origin,destination);prev=to;
+                    }
+                    if(!clear)
+                    {
+                        var cell=SurfaceSite.Cell(planet,CourierCourse.Normal(planet,actual));
+                        var newPath=FindPath(planet,new BuildingState{X=cell.X,Y=cell.Y},destination);
+                        if(newPath==null || newPath.Count<2)newPath=shipment.Path;
+                        var replacementCourse=PlanCourierCourse(planet,newPath,null,destination,false,
+                            IsConstructionVehicle(shipment) && destination.Id==shipment.TargetId,actual);
+                        if(replacementCourse==null)
+                        {
+                            if(!shipment.RouteBlocked)Emit(planet.OwnerId,planet.Id,shipment.Id,"DeliveryBlocked","Lieferweg unterbrochen. Das Fahrzeug wartet auf eine befahrbare Verbindung.");
+                            shipment.RouteBlocked=true;return false;
+                        }
+                        shipment.Path=newPath;shipment.SampledPath=newPath;shipment.SampledStart=newPath[0];
+                        shipment.Lane=null;shipment.Course=replacementCourse;shipment.DistanceTravelled=0;shipment.RoadEntryCentered=true;
+                    }
+                    shipment.Course.CheckedTopology=map.Topology;
+                }
+                if(shipment.RouteBlocked)Emit(planet.OwnerId,planet.Id,shipment.Id,"DeliveryResumed","Lieferweg wieder verfügbar.");
+                shipment.RouteBlocked=false;return shipment.Traffic==null || !shipment.Traffic.Yielding;
+            }
             int currentIndex = Math.Min((int)shipment.DistanceTravelled, shipment.Path.Count - 1);
             for (int i = currentIndex + 1; i < shipment.Path.Count; i++)
                 if (!PlanetEnvironment.Airborne(planet) && (!GateEdgeOpen(planet,shipment.Path[i-1],shipment.Path[i]) || i<shipment.Path.Count-1 && !CargoCellOpen(planet,shipment.Path[i].X,shipment.Path[i].Y))) routeValid = false;
+            if(routeValid && !shipment.Airborne && currentIndex+1<shipment.Path.Count)
+            {
+                var current=GroundCourierPosition(shipment);
+                double ahead=Math.Min(shipment.Path.Count-1,shipment.DistanceTravelled+Definitions.CourierSpeed*Definitions.TickSeconds);
+                var goal=CourierPositionAt(shipment,ahead);
+                var a=HexGrid.FromWorld(current.X,current.Y);var b=HexGrid.FromWorld(goal.X,goal.Y);
+                routeValid=a.Equals(b) || GateEdgeOpen(planet,a,b) && (CargoCellOpen(planet,b.X,b.Y) ||
+                    b.Equals(shipment.Path[0]) || b.Equals(last));
+            }
             if (!routeValid)
             {
                 // Curved movement also depends on the next/previous segment. Preserve the exact world
@@ -404,7 +450,13 @@ namespace PlanetOne.Core
                 var b = shipment.Path[Math.Min(currentIndex + 1, shipment.Path.Count - 1)];
                 List<GridCell> replacement;
                 GridCell anchor=a;
-                if (fraction < 0.000000001 || IsConstructionVehicle(shipment)&&shipment.Phase!=ShipmentPhase.BuilderReturning&&b.X==destination.X&&b.Y==destination.Y)
+                var physical=HexGrid.FromWorld(originalPosition.X,originalPosition.Y);
+                if(!insideDepot && !physical.Equals(a) && !physical.Equals(b) && Inside(planet,physical.X,physical.Y))
+                {
+                    anchor=physical;
+                    replacement=FindPath(planet,new BuildingState{X=physical.X,Y=physical.Y},destination);
+                }
+                else if (fraction < 0.000000001 || IsConstructionVehicle(shipment)&&shipment.Phase!=ShipmentPhase.BuilderReturning&&b.X==destination.X&&b.Y==destination.Y)
                 {
                     replacement = FindPath(planet, new BuildingState { X = a.X, Y = a.Y }, destination);
                 }

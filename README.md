@@ -1,6 +1,18 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
-**Planetenansicht · 1.0.49.** Neue Partien verwenden feinere Oberflächen. Auf der Erde verteilen sich die Kontinente auf 4.032 Waben. Beim Flug zur Oberfläche bleiben Küsten und markante Landschaften an derselben Stelle der Kugel. Am Himmel bestimmen Entfernung und Radius die scheinbare Größe von Sonne, Planeten und Monden. Bei den vier Riesenplaneten zeigt das weite Herauszoomen auch ihre Ringe. [Abnahme der Planetenansicht](docs/ACCEPTANCE_TESTS.md#test-064--planetenansicht-und-ringe)
+**Spieltempo, Transportwege und Turmbau · 1.0.53.** Bei 1× entspricht eine reale Minute jetzt 30 Sekunden Spielzeit. Eine Erddrehung dauert weiterhin zehn reale Minuten. Transporter und Baufahrzeuge nehmen auf freier Fläche den direkten Weg zwischen den Gebäudezufahrten. An Hindernissen weichen sie um die tatsächliche Grundfläche aus. Alle vier Geschützturmtypen können auf einem fertigen eigenen Mauersegment errichtet werden. Im Baumenü den Turm wählen und auf das Mauersegment setzen.
+
+**Spieltempo und Planetenoberflächen · 1.0.52.** Eine Erddrehung dauert bei 1× zehn Minuten. Die obere Zeitleiste und der Regler im Spielmenü bieten auf Oberflächen 0,25× bis 2× in Viertelschritten. Im Sonnensystem kommen 3× bis 10× in ganzen Schritten hinzu. Ein höheres Systemtempo ist während des Oberflächenbesuchs auf 2× begrenzt und gilt nach der Rückkehr wieder, sofern du das Tempo dort beibehalten hast. Die Terrainfläche ist gegenüber 1.0.51 fünfmal so groß. Auf erkundetem Gelände erscheint das Bauraster. Auf erdähnlichen Welten prägen Gewässer, klimatisch verteilte Vegetation und ziehende Wolken die Landschaft. Die Kamera folgt einem Bogen zwischen den Himmelskörpern und schwenkt bereits aus dem Orbit zur Landestelle. Beim Übergang zur Oberfläche bewegen sich Systemplanet und Terrain während der Überblendung gemeinsam weiter. [Spielregeln](docs/GAME_DESIGN.md#surface-014--baufelder-auf-dem-ikosaederglobus)
+
+Unter **Prüfkarten → Aufbau & Welten → Unser Sonnensystem · freies Spiel** beginnt eine zeitlich unbegrenzte Partie auf der Erde. Im Kontrollzentrum liegen je 1.000 Nahrung, Erz, Metall, Bauteile, Kristalle, Elektronik und Wasserstoff. Bau und Produktion verbrauchen diese Vorräte regulär.
+
+Flüsse haben geschwungene Ufer und eine rasterfreie Wasserfläche. Auf erkundetem Land passen Grundplatten und feine Rasterlinien zusammen. Mauern verbinden sich bereits beim Platzieren mit benachbarten Mauern, Toren und Geschütztürmen. Gebäude tragen Lichtleisten, die bei örtlicher Dämmerung aufleuchten.
+
+**Kolonieflächen · 1.0.51.** Die Terrainfläche neuer Planeten und Monde wächst gegenüber 1.0.50 um den Faktor fünf. Die Erde erhält 60.480 Geländestützstellen. Gebäude rasten auf dem Ikosaedergitter ein. **R** dreht die Bauvorschau um 60° im Uhrzeigersinn, **T** zurück. Fahrzeuge und Boote nehmen bei freier Strecke den direkten Weg. Ein Doppelklick in der Himmelskörperliste führt von der aktuellen Oberfläche über die beiden zentrierten Himmelskörper direkt zum Zielgelände. [Baufelder und Fahrwege](docs/GAME_DESIGN.md#surface-014--baufelder-auf-dem-ikosaederglobus)
+
+**Kolonieflächen · 1.0.50.** Neu erzeugte Planeten und Monde haben die dreifache Oberfläche ihrer Vorgänger. Die Erde besitzt 12.096 Geländestützstellen. Ein geodätisches Netz zeichnet die Erkundungsfelder über die ganze Kugel. Gebäude folgen beim Platzieren dem Mauszeiger. **R** dreht die Vorschau um 15°, **Umschalt + R** dreht zurück. Der Doppelklick auf einen bekannten Planeten oder Mond in der Liste fliegt bis zum Gelände. [Baufelder und Fahrwege](docs/GAME_DESIGN.md#surface-014--baufelder-auf-dem-ikosaederglobus)
+
+**Planetenansicht · 1.0.49.** In dieser Version erhielt die Erde 4.032 Geländestützstellen. Beim Flug zur Oberfläche bleiben Küsten und markante Landschaften an derselben Stelle der Kugel. Am Himmel bestimmen Entfernung und Radius die scheinbare Größe von Sonne, Planeten und Monden. Bei den vier Riesenplaneten zeigt das weite Herauszoomen auch ihre Ringe. [Abnahme der Planetenansicht](docs/ACCEPTANCE_TESTS.md#test-064--planetenansicht-und-ringe)
 
 **Erste Ernte im Sonnensystem · 1.0.48.** Wähle **Neue Partie → Kampagne und Sonderszenario → Erste Ernte**. Baue auf der Erde eine Hydroponik und erzeuge zwölf Nahrung in sechs Minuten Spielzeit. Über die Liste der bekannten Welten kannst du vom Merkur bis zum Neptun fliegen und die zehn großen Monde besuchen. Auf Io liegen Vulkankessel, auf Europa aufgebrochene Eisfelder. Bei Uranus und Neptun schweben die Stationen über den Wolken. Zwischen Mars und Jupiter liegt der Hauptgürtel. [Missionsregeln](docs/GAME_DESIGN.md#win-015--kampagne-und-sonderszenario) · [Bildnachweis](Assets/StreamingAssets/Sol-Bildnachweis.txt)
 
@@ -257,7 +269,7 @@ In **Auswahl** lassen sich unvollständige Bauaufträge abbrechen und fertige Ge
 | F5 / F9 | Speichern / Laden |
 | Reiter Bauen / Auswahl | Zwischen Bauwerkzeugen und Gebäudeinformationen wechseln |
 
-Die obere Leiste bietet zusätzlich Pause, Spieltempo **1× / 2× / 4×**, Speichern und Laden. Während Pause können Bau-, Wege- und Betriebsaufträge vorgemerkt werden; sie werden nach Fortsetzen ausgeführt. Alle Kolonien arbeiten unabhängig von der geöffneten Ansicht weiter.
+Die obere Leiste bietet zusätzlich Pause, Spieltempo **0,25× bis 2× auf dem Terrain und bis 10× im Sonnensystem**, Speichern und Laden. Während Pause können Bau-, Wege- und Betriebsaufträge vorgemerkt werden; sie werden nach Fortsetzen ausgeführt. Alle Kolonien arbeiten unabhängig von der geöffneten Ansicht weiter.
 
 ## Aktueller Stand
 

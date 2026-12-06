@@ -12,6 +12,7 @@ namespace PlanetOne.Core
         [DataMember] public int WaitTicks;
         [DataMember] public double StartX,StartY,Progress;
         [DataMember] public double RequestX,RequestY;
+        [DataMember(EmitDefaultValue=false)] public double YieldFraction;
         [DataMember] public int GoalX,GoalY;
     }
 
@@ -36,6 +37,7 @@ namespace PlanetOne.Core
         private long groundSweepTick=-1;
         public static double GroundUnitRadius(UnitKind kind)
         {return kind==UnitKind.Infantry?.20:kind==UnitKind.AntiTank?.22:.25;}
+        public static bool UsesFreeCourse(ShipmentState shipment)=>shipment.Course!=null;
         public static double GroundCourierRadius(ShipmentState shipment){return .24;}
         public static SimPoint GroundUnitPosition(UnitState unit){return HexGrid.ToWorld(unit.X,unit.Y);}
         public static bool GroundCourierDocked(ShipmentState shipment)
@@ -45,7 +47,24 @@ namespace PlanetOne.Core
         public static SimPoint GroundCourierPosition(ShipmentState shipment)
         {
             if(shipment.Traffic!=null&&shipment.Traffic.Yielding)return YieldPosition(shipment.ChartWidth,shipment.ChartHeight,shipment.Traffic);
-            return CourierPathPosition(shipment,shipment.DistanceTravelled,0);
+            return CourierPositionAt(shipment,shipment.DistanceTravelled);
+        }
+        private static SimPoint CourierPositionAt(ShipmentState shipment,double distance)
+        {
+            var route=CourierPathPosition(shipment,distance,0);
+            if(shipment.World==null || shipment.Path.Count==0 || shipment.Course!=null)return route;
+            int last=shipment.Path.Count-1;
+            bool start=distance<=last*.5;
+            double remaining=start?distance:last-distance;
+            double approach=last==1?.5:.85;
+            if(remaining>=approach || start && shipment.RoadEntryCentered)return route;
+            var endpoint=CourierEndpoint(shipment.World,shipment,start);
+            if(endpoint?.Site==null || endpoint.Site.AutomaticApproach)return route;
+            var shape=new SurfaceSite.Footprint(shipment.World,endpoint.Kind,endpoint.X,endpoint.Y,endpoint.Site);
+            bool work=IsConstructionVehicle(shipment) && endpoint.Id==shipment.TargetId;
+            var dock=PlanetGeography.SurfacePoint(shipment.World,shape.Dock(endpoint.Kind,work));
+            double t=remaining/approach;
+            return PlanetGrid.SurfaceLerp(shipment.World,dock,route,t*t*(3-2*t));
         }
         public static SimPoint CourierDisplayPosition(ShipmentState shipment)
         {
@@ -53,10 +72,10 @@ namespace PlanetOne.Core
                 return GroundCourierPosition(shipment);
             return CourierPathPosition(shipment,shipment.DistanceTravelled,shipment.PassingOffset);
         }
-        private static SimPoint CourierPathPosition(ShipmentState shipment,double distance,double lane)
+        public static SimPoint CourierPathPosition(ShipmentState shipment,double distance,double lane)
         {
             var center=CourierCenterPosition(shipment,distance);
-            if(shipment.Path.Count<2||shipment.Airborne)return center;
+            if(shipment.Path.Count<2||shipment.Airborne || Math.Abs(lane)<1e-10)return center;
             double last=shipment.Path.Count-1;
             var a=CourierCenterPosition(shipment,Math.Max(0,distance-.001));
             var b=CourierCenterPosition(shipment,Math.Min(last,distance+.001));
@@ -70,7 +89,17 @@ namespace PlanetOne.Core
             // Only a physical route repair from a road-cell centre needs a short merge.
             double taper=shipment.RoadEntryCentered?Math.Min(1,distance/.5):1;
             double offset=lane*Math.Max(0,taper);
-            return length<1e-9?center:new SimPoint(center.X+dy/length*offset,center.Y-dx/length*offset);
+            if(length<1e-9)return center;
+            double rightX=dy/length,rightY=-dx/length;
+            if(shipment.World!=null)
+            {
+                var planet=shipment.World;
+                var normal=PlanetGeography.Direction(planet,center.X,center.Y/HexGrid.RowHeight);
+                var along=PlanetGeography.Direction(planet,center.X+.01*rightX,(center.Y+.01*rightY)/HexGrid.RowHeight);
+                double meters=PlanetGrid.SurfaceRadius(planet)*Math.Sqrt(normal.SquaredDistance(along));
+                if(meters>.00001)offset*=.01/meters;
+            }
+            return new SimPoint(center.X+rightX*offset,center.Y+rightY*offset);
         }
         public const double RoadHalfWidth=.13;
         public const double RoadLaneOffset=.30;
@@ -80,6 +109,37 @@ namespace PlanetOne.Core
             int last=shipment.Path.Count-1;double d=Math.Max(0,Math.Min(last,distance));
             Func<int,SimPoint> point=i=>HexGrid.ToWorld(shipment.Path[i].X,shipment.Path[i].Y);
             if(last==0)return point(0);
+            if(shipment.World!=null && !shipment.Airborne)
+            {
+                if(shipment.SampledPath!=shipment.Path || !shipment.SampledStart.Equals(shipment.Path[0]))
+                {
+                    var p=shipment.World;
+                    var source=shipment.RoadEntryCentered?null:CourierEndpoint(p,shipment,true);
+                    var target=CourierEndpoint(p,shipment,false);
+                    shipment.Course=(source?.Site!=null || target?.Site!=null) && target!=null
+                        ?PlanCourierCourse(p,shipment.Path,source,target,IsConstructionVehicle(shipment) && source?.Id==shipment.TargetId,
+                            IsConstructionVehicle(shipment) && target.Id==shipment.TargetId):null;
+                    shipment.Lane=null;shipment.SampledPath=shipment.Path;shipment.SampledStart=shipment.Path[0];
+                }
+                if(shipment.Course!=null)return shipment.Course.Position(shipment.World,d/last);
+            }
+            if(shipment.World!=null && !shipment.Airborne && last>=2)
+            {
+                if(shipment.SampledPath!=shipment.Path || !shipment.SampledStart.Equals(shipment.Path[0]) ||
+                    shipment.Lane==null || shipment.Lane.Length!=last+1)
+                {
+                    shipment.Lane=CourierLane(shipment.World,shipment.Path);
+                    shipment.SampledPath=shipment.Path;shipment.SampledStart=shipment.Path[0];
+                }
+                var lane=shipment.Lane;
+                SimPoint Mix(SimPoint left,SimPoint right,double weight) =>
+                    PlanetGrid.SurfaceLerp(shipment.ChartWidth,shipment.ChartHeight,left,right,weight);
+                if(d<=.5)return Mix(lane[0],lane[1],d);
+                if(d>=last-.5)return Mix(lane[last-1],lane[last],d-last+1);
+                int bend=(int)Math.Floor(d+.5);double fraction=d-bend+.5;
+                var entry=Mix(lane[bend-1],lane[bend],.5);var exit=Mix(lane[bend],lane[bend+1],.5);
+                return Mix(Mix(entry,lane[bend],fraction),Mix(lane[bend],exit,fraction),fraction);
+            }
             int segment=Math.Min((int)d,last-1);
             // Smoothing a chart cut in screen coordinates would send freight through the planet.
             for(int i=Math.Max(0,segment-1);i<=Math.Min(last-1,segment+1);i++)
@@ -98,6 +158,12 @@ namespace PlanetOne.Core
                 a.Path[i].X==b.Path[j+1].X && a.Path[i].Y==b.Path[j+1].Y &&
                 a.Path[i+1].X==b.Path[j].X && a.Path[i+1].Y==b.Path[j].Y;
         }
+        private static double CourierStep(PlanetState planet,ShipmentState trip)
+        {
+            double distance=Definitions.CourierSpeed*Definitions.TickSeconds;
+            return trip.Course==null?distance:distance*ShipmentArrivalDistance(trip)/Math.Max(.00001,trip.Course.Length(planet));
+        }
+
         private static bool PassingTraffic(PlanetState planet,ShipmentState shipment)
         {
             // Include the edge just passed so both tails clear before merging.
@@ -110,12 +176,34 @@ namespace PlanetOne.Core
                 b=PlanetGrid.SurfaceImage(planet.Width,planet.Height,a,b,out _);
                 double separation=Distance(a.X,a.Y,b.X,b.Y);
                 if (separation>2.5) continue;
+                // Two rigid hulls need turning room for the next pair of simulation steps.
+                // Express their clearance on the globe, so a larger map does not widen the manoeuvre.
+                double PhysicalGap(SimPoint x,SimPoint y)
+                {
+                    var dx=PlanetGeography.Direction(planet,x.X,x.Y/HexGrid.RowHeight);
+                    var dy=PlanetGeography.Direction(planet,y.X,y.Y/HexGrid.RowHeight);
+                    return PlanetGrid.SurfaceRadius(planet)*Math.Sqrt(dx.SquaredDistance(dy));
+                }
+                double gap=PhysicalGap(a,b);
+                var nextA=CourierCenterPosition(shipment,shipment.DistanceTravelled+CourierStep(planet,shipment));
+                var nextB=CourierCenterPosition(other,other.DistanceTravelled+CourierStep(planet,other));
+                double close=Math.Max(0,gap-PhysicalGap(nextA,nextB));
+                if(gap>4*GroundCourierRadius(shipment)+2*close)continue;
                 // At a fork the same two routes can approach on different branches.
                 // Do not steer toward one another just because a nearby edge is shared.
                 var right=CourierPathPosition(shipment,shipment.DistanceTravelled,RoadLaneOffset);
                 var otherRight=CourierPathPosition(other,other.DistanceTravelled,RoadLaneOffset);
                 otherRight=PlanetGrid.SurfaceImage(planet.Width,planet.Height,right,otherRight,out _);
                 if (Distance(right.X,right.Y,otherRight.X,otherRight.Y)<separation) continue;
+                if(shipment.Course!=null && other.Course!=null)
+                {
+                    var n=CourierCourse.Normal(planet,a);var m=CourierCourse.Normal(planet,b);
+                    var x=CourierCourse.Normal(planet,nextA);var y=CourierCourse.Normal(planet,nextB);
+                    var u=new GlobeDirection(x.X-n.X,x.Y-n.Y,x.Z-n.Z);
+                    var v=new GlobeDirection(y.X-m.X,y.Y-m.Y,y.Z-m.Z);
+                    if(GeodesicGrid.Dot(u,v)<-.5*Math.Sqrt(GeodesicGrid.Dot(u,u)*GeodesicGrid.Dot(v,v)))return true;
+                    continue;
+                }
                 int first=Math.Max(0,(int)Math.Floor(shipment.DistanceTravelled)-1);
                 int second=Math.Max(0,(int)Math.Floor(other.DistanceTravelled)-1);
                 for(int i=first;i<shipment.Path.Count-1 && i<=shipment.DistanceTravelled+2;i++)
@@ -125,7 +213,13 @@ namespace PlanetOne.Core
             return false;
         }
         internal static SimPoint YieldPosition(int width,int height,GroundTrafficState traffic)
-        {return PlanetGrid.SurfaceLerp(width,height,new SimPoint(traffic.StartX,traffic.StartY),HexGrid.ToWorld(traffic.GoalX,traffic.GoalY),traffic.Progress);}
+        {return PlanetGrid.SurfaceLerp(width,height,new SimPoint(traffic.StartX,traffic.StartY),YieldEnd(width,height,traffic),traffic.Progress);}
+        private static SimPoint YieldEnd(int width,int height,GroundTrafficState state)
+        {
+            var end=HexGrid.ToWorld(state.GoalX,state.GoalY);
+            return state.YieldFraction<=0 || state.YieldFraction>=1?end:
+                PlanetGrid.SurfaceLerp(width,height,new SimPoint(state.StartX,state.StartY),end,state.YieldFraction);
+        }
         internal static void SetGroundUnitPosition(UnitState unit,SimPoint world)
         {
             double row=world.Y/HexGrid.RowHeight;int bottom=(int)Math.Floor(row);double t=row-bottom;
@@ -226,7 +320,7 @@ namespace PlanetOne.Core
                 if(mover.Afloat==other.Afloat && !(mover.Cargo&&other.Cargo)&&other.Id!=mover.Id&&other.Traffic!=null&&other.Traffic.Yielding&&other.Traffic.Progress<1)
                 {
                     var position=PlanetGrid.SurfaceImage(planet.Width,planet.Height,mover.Position,other.Position,out _);
-                    var finish=PlanetGrid.SurfaceImage(planet.Width,planet.Height,position,HexGrid.ToWorld(other.Traffic.GoalX,other.Traffic.GoalY),out _);
+                    var finish=PlanetGrid.SurfaceImage(planet.Width,planet.Height,position,YieldEnd(planet.Width,planet.Height,other.Traffic),out _);
                     double limit=mover.Radius+other.Radius-GroundTrafficTolerance;
                     double corridorDistance=GroundSegmentDistance(mover.Position,destination,position,finish);
                     if(corridorDistance<limit)
@@ -268,7 +362,7 @@ namespace PlanetOne.Core
             if(mover.Shipment!=null&&planet.Buildings.Exists(b=>b.Built&&(b.Id==mover.Shipment.SourceId||b.Id==mover.Shipment.TargetId)&&Distance(target.X,target.Y,HexGrid.ToWorld(b.X,b.Y).X,HexGrid.ToWorld(b.X,b.Y).Y)<GroundTrafficTolerance))return true;
             foreach(var other in GroundAgents(planet))
                 if(mover.Afloat==other.Afloat && !(mover.Cargo&&other.Cargo)&&other.Id!=mover.Id&&other.Traffic!=null&&other.Traffic.Yielding)
-                {var goal=HexGrid.ToWorld(other.Traffic.GoalX,other.Traffic.GoalY);if(Distance(target.X,target.Y,goal.X,goal.Y)<mover.Radius+other.Radius-GroundTrafficTolerance)return false;}
+                {var goal=YieldEnd(planet.Width,planet.Height,other.Traffic);if(Distance(target.X,target.Y,goal.X,goal.Y)<mover.Radius+other.Radius-GroundTrafficTolerance)return false;}
             return true;
         }
         private bool GroundKnownCellFree(PlanetState planet,UnitState unit,int x,int y)
@@ -320,7 +414,7 @@ namespace PlanetOne.Core
             // instead of waiting forever for the requester to pass through its occupied position.
             if(blocker.Traffic!=null&&blocker.Traffic.Yielding&&blocker.Traffic.Progress<1)
             {
-                var finish=HexGrid.ToWorld(blocker.Traffic.GoalX,blocker.Traffic.GoalY);GroundAgent pending;
+                var finish=YieldEnd(planet.Width,planet.Height,blocker.Traffic);GroundAgent pending;
                 if(YieldSegmentLegal(planet,blocker,finish)&&GroundMoveFree(planet,blocker,finish,out pending))return true;
                 // A restored or rerouted maneuver may already have a dependency. Replan from its
                 // actual position, preserving the underlying command, instead of claiming progress.
@@ -341,14 +435,27 @@ namespace PlanetOne.Core
             });
             foreach(var cell in candidates)
             {
-                var target=HexGrid.ToWorld(cell.X,cell.Y);if(!YieldSegmentLegal(planet,blocker,target))continue;
+                var target=HexGrid.ToWorld(cell.X,cell.Y);
+                double fraction=1;
+                if(blocker.Unit!=null)
+                {
+                    var from=blocker.Position;
+                    var toward=PlanetGrid.SurfaceImage(planet.Width,planet.Height,from,requester.Position,out _);
+                    var end=PlanetGrid.SurfaceImage(planet.Width,planet.Height,from,target,out _);
+                    double dx=toward.X-from.X,dy=toward.Y-from.Y;
+                    double range=Math.Max(.0001,Math.Sqrt(dx*dx+dy*dy));
+                    double sideways=Math.Abs((end.X-from.X)*dy-(end.Y-from.Y)*dx)/range;
+                    fraction=Math.Min(1,(requester.Radius+blocker.Radius+.045)/Math.Max(.0001,sideways));
+                    target=PlanetGrid.SurfaceLerp(planet,from,target,fraction);
+                }
+                if(!YieldSegmentLegal(planet,blocker,target))continue;
                 GroundAgent obstruction;
                 if(YieldDestinationFree(planet,blocker,target)&&GroundMoveFree(planet,blocker,target,out obstruction))
                 {
                     var state=blocker.Traffic??new GroundTrafficState();blocker.Traffic=state;
                     state.Yielding=true;state.Docked=false;state.YieldForId=requester.Id;state.YieldSinceTick=State.Tick;
                     state.RequestX=requester.Position.X;state.RequestY=requester.Position.Y;
-                    state.StartX=blocker.Position.X;state.StartY=blocker.Position.Y;state.GoalX=cell.X;state.GoalY=cell.Y;state.Progress=0;return true;
+                    state.YieldFraction=fraction;state.StartX=blocker.Position.X;state.StartY=blocker.Position.Y;state.GoalX=cell.X;state.GoalY=cell.Y;state.Progress=0;return true;
                 }
             }
             foreach(var cell in candidates)
@@ -386,7 +493,7 @@ namespace PlanetOne.Core
             if(traffic.Progress<1)
             {
                 var start=new SimPoint(traffic.StartX,traffic.StartY);
-                var finish=HexGrid.ToWorld(traffic.GoalX,traffic.GoalY);
+                var finish=YieldEnd(planet.Width,planet.Height,traffic);
                 var local=PlanetGrid.SurfaceImage(planet.Width,planet.Height,start,finish,out _);
                 double length=Distance(start.X,start.Y,local.X,local.Y);
                 double speed=agent.Unit!=null?Definitions.GroundSpeed(agent.Unit):Definitions.CourierSpeed;
@@ -396,6 +503,13 @@ namespace PlanetOne.Core
                 {StartYield(planet,agent,agent,new HashSet<long>(),0);return true;}
                 if(!GroundMoveFree(planet,agent,next,out blocker))
                 {if(blocker!=null&&blocker.Owner==agent.Owner)StartYield(planet,agent,blocker,new HashSet<long>{agent.Id},0);return true;}
+                if(agent.Shipment!=null && !agent.Shipment.Airborne && agent.Shipment.Path.Count>1)
+                {
+                    var route=agent.Shipment.Path;
+                    int i=Math.Min((int)agent.Shipment.DistanceTravelled,route.Count-2);
+                    var strip=new TrailStroke{A=start,Middle=PlanetGrid.SurfaceLerp(planet,start,finish,.5),B=finish};
+                    WearStroke(planet,route[i],route[i+1],strip,traffic.Progress,progress,(progress-traffic.Progress)*length);
+                }
                 RecordGroundMove(planet,agent,next);traffic.Progress=progress;
                 if(agent.Unit!=null){SetGroundUnitPosition(agent.Unit,next);agent.Unit.Status="Macht eigener Einheit Platz";}
                 else if(progress>=1&&planet.Buildings.Exists(b=>(b.Id==agent.Shipment.SourceId||b.Id==agent.Shipment.TargetId||b.Id==agent.Shipment.HomeId)&&b.Built&&b.X==traffic.GoalX&&b.Y==traffic.GoalY))traffic.Docked=true;
@@ -427,7 +541,8 @@ namespace PlanetOne.Core
                 agent.Unit.Path.Clear();agent.Unit.PathDistance=0;
                 var unit=agent.Unit;
                 var assigned=new GridCell(unit.GoalX,unit.GoalY);
-                if(unit.Order==UnitOrder.Hold && HexGrid.FromWorld(traffic.StartX,traffic.StartY).Equals(assigned))
+                if(unit.Order==UnitOrder.Hold && (HexGrid.FromWorld(traffic.StartX,traffic.StartY).Equals(assigned) ||
+                    !planet.Units.Exists(other=>other!=unit && !other.Destroyed && other.GoalX==assigned.X && other.GoalY==assigned.Y)))
                 {
                     bool standFree=GroundKnownCellFree(planet,unit,assigned.X,assigned.Y);
                     // A formation vehicle may already have yielded to a second vehicle crossing its saved stand.
@@ -493,7 +608,7 @@ namespace PlanetOne.Core
                     bool adjacent=unit.Order!=UnitOrder.Move&&unit.Order!=UnitOrder.Retreat;
                     var detour=GroundPath(planet,unit,unit.GoalX,unit.GoalY,adjacent,true,false);
                     if(detour!=null&&detour.Count>1)
-                    {bool cut=PlanetGrid.HasCut(detour);unit.Path=offset<.000001?(cut?detour:StraightenGroundPath(planet,unit,detour)):new List<GridCell>();unit.DirectPath=!cut;unit.RoundedPath=!cut;unit.PathDistance=0;unit.Status="Umfährt belegten Weg";return false;}
+                    {unit.Path=offset<.000001?StraightenGroundPath(planet,unit,detour):new List<GridCell>();unit.DirectPath=true;unit.RoundedPath=true;unit.SurfacePath=true;unit.PathDistance=0;unit.Status="Umfährt belegten Weg";return false;}
                 }
                 GroundWait(planet,agent,blocker);unit.Status="Wartet auf freien Weg";return false;
             }

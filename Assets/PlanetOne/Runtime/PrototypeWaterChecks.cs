@@ -8,6 +8,39 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeSmokeRunner
     {
+        // Use the rendered water as the pixel mask so a nearby bank or a bridge
+        // does not turn a legitimate land-grid pixel into a false positive.
+        private void CheckRiverGrid()
+        {
+            var water=GameObject.Find("Ozean").GetComponent<Renderer>();
+            var setting=Shader.GetGlobalFloat("_PlanetOneGrid");
+            Texture2D on=null,off=null,dry=null;
+            try
+            {
+                Shader.SetGlobalFloat("_PlanetOneGrid",1);on=CaptureSkyFrame("river-grid-on");
+                Shader.SetGlobalFloat("_PlanetOneGrid",0);off=CaptureSkyFrame("river-grid-off");
+                water.enabled=false;dry=CaptureSkyFrame("river-water-mask");
+                var a=on.GetPixels32();var b=off.GetPixels32();var c=dry.GetPixels32();
+                int waterPixels=0,gridPixels=0;
+                int Difference(Color32 s,Color32 t)=>Math.Abs(s.r-t.r)+Math.Abs(s.g-t.g)+Math.Abs(s.b-t.b);
+                for(int y=2;y<on.height-2;y+=2)for(int x=2;x<on.width-2;x+=2)
+                {
+                    int i=y*on.width+x;
+                    if(Difference(b[i],c[i])<42 || Difference(b[i-1],c[i-1])<42 ||
+                        Difference(b[i+1],c[i+1])<42 || Difference(b[i-on.width],c[i-on.width])<42 ||
+                        Difference(b[i+on.width],c[i+on.width])<42)continue;
+                    waterPixels++;if(Difference(a[i],b[i])>5)gridPixels++;
+                }
+                Require(waterPixels>500 && gridPixels<waterPixels*.002,
+                    "River pixels unaffected by the construction grid: "+waterPixels+" sampled, "+gridPixels+" changed");
+            }
+            finally
+            {
+                Shader.SetGlobalFloat("_PlanetOneGrid",setting);water.enabled=true;
+                if(on!=null)Destroy(on);if(off!=null)Destroy(off);if(dry!=null)Destroy(dry);
+            }
+        }
+
         private IEnumerator RunWaterChecks()
         {
             var args=Environment.GetCommandLineArgs();
@@ -30,7 +63,7 @@ namespace PlanetOne.Runtime
             long start=game.State.Tick,noon=start;float best=-2;
             for(int i=0;i<24;i++)
             {
-                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(p.Kind)/24/Definitions.TickSeconds);
+                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(p.Kind)/24/(Definitions.TickSeconds*OrbitalMotion.CelestialSecondsPerGameSecond));
                 yield return null;
                 float elevation=Vector3.Dot(normal,controller.ColonySunDirection);
                 if(elevation>best){best=elevation;noon=game.State.Tick;}
@@ -39,6 +72,11 @@ namespace PlanetOne.Runtime
             Require(GameObject.Find("Ozean").GetComponent<Renderer>().sharedMaterial.shader.name=="PlanetOne/OceanSurface" &&
                 GameObject.Find("Brückendeck")!=null && GameObject.Find("Werftkran")!=null &&
                 controller.UnitView(boat.Id).GetComponentInChildren<MeshRenderer>()!=null,"River water, bridge deck, crane and boat are rendered");
+            var waterMesh=GameObject.Find("Ozean").GetComponent<MeshFilter>().sharedMesh;
+            var terrainMesh=GameObject.Find("Durchgehendes Relief").GetComponent<MeshFilter>().sharedMesh;
+            Require(waterMesh.GetIndexCount(0)<terrainMesh.GetIndexCount(0),
+                "Water geometry at the river and lakes: "+waterMesh.GetIndexCount(0)/3+" triangles, full terrain: "+terrainMesh.GetIndexCount(0)/3);
+            CheckRiverGrid();
             yield return Capture("river-bridge.png");
             Require(captureFailure==null && ScreenshotExists(Path.Combine(outputDirectory,"river-bridge.png")),"River crossing recorded");
             int lake=0;
@@ -66,7 +104,7 @@ namespace PlanetOne.Runtime
             best=-2;start=game.State.Tick;
             for(int i=0;i<24;i++)
             {
-                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(p.Kind)/24/Definitions.TickSeconds);
+                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(p.Kind)/24/(Definitions.TickSeconds*OrbitalMotion.CelestialSecondsPerGameSecond));
                 yield return null;
                 float elevation=Vector3.Dot(normal,controller.ColonySunDirection);
                 if(elevation>best){best=elevation;noon=game.State.Tick;}

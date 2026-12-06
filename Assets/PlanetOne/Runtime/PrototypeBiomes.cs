@@ -6,8 +6,16 @@ namespace PlanetOne.Runtime
     {
         public void StartPlanetEnvironmentFixture()
         {
+            OpenWorldFixture(PlanetEnvironmentFixture.Create());
+        }
+        public void StartSolarTestMap()
+        {
+            OpenWorldFixture(GameSimulation.CreateSolarTestMap(251126));
+        }
+        private void OpenWorldFixture(GameSimulation fixture)
+        {
             if(!simulation.State.SpaceTestFixture && !simulation.State.MilitaryTestFixture && !simulation.State.InvasionTestFixture)priorSession=simulation;
-            simulation=PlanetEnvironmentFixture.Create();foodRates.Clear();controlGroups.Clear();shipGroups.Clear();
+            simulation=fixture;foodRates.Clear();controlGroups.Clear();shipGroups.Clear();
             showingSpacePanel=false;showingMilitary=false;BuildSpace();SetView(0);Notify(simulation.State.LastMessage);
         }
         private readonly System.Collections.Generic.Dictionary<int,Material> biomeMaterials=new System.Collections.Generic.Dictionary<int,Material>();

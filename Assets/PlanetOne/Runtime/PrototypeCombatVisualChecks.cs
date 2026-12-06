@@ -23,7 +23,8 @@ namespace PlanetOne.Runtime
             yield return null;yield return null;
             controller.RequestUnitOrder(tank.Id,CommandKind.MoveUnit,26,20);
             controller.SetSimulationPaused(false);
-            float deadline=Time.realtimeSinceStartup+16;
+            controller.SetSimulationSpeed(2);
+            float deadline=Time.realtimeSinceStartup+RealTimeForSimulation(8);
             bool rounded=false,interpolated=false;
             while(Time.realtimeSinceStartup<deadline && tank.X<25.98)
             {
@@ -39,6 +40,13 @@ namespace PlanetOne.Runtime
             controller.SetSimulationPaused(true);
             var tracks=controller.UnitView(tank.Id).parent.GetComponentInChildren<TrackField>();
             Require(rounded && tank.X>=25.98 && tracks.GetComponent<MeshFilter>().sharedMesh.vertexCount>=80,"Tank leaves paired tread marks along its completed detour");
+            var prints=tracks.GetComponent<MeshFilter>().sharedMesh.vertices;
+            for(int i=0;i<prints.Length;i+=4)
+            {
+                float width=Vector3.Distance(prints[i],prints[i+3]),length=Vector3.Distance(prints[i],prints[i+1]);
+                Require(width>.03f && length/width>.60f && length/width<1.6f,"Track contact retains the tread aspect ratio on the globe");
+                if(i>=32)break;
+            }
             Require(interpolated,"Health bar follows the rendered tank between simulation ticks");
             yield return Capture("tank-turn-tracks-hud.png");Require(captureFailure==null,"Rounded tank tracks and selected unit HUD captured");
         }
@@ -116,7 +124,7 @@ namespace PlanetOne.Runtime
             sim.State.Relations[0].Relation=RelationKind.Peace;
             controller.SetSurfaceFocus(controller.UnitView(damaged.Id).position);
             controller.RequestUnitOrder(damaged.Id,CommandKind.MoveUnit,23,15);
-            controller.SetSimulationPaused(false);yield return new WaitForSecondsRealtime(1.3f);
+            controller.SetSimulationSpeed(2);controller.SetSimulationPaused(false);yield return new WaitForSecondsRealtime(RealTimeForSimulation(1.3));
             controller.SetSimulationPaused(true);
             var tracks=controller.UnitView(damaged.Id).parent.GetComponentInChildren<TrackField>();
             Require(tracks!=null && tracks.GetComponent<MeshFilter>().sharedMesh.vertexCount>=8,"Tracked movement leaves paired ground prints");
