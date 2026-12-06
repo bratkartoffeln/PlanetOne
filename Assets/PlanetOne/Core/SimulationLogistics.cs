@@ -389,7 +389,8 @@ namespace PlanetOne.Core
             if(drive)
             {
                 shipment.PreviousDrivePoint=driveFrom;shipment.CurrentDrivePoint=driveTo;
-                shipment.DrivingSampleTick=State.Tick;
+                // The renderer sees the completed tick after AdvanceLocalTick increments it.
+                shipment.DrivingSampleTick=State.Tick+1;
             }
             else shipment.DrivingSampleTick=-1;
         }

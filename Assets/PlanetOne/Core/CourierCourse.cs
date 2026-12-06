@@ -64,13 +64,16 @@ namespace PlanetOne.Core
         }
 
         private static bool CourierLegClear(PlanetState p,CargoRoutes map,GlobeDirection a,GlobeDirection b,
-            BuildingState origin,BuildingState destination)
+            BuildingState origin,BuildingState destination,double clearance=CourierHullRadius,Predicate<BuildingState> gateAccess=null,
+            Predicate<GridCell> cellAccess=null)
         {
+            foreach(var gate in map.Gates)
+                if(!(gateAccess?.Invoke(gate.building)??(BuildingOwner(p,gate.building)==p.OwnerId)) && gate.shape.Blocks(a,b,clearance))return false;
             double angle=2*Math.Asin(Math.Min(1,Math.Sqrt(a.SquaredDistance(b))*.5));
             if(angle>Math.PI-.00001)return false;
             foreach(var obstacle in map.Obstacles)
                 if(obstacle.building!=origin && obstacle.building!=destination &&
-                    obstacle.shape.Blocks(a,b,GroundCourierRadius(null)))return false;
+                    obstacle.shape.Blocks(a,b,clearance))return false;
             int samples=Math.Max(1,(int)Math.Ceiling(PlanetGrid.SurfaceRadius(p)*angle*6));
             var previous=SurfaceSite.Cell(p,a);
             for(int i=1;i<=samples;i++)
@@ -83,6 +86,7 @@ namespace PlanetOne.Core
                 }
                 var cell=SurfaceSite.Cell(p,point);
                 int index=cell.Y*p.Width+cell.X;
+                if(cellAccess!=null && !cellAccess(cell))return false;
                 if(PlanetEnvironment.BlocksGround(p.Terrain[index]) && !(Waterways.IsWater(p.Terrain[index]) && map.Passage[index]!=0))return false;
                 if(!previous.Equals(cell) && (map.Passage[index]!=0 || map.Passage[previous.Y*p.Width+previous.X]!=0) &&
                     !GateEdgeOpen(p,previous,cell))return false;

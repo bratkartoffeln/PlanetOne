@@ -94,18 +94,22 @@ namespace PlanetOne.Core
                 u.Order=UnitOrder.Hold;u.Path.Clear();u.PathDistance=0;u.NextGroundField=null;
                 u.Status="Zielfeld erreicht";return true;
             }
-            if(u.NextGroundField.HasValue)
+            // Stay in the field approach once it has begun; a necessary detour
+            // can temporarily take the vehicle outside the handover distance.
+            if(u.NextGroundField.HasValue && u.NextGroundField!=goal)
             {
                 var via=PlanetGeography.SurfacePoint(p,grid.Center(u.NextGroundField.Value));
-                if(new SurfaceLeg(p,from,via).Length<.00001)u.NextGroundField=null;
+                if(new SurfaceLeg(p,from,via).Length<.00001)u.NextGroundField=goal;
                 else to=new SurfaceLeg(p,from,via);
             }
             if(State.Tick<u.FieldRetryTick)return true;
-            if(!u.NextGroundField.HasValue && !SurfaceLegClear(p,u,from,target))
+            if(!u.NextGroundField.HasValue)u.NextGroundField=goal;
+            if(u.NextGroundField==goal && !SurfaceLegClear(p,u,from,target))
             {
                 // Refine the last approach on the visible fields. Several of these
                 // can share one terrain sample, including fields beside parked tanks.
                 int start=grid.Nearest(here);
+                u.NextGroundField=null;
                 var open=new Queue<int>();var first=new Dictionary<int,int>{{start,start}};open.Enqueue(start);
                 while(open.Count>0 && !u.NextGroundField.HasValue)
                 {
@@ -124,13 +128,13 @@ namespace PlanetOne.Core
                     }
                 }
                 if(u.NextGroundField.HasValue)to=new SurfaceLeg(p,from,PlanetGeography.SurfacePoint(p,grid.Center(u.NextGroundField.Value)));
-                else {u.FieldRetryTick=State.Tick+4;u.Status="Wartet auf freie Zufahrt zum Zielfeld";return true;}
+                else {u.NextGroundField=goal;u.FieldRetryTick=State.Tick+4;u.Status="Wartet auf freie Zufahrt zum Zielfeld";return true;}
             }
             var step=to.Point(Math.Min(1,Definitions.GroundSpeed(u)*Definitions.TickSeconds/Math.Max(.000001,to.Length)));
             var agent=UnitAgent(u);
             if(GroundMoveFree(p,agent,step,out _))
             {RecordGroundMove(p,agent,step);SetGroundUnitPosition(u,step);u.Status="Unterwegs zum Zielfeld";}
-            else u.NextGroundField=null;
+            else u.NextGroundField=goal;
             return true;
         }
 

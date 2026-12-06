@@ -14,6 +14,7 @@ internal static class GroundTrafficTests
         run("Tanks pass a one-hex gap horizontally vertically and diagonally",GapDirections);
         run("A group reserves reachable visible fields before travelling and occupies those same fields",GroupFields);
         run("Movement orders and saves accept packed placement IDs on every icosahedral face",PackedFieldOrders);
+        run("Tank orders traverse the real gate, wait behind a sealed wall and resume after opening",FortifiedField);
         run("A free visible field remains drivable between two parked tanks along all three axes",FieldPassages);
         run("Free-course freight passes with clear shoulders, a building and a one-lane wall opening",()=>{for(int sides=0;sides<=2;sides++)FreeCourseMeeting(sides);});
         run("Nine units settle on separate destination hexes",LargeGroup);
@@ -88,6 +89,47 @@ internal static class GroundTrafficTests
             int interior=(face*stride+1)*stride+1;
             Check(grid.Contains(interior) && !grid.Contains((face*stride+grid.Frequency)*stride+1),"Incorrect field domain on face "+face);
         }
+    }
+
+    internal static void FortifiedField()
+    {
+        var sim=Fixture();var p=sim.FindPlanet(1);
+        var grid=GeodesicGrid.ForPlacement(p);
+        int target=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(22,18)));
+        SimPoint Point(int id)=>PlanetGeography.SurfacePoint(p,grid.Center(id));
+        BuildingState gate=null;int gateField=grid.Neighbor(target,0);
+        for(int i=0;i<grid.Degree(target);i++)
+        {
+            int id=grid.Neighbor(target,i);var site=SurfaceSite.Snap(p,grid.Center(id),0,out var cell);
+            var wall=new BuildingState{Id=sim.State.NextEntityId++,PlanetId=p.Id,OwnerId=1,X=cell.X,Y=cell.Y,Site=site,
+                Kind=BuildingKind.Wall,Built=true,Health=Definitions.BuildingHealth(BuildingKind.Wall)};
+            p.Buildings.Add(wall);if(id==gateField)gate=wall;
+        }
+        var outward=grid.Center(gateField);var center=grid.Center(target);
+        var outside=GeodesicGrid.Unit(4*outward.X-3*center.X,4*outward.Y-3*center.Y,4*outward.Z-3*center.Z);
+        int start=grid.Nearest(outside);var where=SurfaceSite.Cell(p,grid.Center(start));
+        var tank=Add(sim,where.X,where.Y);GameSimulation.SetGroundUnitPosition(tank,Point(start));
+        var orders=sim.PlanGroupMove(p,1,new[]{tank.Id},target);
+        Check(orders.Count==1 && orders[0].GroundField==target,"The interior formation field must remain the destination");
+        orders[0].Id=sim.NextCommandId();sim.Enqueue(orders[0]);sim.Step(130);
+        Check(tank.Order==UnitOrder.Move && CourierCourse.Distance(p,GameSimulation.GroundUnitPosition(tank),Point(start))<.001,
+            "The tank crossed a sealed wall");
+        gate.Kind=BuildingKind.Gate;gate.Health=Definitions.BuildingHealth(gate.Kind);
+        double radius=PlanetGrid.SurfaceRadius(p);bool crossed=false,saved=false;
+        for(int tick=0;tick<240 && tank.Order==UnitOrder.Move;tick++)
+        {
+            var prior=CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(tank));sim.Step();
+            var pos=CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(tank));
+            Check(GameSimulation.CourierFootprints(p).Clear(prior,pos,GameSimulation.GroundUnitRadius(tank.Kind)-.0001),"Tank hull crossed a wall or post");
+            crossed|=radius*Math.Sqrt(pos.SquaredDistance(grid.Center(gateField)))<.36;
+            if(!saved && tank.FieldCourse!=null)
+            {
+                long id=tank.Id;sim=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(sim.State)));
+                p=sim.FindPlanet(1);tank=p.Units.Find(u=>u.Id==id);saved=true;
+            }
+        }
+        Check(saved && crossed && tank.Order==UnitOrder.Hold && CourierCourse.Distance(p,GameSimulation.GroundUnitPosition(tank),Point(target))<.001,
+            "The reserved inner field was not reached through the reopened gate");
     }
 
     internal static void FieldPassages()

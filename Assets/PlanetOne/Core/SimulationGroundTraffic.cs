@@ -39,7 +39,8 @@ namespace PlanetOne.Core
         {return kind==UnitKind.Infantry?.20:kind==UnitKind.AntiTank?.22:.25;}
         public static bool UsesEdgeBerths(ShipmentState shipment)=>shipment.Course?.EdgeBerths==true;
         public static bool UsesFreeCourse(ShipmentState shipment)=>shipment.Course!=null;
-        public static double GroundCourierRadius(ShipmentState shipment){return .24;}
+        private const double CourierHullRadius=.24;
+        public static double GroundCourierRadius(ShipmentState shipment){return CourierHullRadius;}
         public static SimPoint GroundUnitPosition(UnitState unit){return HexGrid.ToWorld(unit.X,unit.Y);}
         public static bool GroundCourierDocked(ShipmentState shipment)
         {return shipment.Phase==ShipmentPhase.Loading&&!shipment.ApproachingSource||shipment.Phase==ShipmentPhase.Unloading||shipment.Traffic!=null&&shipment.Traffic.Docked;}
@@ -601,6 +602,8 @@ namespace PlanetOne.Core
         }
         private bool YieldSegmentLegal(PlanetState planet,GroundAgent agent,SimPoint to)
         {
+            if(agent.Unit!=null && FieldVehicle(agent.Unit) && HasPlacedDefenses(planet))
+                return VehicleLegClear(planet,CargoTopology(planet),agent.Unit,CourierCourse.Normal(planet,agent.Position),CourierCourse.Normal(planet,to));
             var local=PlanetGrid.SurfaceImage(planet.Width,planet.Height,agent.Position,to,out _);
             int samples=Math.Max(1,(int)Math.Ceiling(Distance(agent.Position.X,agent.Position.Y,local.X,local.Y)/.15));
             var start=HexGrid.FromWorld(agent.Position.X,agent.Position.Y);

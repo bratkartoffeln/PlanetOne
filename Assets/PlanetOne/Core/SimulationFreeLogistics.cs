@@ -153,6 +153,7 @@ namespace PlanetOne.Core
                 new Dictionary<long,(CourseBerth,List<CourseNode>)>();
             public readonly Dictionary<(int,int),bool> Visibility=new Dictionary<(int,int),bool>();
             public readonly List<CourseNode> GateWaypoints=new List<CourseNode>();
+            public readonly List<(BuildingState building,SurfaceSite.Footprint shape)> Gates=new List<(BuildingState,SurfaceSite.Footprint)>();
             public readonly Dictionary<(long,long,bool,bool,long),CourierCourse> Courses=new Dictionary<(long,long,bool,bool,long),CourierCourse>();
             public readonly List<(BuildingState building,SurfaceSite.Footprint shape)> Obstacles=new List<(BuildingState,SurfaceSite.Footprint)>();
             public readonly Dictionary<((long,int,SimPoint,double,BuildingKind),(long,int,SimPoint,double,BuildingKind)),List<GridCell>> Paths=
@@ -188,7 +189,7 @@ namespace PlanetOne.Core
             hash=CourierBuildingHash(p,hash);
             if(cache.Topology==hash)return cache;
             cache.Waypoints=null;cache.Visibility.Clear();cache.Berths.Clear();cache.Approaches.Clear();cache.NextNode=0;
-            cache.Topology=hash;cache.Paths.Clear();cache.Courses.Clear();cache.Obstacles.Clear();cache.GateWaypoints.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
+            cache.Topology=hash;cache.Paths.Clear();cache.Courses.Clear();cache.Obstacles.Clear();cache.Gates.Clear();cache.GateWaypoints.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
             foreach(var g in p.Buildings)if(g.Kind==BuildingKind.Gate && g.Built && !g.Destroyed && !g.Deconstructing && (g.Site==null || g.Site.AutomaticApproach))
                 cache.Passage[g.Y*p.Width+g.X]=1+GateAxis(p,g.X,g.Y,BuildingOwner(p,g),g.Site);
             for(int i=0;i<p.Terrain.Length;i++)cache.Blocked[i]=PlanetEnvironment.BlocksGround(p.Terrain[i]);
@@ -198,7 +199,9 @@ namespace PlanetOne.Core
                 int index=b.Y*p.Width+b.X;
                 if(b.Kind==BuildingKind.Bridge)cache.Passage[index]=1;
                 cache.Blocked[index]=!Waterways.OpenBridge(b) && !(b.Kind==BuildingKind.Gate && b.Built && !b.Deconstructing && BuildingOwner(p,b)==p.OwnerId);
-                if(b.Kind==BuildingKind.Gate && !cache.Blocked[index] && b.Site!=null && !b.Site.AutomaticApproach)
+                bool operatingGate=b.Kind==BuildingKind.Gate && b.Built && !b.Deconstructing;
+                if(operatingGate)cache.Gates.Add((b,new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site)));
+                if(operatingGate && b.Site!=null && !b.Site.AutomaticApproach)
                 {
                     var center=CourierCourse.Normal(p,SurfaceSite.Position(b.X,b.Y,b.Site));
                     var neighbours=FortificationNeighbours(p,b.X,b.Y,b.Site,BuildingOwner(p,b),true);
@@ -216,8 +219,9 @@ namespace PlanetOne.Core
                         var hinge=Along(axis,GeodesicGrid.Dot(axis,other)>0?GatePostOffset:-GatePostOffset);
                         if(hinge.SquaredDistance(shared)>1e-14)cache.Obstacles.Add((b,new SurfaceSite.Footprint(hinge,shared,worldRadius)));
                     }
+                    continue;
                 }
-                if(!cache.Blocked[index])continue;
+                if(operatingGate || !cache.Blocked[index])continue;
                 var shape=new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site);
                 if(b.Kind!=BuildingKind.Wall || b.Site==null){cache.Obstacles.Add((b,shape));continue;}
                 var links=FortificationNeighbours(p,b.X,b.Y,b.Site,BuildingOwner(p,b),true);
@@ -231,7 +235,9 @@ namespace PlanetOne.Core
                     cache.Obstacles.Add((b,new SurfaceSite.Footprint(n,middle,radius)));
                 }
             }
-            cache.Footprints=new CourierObstacles(cache.Obstacles.ToArray());
+            var freightShapes=new List<(BuildingState,SurfaceSite.Footprint)>(cache.Obstacles);
+            foreach(var gate in cache.Gates)if(BuildingOwner(p,gate.building)!=p.OwnerId)freightShapes.Add(gate);
+            cache.Footprints=new CourierObstacles(freightShapes.ToArray());
             return cache;
         }
 

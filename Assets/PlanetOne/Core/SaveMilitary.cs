@@ -58,6 +58,12 @@ namespace PlanetOne.Core
                     Require(u.GroundField.HasValue && grid.Contains(u.GroundField.Value) && (!u.NextGroundField.HasValue ||
                         grid.Contains(u.NextGroundField.Value)),"Ungültiges Formationsfeld.");
                 }
+                if(u.FieldCourse!=null)
+                {
+                    Require(u.GroundField.HasValue && u.FieldCourse.Count>0,"Fahrweg ohne Zielfeld.");
+                    foreach(var q in u.FieldCourse)Require(Finite(q.X) && Finite(q.Y) && q.X>=-1 && q.X<=p.Width+1 &&
+                        q.Y>=-1 && q.Y<=(p.Height+1)*HexGrid.RowHeight,"Ungültiger Punkt im Oberflächenfahrweg.");
+                }
                 Require(u.InfantrySlot>=0 && u.InfantrySlot<=3 && (u.InfantrySlot==0 || Definitions.Producer(u.Kind)==BuildingKind.Barracks),"Ungültiger Infanteriestandplatz.");
                 Require(Finite(u.X) && Finite(u.Y) && u.X >= -1 && u.Y >= -1 && u.X <= p.Width && u.Y <= p.Height &&
                     ValidGroundCell(p,HexGrid.CellAt(u.X,u.Y)) &&

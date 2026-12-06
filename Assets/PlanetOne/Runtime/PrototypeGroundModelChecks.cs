@@ -162,6 +162,100 @@ namespace PlanetOne.Runtime
             yield return Capture("loaded-reopened-site.png");
 
         }
+        private IEnumerator RunSavedTankGateChecks()
+        {
+            var args=Environment.GetCommandLineArgs();int arg=Array.IndexOf(args,"-referenceSave");
+            Require(arg>=0 && arg+1<args.Length,"Reference save supplied for the tank route");
+            PlanetOne.Platform.SnapshotStore.Save(controller.ActiveSavePath,PlanetOne.Platform.SnapshotStore.Load(args[arg+1]));
+            Require(controller.LoadGame(),"Loaded isolated tank save");controller.SetView(1);controller.SetSimulationPaused(true);
+            var game=controller.Simulation;var planet=game.FindPlanet(1);var grid=GeodesicGrid.ForPlacement(planet);
+            var tank=planet.Units.Find(u=>u.Order==UnitOrder.Move && u.Kind==UnitKind.Tank && u.GroundField.HasValue);
+            Require(tank!=null,"The reference has a tank with an outstanding destination");
+            int assigned=tank.GroundField.Value;double radius=PlanetGrid.SurfaceRadius(planet);
+            GlobeDirection Position(UnitState u){var q=GameSimulation.GroundUnitPosition(u);return PlanetGeography.Direction(planet,q.X,q.Y/HexGrid.RowHeight);}
+            void Step(){controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);}
+            int ticks=0;
+            while(ticks<300 && tank.Order==UnitOrder.Move){Step();ticks++;yield return null;}
+            Require(tank.Order==UnitOrder.Hold && radius*Math.Sqrt(Position(tank).SquaredDistance(grid.Center(assigned)))<.001,
+                "Saved tank "+tank.Id+" reached its original field "+assigned+" in "+ticks+" ticks");
+            var gate=planet.Buildings.Find(b=>b.Kind==BuildingKind.Gate && b.Built && !b.Destroyed);
+            var center=planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
+            Require(gate!=null && center!=null,"The colony has a gate and headquarters");
+            var g=SurfaceSite.Position(gate.X,gate.Y,gate.Site);var h=SurfaceSite.Position(center.X,center.Y,center.Site);
+            var point=PlanetGrid.SurfaceLerp(planet,g,h,.6);int field=grid.Nearest(PlanetGeography.Direction(planet,point.X,point.Y/HexGrid.RowHeight));
+            var entrance=PlanetGeography.Direction(planet,g.X,g.Y/HexGrid.RowHeight);
+            var tanks=planet.Units.FindAll(u=>!u.Destroyed && u.OwnerId==planet.OwnerId && u.Kind==UnitKind.Tank);
+            for(int i=0;i<tanks.Count;i++)Require(controller.SelectUnit(tanks[i].Id,i>0),"Select tank for the inward group order");
+            controller.CloseContextPanel();controller.SetSurfaceFocus(new Vector3((float)point.X,0,(float)point.Y));controller.SetColonyZoom(4);
+            yield return null;yield return null;
+            var click=controller.FieldScreenPoint(grid.Center(field));
+            int pending=game.State.PendingCommands.Count;
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            bool accepted=controller.IssueDefaultOrderAtScreen(click);timer.Stop();
+            Require(accepted && game.State.PendingCommands.Count==pending+tanks.Count,"One interior click reserves a field for each tank");
+            Debug.Log("Interior group click for "+tanks.Count+" tanks: "+timer.Elapsed.TotalMilliseconds.ToString("F2",CultureInfo.InvariantCulture)+" ms");
+            var crossed=new HashSet<long>();var previous=new Dictionary<long,GlobeDirection>();
+            foreach(var u in tanks)previous[u.Id]=Position(u);
+            var obstacles=GameSimulation.CourierFootprints(planet);
+            for(ticks=0;ticks<600;ticks++)
+            {
+                Step();yield return null;
+                foreach(var u in tanks)
+                {
+                    var n=Position(u);
+                    if(!obstacles.Clear(previous[u.Id],n,GameSimulation.GroundUnitRadius(u.Kind)-.001))
+                        throw new InvalidOperationException("Tank "+u.Id+" intersected a solid structure");
+                    previous[u.Id]=n;
+                    if(radius*Math.Sqrt(n.SquaredDistance(entrance))<.42)crossed.Add(u.Id);
+                }
+                if(tanks.TrueForAll(u=>u.Order==UnitOrder.Hold))break;
+            }
+            Require(crossed.Count==tanks.Count && tanks.TrueForAll(u=>u.GroundField.HasValue && u.Order==UnitOrder.Hold &&
+                radius*Math.Sqrt(Position(u).SquaredDistance(grid.Center(u.GroundField.Value)))<.001),
+                "All "+tanks.Count+" tanks crossed the gate and reached their assigned interior field");
+            yield return Capture("tanks-inside-wall.png");
+        }
+
+        private IEnumerator CheckCourierBetweenTicks(PlanetState planet,ShipmentState trip)
+        {
+            var game=controller.Simulation;
+            // Keep the real-time clock from advancing twice while the player renders
+            // each observation. Advance through the normal unpaused simulation clock.
+            controller.SetMenuVisible(true);
+            controller.SetSimulationPaused(false);
+            int movingTicks=0;
+            try
+            {
+                double rate=controller.GameplaySecondsPerRealSecond;
+                double radius=PlanetGrid.SurfaceRadius(planet);
+                for(int tick=0;tick<4;tick++)
+                {
+                    var from=GameSimulation.CourierDisplayPosition(trip);
+                    game.Advance((Definitions.TickSeconds-game.State.Accumulator)/rate,Definitions.MaximumSurfaceGameSpeed);
+                    var to=GameSimulation.CourierDisplayPosition(trip);
+                    var source=PlanetGeography.Direction(planet,from.X,from.Y/HexGrid.RowHeight);
+                    var target=PlanetGeography.Direction(planet,to.X,to.Y/HexGrid.RowHeight);
+                    bool moving=radius*Math.Sqrt(source.SquaredDistance(target))>.02;
+                    if(moving)movingTicks++;
+                    for(int frame=0;frame<4;frame++)
+                    {
+                        if(frame>0)game.Advance(Definitions.TickSeconds/(4*rate),Definitions.MaximumSurfaceGameSpeed);
+                        yield return null;
+                        if(!moving)continue;
+                        var expected=PlanetGrid.SurfaceLerp(planet,from,to,frame*.25);
+                        var normal=PlanetGeography.Direction(planet,expected.X,expected.Y/HexGrid.RowHeight);
+                        var model=controller.ShipmentModel(trip.Id).position;
+                        var actual=PlanetGeography.Direction(planet,model.x,model.z/HexGrid.RowHeight);
+                        double error=radius*Math.Sqrt(actual.SquaredDistance(normal));
+                        Require(error<.002,"Moving freight follows the rendered quarter-tick "+frame+" at tick "+game.State.Tick+
+                            " (position error "+error.ToString("F4",CultureInfo.InvariantCulture)+")");
+                    }
+                }
+            }
+            finally{controller.SetSimulationPaused(true);controller.SetMenuVisible(false);}
+            Require(movingTicks>=3,"Continuous freight movement verified across successive tick boundaries");
+        }
+
         private IEnumerator RunGatePreviewChecks(PlanetState planet)
         {
             var game=controller.Simulation;
@@ -224,7 +318,7 @@ namespace PlanetOne.Runtime
             var returning=new HashSet<long>();var crossed=new HashSet<long>();var builders=new HashSet<long>();
             var previous=new Dictionary<long,GlobeDirection>();
             var gateCenter=Direction(gate);double radius=PlanetGrid.SurfaceRadius(planet);
-            int sweeps=0,unloadingSamples=0;
+            int sweeps=0,unloadingSamples=0;bool checkedFrames=false;
             while(game.State.Tick-tick<3600)
             {
                 controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);
@@ -266,9 +360,19 @@ namespace PlanetOne.Runtime
                     previous[id]=point;
                     if(returning.Contains(id) && radius*Math.Sqrt(point.SquaredDistance(gateCenter))<.42)crossed.Add(id);
                 }
+                if(!checkedFrames)
+                {
+                    var moving=planet.Shipments.Find(t=>t.TargetId==building.Id && t.Phase==ShipmentPhase.InTransit &&
+                        GameSimulation.UsesEdgeBerths(t) && t.DistanceTravelled>0 && t.DistanceTravelled<GameSimulation.ShipmentArrivalDistance(t)*.5);
+                    if(moving!=null)
+                    {
+                        var frames=CheckCourierBetweenTicks(planet,moving);while(frames.MoveNext())yield return frames.Current;
+                        checkedFrames=true;previous.Clear();
+                    }
+                }
                 if(building.Built && watched.Count>0 && completed.Count==watched.Count)break;
             }
-            Require(building.Built && unloadingSamples>0 && sweeps>0 && crossed.Overlaps(builders) && !crossed.IsSubsetOf(builders) &&
+            Require(checkedFrames && building.Built && unloadingSamples>0 && sweeps>0 && crossed.Overlaps(builders) && !crossed.IsSubsetOf(builders) &&
                 completed.SetEquals(watched),
                 "Freight returns through the open gate and reaches its garage. Built="+building.Built+
                 ", returned through gate="+crossed.Count+", retired="+completed.Count+"/"+watched.Count+", sweeps="+sweeps);

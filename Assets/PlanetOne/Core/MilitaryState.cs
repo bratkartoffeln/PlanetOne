@@ -33,6 +33,7 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public int InfantrySlot;
         [DataMember(EmitDefaultValue=false)] public int? GroundField;
         [DataMember(EmitDefaultValue=false)] internal int? NextGroundField;
+        [DataMember(EmitDefaultValue=false)] internal List<SimPoint> FieldCourse;
         [DataMember(EmitDefaultValue=false)] internal long FieldRetryTick;
         [DataMember] public int GoalX;
         [DataMember] public int GoalY;

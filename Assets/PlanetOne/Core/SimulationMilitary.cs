@@ -64,10 +64,17 @@ namespace PlanetOne.Core
             if(Waterways.IsWater(terrain))return Waterways.OpenBridge(building);
             if (building == null) return true;
             if (building.Kind == BuildingKind.Gate && building.Built && !building.Deconstructing)
-                return faction == BuildingOwner(p,building) || State.Evacuations.Exists(e=>e.Guest==faction&&e.PlanetId==p.Id&&e.UntilTick>State.Tick&&e.Units.Contains(unitId)) || (!AtWar(faction, BuildingOwner(p,building)) && (HasAccess(faction,BuildingOwner(p,building),p.Id,AccessRight.MilitaryTransit) || p.GatePermissions.Exists(g => g.GateId == building.Id && g.FactionId == faction)));
+                return MayUseGroundGate(p,building,faction,unitId);
             // Friendly infantry may occupy completed civilian buildings for cover.
             return kind == UnitKind.Infantry && faction == BuildingOwner(p,building) && building.Built && !building.Deconstructing &&
                 building.Kind < BuildingKind.Barracks;
+        }
+
+        private bool MayUseGroundGate(PlanetState p,BuildingState gate,int faction,long unitId)
+        {
+            int owner=BuildingOwner(p,gate);
+            return faction==owner || State.Evacuations.Exists(e=>e.Guest==faction && e.PlanetId==p.Id && e.UntilTick>State.Tick && e.Units.Contains(unitId)) ||
+                !AtWar(faction,owner) && (HasAccess(faction,owner,p.Id,AccessRight.MilitaryTransit) || p.GatePermissions.Exists(g=>g.GateId==gate.Id && g.FactionId==faction));
         }
 
         public List<SimCommand> PlanGroupMove(PlanetState p,int owner,IEnumerable<long> actors,int center)
@@ -84,11 +91,12 @@ namespace PlanetOne.Core
                 if(ids.Contains(u.Id) || u.Destroyed || u.Layer!=TargetLayer.Ground ||
                     u.OwnerId!=owner && !CanSeeEntity(p,owner,u.Id))continue;
                 reserved.Add(grid.Nearest(CourierCourse.Normal(p,GroundUnitPosition(u))));
-                if(u.OwnerId==owner && u.Order==UnitOrder.Move && u.GroundField.HasValue)reserved.Add(u.GroundField.Value);
+                if(u.OwnerId==owner && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) && u.GroundField.HasValue)reserved.Add(u.GroundField.Value);
             }
             foreach(var c in State.PendingCommands)
                 if(c.Kind==CommandKind.MoveUnit && c.PlanetId==p.Id && c.IssuerId==owner &&
                     !ids.Contains(c.ActorId) && c.GroundField.HasValue)reserved.Add(c.GroundField.Value);
+            var fortifications=HasPlacedDefenses(p)?CargoTopology(p):null;
             var origin=new Dictionary<long,GlobeDirection>();
             foreach(var u in units)origin[u.Id]=CourierCourse.Normal(p,GroundUnitPosition(u));
             units.Sort((a,b)=>a.Id.CompareTo(b.Id));
@@ -109,8 +117,12 @@ namespace PlanetOne.Core
                     foreach(var u in units)
                     {
                         double cost=origin[u.Id].SquaredDistance(nrm);
-                        if(cost>=nearest || !CanTraverse(p,owner,u.Kind,cell.X,cell.Y,u.Id))continue;
-                        if(!GroundSegmentClear(p,u,GroundUnitPosition(u),point,false,true) &&
+                        if(cost>=nearest)continue;
+                        if(fortifications!=null && FieldVehicle(u))
+                        {
+                            if(!VehicleLegClear(p,fortifications,u,nrm,nrm))continue;
+                        }
+                        else if(!CanTraverse(p,owner,u.Kind,cell.X,cell.Y,u.Id) || !GroundSegmentClear(p,u,GroundUnitPosition(u),point,false,true) &&
                             GroundPath(p,u,cell.X,cell.Y,false,false,false)==null)continue;
                         best=u;nearest=cost;
                     }
@@ -354,14 +366,25 @@ namespace PlanetOne.Core
             { Report(c, false, "InvalidPosition", "Ziel liegt außerhalb der Oberfläche."); return; }
             if((order==UnitOrder.Move || order==UnitOrder.Retreat) && u.Kind==UnitKind.SurveyBoat && !Waterways.IsWater(p.Terrain[y*p.Width+x]))
             { Report(c,false,"WaterRequired","Das Aufklärungsboot benötigt ein Ziel auf dem Wasser."); return; }
-            if(order==UnitOrder.Move && c.GroundField.HasValue)
+            int? requestedField=c.GroundField;
+            bool fieldOrder=order==UnitOrder.Move || order==UnitOrder.Retreat;
+            if(fieldOrder && !requestedField.HasValue && FieldVehicle(u) && HasPlacedDefenses(p))
             {
-                var grid=GeodesicGrid.ForPlacement(p);int field=c.GroundField.Value;
+                var grid=GeodesicGrid.ForPlacement(p);
+                int clicked=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(x,y)));
+                var options=PlanGroupMove(p,u.OwnerId,new[]{u.Id},clicked);
+                if(options.Count==0){Report(c,false,"InvalidPosition","Am Ziel ist kein befahrbares Feld frei.");return;}
+                requestedField=options[0].GroundField;x=options[0].X;y=options[0].Y;
+            }
+            if(fieldOrder && requestedField.HasValue)
+            {
+                var grid=GeodesicGrid.ForPlacement(p);int field=requestedField.Value;
                 if(!grid.Contains(field) || !SurfaceSite.Cell(p,grid.Center(field)).Equals(new GridCell(x,y)) ||
-                    !CanTraverse(p,u.OwnerId,u.Kind,x,y,u.Id))
+                    !(FieldVehicle(u) && HasPlacedDefenses(p)?VehicleLegClear(p,CargoTopology(p),u,grid.Center(field),grid.Center(field)):
+                        CanTraverse(p,u.OwnerId,u.Kind,x,y,u.Id)))
                 {Report(c,false,"InvalidPosition","Das gewählte Zielfeld ist nicht befahrbar.");return;}
             }
-            u.GroundField=order==UnitOrder.Move?c.GroundField:null;u.NextGroundField=null;u.FieldRetryTick=0;
+            u.GroundField=fieldOrder?requestedField:null;u.NextGroundField=null;u.FieldCourse=null;u.FieldRetryTick=0;
             if(u.Traffic!=null&&u.Traffic.Yielding){u.Traffic.Yielding=false;u.Traffic.YieldForId=0;u.Traffic.Progress=0;}
             bool holdStand=order==UnitOrder.Hold && u.InfantrySlot>0;
             if(!holdStand)u.InfantrySlot=0;
@@ -388,6 +411,7 @@ namespace PlanetOne.Core
 
         private void TickMilitary(PlanetState p)
         {
+            AdvanceFieldSearches(p);
             foreach (var b in p.Buildings)
             {
                 if (b.Destroyed || b.Deconstructing || BuildingOwner(p,b)==0) continue;
@@ -629,7 +653,11 @@ namespace PlanetOne.Core
 
         private void MoveGround(PlanetState p, UnitState u, bool adjacent)
         {
-            if(!adjacent && u.Order==UnitOrder.Move && u.GroundField.HasValue && ApproachGroupField(p,u))return;
+            if(!adjacent && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) && u.GroundField.HasValue)
+            {
+                if(FieldVehicle(u) && HasPlacedDefenses(p)){MoveThroughDefenses(p,u);return;}
+                if(ApproachGroupField(p,u))return;
+            }
             if(!adjacent && u.InfantrySlot>0 && ApproachInfantrySlot(p,u))return;
             if(!adjacent && !u.GroundField.HasValue && u.InfantrySlot==0 && (u.Order==UnitOrder.Move||u.Order==UnitOrder.Retreat))
                 foreach(var other in p.Units)
