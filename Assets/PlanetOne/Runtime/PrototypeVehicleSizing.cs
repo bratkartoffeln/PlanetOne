@@ -67,7 +67,7 @@ namespace PlanetOne.Runtime
     {
         internal bool CourierPoseValid;
         internal double CourierPoseTime;
-        internal Vector3 CourierCenter,CourierRoutePoint,ArrivalBerth;
+        internal Vector3 CourierCenter,CourierRoutePoint,ArrivalBerth,RouteHeading;
         internal long ArrivalGarage,VehicleId;
         internal float DisplayYaw;
         internal bool EnteringGarage;

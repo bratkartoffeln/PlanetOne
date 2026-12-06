@@ -39,7 +39,13 @@ namespace PlanetOne.Runtime
         private void DrawSupplyControls()
         {
             if(GUILayout.Button(supplyOverlay?"Logistikansicht aus · L":"Logistikansicht · L",buttonStyle,GUILayout.MinHeight(UiRowHeight())))ToggleSupplyOverlay();
-
+            if(supplyOverlay)DrawRoadRemoval();
+        }
+        private void DrawRoadRemoval()
+        {
+            if(AtmosphereSurface || !GUILayout.Button(removingRoad?"Straßenrückbau beenden":"Straßenabschnitt abreißen",buttonStyle))return;
+            bool start=!removingRoad;CancelPlacement();removingRoad=start;
+            if(start)Notify("Straßenfeld anklicken · Esc zum Beenden");
         }
         private bool HandleSupplyPointer(int x,int y)
         {

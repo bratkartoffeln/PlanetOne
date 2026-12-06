@@ -78,9 +78,47 @@ namespace PlanetOne.Core
             }
             return axis;
         }
+        public const double GatePostOffset=.37;
+        public static GlobeDirection GateWallDirection(PlanetState p,int x,int y,SurfaceSite site,List<BuildingState> neighbours)
+        {
+            var frame=new SurfaceSite.Footprint(p,BuildingKind.Wall,x,y,site);
+            var n=frame.Normal;
+            GlobeDirection Tangent(GlobeDirection q)
+            {
+                double d=GeodesicGrid.Dot(n,q);
+                return GeodesicGrid.Unit(q.X-d*n.X,q.Y-d*n.Y,q.Z-d*n.Z);
+            }
+            if(neighbours.Count==0)return Tangent(frame.Offset(1,0));
+            var arms=new List<GlobeDirection>(neighbours.Count);
+            foreach(var b in neighbours)arms.Add(Tangent(CourierCourse.Normal(p,SurfaceSite.Position(b.X,b.Y,b.Site))));
+            var axis=arms[0];double best=2;
+            for(int i=0;i<arms.Count;i++)for(int j=i+1;j<arms.Count;j++)
+            {
+                double dot=GeodesicGrid.Dot(arms[i],arms[j]);
+                if(dot>=best)continue;
+                best=dot;axis=GeodesicGrid.Unit(arms[i].X-arms[j].X,arms[i].Y-arms[j].Y,arms[i].Z-arms[j].Z);
+            }
+            return axis;
+        }
+
         public static int GateAxis(PlanetState p,int x,int y,int owner,SurfaceSite site)
         {
             int mask=FortificationMask(p,x,y,owner,true,site);
+            if(site!=null && !site.AutomaticApproach)
+            {
+                var wall=GateWallDirection(p,x,y,site,FortificationNeighbours(p,x,y,site,owner,true));
+                var center=CourierCourse.Normal(p,HexGrid.ToWorld(x,y));
+                int best=0;double score=double.PositiveInfinity;
+                for(int d=0;d<3;d++)
+                {
+                    var c=PlanetGrid.Neighbor(p,x,y,d);var q=CourierCourse.Normal(p,HexGrid.ToWorld(c.X,c.Y));
+                    double projection=GeodesicGrid.Dot(q,center);
+                    var dir=GeodesicGrid.Unit(q.X-projection*center.X,q.Y-projection*center.Y,q.Z-projection*center.Z);
+                    double cost=Math.Abs(GeodesicGrid.Dot(dir,wall))+((mask & (9<<d))!=0?2:0);
+                    if(cost<score){score=cost;best=d;}
+                }
+                return best;
+            }
             return (GatePassage(mask)-(mask==0?(int)((site?.Yaw??0)/60):0)+6)%3;
         }
 
@@ -106,6 +144,7 @@ namespace PlanetOne.Core
             public long Topology=long.MinValue;
             public bool[] Blocked;
             public int[] Passage;
+            public readonly List<SimPoint> GateWaypoints=new List<SimPoint>();
             public readonly Dictionary<(long,long,bool,bool,long),CourierCourse> Courses=new Dictionary<(long,long,bool,bool,long),CourierCourse>();
             public readonly List<(BuildingState building,SurfaceSite.Footprint shape)> Obstacles=new List<(BuildingState,SurfaceSite.Footprint)>();
             public readonly Dictionary<(int,int,SimPoint,SimPoint,double,double,BuildingKind,BuildingKind),List<GridCell>> Paths=
@@ -130,8 +169,8 @@ namespace PlanetOne.Core
             }
             var cache=cargoRoutes.GetValue(p,_=>new CargoRoutes());
             if(cache.Topology==hash)return cache;
-            cache.Topology=hash;cache.Paths.Clear();cache.Courses.Clear();cache.Obstacles.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
-            foreach(var g in p.Buildings)if(g.Kind==BuildingKind.Gate && g.Built && !g.Destroyed && !g.Deconstructing)
+            cache.Topology=hash;cache.Paths.Clear();cache.Courses.Clear();cache.Obstacles.Clear();cache.GateWaypoints.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
+            foreach(var g in p.Buildings)if(g.Kind==BuildingKind.Gate && g.Built && !g.Destroyed && !g.Deconstructing && (g.Site==null || g.Site.AutomaticApproach))
                 cache.Passage[g.Y*p.Width+g.X]=1+GateAxis(p,g.X,g.Y,BuildingOwner(p,g),g.Site);
             for(int i=0;i<p.Terrain.Length;i++)cache.Blocked[i]=PlanetEnvironment.BlocksGround(p.Terrain[i]);
             foreach(var b in p.Buildings)
@@ -140,6 +179,25 @@ namespace PlanetOne.Core
                 int index=b.Y*p.Width+b.X;
                 if(b.Kind==BuildingKind.Bridge)cache.Passage[index]=1;
                 cache.Blocked[index]=!Waterways.OpenBridge(b) && !(b.Kind==BuildingKind.Gate && b.Built && !b.Deconstructing && BuildingOwner(p,b)==p.OwnerId);
+                if(b.Kind==BuildingKind.Gate && !cache.Blocked[index] && b.Site!=null && !b.Site.AutomaticApproach)
+                {
+                    var center=CourierCourse.Normal(p,SurfaceSite.Position(b.X,b.Y,b.Site));
+                    var neighbours=FortificationNeighbours(p,b.X,b.Y,b.Site,BuildingOwner(p,b),true);
+                    var axis=GateWallDirection(p,b.X,b.Y,b.Site,neighbours);
+                    var passage=new GlobeDirection(center.Y*axis.Z-center.Z*axis.Y,center.Z*axis.X-center.X*axis.Z,center.X*axis.Y-center.Y*axis.X);
+                    double worldRadius=PlanetGrid.SurfaceRadius(p);
+                    GlobeDirection Along(GlobeDirection dir,double meters)=>GeodesicGrid.Unit(center.X+dir.X*meters/worldRadius,center.Y+dir.Y*meters/worldRadius,center.Z+dir.Z*meters/worldRadius);
+                    for(int step=-1;step<=1;step++)cache.GateWaypoints.Add(PlanetGeography.SurfacePoint(p,Along(passage,step*.65)));
+                    for(int side=-1;side<=1;side+=2)
+                        cache.Obstacles.Add((b,new SurfaceSite.Footprint(Along(axis,side*GatePostOffset),Along(axis,side*(GatePostOffset+.07)),worldRadius)));
+                    foreach(var link in neighbours)
+                    {
+                        var other=CourierCourse.Normal(p,SurfaceSite.Position(link.X,link.Y,link.Site));
+                        var shared=GeodesicGrid.Unit(center.X+other.X,center.Y+other.Y,center.Z+other.Z);
+                        var hinge=Along(axis,GeodesicGrid.Dot(axis,other)>0?GatePostOffset:-GatePostOffset);
+                        if(hinge.SquaredDistance(shared)>1e-14)cache.Obstacles.Add((b,new SurfaceSite.Footprint(hinge,shared,worldRadius)));
+                    }
+                }
                 if(!cache.Blocked[index])continue;
                 var shape=new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site);
                 if(b.Kind!=BuildingKind.Wall || b.Site==null){cache.Obstacles.Add((b,shape));continue;}

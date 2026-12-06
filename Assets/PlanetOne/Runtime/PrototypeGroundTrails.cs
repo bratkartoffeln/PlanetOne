@@ -52,7 +52,7 @@ namespace PlanetOne.Runtime
                 strokes+=edge.Strokes.Count;
                 foreach(var stroke in edge.Strokes)
                 {
-                    float strength=(float)stroke.Strength(trailTick);
+                    float strength=(float)stroke.RoadStrength(trailTick);
                     if(strength<.012f)continue;
                     var dock=new SimPoint();BuildingState building=null;
                     if(stroke.Dock!=0 && buildingViews.TryGetValue(stroke.Dock,out var model))
@@ -64,7 +64,7 @@ namespace PlanetOne.Runtime
                         ribbonCache[stroke]=ribbon=new GroundRibbon{Min=-1};
                     if(ribbon.Min!=stroke.Min || ribbon.Max!=stroke.Max || ribbon.Dock.X!=dock.X || ribbon.Dock.Y!=dock.Y)
                         SampleRibbon(p,stroke,ribbon,building,dock);
-                    var ink=new Color32(255,255,255,(byte)(255*Mathf.Lerp(.075f,.52f,Mathf.Sqrt(strength))));
+                    var ink=new Color32(stroke.Asphalt?(byte)255:(byte)0,255,255,(byte)(255*Mathf.Lerp(.20f,.75f,Mathf.Sqrt(strength))));
                     int first=trailVertices.Count;
                     trailVertices.AddRange(ribbon.Vertices);
                     for(int i=0;i<=TrailSections;i++)

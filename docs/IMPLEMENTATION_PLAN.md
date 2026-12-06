@@ -511,4 +511,4 @@ P08/P11 erhalten den direkten Schiffbau nach D-071 und TEST-048. Der lokale Nach
 
 **P02/P05/P07 · Fahrwege, Spieltempo und Mauerumbau in 1.0.53.** Halbiertes Grundtempo, freie Fahrstrecken zwischen Ladeschleusen sowie der direkte Umbau einer Mauer zum Geschützturm sind in [TEST-069](ACCEPTANCE_TESTS.md#test-069--fahrwege-spieltempo-und-mauerumbau) geprüft.
 
-**P04/P05/P07/P23 · Gebäudezugang in 1.0.54.** Warenumschlag an den erreichbaren Gebäudekanten, Rückruf aus blockierten Fahrten, Auswahl über das belegte Baufeld, Baustellenmarkierung und der Umbau einer Mauer zum Tor gehören zu [TEST-070](ACCEPTANCE_TESTS.md#test-070--gebäudeauswahl-warenumschlag-und-gesperrte-baustellen).
+**P04/P05/P07/P23 · Gebäudezugang in 1.0.54.** Warenumschlag an den erreichbaren Gebäudekanten, Rückruf aus blockierten Fahrten, automatische Matsch- und Asphaltwege, Auswahl über das belegte Baufeld, Baustellenmarkierung und Torumbau samt befahrbarer Öffnung gehören zu [TEST-070](ACCEPTANCE_TESTS.md#test-070--gebäudeauswahl-warenumschlag-und-gesperrte-baustellen).

@@ -258,12 +258,15 @@ namespace PlanetOne.Core
                         Finite(trail.Wear)&&trail.Wear>=0&&trail.Wear<=1&&trail.LastTick>=0&&trail.LastTick<=state.Tick&&
                         trailKeys.Add((long)trail.From*p.Terrain.Length+trail.To)&&!PlanetEnvironment.Airborne(p),"Beschädigte Fahrspur.");
                     if(trail.Strokes==null)continue;
-                    Require(trail.Strokes.Count<=64,"Zu viele Teilstücke einer Fahrspur.");
+                    Require(trail.Strokes.Count<=4096,"Zu viele Teilstücke einer Fahrspur.");
                     bool Point(SimPoint at)=>Finite(at.X) && Finite(at.Y) && at.X>=-1 && at.X<=p.Width+1 && at.Y>=-1 && at.Y<=p.Height*HexGrid.RowHeight+1;
                     foreach(var s in trail.Strokes)
                         Require(s!=null && Point(s.A) && Point(s.Middle) && Point(s.B) && s.Min>=0 && s.Max<=1 && s.Max>s.Min &&
                             s.Wear>=0 && s.Wear<=1 && s.Tick>=0 && s.Tick<=state.Tick && s.Dock>=0 && s.Neighbor>=0 &&
-                            s.Neighbor<p.Terrain.Length && Finite(s.ApproachA) && Finite(s.ApproachB),"Beschädigter Fahrspurverlauf.");
+                            s.Neighbor<p.Terrain.Length && s.Passes>=0 && s.Passes<=TrailStroke.AsphaltPasses &&
+                            (!s.Mud || s.Passes>=TrailStroke.MudPasses) &&
+                            (s.RecentPasses==null || !s.Mud && s.RecentPasses.Count<TrailStroke.MudPasses && s.RecentPasses.Count<=s.Passes &&
+                                s.RecentPasses.TrueForAll(t=>t>=0 && t<=s.Tick)) && Finite(s.ApproachA) && Finite(s.ApproachB),"Beschädigter Fahrspurverlauf.");
                 }
                 Require(p.Buildings.Count <= p.Width * p.Height && p.Shipments.Count <= p.Width*p.Height*8,
                     "Zu viele Gebäude oder Transporte.");

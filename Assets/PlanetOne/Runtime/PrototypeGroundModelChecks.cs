@@ -40,6 +40,13 @@ namespace PlanetOne.Runtime
                     var current=Surface(first);
                     if(frame>0)Require(Vector3.Distance(current,previous[i])<=Definitions.CourierSpeed*Definitions.TickSeconds+.001,
                         "Passing and merging stay within the vehicle speed at sample "+frame+"/"+i);
+                    if(frame>0 && (current-previous[i]).sqrMagnitude>.000002f)
+                    {
+                        var frameBasis=first.GetComponent<ColonyModelAnchor>().Frame;
+                        var forward=Vector3.ProjectOnPlane(frameBasis.MultiplyVector(first.forward),current.normalized).normalized;
+                        var travel=Vector3.ProjectOnPlane(current-previous[i],current.normalized).normalized;
+                        Require(Vector3.Dot(forward,travel)>.94f,"The visible chassis drives along its longitudinal axis at "+frame+"/"+i);
+                    }
                     previous[i]=current;
                     for(int j=i+1;j<fleet.Count;j++)
                     {
@@ -51,6 +58,8 @@ namespace PlanetOne.Runtime
                 }
                 if(frame==15) {Camera.main.orthographicSize=2;controller.CaptureWorld(Path.Combine(outputDirectory,"courier-spacing.png"));}
             }
+            Require(controller.ShipmentModel(fleet[0].Id).position.x>controller.ShipmentModel(fleet[3].Id).position.x,
+                "The opposing vehicles actually pass each other while keeping their wheels aligned");
             planet.Shipments.RemoveRange(1,3);
             fleet[0].PassingOffset=0;
             yield return null;yield return null;
@@ -94,6 +103,30 @@ namespace PlanetOne.Runtime
             }
             Require(sites.TrueForAll(b=>b.Built),"Resumed all "+sites.Count+" original building orders within "+(game.State.Tick-begin)+" ticks");
             yield return Capture("loaded-freight-completed.png");
+            var wall=planet.Buildings.Find(b=>b.Kind==BuildingKind.Wall && b.Site!=null && !b.Site.AutomaticApproach && b.Built &&
+                game.ValidatePlacement(planet.Id,BuildingKind.Gate,b.X,b.Y,game.State.PlayerFactionId,b.Site)==null);
+            if(wall!=null)
+            {
+                var oldView=controller.ConstructionView(wall.Id);
+                Require(controller.PreviewConstructionAtCell(BuildingKind.Gate,wall.X,wall.Y,wall.Site),"Paid gate can replace this wall");
+                var preview=controller.PlacementPreviewView;
+                var previewGate=preview.Find("Maueranschluss/Ausgerichtetes Tor");
+                var previewAxis=preview.GetComponent<ColonyModelAnchor>().Frame.MultiplyVector(previewGate.right).normalized;
+                controller.EndConstructionPreview();
+                Require(controller.RequestConstruction(planet.Id,BuildingKind.Gate,wall.X,wall.Y,wall.Site),"Gate conversion submitted");
+                controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+                Require(wall.Kind==BuildingKind.Gate && controller.ConstructionView(wall.Id)!=oldView,"Wall mesh replaced while the gate is being built");
+                for(int t=0;t<2400 && !wall.Built;t++)
+                {controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);if(t%16==0)yield return null;}
+                yield return null;
+                var finished=controller.ConstructionView(wall.Id);
+                var gate=finished.Find("Ausgerichtetes Tor");
+                Require(wall.Built && gate!=null && gate.Find("Torschranke").gameObject.activeInHierarchy &&
+                    Mathf.Abs(Vector3.Dot(previewAxis,finished.GetComponent<ColonyModelAnchor>().Frame.MultiplyVector(gate.right).normalized))>.999f,
+                    "Completed gate keeps the preview alignment and has its moving barrier");
+                controller.SetSurfaceFocus(finished.position);controller.SetColonyZoom(3);
+                yield return Capture("converted-gate-in-wall.png");
+            }
             // Close the ground only in this isolated fixture and verify that a reopened
             // colony clears its warning without any manual changes to a building.
             var isolated=sites[sites.Count-1];var terrain=(int[])planet.Terrain.Clone();
@@ -108,10 +141,17 @@ namespace PlanetOne.Runtime
             controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
             Require(isolated.AccessBlocked,"An isolated occupied field is marked inaccessible");
             Require(!planet.Buildings[0].AccessBlocked,"The reachable headquarters keeps its normal appearance");
+            var outline=GameObject.Find("Gesperrte Zufahrt "+isolated.Id)?.GetComponent<LineRenderer>();
+            Require(outline!=null && outline.loop && outline.positionCount>=20,"The inaccessible building has a surveyed closed field outline");
+            float low=1,high=0,until=Time.unscaledTime+2.9f;
+            while(Time.unscaledTime<until){float a=outline.sharedMaterial.color.a;low=Mathf.Min(low,a);high=Mathf.Max(high,a);yield return null;}
+            Require(high-low>.65f,"Only the field rim pulses slowly while the access text stays steady");
             yield return Capture("loaded-inaccessible-site.png");
             System.Array.Copy(terrain,planet.Terrain,terrain.Length);
             controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);
             Require(!isolated.AccessBlocked,"The warning clears automatically when access returns");
+            yield return null;
+            Require(outline==null || !outline.enabled,"Reopening the field clears its red outline");
             yield return Capture("loaded-reopened-site.png");
 
         }

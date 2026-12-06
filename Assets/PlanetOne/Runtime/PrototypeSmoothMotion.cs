@@ -141,7 +141,7 @@ namespace PlanetOne.Runtime
         }
         private readonly List<ShipmentState> visibleCouriers=new List<ShipmentState>();
         private readonly List<CourierFootprint> drawnCouriers=new List<CourierFootprint>();
-        private struct CourierFootprint { public Vector3 Center,Heading; public float Radius; }
+        private struct CourierFootprint { public long TripId; public Vector3 Center,Heading; public float Radius; }
 
         private Vector3 CourierGlobePoint(Vector3 chart,float radius) =>
             GlobeNormal(surfacePlanet,chart.x,chart.z/RowHeight)*radius;
@@ -163,7 +163,14 @@ namespace PlanetOne.Runtime
             drawnCouriers.Clear();
             foreach(var trip in visibleCouriers)
             {
+                var old=shipmentViews[trip.Id].GetComponent<VehicleModelSize>();
+                if(old.CourierPoseValid)drawnCouriers.Add(new CourierFootprint{TripId=trip.Id,Center=old.CourierCenter,Heading=old.RouteHeading,Radius=old.VisualRadius});
+            }
+            foreach(var trip in visibleCouriers)
+            {
                 var view=shipmentViews[trip.Id];var size=view.GetComponent<VehicleModelSize>();
+                // Until a vehicle has advanced its previous footprint is still occupied.
+                for(int i=0;i<drawnCouriers.Count;i++)if(drawnCouriers[i].TripId==trip.Id){drawnCouriers.RemoveAt(i);break;}
                 var route=CourierGlobePoint(view.position,radius);
                 var up=route.normalized;
                 double before=Math.Max(0,trip.DistanceTravelled-.05),after=Math.Min(trip.Path.Count-1,trip.DistanceTravelled+.05);
@@ -206,6 +213,7 @@ namespace PlanetOne.Runtime
                     // footprints once before the first frame becomes visible.
                     var axis=stopped?-heading:right;
                     goal+=axis*ClearanceAlong(goal,axis,size.VisualRadius);
+                    size.DisplayYaw=CourierBearing(goal,goal+heading*.1f);
                 }
                 else
                 {
@@ -213,7 +221,7 @@ namespace PlanetOne.Runtime
                     float step=(float)(elapsed*Definitions.CourierSpeed);
                     if(stopped && (route-size.CourierRoutePoint).sqrMagnitude<1e-10f)
                         goal=(size.CourierCenter-route).sqrMagnitude<.00001f?size.CourierCenter:route;
-                    var motion=Vector3.ClampMagnitude(goal-size.CourierCenter,step);
+                    var motion=SteeredCourierStep(size,goal,elapsed,step);
                     float distance=motion.magnitude;
                     if(distance>.000001f)
                     {
@@ -237,23 +245,39 @@ namespace PlanetOne.Runtime
                 if(size.ArrivalGarage!=0)
                     size.ArrivalBerth=At(trip.Path.Count-1);
                 PoseCargo(view,trip);
-                drawnCouriers.Add(new CourierFootprint{Center=goal,Heading=heading,Radius=size.VisualRadius});
+                size.RouteHeading=heading;
+                drawnCouriers.Add(new CourierFootprint{TripId=trip.Id,Center=goal,Heading=heading,Radius=size.VisualRadius});
             }
+        }
+
+        private float CourierBearing(Vector3 from,Vector3 to)
+        {
+            var a=from.normalized;var b=to.normalized;
+            var at=PlanetGeography.SurfacePoint(surfacePlanet,new GlobeDirection(a.x,a.y,a.z));
+            var end=PlanetGeography.SurfacePoint(surfacePlanet,new GlobeDirection(b.x,b.y,b.z));
+            var local=PlanetGrid.SurfaceImage(surfacePlanet.Width,surfacePlanet.Height,at,end,out _);
+            return Mathf.Atan2((float)(local.X-at.X),(float)(local.Y-at.Y))*Mathf.Rad2Deg;
+        }
+
+        // Turn towards the actual displacement, including the passing lane. Translation
+        // only starts once both axles point along the resolved path.
+        private Vector3 SteeredCourierStep(VehicleModelSize size,Vector3 goal,double elapsed,float budget)
+        {
+            var delta=goal-size.CourierCenter;
+            if(delta.sqrMagnitude<1e-10f || elapsed<=0)return Vector3.zero;
+            float bearing=CourierBearing(size.CourierCenter,goal);
+            float turn=Mathf.Abs(Mathf.DeltaAngle(size.DisplayYaw,bearing));
+            const float turnRate=300;
+            size.DisplayYaw=Mathf.MoveTowardsAngle(size.DisplayYaw,bearing,(float)elapsed*turnRate);
+            if(Mathf.Abs(Mathf.DeltaAngle(size.DisplayYaw,bearing))>1)return Vector3.zero;
+            float travelTime=Mathf.Max(0,(float)elapsed-Mathf.Max(0,turn-3)/turnRate);
+            return Vector3.ClampMagnitude(delta,Mathf.Min(budget,travelTime*(float)Definitions.CourierSpeed));
         }
 
         private void PlaceRenderedCourier(Transform view,VehicleModelSize size,Vector3 goal,double time)
         {
             var n=goal.normalized;
             var point=PlanetGeography.SurfacePoint(surfacePlanet,new GlobeDirection(n.x,n.y,n.z));
-            if(size.CourierPoseValid && (goal-size.CourierCenter).sqrMagnitude>1e-8f)
-            {
-                var old=size.CourierCenter.normalized;
-                var before=PlanetGeography.SurfacePoint(surfacePlanet,new GlobeDirection(old.x,old.y,old.z));
-                var local=PlanetGrid.SurfaceImage(surfacePlanet.Width,surfacePlanet.Height,before,point,out _);
-                float desired=Mathf.Atan2((float)(local.X-before.X),(float)(local.Y-before.Y))*Mathf.Rad2Deg;
-                size.DisplayYaw=Mathf.MoveTowardsAngle(size.DisplayYaw,desired,(float)Math.Max(0,time-size.CourierPoseTime)*540);
-            }
-            else if(!size.CourierPoseValid)size.DisplayYaw=view.eulerAngles.y;
             view.rotation=Quaternion.Euler(0,size.DisplayYaw,0);
             view.position=new Vector3((float)point.X,ReliefHeight((float)point.X,(float)point.Y)+(AtmosphereSurface?.55f:.055f),(float)point.Y);
             if(!AtmosphereSurface){SeatOnTerrain(view,false);LiftToBridgeDeck(view);}
@@ -269,7 +293,7 @@ namespace PlanetOne.Runtime
             if((size.CourierCenter-size.ArrivalBerth).sqrMagnitude<.0004f)size.EnteringGarage=true;
             var target=size.EnteringGarage?CourierGlobePoint(garage.position,radius):size.ArrivalBerth;
             float step=(float)(Math.Max(0,time-size.CourierPoseTime)*Definitions.CourierSpeed);
-            var position=Vector3.MoveTowards(size.CourierCenter,target,step).normalized*radius;
+            var position=(size.CourierCenter+SteeredCourierStep(size,target,time-size.CourierPoseTime,step)).normalized*radius;
             PlaceRenderedCourier(view,size,position,time);
             return !size.EnteringGarage || (target-position).sqrMagnitude>.0004f;
         }

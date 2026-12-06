@@ -509,7 +509,7 @@ namespace PlanetOne.Core
                     var route=agent.Shipment.Path;
                     int i=Math.Min((int)agent.Shipment.DistanceTravelled,route.Count-2);
                     var strip=new TrailStroke{A=start,Middle=PlanetGrid.SurfaceLerp(planet,start,finish,.5),B=finish};
-                    WearStroke(planet,route[i],route[i+1],strip,traffic.Progress,progress,(progress-traffic.Progress)*length);
+                    WearStroke(planet,route[i],route[i+1],strip,traffic.Progress,progress,(progress-traffic.Progress)*length,traffic.Progress<.5 && progress>=.5);
                 }
                 RecordGroundMove(planet,agent,next);traffic.Progress=progress;
                 if(agent.Unit!=null){SetGroundUnitPosition(agent.Unit,next);agent.Unit.Status="Macht eigener Einheit Platz";}

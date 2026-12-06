@@ -141,6 +141,13 @@ namespace PlanetOne.Core
                 return Clip(right,halfWidth+clearance) && Clip(forward,halfDepth+clearance);
             }
 
+            public GlobeDirection LoadingEdge(GlobeDirection berth)
+            {
+                double x=GeodesicGrid.Dot(berth,right),z=GeodesicGrid.Dot(berth,forward);
+                double scale=Math.Min((halfWidth-.035)/Math.Max(1e-10,Math.Abs(x)),(halfDepth-.035)/Math.Max(1e-10,Math.Abs(z)));
+                return Offset(x*scale,z*scale);
+            }
+
             public GlobeDirection ClearEdge(GlobeDirection edge)
             {
                 const double margin=.255;

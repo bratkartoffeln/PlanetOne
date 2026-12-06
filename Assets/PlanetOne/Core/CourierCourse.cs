@@ -152,6 +152,11 @@ namespace PlanetOne.Core
                 for(int i=1;i<corridor.Count;i++)
                     corridorLength+=CourierCourse.Distance(p,HexGrid.ToWorld(corridor[i-1].X,corridor[i-1].Y),HexGrid.ToWorld(corridor[i].X,corridor[i].Y));
                 double limit=Math.Max(corridorLength,CourierCourse.Distance(p,exit,entrance))+5;
+                foreach(var gate in map.GateWaypoints)
+                {
+                    nodes.Add(gate);
+                    limit=Math.Max(limit,CourierCourse.Distance(p,exit,gate)+CourierCourse.Distance(p,gate,entrance)+2);
+                }
                 foreach(var obstacle in map.Obstacles)
                 {
                     var q=PlanetGeography.SurfacePoint(p,obstacle.shape.Normal);

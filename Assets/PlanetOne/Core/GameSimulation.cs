@@ -299,7 +299,7 @@ namespace PlanetOne.Core
             return GroundCourierPosition(shipment);
         }
 
-        private static BuildingState ReplaceableWall(PlanetState planet,BuildingKind kind,int x,int y,int owner,SurfaceSite site)
+        public static BuildingState ReplaceableWall(PlanetState planet,BuildingKind kind,int x,int y,int owner,SurfaceSite site)
         {
             if(planet==null || kind!=BuildingKind.Gate && !Definitions.IsTower(kind))return null;
             if(x<0 || y<0 || x>=planet.Width || y>=planet.Height)return null;
@@ -461,10 +461,12 @@ namespace PlanetOne.Core
             if (command.Kind == CommandKind.RemoveRoad)
             {
                 if (command.X < 0 || command.Y < 0 || command.X >= p.Width || command.Y >= p.Height ||
-                    !p.Roads[command.Y * p.Width + command.X])
+                    command.Site!=null && !command.Site.OnGrid(p,command.X,command.Y) ||
+                    !RoadAtField(p,command.X,command.Y,command.Site,State.Tick))
                 { Report(command, false, "InvalidTarget", "Hier verläuft keine Versorgungsverbindung."); return; }
+                ChangeTrailField(p,SurfaceSite.Position(command.X,command.Y,command.Site),State.Tick,true);
                 p.Roads[command.Y * p.Width + command.X] = false;
-                Report(command, true, "RoadRemoved", "Verbindungsabschnitt gesperrt. Lieferungen suchen einen Umweg oder warten."); return;
+                Report(command, true, "RoadRemoved", "Straßenabschnitt zurückgebaut."); return;
             }
             if (command.Kind == CommandKind.PlaceRoad)
             {
@@ -518,12 +520,13 @@ namespace PlanetOne.Core
                 // Keep deliveries and ownership addressed to this location throughout the rebuild.
                 building.Built=false;building.ConstructionStarted=false;building.BuildProgress=0;
                 building.Operational=false;building.Status="Umbau der Mauer";
-                if(command.Site!=null)
+                if(command.Site!=null && command.Building!=BuildingKind.Gate)
                 {
                     if(building.Site==null)building.Site=new SurfaceSite();
                     building.Site.Yaw=command.Site.Yaw;
                 }
             }
+            ChangeTrailField(p,SurfaceSite.Position(building.X,building.Y,building.Site),State.Tick,true);
             building.Kind=command.Building;building.Health=Definitions.BuildingHealth(command.Building);
             building.Priority=command.Building==BuildingKind.Farm?2:1;
             if(building.Kind==BuildingKind.Spaceport && PlanetEnvironment.Airborne(p))
