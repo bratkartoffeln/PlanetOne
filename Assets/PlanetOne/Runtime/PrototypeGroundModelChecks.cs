@@ -220,12 +220,47 @@ namespace PlanetOne.Runtime
             var building=planet.Buildings.Find(b=>b.Id>=firstId && b.Kind==BuildingKind.SolarPlant && b.X==cell.X && b.Y==cell.Y);
             Require(building!=null,"The exterior preview agrees with authoritative placement");
             long tick=game.State.Tick;
-            while(!building.Built && game.State.Tick-tick<3600)
+            var watched=new HashSet<long>();var completed=new HashSet<long>();
+            var returning=new HashSet<long>();var crossed=new HashSet<long>();var builders=new HashSet<long>();
+            var previous=new Dictionary<long,GlobeDirection>();
+            var gateCenter=Direction(gate);double radius=PlanetGrid.SurfaceRadius(planet);
+            int sweeps=0;
+            while(game.State.Tick-tick<3600)
             {
                 controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);
-                if((game.State.Tick-tick)%12==0)yield return null;
+                yield return null;
+                foreach(var trip in planet.Shipments)
+                {
+                    if(trip.TargetId==building.Id)
+                    {
+                        watched.Add(trip.Id);
+                        if(GameSimulation.IsConstructionVehicle(trip))builders.Add(trip.Id);
+                    }
+                    if(watched.Contains(trip.Id) && (trip.Phase==ShipmentPhase.Returning ||
+                        trip.Phase==ShipmentPhase.BuilderReturning))returning.Add(trip.Id);
+                }
+                var walls=GameSimulation.CourierFortifications(planet);
+                foreach(long id in watched)
+                {
+                    var model=controller.ShipmentModel(id);
+                    if(model==null){completed.Add(id);continue;}
+                    var pos=model.position;
+                    var point=PlanetGeography.Direction(planet,pos.x,pos.z/HexGrid.RowHeight);
+                    if(previous.TryGetValue(id,out var before))
+                    {
+                        if(!walls.Clear(before,point,.235))throw new InvalidOperationException("Rendered vehicle "+id+" crosses a wall or gate post at tick "+game.State.Tick);
+                        sweeps++;
+                    }
+                    previous[id]=point;
+                    if(returning.Contains(id) && radius*Math.Sqrt(point.SquaredDistance(gateCenter))<.42)crossed.Add(id);
+                }
+                if(building.Built && watched.Count>0 && completed.Count==watched.Count)break;
             }
-            Require(building.Built,"Freight and builder finished the new exterior building in "+(game.State.Tick-tick+1)+" ticks");
+            Require(building.Built && sweeps>0 && crossed.Overlaps(builders) && !crossed.IsSubsetOf(builders) &&
+                completed.SetEquals(watched),
+                "Freight returns through the open gate and reaches its garage. Built="+building.Built+
+                ", returned through gate="+crossed.Count+", retired="+completed.Count+"/"+watched.Count+", sweeps="+sweeps);
+            Debug.Log("Rendered exterior freight and builder: "+sweeps+" clear sweeps, "+crossed.Count+" returns through gate.");
             yield return Capture("exterior-site-completed.png");
         }
 

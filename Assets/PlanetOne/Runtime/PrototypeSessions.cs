@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using PlanetOne.Core;
 using PlanetOne.Platform;
 using UnityEngine;
@@ -17,6 +18,15 @@ namespace PlanetOne.Runtime
         private readonly ConditionalWeakTable<GameSimulation,SessionSlot> sessionSlots=new ConditionalWeakTable<GameSimulation,SessionSlot>();
         private SaveSlots saveSlots;
         private List<SaveSlotInfo> slotCatalog=new List<SaveSlotInfo>();
+        private Task<SaveSlotInfo> slotInspection;
+        private List<SaveSlotInfo> inspectedCatalog;
+        private string inspectingId;
+        private Func<GameSimulation> startSessionIo;
+        private Task<GameSimulation> sessionIo;
+        private Action<GameSimulation> finishSessionIo;
+        private string sessionIoCaption;
+        private bool writingSession;
+        internal bool SessionIoPending=>startSessionIo!=null || sessionIo!=null;
         private SessionPage sessionPage;
         private Vector2 sessionScroll;
         private GUIStyle sessionCardStyle;
@@ -52,9 +62,67 @@ namespace PlanetOne.Runtime
         {sessionSlots.Remove(simulation.HomeSystem);if(id!=null)sessionSlots.Add(simulation.HomeSystem,new SessionSlot{Id=id});}
         private void RefreshSlots()
         {
-            try{slotCatalog=saveSlots.List();}
+            try{slotCatalog=saveSlots.List(inspect:false);}
             catch(Exception error){slotCatalog.Clear();sessionError="Speicherplätze konnten nicht gelesen werden: "+error.Message;}
         }
+        private void UpdateSlotInspection()
+        {
+            if(slotInspection!=null)
+            {
+                if(!slotInspection.IsCompleted)return;
+                try
+                {
+                    var found=slotInspection.GetAwaiter().GetResult();
+                    int index=slotCatalog.FindIndex(s=>s.Id==found.Id);
+                    if(ReferenceEquals(inspectedCatalog,slotCatalog) && index>=0)slotCatalog[index]=found;
+                }
+                catch(Exception error)
+                {
+                    if(ReferenceEquals(inspectedCatalog,slotCatalog))
+                    {
+                        var failed=slotCatalog.Find(s=>s.Id==inspectingId);
+                        if(failed!=null){failed.Inspected=true;failed.Error=error.Message;}
+                    }
+                }
+                slotInspection=null;inspectedCatalog=null;
+            }
+            if(!menuOpen || sessionPage!=SessionPage.Load && sessionPage!=SessionPage.Save)return;
+            var info=slotCatalog.Find(s=>s.Id==selectedSaveSlot);
+            if(info==null || info.Inspected || !info.Exists && !info.BackupExists)return;
+            var store=saveSlots;var id=info.Id;inspectingId=id;inspectedCatalog=slotCatalog;
+            slotInspection=Task.Run(()=>store.Inspect(id));
+        }
+
+        private void BeginSessionIo(string caption,Func<GameSimulation> work,Action<GameSimulation> finish,bool writing=false)
+        {
+            if(SessionIoPending)return;
+            sessionError=null;sessionIoCaption=caption;finishSessionIo=finish;
+            startSessionIo=work;writingSession=writing;
+        }
+        private void UpdateSessionIo()
+        {
+            if(startSessionIo!=null)
+            {
+                sessionIo=Task.Run(startSessionIo);startSessionIo=null;
+                return;
+            }
+            if(!sessionIo.IsCompleted)return;
+            try{finishSessionIo(sessionIo.GetAwaiter().GetResult());}
+            catch(Exception error){sessionError=sessionIoCaption+" fehlgeschlagen: "+error.Message;Notify(sessionError);}
+            finally{sessionIo=null;finishSessionIo=null;writingSession=false;}
+        }
+        private void OnApplicationQuit()
+        {
+            // Complete an already confirmed atomic write when the window closes.
+            if(!writingSession)return;
+            try
+            {
+                if(startSessionIo!=null)startSessionIo();
+                else sessionIo?.GetAwaiter().GetResult();
+            }
+            catch(Exception error){Debug.LogError("Speichern beim Beenden fehlgeschlagen: "+error.Message);}
+        }
+
         public void ShowSessionPage(SessionPage page)
         {
             SetMenuVisible(true);settingsOpen=false;sessionPage=page;sessionScroll=Vector2.zero;sessionError=null;pendingSessionAction=null;
@@ -114,37 +182,58 @@ namespace PlanetOne.Runtime
             militaryTargetMode=null;spaceMoveTargetMode=false;showingSpacePanel=false;showingMilitary=false;showingDiplomacy=false;panelOpen=false;
             BuildSpace();SetView(view);sessionError=null;
         }
+        private void SavedSlot(string id)
+        {
+            AssignSlot(id);sessionError=null;
+            Notify("Gespeichert in "+saveSlots.Describe(id).Label+". F5 aktualisiert diesen Platz.");
+            RefreshSlots();
+        }
+        private void BeginSave(string id,bool overwrite,bool close)
+        {
+            var store=saveSlots;var state=simulation.HomeSystem.State;
+            BeginSessionIo("Speichern",()=>{store.Save(id,state,overwrite);return null;},
+                _=>{SavedSlot(id);if(close)CloseSessionMenu();},writing:true);
+        }
+
         public bool SaveSessionSlot(string id,bool overwrite=false)
         {
             if(!hasSession){sessionError="Zuerst eine Partie beginnen oder laden.";return false;}
             try
-            {saveSlots.Save(id,simulation.HomeSystem.State,overwrite);AssignSlot(id);sessionError=null;Notify("Gespeichert in "+saveSlots.Inspect(id).Label+". F5 aktualisiert diesen Platz.");RefreshSlots();return true;}
+            {saveSlots.Save(id,simulation.HomeSystem.State,overwrite);SavedSlot(id);return true;}
             catch(Exception error){sessionError="Speichern fehlgeschlagen: "+error.Message;Notify(sessionError);return false;}
         }
         public void RequestSaveSessionSlot(string id)
         {
             try
             {
-                var info=saveSlots.Inspect(id);
+                var info=saveSlots.Describe(id);
                 if(info.ReadOnly){sessionError="Bisherige Spielstände bleiben unverändert. Einen neuen Platz wählen.";return;}
                 if(info.Exists || info.BackupExists)
-                    ConfirmSessionAction(info.Label+" überschreiben?","Der aktuelle Stand ersetzt diesen Speicherplatz. Die letzte gültige Sicherung bleibt erhalten.",()=>{if(SaveSessionSlot(id,true))CloseSessionMenu();});
-                else if(SaveSessionSlot(id))CloseSessionMenu();
+                    ConfirmSessionAction(info.Label+" überschreiben?","Der aktuelle Stand ersetzt diesen Speicherplatz. Die letzte gültige Sicherung bleibt erhalten.",()=>BeginSave(id,true,true));
+                else BeginSave(id,false,true);
             }
             catch(Exception error){sessionError=error.Message;}
         }
         public void RequestLoadSessionSlot(string id,bool backup=false)
         {
-            Action load=()=>{if(LoadSessionSlot(id,backup))CloseSessionMenu();};
+            var store=saveSlots;
+            Action load=()=>BeginSessionIo("Laden",()=>new GameSimulation(store.Load(id,backup)),next=>
+            {
+                if(InstallLoadedSlot(id,backup,next))CloseSessionMenu();
+            });
             if(hasSession)ConfirmSessionAction(backup?"Sicherung wiederherstellen?":"Spielstand laden?","Ungespeicherter Fortschritt wird verworfen. "+(backup?"Die vorherige Sicherung wird ausdrücklich geladen; die Hauptdatei bleibt zunächst unverändert.":"Der gewählte Speicherplatz wird geladen."),load);
             else load();
         }
         public bool LoadSessionSlot(string id,bool backup=false)
         {
+            try{return InstallLoadedSlot(id,backup,new GameSimulation(saveSlots.Load(id,backup)));}
+            catch(Exception error){sessionError="Laden fehlgeschlagen: "+error.Message;Notify(sessionError);return false;}
+        }
+        private bool InstallLoadedSlot(string id,bool backup,GameSimulation next)
+        {
             var previous=simulation;int previousView=openPlanetId;bool previousActive=hasSession;bool replaced=false;
             try
             {
-                var next=new GameSimulation(saveSlots.Load(id,backup));
                 replaced=true;ReplaceSession(next,0);AssignSlot(saveSlots.IsReadOnly(id)?null:id);priorSession=null;
                 Notify(backup?"Sicherung geladen. F5 speichert sie als aktuellen Stand.":"Spielstand geladen. F5 speichert den weiteren Fortschritt.");return true;
             }
@@ -158,9 +247,9 @@ namespace PlanetOne.Runtime
         {
             if(!hasSession)return false;
             string id=ActiveSlotId;
-            if(id!=null)return SaveSessionSlot(id,true);
+            if(id!=null){BeginSave(id,true,false);return true;}
             id=saveSlots.FirstEmpty();
-            if(id!=null)return SaveSessionSlot(id);
+            if(id!=null){BeginSave(id,false,false);return true;}
             ShowSessionPage(SessionPage.Save);sessionError="Alle acht Plätze sind belegt. Einen Platz auswählen und das Überschreiben bestätigen.";return false;
         }
         private bool QuickLoadSession(bool backup)
@@ -340,7 +429,7 @@ namespace PlanetOne.Runtime
                 for(int column=0;column<2;column++)
                 {
                     string id=SaveSlots.Id(row*2+column+1);var slot=slotCatalog.Find(s=>s.Id==id);if(slot==null)continue;
-                    string status=slot.Valid?"Belegt":slot.Exists?"Beschädigt":slot.BackupExists?"Sicherung":"Frei";
+                    string status=slot.Exists?(slot.Inspected && !slot.Valid?"Beschädigt":"Belegt"):slot.BackupExists?"Sicherung":"Frei";
                     if(GUILayout.Button((row*2+column+1)+" · "+status+(ActiveSlotId==id?" · Aktiv":""),selectedSaveSlot==id?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(42)))){selectedSaveSlot=id;GUIUtility.ExitGUI();}
                 }
                 GUILayout.EndHorizontal();
@@ -362,6 +451,7 @@ namespace PlanetOne.Runtime
                 GUILayout.Label("Gespeichert am "+info.SavedUtc.ToLocalTime().ToString("dd.MM.yyyy · HH:mm"),bodyStyle);
                 GUILayout.Label("Spielzeit "+TimeSpan.FromSeconds(info.Tick*Definitions.TickSeconds).ToString(@"hh\:mm\:ss")+" · Startwert "+info.Seed,smallStyle);
             }
+            else if(!info.Inspected && (info.Exists || info.BackupExists))GUILayout.Label("Spielstand wird geprüft …",bodyStyle);
             else GUILayout.Label(info.Exists?"Nicht ladbar: "+info.Error:info.BackupExists?"Die Hauptdatei fehlt. Eine Sicherung ist vorhanden.":"Dieser Platz ist frei.",bodyStyle);
             if(info.ReadOnly)GUILayout.Label("Beim weiteren Speichern bleibt diese bisherige Datei erhalten.",smallStyle);
             if(info.BackupError!=null)GUILayout.Label("Sicherung nicht ladbar: "+info.BackupError,smallStyle);
@@ -371,9 +461,9 @@ namespace PlanetOne.Runtime
             {if(SessionButton(info.Exists || info.BackupExists?"Hier überschreiben …":"Hier speichern",HudIcon.Supply,true))RequestSaveSessionSlot(info.Id);}
             else
             {
-                bool enabled=GUI.enabled;GUI.enabled=enabled && info.Valid;
+                bool enabled=GUI.enabled;GUI.enabled=enabled && (info.Inspected?info.Valid:info.Exists);
                 if(SessionButton("Ausgewählten Stand laden",HudIcon.Play,true))RequestLoadSessionSlot(info.Id);
-                GUI.enabled=enabled && info.BackupValid;
+                GUI.enabled=enabled && (info.Inspected?info.BackupValid:info.BackupExists);
                 if(SessionButton("Vorherige Sicherung laden",HudIcon.Back))RequestLoadSessionSlot(info.Id,true);
                 GUI.enabled=enabled;
             }

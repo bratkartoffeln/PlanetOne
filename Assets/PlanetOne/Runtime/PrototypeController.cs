@@ -79,7 +79,7 @@ namespace PlanetOne.Runtime
         public int OpenPlanetId { get { return openPlanetId; } }
         public long SelectedBuildingId { get { return selectedBuildingId; } }
         public int RenderedBuildingCount { get { return buildingViews.Count; } }
-        internal Transform ShipmentModel(long id){return shipmentViews[id];}
+        internal Transform ShipmentModel(long id)=>shipmentViews.TryGetValue(id,out var model)?model:null;
         public int RenderedShipmentCount { get { int count=0;foreach(var view in shipmentViews.Values)if(view.gameObject.activeInHierarchy)count++;return count; } }
         public int PlayerFactionId { get { return simulation.State.PlayerFactionId; } }
         public static string SavePath { get { return Path.Combine(Application.persistentDataPath, "prototype-save.json"); } }
@@ -133,7 +133,10 @@ namespace PlanetOne.Runtime
         private void Update()
         {
             if (simulation == null) return;
+            if(SessionIoPending){UpdateSessionIo();return;}
+            UpdateSlotInspection();
             HandleKeyboard();
+            if(SessionIoPending)return;
             if(hasSession && !menuOpen && !settingsOpen)simulation.Advance(Time.unscaledDeltaTime,ViewSpeedLimit);
             Shader.SetGlobalFloat("_PlanetOneSeconds",(float)simulation.CurrentCelestialSeconds);
             UpdateMission();
@@ -579,7 +582,8 @@ namespace PlanetOne.Runtime
                         var former=shipmentViews[old].GetComponent<VehicleModelSize>();
                         if(size.VehicleId==0 || former.VehicleId!=size.VehicleId || !former.CourierPoseValid)continue;
                         size.CourierPoseValid=true;size.CourierCenter=former.CourierCenter;size.CourierPoseTime=former.CourierPoseTime;
-                        size.DisplayYaw=former.DisplayYaw;size.RouteHeading=former.RouteHeading;former.ArrivalGarage=0;break;
+                        size.DisplayYaw=former.DisplayYaw;size.RouteHeading=former.RouteHeading;
+                        size.PendingTurns=former.PendingTurns;former.ArrivalGarage=0;break;
                     }
                     shipmentViews[shipment.Id] = view;
                 }
@@ -686,6 +690,17 @@ namespace PlanetOne.Runtime
         private void OnGUI()
         {
             if (simulation == null) return;
+            if(SessionIoPending)
+            {
+                var area=new Rect((Screen.width-300)*.5f,(Screen.height-54)*.5f,300,54);
+                GUI.Box(area,sessionIoCaption+" …");
+                var color=GUI.color;
+                GUI.color=Cyan;
+                float position=Mathf.PingPong(Time.realtimeSinceStartup*.8f,1);
+                GUI.DrawTexture(new Rect(area.x+16+position*208,area.yMax-12,60,3),Texture2D.whiteTexture);
+                GUI.color=color;
+                return;
+            }
             if(!settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount) { HandleSelectionEvents(); HandleSpaceEvents(Event.current); }
             EnsureStyles();
             float scale = UiScale;

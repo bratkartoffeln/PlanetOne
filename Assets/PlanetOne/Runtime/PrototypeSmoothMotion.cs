@@ -149,6 +149,50 @@ namespace PlanetOne.Runtime
         private static bool CourierStopped(ShipmentState courier) =>
             GameSimulation.GroundCourierDocked(courier) || courier.Phase==ShipmentPhase.Building || courier.RouteBlocked;
 
+        private GameSimulation.CourierWalls courierWalls;
+        private static GlobeDirection CourierNormal(Vector3 point)
+        {
+            // Double precision matters at the narrow gap between the gate posts.
+            double length=Math.Sqrt((double)point.x*point.x+(double)point.y*point.y+(double)point.z*point.z);
+            return new GlobeDirection(point.x/length,point.y/length,point.z/length);
+        }
+        private bool ClearCourierSweep(Vector3 from,Vector3 to) =>
+            courierWalls.Empty || courierWalls.Clear(CourierNormal(from),CourierNormal(to),GameSimulation.GroundCourierRadius(null));
+
+        private void RememberCourierTurns(VehicleModelSize size,ShipmentState trip,float radius)
+        {
+            var points=GameSimulation.CourierWaypoints(trip,out int reached);
+            if(!ReferenceEquals(size.CoursePoints,points) || reached<size.PassedVertices)
+            {
+                size.CoursePoints=points;
+                size.PassedVertices=size.CourierPoseValid?0:reached;
+            }
+            while(size.PassedVertices<reached)
+            {
+                var point=points[size.PassedVertices++];
+                size.PendingTurns.Add(CourierGlobePoint(new Vector3((float)point.X,0,(float)point.Y),radius));
+            }
+        }
+
+        // A lagging model may still be outside after the simulation has passed the gate.
+        // Keep the bends it actually passed until the model has a clear sweep to the lane.
+        private Vector3 ReachableCourierGoal(VehicleModelSize size,Vector3 goal,Vector3 lane)
+        {
+            var from=size.CourierCenter;
+            // Retain a bend until a later one is reachable from the actual hull.
+            // The desired lane can already have turned around a post.
+            var fallback=from;
+            for(int i=size.PendingTurns.Count-1;i>=0;i--)
+            {
+                var turn=size.PendingTurns[i];
+                if(!ClearCourierSweep(from,turn))continue;
+                if(i>0)size.PendingTurns.RemoveRange(0,i);
+                fallback=turn;break;
+            }
+            if(ClearCourierSweep(lane,goal) && ClearCourierSweep(from,goal))return goal;
+            return ClearCourierSweep(from,lane)?lane:fallback;
+        }
+
         private void SeparateCourierModels()
         {
             float radius=(float)PlanetGrid.SurfaceRadius(surfacePlanet);
@@ -161,6 +205,8 @@ namespace PlanetOne.Runtime
                 return parked!=0?parked:a.Id.CompareTo(b.Id);
             });
             drawnCouriers.Clear();
+            if(visibleCouriers.Count==0 && obsoleteShipments.Count==0)return;
+            courierWalls=GameSimulation.CourierFortifications(surfacePlanet);
             foreach(var trip in visibleCouriers)
             {
                 var old=shipmentViews[trip.Id].GetComponent<VehicleModelSize>();
@@ -183,6 +229,9 @@ namespace PlanetOne.Runtime
                 if(heading.sqrMagnitude<.5f)heading=Vector3.ProjectOnPlane(Vector3.up,up).normalized;
                 var right=Vector3.Cross(up,heading).normalized;
                 var goal=route;
+                var centerPoint=GameSimulation.GroundCourierPosition(trip);
+                var lane=CourierGlobePoint(new Vector3((float)centerPoint.X,0,(float)centerPoint.Y),radius);
+                if(!courierWalls.Empty)RememberCourierTurns(size,trip,radius);
                 bool stopped=CourierStopped(trip);
                 foreach(var other in drawnCouriers)
                 {
@@ -213,6 +262,7 @@ namespace PlanetOne.Runtime
                     // footprints once before the first frame becomes visible.
                     var axis=stopped?-heading:right;
                     goal+=axis*ClearanceAlong(goal,axis,size.VisualRadius);
+                    if(!ClearCourierSweep(lane,goal))goal=lane;
                     size.DisplayYaw=CourierBearing(goal,goal+heading*.1f);
                 }
                 else
@@ -221,6 +271,7 @@ namespace PlanetOne.Runtime
                     float step=(float)(elapsed*Definitions.CourierSpeed);
                     if(stopped && (route-size.CourierRoutePoint).sqrMagnitude<1e-10f)
                         goal=(size.CourierCenter-route).sqrMagnitude<.00001f?size.CourierCenter:route;
+                    if(!courierWalls.Empty)goal=ReachableCourierGoal(size,goal,lane);
                     var motion=SteeredCourierStep(size,goal,elapsed,step);
                     float distance=motion.magnitude;
                     if(distance>.000001f)
@@ -292,6 +343,8 @@ namespace PlanetOne.Runtime
             float radius=(float)PlanetGrid.SurfaceRadius(surfacePlanet);
             if((size.CourierCenter-size.ArrivalBerth).sqrMagnitude<.0004f)size.EnteringGarage=true;
             var target=size.EnteringGarage?CourierGlobePoint(garage.position,radius):size.ArrivalBerth;
+            if(size.EnteringGarage && !ClearCourierSweep(size.CourierCenter,target))return false;
+            target=ReachableCourierGoal(size,target,target);
             float step=(float)(Math.Max(0,time-size.CourierPoseTime)*Definitions.CourierSpeed);
             var position=(size.CourierCenter+SteeredCourierStep(size,target,time-size.CourierPoseTime,step)).normalized*radius;
             PlaceRenderedCourier(view,size,position,time);

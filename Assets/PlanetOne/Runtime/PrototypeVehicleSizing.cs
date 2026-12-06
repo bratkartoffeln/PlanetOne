@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PlanetOne.Core;
 using UnityEngine;
 
@@ -66,6 +67,9 @@ namespace PlanetOne.Runtime
     internal sealed class VehicleModelSize:MonoBehaviour
     {
         internal bool CourierPoseValid;
+        internal IReadOnlyList<SimPoint> CoursePoints;
+        internal int PassedVertices;
+        internal List<Vector3> PendingTurns=new List<Vector3>();
         internal double CourierPoseTime;
         internal Vector3 CourierCenter,CourierRoutePoint,ArrivalBerth,RouteHeading;
         internal long ArrivalGarage,VehicleId;

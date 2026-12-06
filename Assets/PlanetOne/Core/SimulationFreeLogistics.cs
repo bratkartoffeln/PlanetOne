@@ -145,6 +145,8 @@ namespace PlanetOne.Core
             public bool[] Blocked;
             public int[] Passage;
             public List<CourseNode> Waypoints;
+            public CourierWalls Fortifications;
+            public long TerrainHash;
             public readonly Dictionary<(long,bool),List<CourseBerth>> Berths=new Dictionary<(long,bool),List<CourseBerth>>();
             public int NextNode;
             public readonly Dictionary<long,(CourseBerth start,List<CourseNode> via)> Approaches=
@@ -157,6 +159,17 @@ namespace PlanetOne.Core
                 new Dictionary<((long,int,SimPoint,double,BuildingKind),(long,int,SimPoint,double,BuildingKind)),List<GridCell>>();
         }
         private static readonly ConditionalWeakTable<PlanetState,CargoRoutes> cargoRoutes=new ConditionalWeakTable<PlanetState,CargoRoutes>();
+        private static long CourierBuildingHash(PlanetState p,long hash)
+        {
+            unchecked
+            {
+                hash=hash*31+p.OwnerId;
+                foreach(var b in p.Buildings)if(!b.Destroyed)hash=(hash*31+b.Id)*31+b.X*103+b.Y*13+(int)b.Kind+(b.Built?1024:0)+(b.Deconstructing?2048:0)+BuildingOwner(p,b)*8192;
+                foreach(var b in p.Buildings)if(!b.Destroyed && b.Site!=null)
+                    hash=(hash*31+(b.Site.AutomaticApproach?1:0))*31+b.Site.OffsetX.GetHashCode()+b.Site.OffsetZ.GetHashCode()+b.Site.Yaw.GetHashCode();
+            }
+            return hash;
+        }
         private static CargoRoutes CargoTopology(PlanetState p)
         {
             long hash=p.RouteTerrainHash??17;
@@ -169,12 +182,10 @@ namespace PlanetOne.Core
                     foreach(int terrain in p.Terrain)hash=hash*31+terrain;
                     if(p.InsideTick)p.RouteTerrainHash=hash;
                 }
-                hash=hash*31+p.OwnerId;
-                foreach(var b in p.Buildings)if(!b.Destroyed)hash=(hash*31+b.Id)*31+b.X*103+b.Y*13+(int)b.Kind+(b.Built?1024:0)+(b.Deconstructing?2048:0)+BuildingOwner(p,b)*8192;
-                foreach(var b in p.Buildings)if(!b.Destroyed && b.Site!=null)
-                    hash=(hash*31+(b.Site.AutomaticApproach?1:0))*31+b.Site.OffsetX.GetHashCode()+b.Site.OffsetZ.GetHashCode()+b.Site.Yaw.GetHashCode();
             }
             var cache=cargoRoutes.GetValue(p,_=>new CargoRoutes());
+            cache.TerrainHash=hash;
+            hash=CourierBuildingHash(p,hash);
             if(cache.Topology==hash)return cache;
             cache.Waypoints=null;cache.Visibility.Clear();cache.Berths.Clear();cache.Approaches.Clear();cache.NextNode=0;
             cache.Topology=hash;cache.Paths.Clear();cache.Courses.Clear();cache.Obstacles.Clear();cache.GateWaypoints.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
@@ -220,7 +231,36 @@ namespace PlanetOne.Core
                     cache.Obstacles.Add((b,new SurfaceSite.Footprint(n,middle,radius)));
                 }
             }
+            cache.Fortifications=new CourierWalls(cache.Obstacles.FindAll(o=>o.building.Kind==BuildingKind.Wall ||
+                o.building.Kind==BuildingKind.Gate).ConvertAll(o=>o.shape).ToArray());
             return cache;
+        }
+
+        // Obstacle snapshots are replaced as a whole when the navigation topology changes.
+        public sealed class CourierWalls
+        {
+            private readonly SurfaceSite.Footprint[] shapes;
+            internal CourierWalls(SurfaceSite.Footprint[] shapes){this.shapes=shapes;}
+            public bool Empty=>shapes.Length==0;
+            public bool Clear(GlobeDirection from,GlobeDirection to,double clearance)
+            {
+                foreach(var shape in shapes)if(shape.Blocks(from,to,clearance))return false;
+                return true;
+            }
+        }
+        public static CourierWalls CourierFortifications(PlanetState planet)
+        {
+            if(cargoRoutes.TryGetValue(planet,out var routes) && routes.Fortifications!=null && routes.Topology==CourierBuildingHash(planet,routes.TerrainHash))return routes.Fortifications;
+            return CargoTopology(planet).Fortifications;
+        }
+
+        public static IReadOnlyList<SimPoint> CourierWaypoints(ShipmentState shipment,out int reached)
+        {
+            var course=shipment.Course;
+            if(course==null || shipment.World==null){reached=0;return null;}
+            double fraction=shipment.DistanceTravelled/Math.Max(1,shipment.Path.Count-1);
+            reached=Math.Min(course.Points.Length,course.NextVertex(shipment.World,fraction));
+            return course.Points;
         }
         // The authoritative A* corridor retains doors, gates, ownership and replanning.
         // Straighten the driving lane across all traversable terrain between waypoints.
