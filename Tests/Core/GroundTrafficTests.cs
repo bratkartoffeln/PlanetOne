@@ -13,6 +13,7 @@ internal static class GroundTrafficTests
         run("Changing destination and holding first center the unit and preserve saved continuation",RecenterOrders);
         run("Tanks pass a one-hex gap horizontally vertically and diagonally",GapDirections);
         run("A group reserves reachable visible fields before travelling and occupies those same fields",GroupFields);
+        run("Movement orders and saves accept packed placement IDs on every icosahedral face",PackedFieldOrders);
         run("A free visible field remains drivable between two parked tanks along all three axes",FieldPassages);
         run("Free-course freight passes with clear shoulders, a building and a one-lane wall opening",()=>{for(int sides=0;sides<=2;sides++)FreeCourseMeeting(sides);});
         run("Nine units settle on separate destination hexes",LargeGroup);
@@ -67,6 +68,26 @@ internal static class GroundTrafficTests
                 "Unit "+u.Id+" missed reserved field "+c.GroundField+" at "+u.X+"/"+u.Y+" "+u.Status);
         }
         SaveCodec.Validate(sim.State);
+    }
+
+    private static void PackedFieldOrders()
+    {
+        var sim=MilitaryFixture.Create();var p=sim.FindPlanet(1);
+        var grid=GeodesicGrid.ForPlacement(p);
+        var unit=p.Units.Find(u=>u.OwnerId==1 && u.Kind==UnitKind.Tank);
+        int target=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(8,2)));
+        Check(target>=grid.Count && grid.Contains(target) && !grid.Contains(-1) && !grid.Contains(int.MaxValue),"Sparse placement ID domain");
+        var orders=sim.PlanGroupMove(p,1,new[]{unit.Id},target);
+        Check(orders.Count==1 && orders[0].GroundField==target,"A reachable destination on a higher-numbered face was rejected");
+        sim.State.Paused=false;orders[0].Id=sim.NextCommandId();sim.Enqueue(orders[0]);sim.Step();
+        var copy=SaveCodec.FromJson(SaveCodec.ToJson(sim.State));
+        Check(copy.Planets.Find(v=>v.Id==p.Id).Units.Find(u=>u.Id==unit.Id).GroundField==target,"Lost packed destination when saving");
+        for(int face=0;face<20;face++)
+        {
+            int stride=grid.Frequency+1;
+            int interior=(face*stride+1)*stride+1;
+            Check(grid.Contains(interior) && !grid.Contains((face*stride+grid.Frequency)*stride+1),"Incorrect field domain on face "+face);
+        }
     }
 
     internal static void FieldPassages()

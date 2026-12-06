@@ -54,9 +54,9 @@ namespace PlanetOne.Core
                     "Ungültiger Reparatur- oder Ausfahrtfortschritt.");
                 if(u.GroundField.HasValue || u.NextGroundField.HasValue)
                 {
-                    int count=GeodesicGrid.ForPlacement(p).Count;
-                    Require(u.GroundField>=0 && u.GroundField<count && (!u.NextGroundField.HasValue ||
-                        u.NextGroundField>=0 && u.NextGroundField<count),"Ungültiges Formationsfeld.");
+                    var grid=GeodesicGrid.ForPlacement(p);
+                    Require(u.GroundField.HasValue && grid.Contains(u.GroundField.Value) && (!u.NextGroundField.HasValue ||
+                        grid.Contains(u.NextGroundField.Value)),"Ungültiges Formationsfeld.");
                 }
                 Require(u.InfantrySlot>=0 && u.InfantrySlot<=3 && (u.InfantrySlot==0 || Definitions.Producer(u.Kind)==BuildingKind.Barracks),"Ungültiger Infanteriestandplatz.");
                 Require(Finite(u.X) && Finite(u.Y) && u.X >= -1 && u.Y >= -1 && u.X <= p.Width && u.Y <= p.Height &&

@@ -74,7 +74,7 @@ namespace PlanetOne.Core
         {
             var result=new List<SimCommand>();
             var grid=GeodesicGrid.ForPlacement(p);
-            if(center<0 || center>=grid.Count)return result;
+            if(!grid.Contains(center))return result;
             var ids=new HashSet<long>(actors);
             var units=p.Units.FindAll(u=>ids.Contains(u.Id) && u.OwnerId==owner && !u.Destroyed && u.Layer==TargetLayer.Ground);
             if(units.Count==0)return result;
@@ -357,7 +357,7 @@ namespace PlanetOne.Core
             if(order==UnitOrder.Move && c.GroundField.HasValue)
             {
                 var grid=GeodesicGrid.ForPlacement(p);int field=c.GroundField.Value;
-                if(field<0 || field>=grid.Count || !SurfaceSite.Cell(p,grid.Center(field)).Equals(new GridCell(x,y)) ||
+                if(!grid.Contains(field) || !SurfaceSite.Cell(p,grid.Center(field)).Equals(new GridCell(x,y)) ||
                     !CanTraverse(p,u.OwnerId,u.Kind,x,y,u.Id))
                 {Report(c,false,"InvalidPosition","Das gewählte Zielfeld ist nicht befahrbar.");return;}
             }
