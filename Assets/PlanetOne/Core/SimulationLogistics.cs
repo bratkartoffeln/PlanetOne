@@ -453,9 +453,12 @@ namespace PlanetOne.Core
             }
             if(course==null)course=PlanCourierCourse(p,path,origin,destination,IsConstructionVehicle(trip) && origin?.Id==trip.TargetId,work,actual);
             if(course==null)return false;
+            // Replanning a return trip at a loading berth does not release the vehicle
+            // into traffic. MoveShipment undocks it only after its first clear movement.
+            bool docked=trip.Traffic?.Docked==true;
             trip.Path=path;trip.SampledPath=path;trip.SampledStart=cell;trip.Course=course;trip.Lane=null;
             trip.DistanceTravelled=0;trip.RoadEntryCentered=true;trip.PassingOffset=0;
-            trip.Traffic=new GroundTrafficState();trip.RouteBlocked=false;trip.FailedTopology=null;
+            trip.Traffic=new GroundTrafficState{Docked=docked};trip.RouteBlocked=false;trip.FailedTopology=null;
             return true;
         }
 
