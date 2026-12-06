@@ -6,7 +6,7 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private float AnimationDelta => hasSession && !menuOpen && !settingsOpen && !simulation.State.Paused
-            ? Mathf.Min(.1f,Time.unscaledDeltaTime)*(float)(EffectiveGameSpeed) : 0;
+            ? Mathf.Min(.1f,Time.unscaledDeltaTime)*(float)GameplaySecondsPerRealSecond : 0;
 
         private void LoadingDoor(Transform root,Vector3 at,float width,float height,int side)
         {

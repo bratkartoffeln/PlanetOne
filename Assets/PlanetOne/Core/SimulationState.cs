@@ -96,10 +96,18 @@ namespace PlanetOne.Core
     {
         [DataMember] public int Version = SaveCodec.CurrentVersion;
         [DataMember(EmitDefaultValue=false)] public long? CelestialEpochTick=0;
+        [DataMember(EmitDefaultValue=false)] public double? CelestialOffsetSeconds=0;
         [OnDeserialized] private void RestoreCelestialEpoch(StreamingContext context)
         {
             // Previous saves advanced both clocks at the astronomical rate.
             if(!CelestialEpochTick.HasValue)CelestialEpochTick=Tick;
+            if(!CelestialOffsetSeconds.HasValue)
+            {
+                double epoch=CelestialEpochTick.Value*Definitions.TickSeconds;
+                double time=Tick*Definitions.TickSeconds+(Version<=8?0:Accumulator);
+                double previous=epoch+(time-epoch)*OrbitalMotion.CelestialRate;
+                CelestialOffsetSeconds=previous-time*OrbitalMotion.CelestialSecondsPerGameSecond;
+            }
         }
         [DataMember] public List<AsteroidBelt> AsteroidBelts = new List<AsteroidBelt>();
         [DataMember] public List<AsteroidState> Asteroids = new List<AsteroidState>();
@@ -266,6 +274,12 @@ namespace PlanetOne.Core
         [IgnoreDataMember] internal List<GridCell> SampledPath;
         [IgnoreDataMember] internal GridCell SampledStart;
         [IgnoreDataMember] internal SimPoint[] Lane;
+        [IgnoreDataMember] internal CourierCourse Course;
+        [DataMember(EmitDefaultValue=false)] private CourierCourse FreeCourse
+        {
+            get => Course!=null && SampledPath==Path && Path.Count>1 && SampledStart.Equals(Path[0]) ? Course : null;
+            set => Course=value;
+        }
         // A lane depends on which obstacles existed when this trip was planned.
         // Persist its geometry so loading in front of a temporary barrier is exact.
         [DataMember(EmitDefaultValue=false)] private SimPoint[] DrivingLane
@@ -275,8 +289,18 @@ namespace PlanetOne.Core
         }
         [OnDeserialized] private void RestoreLane(StreamingContext context)
         {
-            if(Lane==null || Path==null || Path.Count==0)return;
+            if((Lane==null && Course==null) || Path==null || Path.Count==0)return;
             SampledPath=Path;SampledStart=Path[0];
+        }
+        internal void ReverseDrivingPath(bool retrace)
+        {
+            bool reuse=retrace && Path.Count>1 && Path==SampledPath && Path[0].Equals(SampledStart);
+            Course=reuse?Course?.Reversed():null;
+            if(reuse && Lane!=null)Array.Reverse(Lane);
+            else Lane=null;
+            Path.Reverse();
+            SampledPath=reuse?Path:null;
+            if(reuse)SampledStart=Path[0];
         }
         public ShipmentState() {}
         public ShipmentState(PlanetState planet) { World=planet; ChartWidth=planet.Width; ChartHeight=planet.Height; }

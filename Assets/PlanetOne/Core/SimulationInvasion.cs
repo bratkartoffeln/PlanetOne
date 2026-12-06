@@ -328,7 +328,7 @@ namespace PlanetOne.Core
                 b.ReservedIncoming[(int)d.Resource]-=d.Amount;
                 if(d.Phase==ShipmentPhase.Loading) {a.ReservedOutgoing[(int)d.Resource]-=d.Amount;RecallCourier(p,d);continue;}
                 a.ReservedReturnSpace-=d.Amount;a.ReservedIncoming[(int)d.Resource]+=d.Amount;d.RecoveryReserved=true;d.Phase=ShipmentPhase.Recovering;
-                d.Path.Reverse();d.DistanceTravelled=d.Path.Count-1-d.DistanceTravelled;d.PhaseProgress=0;d.RouteBlocked=true;
+                d.ReverseDrivingPath(true);d.DistanceTravelled=d.Path.Count-1-d.DistanceTravelled;d.PhaseProgress=0;d.RouteBlocked=true;
             }
         }
         private void TickBeachhead(BeachheadState h)

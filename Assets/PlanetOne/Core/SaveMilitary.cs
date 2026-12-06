@@ -106,7 +106,7 @@ namespace PlanetOne.Core
                     if(GameSimulation.GroundCourierDocked(shipment))
                     {
                         var at=GameSimulation.GroundCourierPosition(shipment);
-                        Require(p.Buildings.Exists(b=>(b.Id==shipment.SourceId||b.Id==shipment.TargetId||b.Id==shipment.HomeId)&&GroundAtBuilding(at,b)),"Innenfahrzeug steht außerhalb seines tatsächlichen Gebäudes.");
+                        Require(p.Buildings.Exists(b=>(b.Id==shipment.SourceId||b.Id==shipment.TargetId||b.Id==shipment.HomeId)&&GroundAtBuilding(p,at,b,GameSimulation.IsConstructionVehicle(shipment) && b.Id==shipment.TargetId)),"Innenfahrzeug steht außerhalb seines tatsächlichen Gebäudes.");
                     }
                     else {cargoIndices.Add(positions.Count);positions.Add(GameSimulation.GroundCourierPosition(shipment));radii.Add(GameSimulation.GroundCourierRadius(shipment));}
                 }
@@ -143,7 +143,13 @@ namespace PlanetOne.Core
             Require(!traffic.Yielding || (!traffic.Docked||traffic.Progress==1)&&traffic.YieldForId>0&&traffic.YieldForId<state.NextEntityId&&traffic.YieldSinceTick>=0&&traffic.YieldSinceTick<=state.Tick&&traffic.GoalX>=0&&traffic.GoalY>=0&&traffic.GoalX<planet.Width&&traffic.GoalY<planet.Height,"Ungültiges Ausweichmanöver.");
             Require(!traffic.Yielding || traffic.StartX>=-1&&traffic.StartX<=planet.Width+1&&traffic.StartY>=-1&&traffic.StartY<=planet.Height&&ValidGroundCell(planet,HexGrid.FromWorld(traffic.StartX,traffic.StartY)),"Ausweichfahrt beginnt außerhalb der Karte.");
         }
-        private static bool GroundAtBuilding(SimPoint position,BuildingState building)
-        {var center=HexGrid.ToWorld(building.X,building.Y);double dx=center.X-position.X,dy=center.Y-position.Y;return dx*dx+dy*dy<=(GameSimulation.RoadLaneOffset+.000001)*(GameSimulation.RoadLaneOffset+.000001);}
+        private static bool GroundAtBuilding(PlanetState p,SimPoint position,BuildingState building,bool work)
+        {
+            var dock=SurfaceSite.DockPoint(p,building,work);
+            if(CourierCourse.Distance(p,position,dock)<.00001)return true;
+            var center=HexGrid.ToWorld(building.X,building.Y);
+            double dx=center.X-position.X,dy=center.Y-position.Y;
+            return dx*dx+dy*dy<=(GameSimulation.RoadLaneOffset+.000001)*(GameSimulation.RoadLaneOffset+.000001);
+        }
     }
 }

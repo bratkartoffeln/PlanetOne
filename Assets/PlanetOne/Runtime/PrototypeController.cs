@@ -1158,6 +1158,7 @@ namespace PlanetOne.Runtime
 
         private double ViewSpeedLimit => openPlanetId==0 && transferTarget==0
             ? Definitions.MaximumGameSpeed : Definitions.MaximumSurfaceGameSpeed;
+        internal double GameplaySecondsPerRealSecond => Definitions.GameplayRate*EffectiveGameSpeed;
         internal double EffectiveGameSpeed => Math.Min(simulation.State.TimeScale,ViewSpeedLimit);
 
         public bool SetSimulationSpeed(double speed)

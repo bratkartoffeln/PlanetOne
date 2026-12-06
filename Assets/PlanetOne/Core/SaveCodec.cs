@@ -166,7 +166,7 @@ namespace PlanetOne.Core
             Require(state.Version == CurrentVersion, "Nicht unterstützte Spielstandversion.");
             ValidateAi(state);
             ValidateDiplomacy(state);
-            Require((state.CelestialEpochTick??0)>=0 && (state.CelestialEpochTick??0)<=state.Tick,"Ungültiger astronomischer Zeitbezug.");
+            Require(Finite(state.CelestialOffsetSeconds.GetValueOrDefault()) && (state.CelestialEpochTick??0)>=0 && (state.CelestialEpochTick??0)<=state.Tick,"Ungültiger astronomischer Zeitbezug.");
             Require(state.Tick >= 0 && state.NextEntityId > 0 && state.NextCommand > 0, "Ungültige Zeit oder Kennungen.");
             Require(Finite(state.Accumulator) && state.Accumulator >= 0 && state.Accumulator < Definitions.TickSeconds + 0.000001,
                 "Ungültiger Simulationsrest.");
@@ -281,7 +281,8 @@ namespace PlanetOne.Core
                         foreach(var previous in buildings.Values)
                             if(previous.X==b.X && previous.Y==b.Y)
                                 Require((b.Site!=null || previous.Site!=null) &&
-                                    !shape.Overlaps(new SurfaceSite.Footprint(p,previous.Kind,b.X,b.Y,previous.Site)),
+                                    (!shape.Overlaps(new SurfaceSite.Footprint(p,previous.Kind,b.X,b.Y,previous.Site)) ||
+                                     GameSimulation.JoinedFortification(p,b.Kind,b.X,b.Y,b.Site,GameSimulation.BuildingOwner(p,b),previous)),
                                     "Überlappende Fundamente.");
                     }
                     Require(Enum.IsDefined(typeof(BuildingKind), b.Kind), "Unbekannter Gebäudetyp.");
@@ -326,6 +327,13 @@ namespace PlanetOne.Core
                     if (shipment != null)
                     {
                         shipment.World=p; shipment.ChartWidth=p.Width; shipment.ChartHeight=p.Height;
+                        if(shipment.Course!=null && shipment.SampledPath==shipment.Path && shipment.Path.Count>1 && shipment.SampledStart.Equals(shipment.Path[0]))
+                        {
+                            var points=shipment.Course.Points;
+                            Require(points!=null && points.Length>=2 && points.Length<100000,"Ungültige freie Fahrstrecke.");
+                            foreach(var point in points)Require(Finite(point.X) && Finite(point.Y) && point.X>=-1 && point.X<=p.Width+1 &&
+                                point.Y>=-1 && point.Y<=p.Height*HexGrid.RowHeight+1,"Ungültiger Punkt der freien Fahrstrecke.");
+                        }
                         if(shipment.Lane!=null && shipment.SampledPath==shipment.Path && shipment.Path.Count>0 &&
                             shipment.SampledStart.Equals(shipment.Path[0]))
                         {

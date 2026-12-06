@@ -95,7 +95,7 @@ namespace PlanetOne.Runtime
                         var dock=GameSimulation.IsConstructionVehicle(shipment) && b.Id==shipment.TargetId
                             ?rig.WorkPoint:rig.LoadingPoint;
                         var neighbor=shipment.Path[last==0?0:start?1:last-1];
-                        point=DrawnApproach(b,cell,neighbor,point,dock,remaining/approach);
+                        point=DrawnApproach(b,cell,neighbor,point,dock,remaining/approach,GameSimulation.UsesFreeCourse(shipment),GameSimulation.IsConstructionVehicle(shipment) && b.Id==shipment.TargetId);
                     }
                 }
             }
@@ -104,9 +104,16 @@ namespace PlanetOne.Runtime
             return pos;
         }
 
-        private SimPoint DrawnApproach(BuildingState building,GridCell cell,GridCell neighbor,SimPoint route,SimPoint dock,float distance)
+        private SimPoint DrawnApproach(BuildingState building,GridCell cell,GridCell neighbor,SimPoint route,SimPoint dock,float distance,bool freeCourse=false,bool work=false)
         {
             if(distance>=1)return route;
+            if(freeCourse)
+            {
+                var expected=SurfaceSite.DockPoint(surfacePlanet,building,work);
+                var door=PlanetGrid.SurfaceImage(surfacePlanet.Width,surfacePlanet.Height,expected,dock,out _);
+                float blend=1-Mathf.SmoothStep(0,1,distance);
+                return PlanetGrid.CanonicalPoint(surfacePlanet.Width,surfacePlanet.Height,new SimPoint(route.X+(door.X-expected.X)*blend,route.Y+(door.Y-expected.Y)*blend));
+            }
             return building.Site==null || building.Site.AutomaticApproach?ApproachServicePoint(cell,neighbor,route,dock,distance):
                 PlanetGrid.SurfaceLerp(surfacePlanet,dock,route,Mathf.SmoothStep(0,1,distance));
         }
@@ -134,87 +141,119 @@ namespace PlanetOne.Runtime
         }
         private readonly List<ShipmentState> visibleCouriers=new List<ShipmentState>();
         private readonly List<CourierFootprint> drawnCouriers=new List<CourierFootprint>();
-        private struct CourierFootprint { public Vector2 Center, Heading; public float Radius; }
+        private struct CourierFootprint { public Vector3 Center,Heading; public float Radius; }
 
-        // Solve on the interpolated render positions. Clear simulation positions at the two
-        // ends of a tick do not guarantee clear models halfway through the frame.
+        private Vector3 CourierGlobePoint(Vector3 chart,float radius) =>
+            GlobeNormal(surfacePlanet,chart.x,chart.z/RowHeight)*radius;
+
+        private static bool CourierStopped(ShipmentState courier) =>
+            GameSimulation.GroundCourierDocked(courier) || courier.Phase==ShipmentPhase.Building || courier.RouteBlocked;
+
         private void SeparateCourierModels()
         {
-            var planet=surfacePlanet;
+            float radius=(float)PlanetGrid.SurfaceRadius(surfacePlanet);
+            double time=(simulation.State.Tick-1+ (double)MovementInterpolation)*Definitions.TickSeconds;
+            // A parked or working vehicle keeps its place. A later departure yields to
+            // the vehicle ahead; opposing deliveries are independent simulation orders.
             visibleCouriers.Sort((a,b)=>
             {
-                int priority=(b.Phase==ShipmentPhase.Building).CompareTo(a.Phase==ShipmentPhase.Building);
-                if(priority!=0)return priority;
-                // Keep clearance ownership stable when an unloading trip resets its progress.
-                return a.Id.CompareTo(b.Id);
+                int parked=CourierStopped(b).CompareTo(CourierStopped(a));
+                return parked!=0?parked:a.Id.CompareTo(b.Id);
             });
             drawnCouriers.Clear();
-            foreach (var shipment in visibleCouriers)
+            foreach(var trip in visibleCouriers)
             {
-                var view=shipmentViews[shipment.Id];
-                var size=view.GetComponent<VehicleModelSize>();
-                var basePosition=new Vector2(view.position.x,view.position.z);
-                var desired=shipment.Phase==ShipmentPhase.Building ? basePosition : basePosition+size.DisplayOffset*Mathf.Exp(-10*Time.unscaledDeltaTime);
-                int edge=Mathf.Clamp((int)shipment.DistanceTravelled,0,shipment.Path.Count-2);
-                Vector2 heading=Vector2.up;
-                if (shipment.Path.Count>=2)
+                var view=shipmentViews[trip.Id];var size=view.GetComponent<VehicleModelSize>();
+                var route=CourierGlobePoint(view.position,radius);
+                var up=route.normalized;
+                double before=Math.Max(0,trip.DistanceTravelled-.05),after=Math.Min(trip.Path.Count-1,trip.DistanceTravelled+.05);
+                Vector3 At(double d)
                 {
-                    var a=shipment.Path[edge]; var b=shipment.Path[edge+1];
-                    var start=HexGrid.ToWorld(a.X,a.Y);var end=HexGrid.ToWorld(b.X,b.Y);
-                    var at=new SimPoint(basePosition.x,basePosition.y);
-                    start=PlanetGrid.SurfaceImage(planet.Width,planet.Height,at,start,out _);
-                    end=PlanetGrid.SurfaceImage(planet.Width,planet.Height,at,end,out _);
-                    heading=new Vector2((float)(end.X-start.X),(float)(end.Y-start.Y)).normalized;
+                    var q=GameSimulation.CourierPathPosition(trip,d,0);
+                    return CourierGlobePoint(new Vector3((float)q.X,0,(float)q.Y),radius);
                 }
-                var center=desired;
-                foreach (var other in drawnCouriers)
+                var heading=Vector3.ProjectOnPlane(At(after)-At(before),up).normalized;
+                if(heading.sqrMagnitude<.5f)heading=Vector3.ProjectOnPlane(Vector3.up,up).normalized;
+                var right=Vector3.Cross(up,heading).normalized;
+                var goal=route;
+                bool stopped=CourierStopped(trip);
+                foreach(var other in drawnCouriers)
                 {
-                    float gap=size.VisualRadius+other.Radius+.02f;
-                    if ((center-NearbyCourier(center,other.Center)).sqrMagnitude>=gap*gap) continue;
-                    // Queue behind a vehicle travelling in the same direction. At crossings
-                    // and in counterflow, keep the route heading and separate sideways.
-                    bool following=Vector2.Dot(heading,other.Heading)>.85f;
-                    var axis=following ? -heading : new Vector2(heading.y,-heading.x);
-                    if(following)desired=basePosition+heading*Vector2.Dot(desired-basePosition,heading);
-                    float positive=ClearanceAlong(desired,axis,size.VisualRadius);
-                    float negative=ClearanceAlong(desired,-axis,size.VisualRadius);
-                    center=desired+(following || positive<=negative+.001f ? axis*positive : -axis*negative);
-                    break;
+                    var delta=other.Center-goal;
+                    float gap=size.VisualRadius+other.Radius+.025f;
+                    if(delta.sqrMagnitude>9*gap*gap)continue;
+                    float ahead=Vector3.Dot(heading,delta);
+                    bool following=Vector3.Dot(heading,other.Heading)>.85f;
+                    if(following)
+                    {
+                        if(ahead<-.02f || (delta-heading*ahead).sqrMagnitude>=gap*gap)continue;
+                        goal-=heading*ClearanceAlong(goal,-heading,size.VisualRadius);
+                    }
+                    else if(!stopped)
+                    {
+                        float side=Vector3.Dot(right,delta);
+                        if(Mathf.Abs(side)>=gap || ahead < -gap)continue;
+                        // Turn in before hulls meet. Keep the chosen side until the rear clears.
+                        float sign=size.CourierPoseValid && Mathf.Abs(Vector3.Dot(size.CourierCenter-route,right))>.05f ?
+                            Mathf.Sign(Vector3.Dot(size.CourierCenter-route,right)) : side>.035f?-1:1;
+                        float weight=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(gap,2.8f*gap,Mathf.Abs(ahead)));
+                        goal+=right*(sign*weight*Mathf.Max(0,gap+sign*side));
+                    }
                 }
-                size.DisplayOffset=center-basePosition;
-                if(size.DisplayOffset.sqrMagnitude>.00000001f)
-                    view.position=new Vector3(center.x,ReliefHeight(center.x,center.y)+(AtmosphereSurface?.55f:.055f),center.y);
+                if(!size.CourierPoseValid)
+                {
+                    // A loaded game may contain coincident freight. Establish their
+                    // footprints once before the first frame becomes visible.
+                    var axis=stopped?-heading:right;
+                    goal+=axis*ClearanceAlong(goal,axis,size.VisualRadius);
+                }
+                else
+                {
+                    double elapsed=Math.Max(0,time-size.CourierPoseTime);
+                    float step=(float)(elapsed*Definitions.CourierSpeed);
+                    if(stopped && (route-size.CourierRoutePoint).sqrMagnitude<1e-10f)
+                        goal=(size.CourierCenter-route).sqrMagnitude<.00001f?size.CourierCenter:route;
+                    var motion=Vector3.ClampMagnitude(goal-size.CourierCenter,step);
+                    float distance=motion.magnitude;
+                    if(distance>.000001f)
+                    {
+                        var axis=motion/distance;
+                        foreach(var other in drawnCouriers)
+                        {
+                            var delta=other.Center-size.CourierCenter;
+                            float along=Vector3.Dot(delta,axis),gap=size.VisualRadius+other.Radius+.012f;
+                            float square=gap*gap-(delta.sqrMagnitude-along*along);
+                            if(square>0 && along>0)distance=Mathf.Min(distance,Mathf.Max(0,along-Mathf.Sqrt(square)));
+                        }
+                        goal=size.CourierCenter+axis*distance;
+                    }
+                    else goal=size.CourierCenter;
+                }
+                goal=goal.normalized*radius;
+                size.CourierPoseValid=true;size.CourierCenter=goal;size.CourierRoutePoint=route;size.CourierPoseTime=time;
+                var point=PlanetGeography.SurfacePoint(surfacePlanet,new GlobeDirection(goal.x/radius,goal.y/radius,goal.z/radius));
+                view.position=new Vector3((float)point.X,ReliefHeight((float)point.X,(float)point.Y)+(AtmosphereSurface?.55f:.055f),(float)point.Y);
                 if(!AtmosphereSurface){SeatOnTerrain(view,false);LiftToBridgeDeck(view);}
-                drawnCouriers.Add(new CourierFootprint{Center=center,Heading=heading,Radius=size.VisualRadius});
+                drawnCouriers.Add(new CourierFootprint{Center=goal,Heading=heading,Radius=size.VisualRadius});
             }
         }
 
-        private Vector2 NearbyCourier(Vector2 origin,Vector2 other)
+        private float ClearanceAlong(Vector3 origin,Vector3 axis,float radius)
         {
-            var local=PlanetGrid.SurfaceImage(surfacePlanet.Width,surfacePlanet.Height,
-                new SimPoint(origin.x,origin.y),new SimPoint(other.x,other.y),out _);
-            return new Vector2((float)local.X,(float)local.Y);
-        }
-
-        private float ClearanceAlong(Vector2 origin,Vector2 axis,float radius)
-        {
-            // Move to the end of any overlapping model footprint on this ray. Each
-            // move clears at least one circle permanently (at most four couriers).
             float offset=0;
-            for(int pass=0;pass<drawnCouriers.Count;pass++)
+            for(int i=0;i<drawnCouriers.Count;i++)
             {
                 float before=offset;
                 foreach(var other in drawnCouriers)
                 {
-                    var delta=NearbyCourier(origin,other.Center)-origin;
-                    float along=Vector2.Dot(delta,axis);
-                    float gap=radius+other.Radius+.021f;
+                    var delta=other.Center-origin;
+                    float along=Vector3.Dot(delta,axis),gap=radius+other.Radius+.026f;
                     float square=gap*gap-(delta.sqrMagnitude-along*along);
-                    if(square<=0) continue;
+                    if(square<=0)continue;
                     float half=Mathf.Sqrt(square);
-                    if(offset>along-half && offset<along+half) offset=along+half;
+                    if(offset>along-half && offset<along+half)offset=along+half;
                 }
-                if(offset==before) break;
+                if(offset==before)break;
             }
             return offset;
         }

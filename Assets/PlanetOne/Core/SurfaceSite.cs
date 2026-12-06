@@ -59,6 +59,9 @@ namespace PlanetOne.Core
             return site==null?point:new SimPoint(point.X+site.OffsetX,point.Y+site.OffsetZ);
         }
 
+        public static SimPoint DockPoint(PlanetState p,BuildingState building,bool work) =>
+            PlanetGeography.SurfacePoint(p,new Footprint(p,building.Kind,building.X,building.Y,building.Site).Dock(building.Kind,work));
+
         public static GridCell AccessCell(PlanetState p,BuildingState building) =>
             new Footprint(p,building.Kind,building.X,building.Y,building.Site).Approach(p,building.X,building.Y,building.Kind);
 
@@ -98,6 +101,27 @@ namespace PlanetOne.Core
             public GlobeDirection Offset(double x,double z) => GeodesicGrid.Unit(
                 Normal.X+(right.X*x+forward.X*z)/radius,Normal.Y+(right.Y*x+forward.Y*z)/radius,
                 Normal.Z+(right.Z*x+forward.Z*z)/radius);
+
+            public GlobeDirection ClearanceCorner(int corner,double clearance) =>
+                Offset((corner%2==0?-1:1)*(halfWidth+clearance),(corner<2?-1:1)*(halfDepth+clearance));
+
+            // Clip the projected segment against the vehicle-expanded rigid footprint.
+            public bool Blocks(GlobeDirection a,GlobeDirection b,double clearance)
+            {
+                double reach=Math.Sqrt(a.SquaredDistance(b))+(1+clearance)/radius;
+                if(a.SquaredDistance(Normal)>reach*reach)return false;
+                double low=0,high=1;
+                bool Clip(GlobeDirection axis,double half)
+                {
+                    double start=radius*GeodesicGrid.Dot(a,axis),end=radius*GeodesicGrid.Dot(b,axis);
+                    double d=end-start;
+                    if(Math.Abs(d)<1e-10)return Math.Abs(start)<half;
+                    double near=(-half-start)/d,far=(half-start)/d;
+                    low=Math.Max(low,Math.Min(near,far));high=Math.Min(high,Math.Max(near,far));
+                    return low<high;
+                }
+                return Clip(right,halfWidth+clearance) && Clip(forward,halfDepth+clearance);
+            }
 
             public GlobeDirection Sample(int i) => Offset((i%3-1)*halfWidth,(i/3-1)*halfDepth);
             public GlobeDirection Entrance(BuildingKind kind) =>

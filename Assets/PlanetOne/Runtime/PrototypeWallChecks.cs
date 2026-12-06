@@ -109,6 +109,15 @@ namespace PlanetOne.Runtime
             var snappedView=controller.ConstructionView(snapped.Id);
             Require(snappedView.GetComponentsInChildren<ColonyWallSpan>().Length==2 && snappedView.Find("Mauerpfeiler")==null,
                 "The built rotated wall has both geodesic connections and no raised centre pillar");
+            Require(controller.PreviewConstructionAtCell(BuildingKind.GunTower,centerCell.X,centerCell.Y,site),
+                "A tower preview accepts the existing friendly wall: "+sim.ValidatePlacement(1,BuildingKind.GunTower,centerCell.X,centerCell.Y,1,site));
+            controller.EndConstructionPreview();
+            int buildingCount=planet.Buildings.Count;
+            controller.RequestConstruction(1,BuildingKind.GunTower,centerCell.X,centerCell.Y,site);
+            controller.SetSimulationPaused(false);sim.Step();controller.SetSimulationPaused(true);yield return null;yield return null;
+            Require(planet.Buildings.Count==buildingCount && snapped.Kind==BuildingKind.GunTower && !snapped.Built &&
+                controller.ConstructionView(snapped.Id).Find("Turret")!=null,"The order converts the wall to one paid tower construction site");
+            yield return Capture("tower-on-wall.png");
         }
     }
 }

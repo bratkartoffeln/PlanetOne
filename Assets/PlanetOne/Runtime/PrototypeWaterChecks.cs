@@ -63,7 +63,7 @@ namespace PlanetOne.Runtime
             long start=game.State.Tick,noon=start;float best=-2;
             for(int i=0;i<24;i++)
             {
-                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(p.Kind)/24/(Definitions.TickSeconds*OrbitalMotion.CelestialRate));
+                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(p.Kind)/24/(Definitions.TickSeconds*OrbitalMotion.CelestialSecondsPerGameSecond));
                 yield return null;
                 float elevation=Vector3.Dot(normal,controller.ColonySunDirection);
                 if(elevation>best){best=elevation;noon=game.State.Tick;}
@@ -104,7 +104,7 @@ namespace PlanetOne.Runtime
             best=-2;start=game.State.Tick;
             for(int i=0;i<24;i++)
             {
-                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(p.Kind)/24/(Definitions.TickSeconds*OrbitalMotion.CelestialRate));
+                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(p.Kind)/24/(Definitions.TickSeconds*OrbitalMotion.CelestialSecondsPerGameSecond));
                 yield return null;
                 float elevation=Vector3.Dot(normal,controller.ColonySunDirection);
                 if(elevation>best){best=elevation;noon=game.State.Tick;}

@@ -15,6 +15,7 @@ namespace PlanetOne.Core
         // A sidereal turn of the catalogue Earth takes ten real minutes at normal play speed.
         public const double RealSecondsPerEarthRotation = 600;
         public static readonly double CelestialRate = SolarBody.Get(399).SpinPeriodSeconds/RealSecondsPerEarthRotation;
+        public static readonly double CelestialSecondsPerGameSecond = CelestialRate/Definitions.GameplayRate;
 
         public static double PeriodSeconds(double semiMajorKm,double combinedGM)
         {return Tau*Math.Sqrt(semiMajorKm*semiMajorKm*semiMajorKm/combinedGM)/ClockRate;}

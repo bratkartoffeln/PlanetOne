@@ -6,6 +6,12 @@ namespace PlanetOne.Core
 {
     public sealed partial class GameSimulation
     {
+        internal static bool JoinedFortification(PlanetState p,BuildingKind kind,int x,int y,SurfaceSite site,int owner,BuildingState other)
+        {
+            if(kind!=BuildingKind.Wall && kind!=BuildingKind.Gate && !Definitions.IsTower(kind))return false;
+            return FortificationNeighbours(p,x,y,site,owner,true).Contains(other);
+        }
+
         public static List<BuildingState> FortificationNeighbours(PlanetState p,int x,int y,SurfaceSite site,int owner,bool towers)
         {
             var result=new List<BuildingState>(6);
@@ -100,7 +106,9 @@ namespace PlanetOne.Core
             public long Topology=long.MinValue;
             public bool[] Blocked;
             public int[] Passage;
-            public readonly Dictionary<long,List<GridCell>> Paths=new Dictionary<long,List<GridCell>>();
+            public readonly List<(BuildingState building,SurfaceSite.Footprint shape)> Obstacles=new List<(BuildingState,SurfaceSite.Footprint)>();
+            public readonly Dictionary<(int,int,SimPoint,SimPoint,double,double,BuildingKind,BuildingKind),List<GridCell>> Paths=
+                new Dictionary<(int,int,SimPoint,SimPoint,double,double,BuildingKind,BuildingKind),List<GridCell>>();
         }
         private static readonly ConditionalWeakTable<PlanetState,CargoRoutes> cargoRoutes=new ConditionalWeakTable<PlanetState,CargoRoutes>();
         private static CargoRoutes CargoTopology(PlanetState p)
@@ -116,12 +124,12 @@ namespace PlanetOne.Core
                     if(p.InsideTick)p.RouteTerrainHash=hash;
                 }
                 foreach(var b in p.Buildings)if(!b.Destroyed)hash=hash*31+b.X*103+b.Y*13+(int)b.Kind+(b.Built?1024:0)+(b.Deconstructing?2048:0)+BuildingOwner(p,b)*8192;
-                foreach(var b in p.Buildings)if(!b.Destroyed && b.Site!=null && (b.Kind==BuildingKind.Wall || b.Kind==BuildingKind.Gate || Definitions.IsTower(b.Kind)))
+                foreach(var b in p.Buildings)if(!b.Destroyed && b.Site!=null)
                     hash=hash*31+b.Site.OffsetX.GetHashCode()+b.Site.OffsetZ.GetHashCode()+b.Site.Yaw.GetHashCode();
             }
             var cache=cargoRoutes.GetValue(p,_=>new CargoRoutes());
             if(cache.Topology==hash)return cache;
-            cache.Topology=hash;cache.Paths.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
+            cache.Topology=hash;cache.Paths.Clear();cache.Obstacles.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
             foreach(var g in p.Buildings)if(g.Kind==BuildingKind.Gate && g.Built && !g.Destroyed && !g.Deconstructing)
                 cache.Passage[g.Y*p.Width+g.X]=1+GateAxis(p,g.X,g.Y,BuildingOwner(p,g),g.Site);
             for(int i=0;i<p.Terrain.Length;i++)cache.Blocked[i]=PlanetEnvironment.BlocksGround(p.Terrain[i]);
@@ -131,6 +139,7 @@ namespace PlanetOne.Core
                 int index=b.Y*p.Width+b.X;
                 if(b.Kind==BuildingKind.Bridge)cache.Passage[index]=1;
                 cache.Blocked[index]=!Waterways.OpenBridge(b) && !(b.Kind==BuildingKind.Gate && b.Built && !b.Deconstructing && BuildingOwner(p,b)==p.OwnerId);
+                if(cache.Blocked[index])cache.Obstacles.Add((b,new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site)));
             }
             return cache;
         }
@@ -207,13 +216,8 @@ namespace PlanetOne.Core
                 return cell.Y*p.Width+cell.X;
             }
             int departure=Portal(source),arrival=Portal(target);
-            int EdgeNumber(BuildingState b,int portal)
-            {
-                if(portal<0)return 0;
-                for(int d=0;d<6;d++){var c=PlanetGrid.Neighbor(p,b.X,b.Y,d);if(c.Y*p.Width+c.X==portal)return d+1;}
-                return 0;
-            }
-            long key=(((long)start*p.Terrain.Length+finish)*7+EdgeNumber(source,departure))*7+EdgeNumber(target,arrival);
+            var key=(start,finish,SurfaceSite.Position(source.X,source.Y,source.Site),SurfaceSite.Position(target.X,target.Y,target.Site),
+                source.Site?.Yaw??0,target.Site?.Yaw??0,source.Kind,target.Kind);
             List<GridCell> found;
             if(cache.Paths.TryGetValue(key,out found))return found==null?null:new List<GridCell>(found);
             bool courtyard=start==finish && source.Id>0 && source.Id!=target.Id && (source.Site!=null || target.Site!=null);
@@ -221,11 +225,11 @@ namespace PlanetOne.Core
             if(courtyard && (departure<0 || arrival<0))
             {
                 int shared=Math.Max(departure,arrival);
+                if(shared<0){var c=PlanetGrid.Neighbor(p,source.X,source.Y,0);shared=c.Y*p.Width+c.X;}
                 departure=arrival=shared;
             }
             int from=courtyard?departure:start,to=courtyard?arrival:finish;
-            if(courtyard && (cache.Blocked[from] || cache.Blocked[to]))return null;
-            found=SurfaceRoutes.For(p).Find(from,to,cell=>cell==to,(at,n,d)=>
+            found=courtyard && (cache.Blocked[from] || cache.Blocked[to])?null:SurfaceRoutes.For(p).Find(from,to,cell=>cell==to,(at,n,d)=>
             {
                 int next=n.Y*p.Width+n.X;
                 if(courtyard && next==start)return false;
@@ -238,6 +242,23 @@ namespace PlanetOne.Core
             {
                 found.Insert(0,new GridCell(source.X,source.Y));
                 found.Add(new GridCell(target.X,target.Y));
+            }
+            if(found==null && (source.Site!=null || target.Site!=null))
+            {
+                // A building can cover just a small part of an atlas sample. Use the
+                // terrain cells as a connectivity witness and test actual hull clearance.
+                var witness=SurfaceRoutes.For(p).Find(start,finish,c=>c==finish,(at,n,d)=>
+                {
+                    int i=n.Y*p.Width+n.X;
+                    if(PlanetEnvironment.BlocksGround(p.Terrain[i]) && cache.Passage[i]==0)return false;
+                    return cache.Passage[at]==0 && cache.Passage[i]==0 || GateEdgeOpen(p,new GridCell(at%p.Width,at/p.Width),n);
+                });
+                if(courtyard && witness!=null && witness.Count==1)
+                {
+                    witness.Add(PlanetGrid.Neighbor(p,source.X,source.Y,0));
+                    witness.Add(new GridCell(target.X,target.Y));
+                }
+                if(witness!=null && PlanCourierCourse(p,witness,source,target,false,false)!=null)found=witness;
             }
             cache.Paths[key]=found;
             return found==null?null:new List<GridCell>(found);

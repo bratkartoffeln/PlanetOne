@@ -25,19 +25,28 @@ namespace PlanetOne.Runtime
                 fleet.Add(vehicle);planet.Shipments.Add(vehicle);
             }
             controller.SetSurfaceFocus(new Vector3(20,0,16*(float)HexGrid.RowHeight));
-            for(int frame=0;frame<=30;frame++)
+            var previous=new Vector3[fleet.Count];
+            int frames=70;
+            for(int frame=0;frame<=frames;frame++)
             {
-                foreach(var vehicle in fleet)vehicle.DistanceTravelled=2.5+frame*.1;
+                // A fixed simulated tick per observation, independent of render or test-machine speed.
+                controller.Simulation.State.Tick++;
+                foreach(var vehicle in fleet)vehicle.DistanceTravelled=2.5+frame*.055;
                 yield return null;
                 for(int i=0;i<fleet.Count;i++)
                 {
                     var first=controller.ShipmentModel(fleet[i].Id);
+                    Vector3 Surface(Transform t)=>PrototypeController.GlobeNormal(planet,t.position.x,t.position.z/(float)HexGrid.RowHeight)*(float)PlanetGrid.SurfaceRadius(planet);
+                    var current=Surface(first);
+                    if(frame>0)Require(Vector3.Distance(current,previous[i])<=Definitions.CourierSpeed*Definitions.TickSeconds+.001,
+                        "Passing and merging stay within the vehicle speed at sample "+frame+"/"+i);
+                    previous[i]=current;
                     for(int j=i+1;j<fleet.Count;j++)
                     {
                         var second=controller.ShipmentModel(fleet[j].Id);
-                        var delta=first.position-second.position;
+                        var delta=current-Surface(second);
                         float gap=first.GetComponent<VehicleModelSize>().VisualRadius+second.GetComponent<VehicleModelSize>().VisualRadius;
-                        Require(delta.x*delta.x+delta.z*delta.z>=gap*gap,"Rendered vehicles keep model clearance at frame "+frame+" pair "+i+"/"+j);
+                        Require(delta.sqrMagnitude+.0001f>=gap*gap,"Rendered vehicles keep model clearance at frame "+frame+" pair "+i+"/"+j);
                     }
                 }
                 if(frame==15) {Camera.main.orthographicSize=2;controller.CaptureWorld(Path.Combine(outputDirectory,"courier-spacing.png"));}
@@ -47,6 +56,25 @@ namespace PlanetOne.Runtime
             yield return null;yield return null;
             var display=controller.ShipmentModel(fleet[0].Id).position;
             Require(Mathf.Abs(display.z-16*(float)HexGrid.RowHeight)<.001f,"Lone builder follows the route centre");
+            var arguments=System.Environment.GetCommandLineArgs();int arg=Array.IndexOf(arguments,"-referenceSave");
+            if(arg<0 || arg+1>=arguments.Length)yield break;
+            PlanetOne.Platform.SnapshotStore.Save(controller.ActiveSavePath,PlanetOne.Platform.SnapshotStore.Load(arguments[arg+1]));
+            Require(controller.LoadGame(),"Loaded isolated copy of the active freight fixture");
+            controller.SetView(1);controller.CloseContextPanel();controller.SetSimulationPaused(true);yield return null;
+            var game=controller.Simulation;planet=game.FindPlanet(1);
+            var sites=planet.Buildings.FindAll(b=>!b.Built && !b.Deconstructing && !b.Destroyed);
+            Require(sites.Count>0,"The loaded colony has pending construction orders");
+            var center=SurfaceSite.Position(planet.Buildings[0].X,planet.Buildings[0].Y,planet.Buildings[0].Site);
+            controller.SetSurfaceFocus(new Vector3((float)center.X,0,(float)center.Y));controller.SetColonyZoom(6);
+            yield return Capture("loaded-freight-before.png");
+            long begin=game.State.Tick;
+            while(sites.Exists(b=>!b.Built) && game.State.Tick-begin<3600)
+            {
+                controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+            }
+            Require(sites.TrueForAll(b=>b.Built),"Resumed all "+sites.Count+" original building orders within "+(game.State.Tick-begin)+" ticks");
+            yield return Capture("loaded-freight-completed.png");
+
         }
         private IEnumerator RunGroundModelRadiusChecks()
         {

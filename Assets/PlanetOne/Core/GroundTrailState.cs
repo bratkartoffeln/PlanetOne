@@ -24,6 +24,7 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public long Dock;
         [DataMember(EmitDefaultValue=false)] public int Neighbor;
         [DataMember(EmitDefaultValue=false)] public bool Work;
+        [DataMember(EmitDefaultValue=false)] public bool FreeCourse;
         [DataMember(EmitDefaultValue=false)] public float ApproachA,ApproachB;
         [DataMember] public double Wear;
         [DataMember] public long Tick;
@@ -49,7 +50,7 @@ namespace PlanetOne.Core
                 var stroke=new TrailStroke{
                     A=CourierPathPosition(s,begin,lane),Middle=CourierPathPosition(s,begin+.25,lane),B=CourierPathPosition(s,end,lane),
                     Dock=dock?.Id??0,Neighbor=dock==null?0:neighbor.Y*p.Width+neighbor.X,
-                    Work=dock!=null && IsConstructionVehicle(s) && dock.Id==s.TargetId,
+                    FreeCourse=UsesFreeCourse(s),Work=dock!=null && IsConstructionVehicle(s) && dock.Id==s.TargetId,
                     ApproachA=dock==null?0:(float)((start?begin:last-begin)/approach),
                     ApproachB=dock==null?0:(float)((start?end:last-end)/approach)};
                 double min=(Math.Max(from,begin)-begin)*2,max=(Math.Min(next,end)-begin)*2;
@@ -67,7 +68,7 @@ namespace PlanetOne.Core
             bool Close(SimPoint x,SimPoint y)=>Math.Abs(x.X-y.X)<.065 && Math.Abs(x.Y-y.Y)<.065;
             TrailStroke match=null;
             foreach(var stroke in edge.Strokes)
-                if(stroke.Dock==sample.Dock && stroke.Work==sample.Work && stroke.Neighbor==sample.Neighbor &&
+                if(stroke.FreeCourse==sample.FreeCourse && stroke.Dock==sample.Dock && stroke.Work==sample.Work && stroke.Neighbor==sample.Neighbor &&
                     stroke.ApproachA==sample.ApproachA && stroke.ApproachB==sample.ApproachB &&
                     min<=stroke.Max+.00001 && max>=stroke.Min-.00001 &&
                     Close(stroke.A,sample.A) && Close(stroke.B,sample.B) && Close(stroke.Middle,sample.Middle))

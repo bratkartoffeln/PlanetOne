@@ -14,6 +14,7 @@ internal static class OrbitTests
         run("Kepler state preserves pause and exact save-load continuation", Continuation);
         run("Actual v8 migration preserves every non-orbital value and current world positions", Migration);
         run("Legacy and linked worlds retain positions at load and use the new orbital clock", MoonRate);
+        run("Half-speed gameplay retains live and saved sky phases in both systems",HalfSpeedSky);
         run("Invalid eccentricity and inconsistent orbital periods are rejected", InvalidOrbits);
     }
     private static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
@@ -99,6 +100,27 @@ internal static class OrbitTests
         }
         Check(PlanetEnvironmentTests.WithEmptyHydrogenSlots(RawJson(old))==RawJson(comparison),"Migration changed goods, ships, orders or another non-orbital value");
     }
+    private static void HalfSpeedSky()
+    {
+        var original=GameSimulation.CreateJumpScenario(56);
+        foreach(var system in new[]{original,original.OtherSystem})
+        {
+            system.State.Tick=12345;system.State.Accumulator=.025;system.State.CelestialEpochTick=120;
+            system.State.CelestialOffsetSeconds=null; // Actual pre-1.0.53 JSON omits the new field.
+        }
+        var game=new GameSimulation(SaveCodec.FromJson(RawJson(original.State)));
+        double oldTime=6+(12345*Definitions.TickSeconds+.025-6)*OrbitalMotion.CelestialRate;
+        foreach(var system in new[]{game,game.OtherSystem})
+            Check(Math.Abs(system.CurrentCelestialSeconds-oldTime)<1e-10,"The saved sky jumped on load.");
+        game.Advance(10);
+        Check(game.State.Tick==12445 && game.OtherSystem.State.Tick==12445,"Wrong number of gameplay ticks.");
+        foreach(var system in new[]{game,game.OtherSystem})
+            Check(Math.Abs(system.CurrentCelestialSeconds-oldTime-10*OrbitalMotion.CelestialRate)<1e-9,"Orbit or rotation rate changed.");
+        var loaded=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        Check(loaded.CurrentCelestialSeconds==game.CurrentCelestialSeconds && loaded.OtherSystem.CurrentCelestialSeconds==game.OtherSystem.CurrentCelestialSeconds,
+            "Repeated loading rebased a calibrated clock.");
+    }
+
     private static void MoonRate()
     {
         foreach(int version in new[]{19,20})
