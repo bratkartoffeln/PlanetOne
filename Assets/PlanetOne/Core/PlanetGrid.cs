@@ -285,7 +285,7 @@ namespace PlanetOne.Core
                 return CanExpand(p.Width,p.Height,p.Buildings,p.OwnerId,faction,x,y);
             var point=SurfaceSite.Position(x,y,site);
             var normal=PlanetGeography.Direction(p,point.X,point.Y/HexGrid.RowHeight);
-            var grid=GeodesicGrid.For(p);
+            var grid=site!=null && !site.AutomaticApproach?GeodesicGrid.ForPlacement(p):GeodesicGrid.For(p);
             var anchors=new HashSet<int>();
             foreach(var b in p.Buildings)
             {

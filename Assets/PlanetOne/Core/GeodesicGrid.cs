@@ -19,10 +19,15 @@ namespace PlanetOne.Core
         private readonly GlobeDirection[] normals=new GlobeDirection[20];
         private readonly GlobeDirection[] edgesB=new GlobeDirection[20], edgesC=new GlobeDirection[20];
         public int Frequency {get;}
-        public int Count => centers.Length;
-        public GlobeDirection Center(int id) => centers[id];
-        public int Degree(int id) => degrees[id];
-        public int Neighbor(int id,int direction) => neighbours[id,direction];
+        public int Count => 10*Frequency*Frequency+2;
+        public GlobeDirection Center(int id)
+        {
+            if(centers!=null)return centers[id];
+            Unpack(id,out int face,out int i,out int j);
+            return FaceCenter(face,i,j);
+        }
+        public int Degree(int id) => neighbours==null?PlacementNeighbours(id).Length:degrees[id];
+        public int Neighbor(int id,int direction) => neighbours==null?PlacementNeighbours(id)[direction]:neighbours[id,direction];
         public static GlobeDirection Corner(int face,int corner) => vertices[triangles[face*3+corner]];
 
         private readonly Dictionary<(int,int),int[]> atlasMaps=new Dictionary<(int,int),int[]>();
@@ -90,9 +95,83 @@ namespace PlanetOne.Core
         private static GlobeDirection Minus(GlobeDirection a,GlobeDirection b) =>
             new GlobeDirection(a.X-b.X,a.Y-b.Y,a.Z-b.Z);
 
-        private GeodesicGrid(int f)
+        // The build lattice subdivides the survey lattice at a fixed physical scale.
+        // Generate only the visited cells; large gas giants never allocate a globe of adjacency lists.
+        private static readonly Dictionary<int,GeodesicGrid> placement=new Dictionary<int,GeodesicGrid>();
+        private readonly Dictionary<int,int[]> localNeighbours=new Dictionary<int,int[]>();
+        public static GeodesicGrid ForPlacement(PlanetState p)
+        {
+            int survey=For(p).Frequency;
+            const double width=.91;
+            double cellArea=Math.Sqrt(3)*width*width/2;
+            double ideal=PlanetGrid.SurfaceRadius(p)*Math.Sqrt(4*Math.PI/(10*cellArea));
+            int frequency=survey*Math.Max(1,(int)Math.Round(ideal/survey));
+            lock(placement)
+            {
+                if(!placement.TryGetValue(frequency,out var grid))
+                    placement.Add(frequency,grid=new GeodesicGrid(frequency,true));
+                return grid;
+            }
+        }
+
+        private int Pack(int face,int i,int j)=>(face*(Frequency+1)+i)*(Frequency+1)+j;
+        private void Unpack(int id,out int face,out int i,out int j)
+        {j=id%(Frequency+1);id/=Frequency+1;i=id%(Frequency+1);face=id/(Frequency+1);}
+
+        private GlobeDirection FaceCenter(int face,int i,int j)
+        {
+            var a=Corner(face,0);var b=Corner(face,1);var c=Corner(face,2);int k=Frequency-i-j;
+            return Unit(k*a.X+i*b.X+j*c.X,k*a.Y+i*b.Y+j*c.Y,k*a.Z+i*b.Z+j*c.Z);
+        }
+
+        private bool OnFace(int face,int i,int j,int other,out int u,out int v)
+        {
+            int Weight(int vertex)=>vertex==triangles[3*face]?Frequency-i-j:vertex==triangles[3*face+1]?i:vertex==triangles[3*face+2]?j:0;
+            u=Weight(triangles[3*other+1]);v=Weight(triangles[3*other+2]);
+            return Weight(triangles[3*other])+u+v==Frequency;
+        }
+        private int PlacementId(int face,int i,int j)
+        {
+            if(i==0 || j==0 || i+j==Frequency)
+                for(int f=0;f<face;f++)if(OnFace(face,i,j,f,out int u,out int v))return Pack(f,u,v);
+            return Pack(face,i,j);
+        }
+        private int[] PlacementNeighbours(int id)
+        {
+            lock(localNeighbours)
+            {
+                if(localNeighbours.TryGetValue(id,out var cached))return cached;
+                Unpack(id,out int face,out int i,out int j);
+                var result=new List<int>(6);
+                for(int f=0;f<20;f++)
+                {
+                    if(!OnFace(face,i,j,f,out int u,out int v))continue;
+                    for(int dx=-1;dx<=1;dx++)for(int dy=-1;dy<=1;dy++)
+                    {
+                        if(dx==dy)continue;
+                        int x=u+dx,y=v+dy;
+                        if(x<0 || y<0 || x+y>Frequency)continue;
+                        int next=PlacementId(f,x,y);
+                        if(!result.Contains(next))result.Add(next);
+                    }
+                }
+                return localNeighbours[id]=result.ToArray();
+            }
+        }
+
+        private GeodesicGrid(int f,bool sparse=false)
         {
             Frequency=f;
+            if(sparse)
+            {
+                for(int face=0;face<20;face++)
+                {
+                    var a=Corner(face,0);var b=Corner(face,1);var c=Corner(face,2);
+                    normals[face]=Unit(a.X+b.X+c.X,a.Y+b.Y+c.Y,a.Z+b.Z+c.Z);
+                    edgesB[face]=Minus(b,a);edgesC[face]=Minus(c,a);
+                }
+                return;
+            }
             centers=new GlobeDirection[10*f*f+2];
             degrees=new int[Count];neighbours=new int[Count,6];ids=new int[20,f+1,f+1];
             // Only boundary points need inter-face deduplication. Use exact integer edge weights.
@@ -151,7 +230,8 @@ namespace PlanetOne.Core
             for(int x=Math.Max(0,i-1);x<=Math.Min(Frequency,i+2);x++)
             for(int y=Math.Max(0,j-1);y<=Math.Min(Frequency-x,j+2);y++)
             {
-                int id=ids[face,x,y];double dist=direction.SquaredDistance(centers[id]);
+                int id=ids==null?PlacementId(face,x,y):ids[face,x,y];
+                double dist=direction.SquaredDistance(ids==null?FaceCenter(face,x,y):centers[id]);
                 if(dist<best){best=dist;cell=id;}
             }
             return cell;

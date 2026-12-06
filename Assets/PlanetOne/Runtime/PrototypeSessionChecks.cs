@@ -126,8 +126,8 @@ namespace PlanetOne.Runtime
                     CheckCloudMotion(weather.GetComponent<Renderer>());
                     CheckSolarAngularSizesAndDepth();
                     var earth=PrototypeController.PlanetAxialRotation(world,0);
-                    var noon=PrototypeController.PlanetAxialRotation(world,300*OrbitalMotion.NormalPlayRate);
-                    var midnight=PrototypeController.PlanetAxialRotation(world,600*OrbitalMotion.NormalPlayRate);
+                    var noon=PrototypeController.PlanetAxialRotation(world,300*OrbitalMotion.CelestialRate);
+                    var midnight=PrototypeController.PlanetAxialRotation(world,600*OrbitalMotion.CelestialRate);
                     Require(Quaternion.Angle(earth,noon)>179.9f && Quaternion.Angle(earth,midnight)<.05f,
                         "Earth completes half a sidereal turn in five real minutes and a full turn in ten at 1x");
                 }
@@ -270,6 +270,13 @@ namespace PlanetOne.Runtime
             Require(controller.Simulation.State.Tick>tick,"Closing the menu resumes an unpaused game");
             controller.SetSimulationPaused(true);tick=controller.Simulation.State.Tick;controller.ShowSessionPage(SessionPage.Home);controller.HandleShortcut(KeyCode.Escape);yield return new WaitForSecondsRealtime(.15f);
             Require(controller.Simulation.State.Tick==tick && controller.Simulation.State.Paused,"Closing the menu preserves a player-paused game");
+            controller.ShowSessionPage(SessionPage.Fixtures);yield return null;
+            yield return Capture("sessions-solar-test-map.png");
+            controller.StartSolarTestMap();controller.SetSimulationPaused(true);
+            var free=controller.Simulation;
+            var depot=free.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
+            Require(free.State.SpaceTestFixture && free.State.Mission==MissionId.None && free.State.Planets.Count==18 &&
+                System.Array.TrueForAll(depot.Inventory,n=>n==1000),"Solar free-play fixture starts with a thousand of each stock and no deadline");
             foreach(int previousWorld in new[]{6,7})
             {
                 controller.StartPlanetEnvironmentFixture();controller.SetView(previousWorld);

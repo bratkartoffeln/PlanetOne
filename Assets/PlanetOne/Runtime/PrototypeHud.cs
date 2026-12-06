@@ -214,7 +214,7 @@ namespace PlanetOne.Runtime
                     var host=p.ParentId<0?null:simulation.FindPlanet(p.ParentId);
                     string centre=host==null?StarName:simulation.IsPlanetKnown(PlayerFactionId,host.Id)?host.Name:"Mutterplanet";
                     string axis=host==null?(p.OrbitSemiMajorAxisKm/OrbitalMotion.AuKm).ToString("0.00")+" AE":p.OrbitSemiMajorAxisKm.ToString("N0")+" km";
-                    var period=TimeSpan.FromSeconds(p.OrbitPeriodSeconds/OrbitalMotion.NormalPlayRate);
+                    var period=TimeSpan.FromSeconds(p.OrbitPeriodSeconds/OrbitalMotion.CelestialRate);
                     GUILayout.Label("Bahn um "+centre+" · Halbachse "+axis+"\nUmlauf bei 1×: "+(int)period.TotalHours+" h "+period.Minutes+" min",smallStyle);
                     int owner=KnownPlanetOwner(p);GUILayout.Label(owner==PlayerFactionId?"Eigene Kolonie":owner==0?"Unbesiedelt":owner<0?"Besitz unbekannt":"Fremde Kolonie",bodyStyle);
                     if(owner==PlayerFactionId)GUILayout.Label(p.Population+" Bewohner · "+p.Buildings.Count+" Gebäude",smallStyle);

@@ -131,7 +131,7 @@ namespace PlanetOne.Runtime
             if (simulation == null) return;
             HandleKeyboard();
             if(hasSession && !menuOpen && !settingsOpen)simulation.Advance(Time.unscaledDeltaTime,ViewSpeedLimit);
-            Shader.SetGlobalFloat("_PlanetOneSeconds",(float)(simulation.State.Tick*Definitions.TickSeconds+simulation.State.Accumulator));
+            Shader.SetGlobalFloat("_PlanetOneSeconds",(float)simulation.CurrentCelestialSeconds);
             UpdateMission();
             UpdateFoodRates();
             if (!string.IsNullOrEmpty(simulation.State.LastMessage) && simulation.State.LastMessage != lastSimulationMessage)
@@ -180,6 +180,7 @@ namespace PlanetOne.Runtime
             foreach(var icon in buildingIcons.Values)Destroy(icon);
             if(domeGlass!=null)Destroy(domeGlass);
             if(surveyDistance!=null){surveyDistance.Release();Destroy(surveyDistance);}
+            if(nightGlass!=null)Destroy(nightGlass);
             if(trailMaterial!=null)Destroy(trailMaterial);
             if(smokeMaterial!=null)Destroy(smokeMaterial);
             if(particleMaterial!=null)Destroy(particleMaterial);
@@ -303,7 +304,7 @@ namespace PlanetOne.Runtime
                 var known=simulation.State.Planets.Find(p=>p.OwnerId==PlayerFactionId) ?? simulation.State.Planets.Find(p=>simulation.IsPlanetKnown(PlayerFactionId,p.Id));
                 selectedPlanetId=known==null?0:known.Id;
             }
-            orbitViews.Clear();
+            orbitViews.Clear();lastOrbitWidth=-1;
             knownOrbitMaterial=MaterialFor(OrbitColor);
             if(unknownOrbitMaterial==null)unknownOrbitMaterial=new Material(Resources.Load<Shader>("UnexploredOrbit"));
             centralStar=MakePrimitive(PrimitiveType.Sphere,"Stern",spaceRoot,Vector3.zero,Vector3.one*StarDiameter,new Color(1,0.50f,0.055f));CreateStarCorona(centralStar);
@@ -337,10 +338,13 @@ namespace PlanetOne.Runtime
 
         private void UpdateSpace()
         {
-            UpdateAsteroidViews();
-            UpdateShipViews();
-            UpdateInvasionViews();
-            double seconds=simulation.State.Tick*Definitions.TickSeconds+simulation.State.Accumulator;
+            if(openPlanetId==0 || viewFlightActive)
+            {
+                UpdateAsteroidViews();
+                UpdateShipViews();
+                UpdateInvasionViews();
+            }
+            double seconds=simulation.CurrentCelestialSeconds;
             foreach (PlanetState planet in simulation.State.Planets)
             {
                 bool known = simulation.IsPlanetKnown(PlayerFactionId, planet.Id);
@@ -510,15 +514,16 @@ namespace PlanetOne.Runtime
         {
             PlanetState planet = simulation.FindPlanet(openPlanetId);
             RefreshSurfaceSight(planet);
+            int layout=WallLayout(planet);bool wallsChanged=previousWallLayout!=layout;previousWallLayout=layout;
             obsoleteBuildings.Clear();
             foreach (long id in buildingViews.Keys) obsoleteBuildings.Add(id);
             foreach (BuildingState building in planet.Buildings)
             {
                 obsoleteBuildings.Remove(building.Id);
                 Transform view;
-                if(HasWallLinks(building.Kind)&&buildingViews.TryGetValue(building.Id,out view))
+                if(wallsChanged && HasWallLinks(building.Kind)&&buildingViews.TryGetValue(building.Id,out view))
                 {
-                    int shape=WallShape(planet,building.X,building.Y,GameSimulation.BuildingOwner(planet,building),!Definitions.IsTower(building.Kind)),old;
+                    int shape=WallShape(planet,building.X,building.Y,GameSimulation.BuildingOwner(planet,building),!Definitions.IsTower(building.Kind),building.Site),old;
                     if(!wallShapes.TryGetValue(building.Id,out old)||old!=shape)
                     {
                         view.gameObject.SetActive(false);Destroy(view.gameObject);buildingViews.Remove(building.Id);
@@ -528,7 +533,7 @@ namespace PlanetOne.Runtime
                 {
                     view = BuildBuilding(building);
                     buildingViews[building.Id] = view;
-                    if(HasWallLinks(building.Kind))wallShapes[building.Id]=WallShape(planet,building.X,building.Y,GameSimulation.BuildingOwner(planet,building),!Definitions.IsTower(building.Kind));
+                    if(HasWallLinks(building.Kind))wallShapes[building.Id]=WallShape(planet,building.X,building.Y,GameSimulation.BuildingOwner(planet,building),!Definitions.IsTower(building.Kind),building.Site);
                 }
                 UpdateConstructionVisual(view,building);
                 bool visible=BuildingInSight(planet,building);
@@ -592,17 +597,18 @@ namespace PlanetOne.Runtime
             root.SetParent(surfaceRoot, false);
             SeatBuilding(root,building.Kind,building.X,building.Y,true,building.Site);
             if(AtmosphereSurface)BuildFloatingPlatform(root);
-            if(IsFortification(building.Kind))BuildConnectedWall(root,building.Kind,building.X,building.Y,GameSimulation.BuildingOwner(simulation.FindPlanet(openPlanetId),building));
+            if(IsFortification(building.Kind))BuildConnectedWall(root,building.Kind,building.X,building.Y,GameSimulation.BuildingOwner(simulation.FindPlanet(openPlanetId),building),building.Site);
             else
             {
                 PopulateBuildingModel(root,building.Kind);
+                FitFieldFoundation(root);
                 if(building.Kind==BuildingKind.Bridge)FitBridgeBanks(root,building.X,building.Y,building.Site);
                 if(building.X==simulation.FindPlanet(openPlanetId).Width-1 && root.Find("Hallenzufahrt") is Transform entrance)
                     entrance.localRotation=Quaternion.Euler(0,-90,0);
                 if(Definitions.IsTower(building.Kind))
                 {
-                    var collar=ColonyGroup(root,"Maueranschluss",Vector3.up*(SurfacePosition(building.X,0,building.Y).y-root.position.y));
-                    BuildConnectedWall(collar,building.Kind,building.X,building.Y,GameSimulation.BuildingOwner(simulation.FindPlanet(openPlanetId),building));
+                    var collar=ColonyGroup(root,"Maueranschluss",Vector3.zero);
+                    BuildConnectedWall(collar,building.Kind,building.X,building.Y,GameSimulation.BuildingOwner(simulation.FindPlanet(openPlanetId),building),building.Site);
                 }
             }
             var activity=root.gameObject.AddComponent<ColonyActivity>();
@@ -613,6 +619,7 @@ namespace PlanetOne.Runtime
             activity.FreightDoor=Array.Find(activity.Doors,d=>d.name=="Motorgitter") ??
                 Array.Find(activity.Doors,d=>d.name=="Hallentor");
             var lantern=building.Kind!=BuildingKind.Wall && building.Kind!=BuildingKind.Bridge?BuildCourtyardLamp(root):null;
+            BuildNightWindows(root,building.Kind);
             AttachConstructionVisual(root,building,activity.FreightDoor);
             BindColonyModel(root);
             if(lantern!=null)root.gameObject.AddComponent<ColonyNightLamp>().Initialize(this,lantern,building,false);
@@ -641,8 +648,8 @@ namespace PlanetOne.Runtime
             surfaceFill.enabled=openPlanetId!=0;
             if (openPlanetId == 0)
             {
-                sceneCamera.transform.position = spaceFocus+SystemCameraRotation*new Vector3(0,0,-Mathf.Max(300,spaceZoom*3));
-                sceneCamera.transform.LookAt(spaceFocus);
+                var rotation=viewFlightActive && !crossingBetweenWorlds?FlightBearing():SystemCameraRotation;
+                sceneCamera.transform.SetPositionAndRotation(spaceFocus-rotation*Vector3.forward*Mathf.Max(300,spaceZoom*3),rotation);
                 sceneCamera.orthographicSize = spaceZoom;
             }
             else

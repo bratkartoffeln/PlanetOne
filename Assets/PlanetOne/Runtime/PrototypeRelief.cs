@@ -9,16 +9,14 @@ namespace PlanetOne.Runtime
         private MeshCollider reliefCollider;
         private Texture2D reliefMap;
         private PlanetGeography geography;
-        private float[] coastAdjustments;
+        private float[] surfaceHeights;
 
         private float ReliefHeight(float x,float z)
         {
             if(surfacePlanet==null)return 0;
-            var direction=PlanetGeography.Direction(surfacePlanet,x,z/RowHeight);
-            float level=(float)geography.Elevation(direction);
-            if(coastAdjustments!=null && TerrainTriangle(x,z,out int a,out int b,out int c,out var weights))
-                level+=coastAdjustments[a]*weights.x+coastAdjustments[b]*weights.y+coastAdjustments[c]*weights.z;
-            return level;
+            if(surfaceHeights!=null && TerrainTriangle(x,z,out int a,out int b,out int c,out var w))
+                return surfaceHeights[a]*w.x+surfaceHeights[b]*w.y+surfaceHeights[c]*w.z;
+            return (float)geography.Elevation(PlanetGeography.Direction(surfacePlanet,x,z/RowHeight));
         }
 
         // Probe the corners of the undistorted platform in physical space. At a chart
@@ -33,7 +31,7 @@ namespace PlanetOne.Runtime
             {
                 int d=kind==BuildingKind.Bridge?Waterways.BridgeAxis(surfacePlanet,x,y):Waterways.ShoreDirection(surfacePlanet,x,y);
                 root.localRotation=Quaternion.Euler(0,90-60*Mathf.Max(0,d)+(float)(site?.Yaw??0),0);
-                if(kind==BuildingKind.Bridge)return;
+                return;
             }
             if(IsFortification(kind) || AtmosphereSurface)return;
             var frame=ColonyModelFrame(at,Quaternion.identity,false,false);
@@ -46,30 +44,29 @@ namespace PlanetOne.Runtime
                 return SurfaceHit(ray,out var hit) && hit.distance<2*reach?reach-hit.distance:0;
             }
             float rise=0;
-            for(int i=0;i<6;i++)rise=Mathf.Max(rise,Contact(frame.MultiplyPoint3x4(at+root.localRotation*HexCorner(i,.89f))));
+            var feet=FoundationCorners(root);
+            foreach(var foot in feet)rise=Mathf.Max(rise,Contact(frame.MultiplyPoint3x4(at+root.localRotation*foot)));
             float lift=(rise+.015f)/slope;
             root.localPosition=at+Vector3.up*lift;
             if(!buildPiers)return;
-            for(int i=0;i<6;i++)
+            for(int i=0;i<feet.Length;i++)
             {
-                var foot=HexCorner(i,.79f);
+                var foot=feet[i]*.90f;
                 float depth=-Contact(frame.MultiplyPoint3x4(at+root.localRotation*foot)+radial*lift);
                 if(depth>.05f)Rod(root,"Fundamentstütze",foot-Vector3.up*depth,foot+Vector3.up*.04f,.10f,Steel);
             }
         }
 
         private RenderTexture surveyDistance;
-        private int bakedFrequency;
         private void SetSurveyGrid(PlanetState planet)
         {
-            int frequency=GeodesicGrid.For(planet).Frequency;
-            if(surveyDistance!=null && bakedFrequency==frequency && surveyDistance.IsCreated())
+            int frequency=GeodesicGrid.ForPlacement(planet).Frequency;
+            if(surveyDistance!=null && surveyDistance.IsCreated())
             {
                 Shader.SetGlobalTexture("_SurveyDistance",surveyDistance);
                 Shader.SetGlobalFloat("_SurveyFrequency",frequency);return;
             }
             if(surveyDistance!=null){surveyDistance.Release();Destroy(surveyDistance);}
-            bakedFrequency=frequency;
             var a=new Vector4[20];var b=new Vector4[20];var c=new Vector4[20];var normals=new Vector4[20];
             Vector3 V(int face,int index)
             {
@@ -84,9 +81,8 @@ namespace PlanetOne.Runtime
             Shader.SetGlobalVectorArray("_SurveyFaceA",a);Shader.SetGlobalVectorArray("_SurveyEdgeB",b);
             Shader.SetGlobalVectorArray("_SurveyEdgeC",c);Shader.SetGlobalVectorArray("_SurveyNormals",normals);
             Shader.SetGlobalFloat("_SurveyFrequency",frequency);
-            int size=Mathf.Clamp(frequency*40,512,3072);
-            surveyDistance=new RenderTexture(size,size,0,RenderTextureFormat.RHalf,RenderTextureReadWrite.Linear)
-                {name="Geodätische Zellgrenzen",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+            surveyDistance=new RenderTexture(128,128,0,RenderTextureFormat.RGHalf,RenderTextureReadWrite.Linear)
+                {name="Ikosaederflächen",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Point};
             var bake=new Material(Resources.Load<Shader>("GeodesicSurveyBake"));
             var old=RenderTexture.active;
             try{Graphics.Blit(null,surveyDistance,bake);}
@@ -124,9 +120,9 @@ namespace PlanetOne.Runtime
         private int previewField=-1,selectedField=-1;
         private MaterialPropertyBlock markerFrame;
 
-        private void DrawFieldOutline(LineRenderer line,PlanetState p,int field)
+        private static Vector3[] FieldCorners(PlanetState p,int field)
         {
-            var grid=GeodesicGrid.For(p);
+            var grid=GeodesicGrid.ForPlacement(p);
             Vector3 V(int id){var v=grid.Center(id);return new Vector3((float)v.X,(float)v.Y,(float)v.Z);}
             var n=V(field);int sides=grid.Degree(field);
             var east=Vector3.ProjectOnPlane(V(grid.Neighbor(field,0)),n).normalized;
@@ -143,8 +139,66 @@ namespace PlanetOne.Runtime
             {
                 var vertex=Vector3.Cross(neighbours[i],neighbours[(i+1)%sides]).normalized;
                 if(Vector3.Dot(vertex,n)<0)vertex=-vertex;
-                corners[i]=Vector3.Lerp(n,vertex,.96f).normalized;
+                corners[i]=vertex;
             }
+            return corners;
+        }
+
+        // Intersect each surveyed corner ray with the rigid foundation plane. Its rim
+        // follows the field even when the building turns or sits on sloping terrain.
+        private Vector3[] FoundationCorners(Transform root)
+        {
+            Vector3 at=root.position;
+            var grid=GeodesicGrid.ForPlacement(surfacePlanet);
+            int field=grid.Nearest(PlanetGeography.Direction(surfacePlanet,at.x,at.z/RowHeight));
+            var corners=FieldCorners(surfacePlanet,field);
+            var frame=ColonyModelFrame(at,Quaternion.identity,false,false);
+            var model=frame*root.localToWorldMatrix;
+            var normal=model.MultiplyVector(Vector3.up).normalized;
+            float plane=Vector3.Dot(normal,model.MultiplyPoint3x4(Vector3.zero));
+            var inverse=model.inverse;
+            for(int i=0;i<corners.Length;i++)
+                corners[i]=inverse.MultiplyPoint3x4(corners[i]*(plane/Vector3.Dot(normal,corners[i])));
+            return corners;
+        }
+
+        private void FitFieldFoundation(Transform root)
+        {
+            var plate=root.Find("Fundament");
+            if(plate==null)return;
+            var corners=FoundationCorners(root);
+            int sides=corners.Length;
+            var vertices=new Vector3[2*sides+2];
+            var indices=new int[sides*12];
+            Vector3 center=Vector3.zero;
+            foreach(var p in corners)center+=p/sides;
+            vertices[0]=new Vector3(center.x,.05f,center.z);
+            vertices[sides+1]=new Vector3(center.x,0,center.z);
+            for(int i=0;i<sides;i++)
+            {
+                vertices[i+1]=new Vector3(corners[i].x,.05f,corners[i].z);
+                vertices[i+sides+2]=new Vector3(corners[i].x,0,corners[i].z);
+            }
+            bool clockwise=Vector3.Cross(vertices[1]-vertices[0],vertices[2]-vertices[0]).y>0;
+            for(int i=0;i<sides;i++)
+            {
+                int a=1+i,b=1+(i+1)%sides;
+                if(!clockwise){int swap=a;a=b;b=swap;}
+                int lo=a+sides+1,hi=b+sides+1;
+                int[] face={0,a,b,sides+1,hi,lo,a,lo,hi,a,hi,b};
+                System.Array.Copy(face,0,indices,12*i,12);
+            }
+            var owner=plate.GetComponent<OwnedSurfaceMesh>();
+            if(owner==null){owner=plate.gameObject.AddComponent<OwnedSurfaceMesh>();owner.Mesh=new Mesh{name="Geodätische Grundplatte"};}
+            var mesh=owner.Mesh;mesh.Clear();mesh.vertices=vertices;mesh.triangles=indices;
+            mesh.RecalculateNormals();mesh.RecalculateBounds();
+            plate.localPosition=Vector3.zero;plate.localScale=Vector3.one;
+            plate.GetComponent<MeshFilter>().sharedMesh=mesh;
+        }
+
+        private void DrawFieldOutline(LineRenderer line,PlanetState p,int field)
+        {
+            var corners=FieldCorners(p,field);int sides=corners.Length;
             line.positionCount=4*sides;
             for(int i=0;i<line.positionCount;i++)
             {
@@ -167,7 +221,7 @@ namespace PlanetOne.Runtime
             if(site!=null)
             {
                 var point=SurfaceSite.Position((int)x,(int)y,site);
-                int field=GeodesicGrid.For(surfacePlanet).Nearest(PlanetGeography.Direction(surfacePlanet,point.X,point.Y/HexGrid.RowHeight));
+                int field=GeodesicGrid.ForPlacement(surfacePlanet).Nearest(PlanetGeography.Direction(surfacePlanet,point.X,point.Y/HexGrid.RowHeight));
                 if(field!=(marker==ghost?previewField:selectedField))DrawFieldOutline(line,surfacePlanet,field);
                 if(marker==ghost)previewField=field;else selectedField=field;
                 return;

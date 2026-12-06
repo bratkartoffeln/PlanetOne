@@ -95,7 +95,8 @@ internal static class CoreTests
         var a = GameSimulation.CreateDefault(7); var b = GameSimulation.CreateDefault(7);
         for (int i = 0; i < 600; i++) a.Advance(1.0 / 60);
         for (int i = 0; i < 100; i++) b.Advance(0.1);
-        long expected=(long)(10*OrbitalMotion.NormalPlayRate/Definitions.TickSeconds);
+        long expected=(long)(10/Definitions.TickSeconds);
+        Assert(Math.Abs(a.CelestialSeconds(600)-SolarBody.Get(399).SpinPeriodSeconds)<1e-10,"Gameplay ticks accelerated the astronomical clock.");
         Assert(a.State.Tick == expected && b.State.Tick == expected, "Frame grouping changed calibrated normal-speed ticks.");
         Assert(Math.Abs(a.GetOrbitPosition(1).X - b.GetOrbitPosition(1).X) < 1e-9, "Orbit differs.");
     }
@@ -373,7 +374,7 @@ internal static class CoreTests
         Assert(c.State.TimeScale==10 && b.State.TimeScale==.25,"Session speed limits");
         a.Advance(600); b.Advance(2400); c.Advance(60);
         double elapsed=a.State.Tick*Definitions.TickSeconds+a.State.Accumulator;
-        Assert(Math.Abs(elapsed/SolarBody.Get(399).SpinPeriodSeconds-1)<1e-10,"Earth must turn once in ten real minutes at 1x");
+        Assert(Math.Abs(elapsed-600)<1e-7 && Math.Abs(a.CurrentCelestialSeconds/SolarBody.Get(399).SpinPeriodSeconds-1)<1e-9,"Earth must turn once in ten real minutes at 1x");
         Assert(a.State.Tick == b.State.Tick && b.State.Tick == c.State.Tick, "Game speed changed simulated duration.");
         for (int r = 0; r < Definitions.ResourceCount; r++)
             Assert(ActualAmount(a.FindPlanet(1), (ResourceKind)r) == ActualAmount(b.FindPlanet(1), (ResourceKind)r) &&

@@ -49,7 +49,7 @@ namespace PlanetOne.Runtime
             for(int i=0;i<48;i++)
             {
                 // Sample two spin periods in this paused test fixture. Advance no economic orders.
-                game.State.Tick=initial+(long)(i*PlanetEnvironment.RotationSeconds(world.Kind)/24/Definitions.TickSeconds);
+                game.State.Tick=initial+(long)(i*PlanetEnvironment.RotationSeconds(world.Kind)/24/(Definitions.TickSeconds*OrbitalMotion.CelestialRate));
                 yield return null;
                 var toStar=(controller.StarView.position-controller.CelestialView(world.Id).position).normalized;
                 var sunInCamera=sky.transform.InverseTransformDirection(toStar);
@@ -68,6 +68,9 @@ namespace PlanetOne.Runtime
             game.State.Tick=brightest;yield return null;yield return drawn;
             Require(!courtyard.enabled && !headlights.enabled && !helmet.enabled,"Daylight extinguishes colony lamps");
             controller.CaptureWorld(Path.Combine(outputDirectory,"colony-day.png"));
+            var nightGlass=System.Array.Find(controller.ConstructionView(hq.Id).GetComponentsInChildren<MeshRenderer>(),r=>r.name=="Nachtleuchten");
+            Require(nightGlass!=null && nightGlass.GetComponent<MeshFilter>().sharedMesh.vertexCount==12,
+                "Headquarters has three facade lights on the rendered building");
             var daySky=sky.transform.rotation;
             game.State.Tick=darkest;yield return null;yield return drawn;
             Require(courtyard.enabled && headlights.enabled && helmet.enabled && headlights.type==LightType.Spot &&
@@ -76,6 +79,14 @@ namespace PlanetOne.Runtime
                 "Axial rotation moves the sky past the stationary camera");
             var lit=Path.Combine(outputDirectory,"colony-night.png");
             controller.CaptureWorld(lit);
+            nightGlass.enabled=false;
+            var noGlass=CaptureSkyFrame("colony-night-windows-off");
+            nightGlass.enabled=true;
+            var withGlass=CaptureSkyFrame("colony-night-windows-on");
+            var windows=withGlass.GetPixels32();var background=noGlass.GetPixels32();int luminous=0;
+            for(int i=0;i<windows.Length;i++)
+                if(windows[i].r>background[i].r+16 && windows[i].g>background[i].g+12)luminous++;
+            Destroy(withGlass);Destroy(noGlass);Require(luminous>4,"Visible night windows brighten "+luminous+" pixels on the headquarters");
             // Render identical geometry twice. Only these three real light sources change.
             courtyard.enabled=headlights.enabled=helmet.enabled=false;
             var unlit=Path.Combine(outputDirectory,"colony-night-control.png");
@@ -89,7 +100,7 @@ namespace PlanetOne.Runtime
             Require(brighter>50,"Night lighting brightens rendered surfaces ("+brighter+" quarter-sampled pixels)");
 
             game.State.Tick=initial;yield return null;controller.SetColonyZoom(24);
-            var neighbour=PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(2,game.State.Tick*Definitions.TickSeconds+game.State.Accumulator));
+            var neighbour=PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(2,game.CurrentCelestialSeconds));
             var marker=GameObject.Find("Wandelsterne").transform.Find(game.FindPlanet(2).Name);
             Require(Vector3.Angle(marker.position-sky.transform.position,neighbour-sky.transform.position)<.05f &&
                 !GameObject.Find("Wandelsterne").transform.Find(world.Name).GetComponent<Renderer>().enabled,
@@ -122,12 +133,12 @@ namespace PlanetOne.Runtime
             });
             Require(star!=Vector3.zero,"A real background star is visible beside the colony globe");
             var from=(Vector2)sky.WorldToScreenPoint(star);
-            controller.SetSimulationPaused(false);game.Step(80);controller.SetSimulationPaused(true);
+            controller.SetSimulationPaused(false);game.Step(400);controller.SetSimulationPaused(true);
             yield return null;
             var to=(Vector2)sky.WorldToScreenPoint(star);
             float motion=Vector2.Distance(from,to);
             Require(motion>3 && Vector2.Distance(terrainPixel,controller.SurfaceScreenPoint(hq.X,hq.Y))<.1f,
-                "A background star moves "+motion.ToString("F1")+" px in four simulated seconds at a fixed terrain landmark");
+                "A background star moves "+motion.ToString("F1")+" px in twenty gameplay seconds at a fixed terrain landmark");
             yield return null;yield return null;
             Require(Vector2.Distance(to,sky.WorldToScreenPoint(star))<.05f,"Pausing holds the rendered sky fixed");
         }

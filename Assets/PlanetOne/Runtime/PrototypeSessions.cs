@@ -416,6 +416,8 @@ namespace PlanetOne.Runtime
             SessionHeading("Prüfkarten",HudIcon.Units);GUILayout.Space(10);
             GUILayout.Label("Einzelne Spielbereiche mit vorbereiteten Anlagen ausprobieren. Reguläre Partien findest du unter „Neue Partie“.",bodyStyle);GUILayout.Space(16);
             BeginSessionCard();GUILayout.Label("AUFBAU & WELTEN",smallStyle);
+            if(SessionButton("Unser Sonnensystem · freies Spiel",HudIcon.Planet))LaunchFixture(StartSolarTestMap);
+            GUILayout.Label("Erde mit 1.000 je Rohstoff · ohne Zeitlimit",smallStyle);
             if(SessionButton("Aufbau und Raumfahrt",HudIcon.Build))LaunchFixture(StartSpaceFixture);
             if(SessionButton("Planetentypen und Luftfracht",HudIcon.Planet))LaunchFixture(StartPlanetEnvironmentFixture);
             if(SessionButton("Asteroidenabbau",HudIcon.Metal))LaunchFixture(StartAsteroidFixture);

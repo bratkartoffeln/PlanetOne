@@ -54,6 +54,76 @@ namespace PlanetOne.Runtime
             return uv.z>0 && uv.x>-dx && uv.x<1+dx && uv.y>-dy && uv.y<1+dy;
         }
 
+        private Material nightGlass;
+        private void BuildNightWindows(Transform root,BuildingKind kind)
+        {
+            // Sample the uppermost actual roof at each lamp position. Stacked armour
+            // plates and cylindrical command decks can hide lights attached to a box beneath them.
+            var parts=root.GetComponentsInChildren<MeshFilter>();
+            var anchor=ColonyModelFrame(root.position,Quaternion.identity,false,AtmosphereSurface);
+            var vertices=new Vector3[12];var triangles=new int[18];
+            var tops=new float[]{float.MinValue,float.MinValue,float.MinValue};
+            var nearest=new float[]{float.MaxValue,float.MaxValue,float.MaxValue};
+            var contacts=new Vector3[3];var normals=new Vector3[3];
+            var props=new MaterialPropertyBlock();
+            var buffers=new System.Collections.Generic.Dictionary<Mesh,(Vector3[] points,int[] faces)>();
+            var spots=new[]{new Vector2(-.21f,-.09f),new Vector2(.19f,-.12f),new Vector2(.03f,.20f)};
+            if(kind==BuildingKind.Wall || kind==BuildingKind.Gate || kind==BuildingKind.Bridge)
+                spots=new[]{new Vector2(-.24f,0),new Vector2(.06f,.08f),new Vector2(.24f,0)};
+            foreach(var part in parts)
+            {
+                var surface=part.sharedMesh;
+                if(surface==null || !surface.isReadable || part.GetComponentInParent<RollingDoor>()!=null)continue;
+                var matrix=root.worldToLocalMatrix*part.transform.localToWorldMatrix;
+                if(part.GetComponentInParent<ColonyWallSpan>()!=null)
+                {
+                    part.GetComponent<Renderer>().GetPropertyBlock(props);
+                    matrix=root.worldToLocalMatrix*anchor.inverse*props.GetMatrix("_ColonyModelFrame")*part.transform.localToWorldMatrix;
+                }
+                if(!buffers.TryGetValue(surface,out var buffer))
+                    buffers[surface]=buffer=(surface.vertices,surface.triangles);
+                var points=new Vector3[buffer.points.Length];
+                for(int v=0;v<points.Length;v++)points[v]=matrix.MultiplyPoint3x4(buffer.points[v]);
+                for(int t=0;t<buffer.faces.Length;t+=3)
+                {
+                    var first=points[buffer.faces[t]];var e=points[buffer.faces[t+1]]-first;var f=points[buffer.faces[t+2]]-first;
+                    var normal=Vector3.Cross(e,f);
+                    if(normal.y<.000001f)continue;
+                    float det=-normal.y;
+                    for(int i=0;i<spots.Length;i++)
+                    {
+                        float x=spots[i].x-first.x,z=spots[i].y-first.z;
+                        float u=(x*f.z-z*f.x)/det,v=(e.x*z-e.z*x)/det;
+                        bool inside=u>=0 && v>=0 && u+v<=1;
+                        var pos=inside?first+e*u+f*v:first+(e+f)/3;
+                        float gap=inside?0:(new Vector2(pos.x,pos.z)-spots[i]).sqrMagnitude;
+                        if(gap>nearest[i] || gap==nearest[i] && pos.y<=tops[i])continue;
+                        nearest[i]=gap;tops[i]=pos.y;contacts[i]=pos;normals[i]=normal.normalized;
+                    }
+                }
+            }
+            var fitting=new GameObject("Nachtleuchten").transform;fitting.SetParent(root,false);
+            for(int i=0;i<spots.Length;i++)
+            {
+                var n=normals[i].sqrMagnitude>.5f?normals[i]:Vector3.up;
+                var center=contacts[i]+n*.008f;
+                var across=Vector3.ProjectOnPlane(Vector3.right,n).normalized*.037f;
+                var depth=Vector3.Cross(across.normalized,n)*.018f;
+                int v=4*i;
+                vertices[v]=center-across-depth;vertices[v+1]=center-across+depth;
+                vertices[v+2]=center+across+depth;vertices[v+3]=center+across-depth;
+                int[] face={v,v+1,v+2,v,v+2,v+3};System.Array.Copy(face,0,triangles,6*i,6);
+            }
+            var mesh=new Mesh{name="Drei Lichtleisten"};
+            mesh.vertices=vertices;mesh.triangles=triangles;mesh.RecalculateBounds();
+            fitting.gameObject.AddComponent<OwnedSurfaceMesh>().Mesh=mesh;
+            fitting.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+            if(nightGlass==null)nightGlass=new Material(Resources.Load<Shader>("ColonyNightGlass"));
+            var renderer=fitting.gameObject.AddComponent<MeshRenderer>();renderer.sharedMaterial=nightGlass;
+            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;
+
+        }
+
         private Transform BuildCourtyardLamp(Transform root)
         {
             var foot=new Vector3(.35f,.04f,-.27f);

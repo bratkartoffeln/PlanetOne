@@ -9,16 +9,24 @@ namespace PlanetOne.Runtime
         private bool crossingBetweenWorlds;
         private float transferElapsed,savedSystemZoom,terrainPreparation;
         private Vector3 savedSystemFocus;
-        private const float TransferFraming=1.85f,TransferLegSeconds=1.10f,TransferZoomSpeed=.12f;
+        private const float TransferFraming=1.85f,TransferLegSeconds=1.55f,TransferZoomSpeed=.12f;
         private float crossingSeconds;
         private float returnSpaceZoom=24,flightSurfaceZoom;
         private Vector3 returnSpaceFocus;
         private float orbitRadius,orbitLogSpan,groundLogSpan,midpointWeight;
-        private float flightProgress,flightSpan,imageSpan;
+        private float flightProgress,flightSpan,legDuration,legPace,flightSideWidth;
+        private Quaternion flightLandingBearing;
+        private bool renderingFlightSystem;
+        private const int FlightLayer=26;
+        private int flightOriginalMask;
+        private readonly System.Collections.Generic.List<Renderer> flightRenderers=new System.Collections.Generic.List<Renderer>();
+        internal bool RenderingFlightSystem => renderingFlightSystem;
+        internal float OrbitImageOpacity => 1-FlightEase((FlightPhase-FlightHandoff)/FlightBlend);
+        private float FlightPhase => flightDestination==0?1-flightProgress:flightProgress;
         private double lastFlightTime;
         private RenderTexture flightImage;
         private bool skipFlight;
-        private const float FlightDuration=1.8f,FlightHandoff=.42f,FlightBlend=.16f,GlobeZoom=24f;
+        private const float FlightDuration=2.55f,FlightHandoff=.36f,FlightBlend=.28f,GlobeZoom=24f;
         public bool IsViewTransitioning {get{return viewFlightActive;}}
         public double LastFlightSurfaceBuildMilliseconds {get;private set;}
         public double LastFlightBuildSliceMilliseconds {get{return surfaceBuildSliceMilliseconds;}}
@@ -62,6 +70,20 @@ namespace PlanetOne.Runtime
             groundLogSpan=Mathf.Log(SurfaceOrthoSize(simulation.FindPlanet(flightPlanet),flightSurfaceZoom)/radius);
             // Give most of the frame to the globe at the handoff, even from a distant system view.
             midpointWeight=Mathf.Clamp(Mathf.InverseLerp(orbitLogSpan,groundLogSpan,Mathf.Log(1.30f)),.15f,.85f);
+            var world=simulation.FindPlanet(flightPlanet);
+            var arrival=surfaceFocus+launchCameraOffset;
+            if(destination!=0)
+            {
+                var hq=world.Buildings.Find(b=>b.Kind==PlanetOne.Core.BuildingKind.Headquarters);
+                var site=PlanetOne.Core.HexGrid.ToWorld(hq?.X??8,hq?.Y??6);
+                arrival=new Vector3((float)site.X,0,(float)site.Y);
+            }
+            var basis=destination==0 && carriedBasis.HasValue?carriedBasis.Value:SurfaceBasis(world,arrival);
+            float altitude=Mathf.SmoothStep(0,1,Mathf.InverseLerp(6,23,flightSurfaceZoom));
+            flightLandingBearing=basis*Quaternion.Euler(Mathf.Lerp(surfacePitch,90,altitude),surfaceYaw+HexHeadingOffset,0);
+            float angle=Quaternion.Angle(SystemCameraRotation,planetViews[flightPlanet].rotation*flightLandingBearing);
+            legDuration=(transferTarget==0?FlightDuration:TransferLegSeconds)+angle/190f;
+            legPace=1;flightSideWidth=SideWidth;
             flightProgress=0;flightSpan=FlightSpanAt(0);lastFlightTime=Time.unscaledTimeAsDouble;
             skipFlight=false;viewFlightSwitched=false;viewFlightActive=true;
         }
@@ -71,10 +93,15 @@ namespace PlanetOne.Runtime
             get
             {
                 if(!viewFlightActive)return 1;
-                float phase=flightDestination!=0?flightProgress:1-flightProgress;
-                return FlightEase(Mathf.InverseLerp(FlightHandoff+FlightBlend,1,phase));
+                return FlightEase(Mathf.InverseLerp(FlightHandoff,1,FlightPhase));
             }
         }
+        private Quaternion FlightBearing()
+        {
+            var surface=planetViews[flightPlanet].rotation*flightLandingBearing;
+            return Quaternion.Slerp(SystemCameraRotation,surface,FlightEase(Mathf.InverseLerp(.08f,.96f,FlightPhase)));
+        }
+
         private Vector3 FlightPlanetPosition()
         {Transform view;return planetViews.TryGetValue(flightPlanet,out view)?view.position:spaceFocus;}
         // Orthographic half-height in planet radii. Both scenes and the outgoing image
@@ -121,36 +148,65 @@ namespace PlanetOne.Runtime
         private void AdvanceFlightClock()
         {
             double now=Time.unscaledTimeAsDouble;
-            float step=Mathf.Min((float)(now-lastFlightTime),.075f)/(transferTarget==0?FlightDuration:TransferLegSeconds);
+            float delta=Mathf.Min((float)(now-lastFlightTime),.05f);
+            float step=delta/legDuration;
             lastFlightTime=now;
             if(surfaceBuildSteps==null || viewFlightSwitched && flightDestination==0)
             {
-                flightProgress=skipFlight?1:Mathf.Min(1,flightProgress+step);
+                legPace=Mathf.MoveTowards(legPace,1,delta*2.5f);
+                flightProgress=skipFlight?1:Mathf.Min(1,flightProgress+step*legPace);
                 return;
             }
             // Only a late build slows the approach to a handoff. Keep advancing
             // toward it, including while colony contents are populated after reveal.
             float limit=viewFlightSwitched?1:FlightHandoff*(.32f+.68f*terrainPreparation);
-            const float lead=.10f;
-            float regular=Mathf.Min(step,Mathf.Max(0,limit-lead-flightProgress));
-            flightProgress+=regular;
-            flightProgress+=Mathf.Max(0,limit-flightProgress)*(1-Mathf.Exp(-(step-regular)/lead));
+            float remaining=Mathf.Max(0,limit-flightProgress);
+            float pace=Mathf.Clamp01(remaining/.10f);
+            legPace=Mathf.MoveTowards(legPace,pace,delta*2.5f);
+            flightProgress+=Mathf.Min(remaining,step*legPace);
         }
 
-        private void CaptureFlightImage()
+        // Render the live system from the same bearing, centre and angular scale as
+        // the relief camera. The two globes stay registered throughout the dissolve.
+        private void RenderFlightSystem()
         {
             var viewport=sceneCamera.pixelRect;
-            flightImage=RenderTexture.GetTemporary(Mathf.Max(1,Mathf.RoundToInt(viewport.width)),
-                Mathf.Max(1,Mathf.RoundToInt(viewport.height)),24);
-            // The retreat reveals more sky. Capture that margin before switching scenes.
-            imageSpan=Mathf.Max(flightSpan,FlightSpanAt(FlightHandoff+FlightBlend));
-            float oldSize=sceneCamera.orthographicSize;
+            if(flightImage==null)
+            {
+                flightImage=RenderTexture.GetTemporary(Mathf.Max(1,Mathf.RoundToInt(viewport.width)),
+                    Mathf.Max(1,Mathf.RoundToInt(viewport.height)),24);
+                flightOriginalMask=sceneCamera.cullingMask;
+                spaceRoot.gameObject.SetActive(true);
+            }
+            spaceRoot.GetComponentsInChildren(true,flightRenderers);
+            foreach(var renderer in flightRenderers)renderer.gameObject.layer=FlightLayer;
+            var body=planetViews[flightPlanet];
+            var rotation=body.rotation*sceneCamera.transform.rotation;
+            var localCenter=Vector3.ProjectOnPlane(sceneCamera.transform.position,sceneCamera.transform.forward);
+            var center=body.position+body.rotation*(localCenter*(orbitRadius/globeRadius));
+            float size=flightSpan*orbitRadius;
+            var position=center-rotation*Vector3.forward*Mathf.Max(300,size*3);
+            renderingFlightSystem=true;
             try
             {
-                sceneCamera.orthographicSize=oldSize*(imageSpan/flightSpan);
-                RenderWorldTo(flightImage);
+                sceneCamera.ResetCullingMatrix();
+                sceneCamera.transform.SetPositionAndRotation(position,rotation);
+                sceneCamera.orthographicSize=size;sceneCamera.cullingMask=1<<FlightLayer;
+                UpdateOrbitLineWidths();
+                spaceBackdropCamera.transform.SetPositionAndRotation(position-center*.6f,rotation);
+                spaceBackdropCamera.nearClipPlane=1;
+                planetPointRoot.gameObject.SetActive(false);
+                systemSun.transform.rotation=Quaternion.Euler(48,-35,0);
+                Shader.SetGlobalVector("_ColonySkySun",Vector4.zero);Shader.SetGlobalFloat("_SkyDaylight",0);
+                SetFlightExposure(1);
+                RenderWorldTo(flightImage,viewport.width/viewport.height);
             }
-            finally{sceneCamera.orthographicSize=oldSize;}
+            finally
+            {
+                renderingFlightSystem=false;
+                sceneCamera.cullingMask=flightOriginalMask & ~(1<<FlightLayer);
+                UpdateCamera();
+            }
         }
 
         private void UpdateViewFlight()
@@ -160,9 +216,9 @@ namespace PlanetOne.Runtime
             AdvanceFlightClock();
             flightSpan=FlightSpanAt(flightProgress);
             AimFlightCamera();
-            if(!viewFlightSwitched && flightProgress>=FlightHandoff && surfaceBuildSteps==null)
+            if(!viewFlightSwitched && flightProgress>=(flightDestination==0?1-FlightHandoff:FlightHandoff) && surfaceBuildSteps==null)
             {
-                if(flightProgress<FlightHandoff+FlightBlend)CaptureFlightImage();
+                ReleaseFlightImage();
                 switchingFlight=true;
                 try{SetView(flightDestination);}
                 finally{switchingFlight=false;}
@@ -175,7 +231,9 @@ namespace PlanetOne.Runtime
                 }
                 AimFlightCamera();
             }
-            if(flightProgress>=FlightHandoff+FlightBlend)ReleaseFlightImage();
+            if(openPlanetId==flightPlanet && FlightPhase>=FlightHandoff && FlightPhase<FlightHandoff+FlightBlend)
+                RenderFlightSystem();
+            else ReleaseFlightImage();
             if(flightProgress>=1 && viewFlightSwitched && (surfaceBuildSteps==null || transferTarget!=0 && flightDestination==0))
             {
                 if(transferTarget!=0 && flightDestination==0)
@@ -239,19 +297,20 @@ namespace PlanetOne.Runtime
         {
             if(flightImage==null)return;
             RenderTexture.ReleaseTemporary(flightImage);flightImage=null;
+            sceneCamera.cullingMask=flightOriginalMask;
+            spaceRoot.gameObject.SetActive(openPlanetId==0);
+            flightRenderers.Clear();
         }
 
         private void DrawFlightImage(float scale)
         {
             if(flightImage==null || Event.current.type!=EventType.Repaint)return;
-            float opacity=1-FlightEase((ViewTransitionProgress-FlightHandoff)/FlightBlend);
+            float opacity=OrbitImageOpacity;
             var view=WorldViewport;
             var rect=new Rect(view.x/scale,(Screen.height-view.yMax)/scale,view.width/scale,view.height/scale);
             var original=GUI.color;
             GUI.color=new Color(1,1,1,opacity);
-            float crop=Mathf.Min(1,flightSpan/imageSpan);
-            float margin=(1-crop)*.5f;
-            GUI.DrawTextureWithTexCoords(rect,flightImage,new Rect(margin,margin,crop,crop),opacity<.99999f);
+            GUI.DrawTextureWithTexCoords(rect,flightImage,new Rect(0,0,1,1),opacity<.99999f);
             GUI.color=original;
         }
 

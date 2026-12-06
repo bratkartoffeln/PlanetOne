@@ -49,7 +49,8 @@ namespace PlanetOne.Core
         public const int ResourceCount = (int)ResourceKind.Hydrogen + 1;
         public const int CourierCapacity = 8;
         public const int CouriersPerColony = 4;
-        public const double CourierSpeed = 3;
+        public const double MobileSpeedFactor = 2;
+        public const double CourierSpeed = 3 * MobileSpeedFactor;
         public const int CourierExitIntervalTicks = 6;
         public const double TransferSeconds = 0.5;
         public const double FoodPerPersonPerSecond = 1.0 / 120;

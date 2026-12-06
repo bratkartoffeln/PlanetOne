@@ -72,11 +72,16 @@ namespace PlanetOne.Runtime
 
         internal Vector3 ShipmentRoadPosition(ShipmentState shipment)
         {
-            var point=GameSimulation.CourierDisplayPosition(shipment);
+            return ShipmentRoadPosition(shipment,shipment.DistanceTravelled,GameSimulation.CourierDisplayPosition(shipment),
+                shipment.Traffic==null || !shipment.Traffic.Yielding);
+        }
+
+        private Vector3 ShipmentRoadPosition(ShipmentState shipment,double distance,SimPoint point,bool approachDock)
+        {
             int last=shipment.Path.Count-1;
-            if(last>=0 && surfacePlanet!=null && (shipment.Traffic==null || !shipment.Traffic.Yielding))
+            if(last>=0 && surfacePlanet!=null && approachDock)
             {
-                double d=shipment.DistanceTravelled;
+                double d=distance;
                 bool start=d<=last*.5;
                 float remaining=(float)Math.Max(0,start?d:last-d);
                 float approach=last==1?.5f:.85f;

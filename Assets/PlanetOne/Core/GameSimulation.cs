@@ -173,7 +173,7 @@ namespace PlanetOne.Core
             if (double.IsNaN(realSeconds) || double.IsInfinity(realSeconds) || realSeconds < 0)
                 throw new ArgumentOutOfRangeException("realSeconds");
             if (State.Paused || MissionEnded) return;
-            State.Accumulator += realSeconds * OrbitalMotion.NormalPlayRate * Math.Min(State.TimeScale,maximumTimeScale);
+            State.Accumulator += realSeconds * Math.Min(State.TimeScale,maximumTimeScale);
             while (State.Accumulator + 0.000000001 >= Definitions.TickSeconds)
             {
                 State.Accumulator = Math.Max(0, State.Accumulator - Definitions.TickSeconds);
@@ -206,6 +206,16 @@ namespace PlanetOne.Core
         }
 
         private void TickLocalSystem()
+        {
+            foreach(var planet in State.Planets)planet.InsideTick=true;
+            try { AdvanceLocalTick(); }
+            finally
+            {
+                foreach(var planet in State.Planets){planet.InsideTick=false;planet.RouteTerrainHash=null;}
+            }
+        }
+
+        private void AdvanceLocalTick()
         {
             long measuredStart=Metrics==null?0:System.Diagnostics.Stopwatch.GetTimestamp(),mark=measuredStart;
             foreach (var command in new List<SimCommand>(State.PendingCommands))
@@ -248,9 +258,16 @@ namespace PlanetOne.Core
 
         public PlanetState FindPlanet(int planetId) { return State.Planets.Find(p => p.Id == planetId); }
 
+        public double CelestialSeconds(double gameSeconds)
+        {
+            double epoch=(State.CelestialEpochTick??0)*Definitions.TickSeconds;
+            return epoch+(gameSeconds-epoch)*OrbitalMotion.CelestialRate;
+        }
+        public double CurrentCelestialSeconds => CelestialSeconds(State.Tick*Definitions.TickSeconds+State.Accumulator);
+
         public SimPoint GetOrbitPosition(int planetId)
         {
-            return OrbitPositionAt(planetId,State.Tick * Definitions.TickSeconds);
+            return OrbitPositionAt(planetId,CelestialSeconds(State.Tick * Definitions.TickSeconds));
         }
 
         public SimPoint OrbitPositionAt(int planetId,double seconds)

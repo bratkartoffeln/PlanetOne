@@ -74,7 +74,7 @@ try {
  # performance stages. Individual performance budgets remain checked in the player.
  $fullSuite = -not ($PSBoundParameters.Keys -like '*Only')
  # Polish includes real-time vehicle manoeuvres and doors at the terrain speed limit.
- $waitIntervals = if ($fullSuite) { 120 } elseif ($PolishOnly) { 72 } else { 36 }
+ $waitIntervals = if ($fullSuite) { 180 } elseif ($PolishOnly) { 72 } else { 36 }
  for($i=0;$i -lt $waitIntervals;$i++){
   if([PlanetOneIsolatedDesktop]::Wait()){$finished=$true;break}
   Write-Output 'Isolierter GUI-Test laeuft; Arbeitsdesktop bleibt unveraendert.'

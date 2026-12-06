@@ -166,6 +166,7 @@ namespace PlanetOne.Core
             Require(state.Version == CurrentVersion, "Nicht unterstützte Spielstandversion.");
             ValidateAi(state);
             ValidateDiplomacy(state);
+            Require((state.CelestialEpochTick??0)>=0 && (state.CelestialEpochTick??0)<=state.Tick,"Ungültiger astronomischer Zeitbezug.");
             Require(state.Tick >= 0 && state.NextEntityId > 0 && state.NextCommand > 0, "Ungültige Zeit oder Kennungen.");
             Require(Finite(state.Accumulator) && state.Accumulator >= 0 && state.Accumulator < Definitions.TickSeconds + 0.000001,
                 "Ungültiger Simulationsrest.");
@@ -285,7 +286,7 @@ namespace PlanetOne.Core
                     }
                     Require(Enum.IsDefined(typeof(BuildingKind), b.Kind), "Unbekannter Gebäudetyp.");
                     Require(PlanetEnvironment.AllowsBuilding(p.Kind,b.Kind),"Gebäude für diesen Planetentyp ungeeignet.");
-                    Require(b.Priority >= 0 && b.Priority <= 2 && b.CapacityOverride >= 0 && b.CapacityOverride <= 4096 &&
+                    Require(b.Priority >= 0 && b.Priority <= 2 && b.CapacityOverride >= 0 && b.CapacityOverride <= (state.SpaceTestFixture && p.SolarCatalogueId==399 && b.Kind==BuildingKind.Headquarters?GameSimulation.SolarTestCapacity:4096) &&
                         b.ReservedReturnSpace >= 0 && b.LegacyCapacityAllowance >= 0 && b.LegacyCapacityAllowance <= 4096 &&
                         b.NextCourierExitTick >= 0 && b.NextCourierExitTick-state.Tick <= Definitions.CourierExitIntervalTicks &&
                         Finite(b.EnergyStored) && b.EnergyStored >= 0 &&

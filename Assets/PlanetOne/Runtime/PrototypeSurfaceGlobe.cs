@@ -165,7 +165,7 @@ namespace PlanetOne.Runtime
 
         private void BeginPlanetRender(Camera camera)
         {
-            if(camera!=sceneCamera || surfacePlanet==null || openPlanetId==0)return;
+            if(camera!=sceneCamera || renderingFlightSystem || surfacePlanet==null || openPlanetId==0)return;
             var orbit=celestialMaterials[surfacePlanet.Id];
             Shader.SetGlobalTexture("_GroundOrbitMap",orbit.mainTexture);
             Shader.SetGlobalTexture("_GroundRingMap",orbit.GetTexture("_RingMap"));
@@ -184,7 +184,7 @@ namespace PlanetOne.Runtime
 
         private void EndPlanetRender(Camera camera)
         {
-            if(camera!=sceneCamera)return;
+            if(camera!=sceneCamera || renderingFlightSystem)return;
             Shader.SetGlobalVector("_PlanetChart",Vector4.zero);
             if(openPlanetId!=0 && surfacePlanet!=null)
             {
@@ -227,7 +227,7 @@ namespace PlanetOne.Runtime
         private void ClearSurfaceGlobe()
         {
             FinishTerrainColliderBake();
-            globeMoving=false;carriedBasis=null;surfaceWheelTarget=null;geography=null;coastAdjustments=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
+            globeMoving=false;carriedBasis=null;surfaceWheelTarget=null;geography=null;surfaceHeights=null;riverTriangles=null;riverVertexStart=null;seaTriangleSource=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
             weatherMaterial=null;
             if(globeAir!=null)Destroy(globeAir);globeAir=null;
             ClearSurfaceSight();
@@ -252,15 +252,20 @@ namespace PlanetOne.Runtime
             return size;
         }
 
-        private void AimSurfaceCamera(PlanetState p)
+        private static Quaternion SurfaceBasis(PlanetState p,Vector3 chart)
         {
-            var chart=surfaceFocus+launchCameraOffset;
             float row=Mathf.Clamp(chart.z/RowHeight,0,p.Height-1);
             Vector3 n=GlobeNormal(p,chart.x,row);
             const float span=.02f;
             Vector3 right=GlobeNormal(p,chart.x+RowHeight*span,row+.5f*span/RowHeight)
                 -GlobeNormal(p,chart.x-RowHeight*span,row-.5f*span/RowHeight);
-            cameraSurfaceBasis=carriedBasis??(Quaternion.LookRotation(Vector3.Cross(right,n),n)*Quaternion.AngleAxis(30,Vector3.up));
+            return Quaternion.LookRotation(Vector3.Cross(right,n),n)*Quaternion.AngleAxis(30,Vector3.up);
+        }
+
+        private void AimSurfaceCamera(PlanetState p)
+        {
+            var chart=surfaceFocus+launchCameraOffset;
+            cameraSurfaceBasis=carriedBasis??SurfaceBasis(p,chart);
             float orbit=Mathf.SmoothStep(0,1,Mathf.InverseLerp(6,23,surfaceZoom));
             var rotation=cameraSurfaceBasis*Quaternion.Euler(Mathf.Lerp(cameraPitch,90,orbit),WorldCameraYaw,0);
             float level=seaVertices!=null?Mathf.Max(0,chart.y):chart.y;
@@ -268,7 +273,7 @@ namespace PlanetOne.Runtime
             var target=cameraSurfaceBasis*Vector3.up*focusRadius;
             if(viewFlightActive)
             {
-                rotation=Quaternion.Slerp(Quaternion.Inverse(planetViews[p.Id].rotation)*SystemCameraRotation,rotation,GroundApproach);
+                rotation=Quaternion.Inverse(planetViews[p.Id].rotation)*FlightBearing();
                 float approach=GroundApproach;
                 var tangent=Vector3.ProjectOnPlane(rotation*Vector3.up,target.normalized);
                 target=target*approach+tangent*(globeRadius*.44f*approach*(1-approach));
@@ -317,7 +322,9 @@ namespace PlanetOne.Runtime
         {
             if(!SurfaceHit(sceneCamera.ScreenPointToRay(screen),out var hit))
                 return new GridCell(-1,-1);
-            int cell=hit.triangleIndex/TrianglesPerTerrainCell;
+            int triangle=hit.collider==seaCollider?seaTriangleSource[hit.triangleIndex]:hit.triangleIndex;
+            if(riverTriangles!=null)triangle=riverTriangles[triangle];
+            int cell=triangle/TrianglesPerTerrainCell;
             return new GridCell(cell%surfacePlanet.Width,cell/surfacePlanet.Width);
         }
     }

@@ -17,10 +17,13 @@ namespace PlanetOne.Runtime
         public const float OrbitLinePixels=1.25f;
         private static readonly Color OrbitColor=new Color(.13f,.27f,.36f);
         private Material knownOrbitMaterial,unknownOrbitMaterial;
+        private float lastOrbitWidth=-1;
         private void UpdateOrbitLineWidths()
         {
-            if(sceneCamera==null || sceneCamera.pixelHeight<=0)return;
+            if(sceneCamera==null || sceneCamera.pixelHeight<=0 || openPlanetId!=0 && !renderingFlightSystem)return;
             float width=OrbitLinePixels*2*sceneCamera.orthographicSize/sceneCamera.pixelHeight;
+            if(width==lastOrbitWidth)return;
+            lastOrbitWidth=width;
             foreach(var orbit in orbitViews.Values)
             {
                 if(orbit==null)continue;

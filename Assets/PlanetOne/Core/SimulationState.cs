@@ -95,6 +95,12 @@ namespace PlanetOne.Core
     public sealed partial class GameState
     {
         [DataMember] public int Version = SaveCodec.CurrentVersion;
+        [DataMember(EmitDefaultValue=false)] public long? CelestialEpochTick=0;
+        [OnDeserialized] private void RestoreCelestialEpoch(StreamingContext context)
+        {
+            // Previous saves advanced both clocks at the astronomical rate.
+            if(!CelestialEpochTick.HasValue)CelestialEpochTick=Tick;
+        }
         [DataMember] public List<AsteroidBelt> AsteroidBelts = new List<AsteroidBelt>();
         [DataMember] public List<AsteroidState> Asteroids = new List<AsteroidState>();
         [DataMember] public int SpaceMinedOre;
@@ -136,6 +142,8 @@ namespace PlanetOne.Core
     [DataContract, Serializable]
     public sealed class PlanetState
     {
+        [IgnoreDataMember] internal bool InsideTick;
+        [IgnoreDataMember] internal long? RouteTerrainHash;
         [IgnoreDataMember] internal int TerrainSeed;
         [DataMember] public int Id;
         [DataMember] public string Name;

@@ -7,10 +7,23 @@ internal static class CampaignTests
 {
     internal static void Register(Action<string,Action> run)
     {
+        run("Solar test map has finite stocks of every resource and no campaign deadline",SolarTestMap);
         run("Solar campaign starts with the eight planets, the ten large moons and matching landscapes",SolarSystem);
         run("M14 harvest pays for construction, survives load and unlocks the convoy",Harvest);
         run("M14 convoy wins only on the physical receipt in Vesper",Convoy);
         run("M14 standalone recovery, deadline, restart and permanent chapter access",Recovery);
+    }
+
+    private static void SolarTestMap()
+    {
+        var g=GameSimulation.CreateSolarTestMap(41);
+        Check(g.State.SpaceTestFixture && g.State.Mission==MissionId.None && g.State.Planets.Count==18,"Wrong solar test scenario");
+        var depot=g.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
+        for(int i=0;i<Definitions.ResourceCount;i++)Check(depot.Inventory[i]==1000,"Wrong starting quantity for "+(ResourceKind)i);
+        depot.Inventory[(int)ResourceKind.Parts]-=7;
+        g.State.Tick=1000000;g.Step();g=Resume(g);
+        Check(g.State.MissionResult==MissionResult.Active && g.State.Mission==MissionId.None && g.FindPlanet(1).Buildings[0].Inventory[(int)ResourceKind.Parts]==993,
+            "Free play ended or replenished spent stock when reloaded");
     }
 
     private static void Check(bool value,string text) { if (!value) throw new Exception(text); }

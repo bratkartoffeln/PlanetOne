@@ -1038,7 +1038,7 @@ namespace PlanetOne.Runtime
 
         private float RealTimeForSimulation(double seconds)
         {
-            return (float)(seconds/(controller.EffectiveGameSpeed*OrbitalMotion.NormalPlayRate));
+            return (float)(seconds/(controller.EffectiveGameSpeed));
         }
 
         private void AdvanceSeconds(double seconds)

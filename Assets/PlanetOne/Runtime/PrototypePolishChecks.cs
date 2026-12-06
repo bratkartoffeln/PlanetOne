@@ -52,7 +52,11 @@ namespace PlanetOne.Runtime
             route.DistanceTravelled=.999;Vector3 beforeTurn=controller.ShipmentRoadPosition(route);
             route.DistanceTravelled=1;Vector3 inTurn=controller.ShipmentRoadPosition(route);
             route.DistanceTravelled=1.001;Vector3 afterTurn=controller.ShipmentRoadPosition(route);
-            Require(Vector3.Angle(inTurn-beforeTurn,afterTurn-inTurn)<1,"Courier path crosses a road bend with a continuous heading");
+            var incoming=inTurn-beforeTurn;var outgoing=afterTurn-inTurn;
+            float headingChange=Vector2.Angle(new Vector2(incoming.x,incoming.z),new Vector2(outgoing.x,outgoing.z));
+            Require(headingChange<1,"Courier maintains heading through the bend ("+headingChange+" degrees)");
+            Require(incoming.magnitude<.003f && outgoing.magnitude<.003f,
+                "Courier remains in continuous terrain contact through the bend ("+incoming.magnitude+", "+outgoing.magnitude+")");
             var motionProbe=new GameObject("Isolated interpolation check");var motion=motionProbe.AddComponent<MotionFacing>();
             motion.MoveTick(Vector3.zero,0,Vector3.up,0,1);yield return null;
             motion.MoveTick(Vector3.right,0,Vector3.up,1,0);
