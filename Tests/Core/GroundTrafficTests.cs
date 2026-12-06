@@ -130,6 +130,18 @@ internal static class GroundTrafficTests
         }
         Check(saved && crossed && tank.Order==UnitOrder.Hold && CourierCourse.Distance(p,GameSimulation.GroundUnitPosition(tank),Point(target))<.001,
             "The reserved inner field was not reached through the reopened gate");
+
+        // Reuse the gate network in the opposite direction. A parked tank can
+        // close the only exit without changing the colony's building topology.
+        var parked=Add(sim,gate.X,gate.Y);
+        GameSimulation.SetGroundUnitPosition(parked,Point(gateField));
+        var exit=sim.PlanGroupMove(p,1,new[]{tank.Id},start)[0];
+        exit.Id=sim.NextCommandId();sim.Enqueue(exit);sim.Step(130);
+        Check(tank.Order==UnitOrder.Move && grid.Nearest(CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(tank)))==target,
+            "Cached gate connection allowed passage through a parked vehicle");
+        p.Units.Remove(parked);sim.Step(240);
+        Check(tank.Order==UnitOrder.Hold && CourierCourse.Distance(p,GameSimulation.GroundUnitPosition(tank),Point(start))<.001,
+            "Temporary occupancy permanently closed the cached gate connection");
     }
 
     internal static void FieldPassages()

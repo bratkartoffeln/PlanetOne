@@ -148,6 +148,7 @@ namespace PlanetOne.Core
             public CourierObstacles Footprints;
             public long TerrainHash;
             public readonly Dictionary<(long,bool),List<CourseBerth>> Berths=new Dictionary<(long,bool),List<CourseBerth>>();
+            public FieldNetwork Fields;
             public int NextNode;
             public readonly Dictionary<long,(CourseBerth start,List<CourseNode> via)> Approaches=
                 new Dictionary<long,(CourseBerth,List<CourseNode>)>();
@@ -188,7 +189,7 @@ namespace PlanetOne.Core
             cache.TerrainHash=hash;
             hash=CourierBuildingHash(p,hash);
             if(cache.Topology==hash)return cache;
-            cache.Waypoints=null;cache.Visibility.Clear();cache.Berths.Clear();cache.Approaches.Clear();cache.NextNode=0;
+            cache.Fields=null;cache.Waypoints=null;cache.Visibility.Clear();cache.Berths.Clear();cache.Approaches.Clear();cache.NextNode=0;
             cache.Topology=hash;cache.Paths.Clear();cache.Courses.Clear();cache.Obstacles.Clear();cache.Gates.Clear();cache.GateWaypoints.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
             foreach(var g in p.Buildings)if(g.Kind==BuildingKind.Gate && g.Built && !g.Destroyed && !g.Deconstructing && (g.Site==null || g.Site.AutomaticApproach))
                 cache.Passage[g.Y*p.Width+g.X]=1+GateAxis(p,g.X,g.Y,BuildingOwner(p,g),g.Site);

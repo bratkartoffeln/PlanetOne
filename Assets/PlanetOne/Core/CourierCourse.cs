@@ -85,10 +85,12 @@ namespace PlanetOne.Core
                     point=GeodesicGrid.Unit(a.X*u+b.X*v,a.Y*u+b.Y*v,a.Z*u+b.Z*v);
                 }
                 var cell=SurfaceSite.Cell(p,point);
+                bool entered=previous.X!=cell.X || previous.Y!=cell.Y;
+                if(i>1 && !entered)continue;
                 int index=cell.Y*p.Width+cell.X;
                 if(cellAccess!=null && !cellAccess(cell))return false;
                 if(PlanetEnvironment.BlocksGround(p.Terrain[index]) && !(Waterways.IsWater(p.Terrain[index]) && map.Passage[index]!=0))return false;
-                if(!previous.Equals(cell) && (map.Passage[index]!=0 || map.Passage[previous.Y*p.Width+previous.X]!=0) &&
+                if(entered && (map.Passage[index]!=0 || map.Passage[previous.Y*p.Width+previous.X]!=0) &&
                     !GateEdgeOpen(p,previous,cell))return false;
                 previous=cell;
             }

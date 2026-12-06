@@ -16,6 +16,44 @@ namespace PlanetOne.Core
                     p.Buildings.Exists(building=>building.X==cell.X && building.Y==cell.Y && Waterways.OpenBridge(building))));
         }
 
+        // Shared geodesic nodes and gate approaches. Only visited fields are materialized.
+        // CargoTopology discards the network when terrain or fortifications change.
+        private sealed class FieldNetwork
+        {
+            private readonly PlanetState planet;
+            private readonly GeodesicGrid grid;
+            private readonly Dictionary<int,CourseNode> nodes=new Dictionary<int,CourseNode>();
+            internal readonly HashSet<(SimPoint start,int goal,double radius)> Sealed=new HashSet<(SimPoint,int,double)>();
+            internal readonly Dictionary<int,List<int>> GateLinks=new Dictionary<int,List<int>>();
+            internal readonly Dictionary<(int from,int to,double radius),bool> Clearance=new Dictionary<(int,int,double),bool>();
+            internal FieldNetwork(PlanetState p,CargoRoutes map,GeodesicGrid grid)
+            {
+                planet=p;this.grid=grid;
+                void Link(int from,int to)
+                {
+                    if(!GateLinks.TryGetValue(from,out var list))GateLinks[from]=list=new List<int>();
+                    if(!list.Contains(to))list.Add(to);
+                }
+                void Join(int a,int b){Link(a,b);Link(b,a);}
+                for(int i=0;i<map.GateWaypoints.Count;i++)
+                {
+                    int id=-2-i;var node=map.GateWaypoints[i];nodes.Add(id,node);
+                    int field=grid.Nearest(node.Normal);Join(id,field);
+                    for(int j=0;j<grid.Degree(field);j++)Join(id,grid.Neighbor(field,j));
+                    if(i%3!=0)Join(id,id+1);
+                }
+            }
+            internal CourseNode Node(int field)
+            {
+                if(!nodes.TryGetValue(field,out var n))
+                {
+                    n=new CourseNode(planet,PlanetGeography.SurfacePoint(planet,grid.Center(field)));
+                    if(nodes.Count<32768)nodes.Add(field,n);
+                }
+                return n;
+            }
+        }
+
         // Interleave searches for the whole colony. A sealed enclosure and a group
         // order cannot force a complete flood fill in the input frame or one tick.
         private readonly Dictionary<int,Queue<FieldSearch>> fieldQueues=new Dictionary<int,Queue<FieldSearch>>();
@@ -33,7 +71,16 @@ namespace PlanetOne.Core
                 {fieldRequests.Remove(u.Id);continue;}
                 if(!job.Expand()){queue.Enqueue(job);continue;}
                 fieldRequests.Remove(u.Id);u.FieldCourse=job.Route;
-                if(job.Route==null){u.FieldRetryTick=State.Tick+40;u.Status="Weg zum Zielfeld versperrt";}
+                if(job.Route==null)
+                {
+                    if(job.OnlyStaticObstacles)
+                    {
+                        if(map.Fields.Sealed.Count>=1024)map.Fields.Sealed.Clear();
+                        map.Fields.Sealed.Add((job.Start,job.Goal,GroundUnitRadius(u.Kind)));
+                    }
+                    else u.FieldRetryTick=State.Tick+40;
+                    u.Status="Weg zum Zielfeld versperrt";
+                }
             }
         }
 
@@ -41,17 +88,20 @@ namespace PlanetOne.Core
         {
             u.Path.Clear();u.PathDistance=0;u.NextGroundField=null;
             var from=GroundUnitPosition(u);var map=CargoTopology(p);
+            if(State.Tick<u.FieldRetryTick || u.FieldCourse==null && fieldRequests.TryGetValue(u.Id,out var pending) && pending.Goal==u.GroundField)return;
+            int destination=u.GroundField.Value;
+            if(map.Fields!=null && map.Fields.Sealed.Contains((from,destination,GroundUnitRadius(u.Kind))))
+            {u.Status="Weg zum Zielfeld versperrt";return;}
             var grid=GeodesicGrid.ForPlacement(p);
-            var goal=PlanetGeography.SurfacePoint(p,grid.Center(u.GroundField.Value));
+            var network=map.Fields??(map.Fields=new FieldNetwork(p,map,grid));
+            var goal=network.Node(destination).Point;
             if(CourierCourse.Distance(p,from,goal)<.00001)
             {
                 u.Order=UnitOrder.Hold;u.FieldCourse=null;u.FieldRetryTick=0;u.Status="Zielfeld erreicht";return;
             }
-            if(State.Tick<u.FieldRetryTick)return;
             if(u.FieldCourse==null)
             {
-                if(fieldRequests.TryGetValue(u.Id,out var existing) && existing.Goal==u.GroundField)return;
-                var job=new FieldSearch(this,p,map,u,grid);
+                var job=new FieldSearch(this,p,map,u,grid,network);
                 if(job.Direct())u.FieldCourse=new List<SimPoint>{goal};
                 else
                 {
@@ -98,8 +148,11 @@ namespace PlanetOne.Core
             private readonly PlanetState planet;
             private readonly CargoRoutes map;
             private readonly GeodesicGrid grid;
-            private readonly Dictionary<int,CourseNode> nodes=new Dictionary<int,CourseNode>();
-            private readonly Dictionary<int,List<int>> links=new Dictionary<int,List<int>>();
+            private readonly FieldNetwork network;
+            private readonly CourseNode origin;
+            private readonly List<int> originLinks=new List<int>(7);
+            private readonly double radius;
+            private bool liveRestrictions;
             private readonly List<SimPoint> parked=new List<SimPoint>();
             private readonly Frontier forward,backward;
             private bool reverse;
@@ -109,51 +162,60 @@ namespace PlanetOne.Core
             internal long Topology {get;}
             internal List<SimPoint> Route {get;private set;}
 
-            internal FieldSearch(GameSimulation game,PlanetState p,CargoRoutes map,UnitState u,GeodesicGrid grid)
+            internal bool OnlyStaticObstacles {get;private set;}=true;
+
+            internal FieldSearch(GameSimulation game,PlanetState p,CargoRoutes map,UnitState u,GeodesicGrid grid,FieldNetwork network)
             {
                 this.game=game;planet=p;this.map=map;this.grid=grid;Unit=u;Goal=u.GroundField.Value;
-                Topology=map.Topology;Start=GroundUnitPosition(u);nodes.Add(Origin,new CourseNode(p,Start));
+                Topology=map.Topology;Start=GroundUnitPosition(u);origin=new CourseNode(p,Start);
+                radius=GroundUnitRadius(u.Kind);
+                this.network=network;
+                int field=grid.Nearest(origin.Normal);originLinks.Add(field);
+                for(int i=0;i<grid.Degree(field);i++)originLinks.Add(grid.Neighbor(field,i));
                 forward=new Frontier(Origin);backward=new Frontier(Goal);
                 foreach(var other in p.Units)
                     if(other!=u && !other.Destroyed && other.Layer==TargetLayer.Ground && other.Kind!=UnitKind.SurveyBoat &&
                         !FootSoldier(other) && other.Order==UnitOrder.Hold && (other.OwnerId==u.OwnerId || game.CanSeeEntity(p,u.OwnerId,other.Id)))
                         parked.Add(GroundUnitPosition(other));
-                void Link(int a,int b)
-                {
-                    if(!links.TryGetValue(a,out var list))links[a]=list=new List<int>();
-                    if(!list.Contains(b))list.Add(b);
-                }
-                void Join(int a,int b){Link(a,b);Link(b,a);}
-                void JoinFields(int id)
-                {
-                    int field=grid.Nearest(Node(id).Normal);Join(id,field);
-                    for(int i=0;i<grid.Degree(field);i++)Join(id,grid.Neighbor(field,i));
-                }
-                JoinFields(Origin);
-                for(int i=0;i<map.GateWaypoints.Count;i++)
-                {
-                    int id=-2-i;nodes.Add(id,map.GateWaypoints[i]);JoinFields(id);
-                    if(i%3!=0)Join(id,id+1);
-                }
             }
-            private CourseNode Node(int field)
+            private CourseNode Node(int field)=>field==Origin?origin:network.Node(field);
+
+            // Permissions and landing zones are live. Such searches bypass shared clearance.
+            private void CheckRestrictions()
             {
-                if(!nodes.TryGetValue(field,out var n))
-                    nodes.Add(field,n=new CourseNode(planet,PlanetGeography.SurfacePoint(planet,grid.Center(field))));
-                return n;
+                liveRestrictions=game.State.Ships.Exists(s=>!s.Destroyed && !s.Consumed && s.TargetPlanetId==planet.Id && s.TransportPhase!=TransportPhase.Space);
+                if(!liveRestrictions)
+                    foreach(var gate in map.Gates)
+                        if(!game.MayUseGroundGate(planet,gate.building,Unit.OwnerId,Unit.Id)){liveRestrictions=true;break;}
             }
             private bool Clear(int a,int b)
             {
                 var from=Node(a);var to=Node(b);
-                if(!game.VehicleLegClear(planet,map,Unit,from.Normal,to.Normal))return false;
+                var key=(a,b,radius);
+                bool reusable=a!=Origin && b!=Origin && !liveRestrictions;
+                if(!reusable || !network.Clearance.TryGetValue(key,out bool clear))
+                {
+                    clear=game.VehicleLegClear(planet,map,Unit,from.Normal,to.Normal);
+                    if(reusable)
+                    {
+                        if(network.Clearance.Count>=32768)network.Clearance.Clear();
+                        network.Clearance[key]=clear;
+                    }
+                }
+                if(!clear)
+                {
+                    if(liveRestrictions)OnlyStaticObstacles=false;
+                    return false;
+                }
                 foreach(var at in parked)
-                    if(EntersOccupiedField(planet,from.Point,to.Point,at))return false;
+                    if(EntersOccupiedField(planet,from.Point,to.Point,at)){OnlyStaticObstacles=false;return false;}
                 return true;
             }
-            internal bool Direct()=>Clear(Origin,Goal);
+            internal bool Direct(){CheckRestrictions();return Clear(Origin,Goal);}
 
             internal bool Expand()
             {
+                CheckRestrictions();
                 if(forward.Open.Count==0 || backward.Open.Count==0)return true;
                 var here=reverse?backward:forward;var there=reverse?forward:backward;
                 int end=reverse?Origin:Goal;
@@ -173,7 +235,12 @@ namespace PlanetOne.Core
                     here.Cost[id]=cost;here.Parent[id]=at;here.Open.Add((cost+h,id));
                 }
                 if(at>=0)for(int i=0;i<grid.Degree(at);i++)Visit(grid.Neighbor(at,i));
-                if(links.TryGetValue(at,out var extra))foreach(int n in extra)Visit(n);
+                if(at==Origin)foreach(int n in originLinks)Visit(n);
+                else
+                {
+                    if(originLinks.Contains(at))Visit(Origin);
+                    if(network.GateLinks.TryGetValue(at,out var extra))foreach(int n in extra)Visit(n);
+                }
                 reverse=!reverse;return false;
             }
             private void Finish(int meet)
