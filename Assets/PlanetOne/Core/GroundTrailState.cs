@@ -45,7 +45,7 @@ namespace PlanetOne.Core
                 bool start=(begin+end)*.5<=last*.5;
                 double approach=last==1?.5:.85;
                 bool nearDoor=(start?begin:last-end)<approach && !(start && s.RoadEntryCentered);
-                var dock=nearDoor?CourierEndpoint(p,s,start):null;
+                var dock=nearDoor && !UsesEdgeBerths(s)?CourierEndpoint(p,s,start):null;
                 var neighbor=s.Path[start?1:last-1];
                 var stroke=new TrailStroke{
                     A=CourierPathPosition(s,begin,lane),Middle=CourierPathPosition(s,begin+.25,lane),B=CourierPathPosition(s,end,lane),

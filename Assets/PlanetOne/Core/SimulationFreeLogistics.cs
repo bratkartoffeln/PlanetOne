@@ -106,6 +106,7 @@ namespace PlanetOne.Core
             public long Topology=long.MinValue;
             public bool[] Blocked;
             public int[] Passage;
+            public readonly Dictionary<(long,long,bool,bool,long),CourierCourse> Courses=new Dictionary<(long,long,bool,bool,long),CourierCourse>();
             public readonly List<(BuildingState building,SurfaceSite.Footprint shape)> Obstacles=new List<(BuildingState,SurfaceSite.Footprint)>();
             public readonly Dictionary<(int,int,SimPoint,SimPoint,double,double,BuildingKind,BuildingKind),List<GridCell>> Paths=
                 new Dictionary<(int,int,SimPoint,SimPoint,double,double,BuildingKind,BuildingKind),List<GridCell>>();
@@ -129,7 +130,7 @@ namespace PlanetOne.Core
             }
             var cache=cargoRoutes.GetValue(p,_=>new CargoRoutes());
             if(cache.Topology==hash)return cache;
-            cache.Topology=hash;cache.Paths.Clear();cache.Obstacles.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
+            cache.Topology=hash;cache.Paths.Clear();cache.Courses.Clear();cache.Obstacles.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
             foreach(var g in p.Buildings)if(g.Kind==BuildingKind.Gate && g.Built && !g.Destroyed && !g.Deconstructing)
                 cache.Passage[g.Y*p.Width+g.X]=1+GateAxis(p,g.X,g.Y,BuildingOwner(p,g),g.Site);
             for(int i=0;i<p.Terrain.Length;i++)cache.Blocked[i]=PlanetEnvironment.BlocksGround(p.Terrain[i]);
@@ -139,7 +140,19 @@ namespace PlanetOne.Core
                 int index=b.Y*p.Width+b.X;
                 if(b.Kind==BuildingKind.Bridge)cache.Passage[index]=1;
                 cache.Blocked[index]=!Waterways.OpenBridge(b) && !(b.Kind==BuildingKind.Gate && b.Built && !b.Deconstructing && BuildingOwner(p,b)==p.OwnerId);
-                if(cache.Blocked[index])cache.Obstacles.Add((b,new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site)));
+                if(!cache.Blocked[index])continue;
+                var shape=new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site);
+                if(b.Kind!=BuildingKind.Wall || b.Site==null){cache.Obstacles.Add((b,shape));continue;}
+                var links=FortificationNeighbours(p,b.X,b.Y,b.Site,BuildingOwner(p,b),true);
+                double radius=PlanetGrid.SurfaceRadius(p);
+                if(links.Count==0)cache.Obstacles.Add((b,new SurfaceSite.Footprint(shape.Offset(-.44,0),shape.Offset(.44,0),radius)));
+                foreach(var link in links)
+                {
+                    var q=SurfaceSite.Position(link.X,link.Y,link.Site);
+                    var other=CourierCourse.Normal(p,q);var n=shape.Normal;
+                    var middle=GeodesicGrid.Unit(n.X+other.X,n.Y+other.Y,n.Z+other.Z);
+                    cache.Obstacles.Add((b,new SurfaceSite.Footprint(n,middle,radius)));
+                }
             }
             return cache;
         }
@@ -204,45 +217,33 @@ namespace PlanetOne.Core
             return b==null ? !PlanetEnvironment.BlocksGround(p.Terrain[y*p.Width+x]) :
                 Waterways.OpenBridge(b) || b.Kind==BuildingKind.Gate && b.Built && !b.Deconstructing && BuildingOwner(p,b)==p.OwnerId;
         }
+        private static bool HasSurfaceSite(BuildingState a,BuildingState b) => a?.Site!=null || b?.Site!=null;
+
         private static List<GridCell> FreeCargoPath(PlanetState p,BuildingState source,BuildingState target)
         {
             if(source==null||target==null||!Inside(p,source.X,source.Y)||!Inside(p,target.X,target.Y))return null;
             if(PlanetEnvironment.Airborne(p))return PlanetEnvironment.AirPath(p.Width,p.Height,new GridCell(source.X,source.Y),new GridCell(target.X,target.Y));
             var cache=CargoTopology(p);int start=source.Y*p.Width+source.X,finish=target.Y*p.Width+target.X;
-            int Portal(BuildingState b)
-            {
-                if(b.Site==null || b.Site.AutomaticApproach || SurfaceSite.TerrainAligned(b.Kind))return -1;
-                var cell=SurfaceSite.AccessCell(p,b);
-                return cell.Y*p.Width+cell.X;
-            }
-            int departure=Portal(source),arrival=Portal(target);
             var key=(start,finish,SurfaceSite.Position(source.X,source.Y,source.Site),SurfaceSite.Position(target.X,target.Y,target.Site),
                 source.Site?.Yaw??0,target.Site?.Yaw??0,source.Kind,target.Kind);
             List<GridCell> found;
             if(cache.Paths.TryGetValue(key,out found))return found==null?null:new List<GridCell>(found);
             bool courtyard=start==finish && source.Id>0 && source.Id!=target.Id && (source.Site!=null || target.Site!=null);
-            // Separate doors in one atlas sample still need an actual out-and-back leg.
-            if(courtyard && (departure<0 || arrival<0))
-            {
-                int shared=Math.Max(departure,arrival);
-                if(shared<0){var c=PlanetGrid.Neighbor(p,source.X,source.Y,0);shared=c.Y*p.Width+c.X;}
-                departure=arrival=shared;
-            }
-            int from=courtyard?departure:start,to=courtyard?arrival:finish;
-            found=courtyard && (cache.Blocked[from] || cache.Blocked[to])?null:SurfaceRoutes.For(p).Find(from,to,cell=>cell==to,(at,n,d)=>
+            found=SurfaceRoutes.For(p).Find(start,finish,cell=>cell==finish,(at,n,d)=>
             {
                 int next=n.Y*p.Width+n.X;
-                if(courtyard && next==start)return false;
-                if(!courtyard && (at==start && departure>=0 && next!=departure || next==finish && arrival>=0 && at!=arrival))return false;
                 if(next!=finish && cache.Blocked[next])return false;
-                if(cache.Passage[at]==0 && cache.Passage[next]==0)return true;
-                return GateEdgeOpen(p,new GridCell(at%p.Width,at/p.Width),n);
+                return cache.Passage[at]==0 && cache.Passage[next]==0 || GateEdgeOpen(p,new GridCell(at%p.Width,at/p.Width),n);
             });
-            if(courtyard && found!=null)
+            // Two different placement fields can share one terrain sample. A two-leg
+            // witness retains a nonzero progress interval for the continuous course.
+            if(courtyard && found!=null && found.Count==1)
             {
-                found.Insert(0,new GridCell(source.X,source.Y));
+                found.Add(PlanetGrid.Neighbor(p,source.X,source.Y,0));
                 found.Add(new GridCell(target.X,target.Y));
             }
+            bool needsCourse=source.Id!=0 && target.Id!=0 && source!=target && HasSurfaceSite(source,target);
+            if(found!=null && needsCourse && PlanCourierCourse(p,found,source,target,false,false)==null)found=null;
             if(found==null && (source.Site!=null || target.Site!=null))
             {
                 // A building can cover just a small part of an atlas sample. Use the

@@ -69,22 +69,25 @@ namespace PlanetOne.Runtime
                 if(!u.Destroyed && unitViews.TryGetValue(u.Id,out var view) && view.gameObject.activeInHierarchy &&
                     PickModel(view,ray,ref depth))
                     target=new PointerTarget{Id=u.Id,Owner=u.OwnerId};
-            foreach(var b in planet.Buildings)
-                if(!b.Destroyed && buildingViews.TryGetValue(b.Id,out var view) && view.gameObject.activeInHierarchy &&
-                    simulation.CanSeeEntity(planet,PlayerFactionId,b.Id) && PickModel(view,ray,ref depth))
-                    target=new PointerTarget{Id=b.Id,Owner=GameSimulation.BuildingOwner(planet,b),Building=true};
-            if(target.Id==0)
+            if(target.Id!=0)return target;
+            if(ground.collider==null)return target;
+            var grid=GeodesicGrid.ForPlacement(planet);
+            var pointOnGlobe=ground.point.normalized;
+            int field=grid.Nearest(new GlobeDirection(pointOnGlobe.x,pointOnGlobe.y,pointOnGlobe.z));
+            foreach(var building in planet.Buildings)
             {
-                var cell=SurfaceCellAtScreen(point);
-                foreach(var u in planet.Units)
-                {
-                    if(u.Destroyed || !unitViews.TryGetValue(u.Id,out var view) || !view.gameObject.activeInHierarchy)continue;
-                    var at=HexGrid.FromWorld(view.position.x,view.position.z);
-                    if(at.X==cell.X && at.Y==cell.Y){target=new PointerTarget{Id=u.Id,Owner=u.OwnerId};return target;}
-                }
-                var b=BuildingAt(planet,cell.X,cell.Y);
-                if(b!=null && !b.Destroyed && simulation.CanSeeEntity(planet,PlayerFactionId,b.Id))
-                    target=new PointerTarget{Id=b.Id,Owner=GameSimulation.BuildingOwner(planet,b),Building=true};
+                if(building.Destroyed)continue;
+                var position=SurfaceSite.Position(building.X,building.Y,building.Site);
+                if(grid.Nearest(PlanetGeography.Direction(planet,position.X,position.Y/HexGrid.RowHeight))==field &&
+                    simulation.CanSeeEntity(planet,PlayerFactionId,building.Id))
+                    return new PointerTarget{Id=building.Id,Owner=GameSimulation.BuildingOwner(planet,building),Building=true};
+            }
+            var cell=SurfaceCellAtScreen(point);
+            foreach(var u in planet.Units)
+            {
+                if(u.Destroyed || !unitViews.TryGetValue(u.Id,out var view) || !view.gameObject.activeInHierarchy)continue;
+                var at=HexGrid.FromWorld(view.position.x,view.position.z);
+                if(at.Equals(cell))return new PointerTarget{Id=u.Id,Owner=u.OwnerId};
             }
             return target;
         }

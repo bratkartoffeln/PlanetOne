@@ -59,6 +59,15 @@ namespace PlanetOne.Core
             return site==null?point:new SimPoint(point.X+site.OffsetX,point.Y+site.OffsetZ);
         }
 
+        internal static GlobeDirection EdgeBerth(GeodesicGrid grid,int field,int side,double radius)
+        {
+            var n=grid.Center(field);var neighbour=grid.Center(grid.Neighbor(field,side));
+            var mid=GeodesicGrid.Unit(n.X+neighbour.X,n.Y+neighbour.Y,n.Z+neighbour.Z);
+            var outward=GeodesicGrid.Unit(neighbour.X-n.X,neighbour.Y-n.Y,neighbour.Z-n.Z);
+            double clearance=.18/radius;
+            return GeodesicGrid.Unit(mid.X+clearance*outward.X,mid.Y+clearance*outward.Y,mid.Z+clearance*outward.Z);
+        }
+
         public static SimPoint DockPoint(PlanetState p,BuildingState building,bool work) =>
             PlanetGeography.SurfacePoint(p,new Footprint(p,building.Kind,building.X,building.Y,building.Site).Dock(building.Kind,work));
 
@@ -98,6 +107,15 @@ namespace PlanetOne.Core
                 halfDepth=kind==BuildingKind.Wall?.47:kind==BuildingKind.Spaceport?.46:.39;
             }
 
+            internal Footprint(GlobeDirection a,GlobeDirection b,double worldRadius)
+            {
+                radius=worldRadius;
+                Normal=GeodesicGrid.Unit(a.X+b.X,a.Y+b.Y,a.Z+b.Z);
+                forward=GeodesicGrid.Unit(b.X-a.X,b.Y-a.Y,b.Z-a.Z);
+                right=new GlobeDirection(Normal.Y*forward.Z-Normal.Z*forward.Y,Normal.Z*forward.X-Normal.X*forward.Z,Normal.X*forward.Y-Normal.Y*forward.X);
+                halfWidth=.075;halfDepth=radius*Math.Sqrt(a.SquaredDistance(b))*.5;
+            }
+
             public GlobeDirection Offset(double x,double z) => GeodesicGrid.Unit(
                 Normal.X+(right.X*x+forward.X*z)/radius,Normal.Y+(right.Y*x+forward.Y*z)/radius,
                 Normal.Z+(right.Z*x+forward.Z*z)/radius);
@@ -121,6 +139,25 @@ namespace PlanetOne.Core
                     return low<high;
                 }
                 return Clip(right,halfWidth+clearance) && Clip(forward,halfDepth+clearance);
+            }
+
+            public GlobeDirection ClearEdge(GlobeDirection edge)
+            {
+                const double margin=.255;
+                if(!Blocks(edge,edge,margin))return edge;
+                double x=GeodesicGrid.Dot(edge,right),z=GeodesicGrid.Dot(edge,forward);
+                double scale=Math.Min((halfWidth+margin)/Math.Max(1e-10,Math.Abs(x)),(halfDepth+margin)/Math.Max(1e-10,Math.Abs(z)));
+                return Offset(x*scale,z*scale);
+            }
+
+            public GlobeDirection ServiceSide(int side,bool outside)
+            {
+                double gap=outside?.36:.18;
+                if(side>=13)return Offset((side%2==0?1:-1)*halfWidth*.75,(side<=14?1:-1)*(halfDepth+gap));
+                if(side>=9)return Offset((side<=10?1:-1)*(halfWidth+gap),(side%2==0?1:-1)*halfDepth*.75);
+                if(side>=5)return Offset((side==5 || side==6?1:-1)*(halfWidth+gap),(side==5 || side==7?1:-1)*(halfDepth+gap));
+                if(side==1 || side==2)return Offset((side==1?1:-1)*(halfWidth+gap),0);
+                return Offset(0,(side==3?1:-1)*(halfDepth+gap));
             }
 
             public GlobeDirection Sample(int i) => Offset((i%3-1)*halfWidth,(i/3-1)*halfDepth);

@@ -147,6 +147,15 @@ namespace PlanetOne.Core
         {
             var dock=SurfaceSite.DockPoint(p,building,work);
             if(CourierCourse.Distance(p,position,dock)<.00001)return true;
+            {
+                var shape=new SurfaceSite.Footprint(p,building.Kind,building.X,building.Y,building.Site);
+                var at=CourierCourse.Normal(p,position);
+                var grid=GeodesicGrid.ForPlacement(p);int field=grid.Nearest(shape.Normal);double radius=PlanetGrid.SurfaceRadius(p);
+                for(int side=0;side<grid.Degree(field);side++)
+                    if(at.SquaredDistance(shape.ClearEdge(SurfaceSite.EdgeBerth(grid,field,side,radius)))*radius*radius<1e-8)return true;
+                for(int side=1;side<=16;side++)
+                    if(at.SquaredDistance(shape.ServiceSide(side,false))*Math.Pow(PlanetGrid.SurfaceRadius(p),2)<1e-8)return true;
+            }
             var center=HexGrid.ToWorld(building.X,building.Y);
             double dx=center.X-position.X,dy=center.Y-position.Y;
             return dx*dx+dy*dy<=(GameSimulation.RoadLaneOffset+.000001)*(GameSimulation.RoadLaneOffset+.000001);

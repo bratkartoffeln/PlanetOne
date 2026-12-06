@@ -218,6 +218,7 @@ namespace PlanetOne.Core
         [DataMember] public BuildingKind Kind;
         [DataMember(EmitDefaultValue=false)] public SurfaceSite Site;
         [DataMember] public bool Built;
+        [DataMember(EmitDefaultValue=false)] public bool AccessBlocked;
         [DataMember] public bool ConstructionStarted;
         [DataMember] public double BuildProgress;
         [DataMember] public bool CycleActive;
@@ -316,6 +317,8 @@ namespace PlanetOne.Core
         [DataMember] public List<GridCell> Path = new List<GridCell>();
         [DataMember] public double DistanceTravelled;
         [DataMember] public double PhaseProgress;
+        [DataMember(EmitDefaultValue=false)] internal long? BlockedSince;
+        [IgnoreDataMember] internal long? FailedTopology, ReturnAttemptTopology;
         [DataMember] public bool RecoveryReserved;
         [DataMember] public bool RouteBlocked;
         [DataMember] public GroundTrafficState Traffic;

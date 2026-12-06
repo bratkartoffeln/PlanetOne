@@ -59,6 +59,7 @@ namespace PlanetOne.Runtime
         {
             // Sample the uppermost actual roof at each lamp position. Stacked armour
             // plates and cylindrical command decks can hide lights attached to a box beneath them.
+            if(kind==BuildingKind.Wall)return;
             var parts=root.GetComponentsInChildren<MeshFilter>();
             var anchor=ColonyModelFrame(root.position,Quaternion.identity,false,AtmosphereSurface);
             var vertices=new Vector3[12];var triangles=new int[18];
@@ -70,8 +71,19 @@ namespace PlanetOne.Runtime
             var spots=new[]{new Vector2(-.21f,-.09f),new Vector2(.19f,-.12f),new Vector2(.03f,.20f)};
             if(kind==BuildingKind.Wall || kind==BuildingKind.Gate || kind==BuildingKind.Bridge)
                 spots=new[]{new Vector2(-.24f,0),new Vector2(.06f,.08f),new Vector2(.24f,0)};
+            if(kind==BuildingKind.SolarPlant)
+            {
+                var rim=FoundationCorners(root);
+                for(int i=0;i<spots.Length;i++)
+                {
+                    int j=i*rim.Length/3;
+                    var edge=(rim[j]+rim[(j+1)%rim.Length])*.46f;
+                    spots[i]=new Vector2(edge.x,edge.z);
+                }
+            }
             foreach(var part in parts)
             {
+                if(kind==BuildingKind.SolarPlant && part.name!="Fundament")continue;
                 var surface=part.sharedMesh;
                 if(surface==null || !surface.isReadable || part.GetComponentInParent<RollingDoor>()!=null)continue;
                 var matrix=root.worldToLocalMatrix*part.transform.localToWorldMatrix;
@@ -124,8 +136,14 @@ namespace PlanetOne.Runtime
 
         }
 
-        private Transform BuildCourtyardLamp(Transform root)
+        private Transform BuildCourtyardLamp(Transform root,BuildingKind kind)
         {
+            if(kind==BuildingKind.SolarPlant)
+            {
+                var rim=FoundationCorners(root);
+                var edge=(rim[0]+rim[1])*.46f;
+                return ColonyGroup(root,"Sockelleuchte",new Vector3(edge.x,.065f,edge.z));
+            }
             var foot=new Vector3(.35f,.04f,-.27f);
             var top=foot+Vector3.up*.39f;
             Rod(root,"Laternenmast",foot,top,.018f,Steel);

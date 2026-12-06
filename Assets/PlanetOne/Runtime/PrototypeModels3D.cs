@@ -118,6 +118,19 @@ namespace PlanetOne.Runtime
                 for(int side=-1;side<=1;side+=2){Module(root,new Vector3(side*0.7f,0,0),new Vector3(0.18f,0.25f,1.8f),Hull);for(int j=-1;j<=1;j++)Rod(root,"Werftausleger",new Vector3(0,-0.1f,j*0.65f),new Vector3(side*0.7f,-0.1f,j*0.65f),0.08f,Industrial);}
         }
 
+        private void BuildConstructionArm(Transform root)
+        {
+            var crane=ColonyGroup(root,"Kranarm",new Vector3(-.09f,.34f,-.05f));
+            var boom=ColonyGroup(crane,"Hubarm",Vector3.zero);
+            var joint=new Vector3(0,.17f,.17f);
+            Rod(boom,"Ausleger",Vector3.zero,joint,.067f,Industrial);
+            var tool=ColonyGroup(boom,"Werkzeugarm",joint);
+            Rod(tool,"Hydraulik",Vector3.zero,new Vector3(0,-.14f,.14f),.048f,Steel);
+            Part(tool,"Schweißkopf",new Vector3(0,-.14f,.14f),new Vector3(.07f,.06f,.06f),Industrial);
+            var flash=Part(tool,"Lichtbogen",new Vector3(0,-.17f,.16f),Vector3.one*.047f,Cyan,PrimitiveType.Sphere);
+            flash.gameObject.SetActive(false);
+        }
+
         private void BuildVehicleModel(Transform root,UnitKind kind,Color faction,bool courier=false)
         {
             if(!courier && kind==UnitKind.SurveyBoat){BuildSurveyBoat(root,faction);return;}
@@ -164,7 +177,10 @@ namespace PlanetOne.Runtime
             if(courier){Module(root,new Vector3(0,.39f,.18f),new Vector3(.32f,.20f,.20f),Hull);ArmourPanel(root,"Ladebehälter",new Vector3(0,.4f,-.15f),new Vector3(.35f,.22f,.33f),Industrial);return;}
             if(kind==UnitKind.MobileWorkshop){WorkshopBody(root,faction);return;}
             if(kind==UnitKind.Engineer)
-            {HullPart(root,new Vector3(0,.4f,0),new Vector3(.32f,.19f,.35f),faction);Rod(root,"Kranarm",new Vector3(-0.1f,0.4f,-0.2f),new Vector3(-0.1f,0.7f,0.15f),0.07f,Industrial);Rod(root,"Greifer",new Vector3(-0.1f,0.7f,0.15f),new Vector3(-0.1f,0.4f,0.3f),0.04f,Steel);return;}
+            {
+                HullPart(root,new Vector3(.09f,.38f,.06f),new Vector3(.25f,.19f,.30f),faction);
+                BuildConstructionArm(root);return;
+            }
             var weaponPivot=new GameObject("Turret").transform;weaponPivot.SetParent(root,false);weaponPivot.localPosition=new Vector3(0,.4f,0);
             ArmourPanel(weaponPivot,"Turmwanne",Vector3.zero,new Vector3(.37f,.17f,.38f),Steel);
             ArmourPanel(weaponPivot,"Turmpanzerung",Vector3.up*.064f,new Vector3(.34f,.13f,.33f),Hull);

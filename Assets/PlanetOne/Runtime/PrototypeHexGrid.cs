@@ -12,6 +12,13 @@ namespace PlanetOne.Runtime
             return GlobePick(point);
         }
 
+        internal Vector2 FieldScreenPoint(GlobeDirection at)
+        {
+            var n=new Vector3((float)at.X,(float)at.Y,(float)at.Z);
+            var ray=new Ray(n*(maximumSurfaceRadius+8),-n);
+            return SurfaceHit(ray,out var hit)?(Vector2)SurfacePixel(hit.point):new Vector2(-1,-1);
+        }
+
         public Vector2 SurfaceScreenPoint(double x,double y)
         {return SurfacePixel(TerrainPoint(SurfacePosition(x,0,y)));}
 

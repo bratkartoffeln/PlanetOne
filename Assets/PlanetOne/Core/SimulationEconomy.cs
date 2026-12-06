@@ -8,7 +8,20 @@ namespace PlanetOne.Core
         private void TickEconomy(PlanetState p)
         {
             if(p.OwnerId==0){foreach(var neutral in p.Buildings)neutral.Operational=false;p.WorkersUsed=0;p.EnergyProduced=p.EnergyUsed=0;return;}
-            var headquarters = p.Buildings.Find(b => b.Kind == BuildingKind.Headquarters && b.Built && !b.Deconstructing);
+            var headquarters = p.Buildings.Find(b => b.Kind == BuildingKind.Headquarters && b.Built && !b.Destroyed &&
+                !b.Deconstructing && BuildingOwner(p,b)==p.OwnerId);
+            bool NoDepotCanReach(BuildingState building)
+            {
+                bool hasOtherDepot = false;
+                foreach (var depot in p.Buildings)
+                {
+                    if (depot == building || !IsStorage(depot) || !depot.Built || depot.Destroyed ||
+                        depot.Deconstructing || BuildingOwner(p,depot) != p.OwnerId) continue;
+                    hasOtherDepot = true;
+                    if (depot != headquarters && FindPath(p,depot,building) != null) return false;
+                }
+                return hasOtherDepot;
+            }
             foreach (var b in p.Buildings)
                 if (b.LegacyCapacityAllowance > 0)
                     b.LegacyCapacityAllowance = Math.Max(0, Total(b.Inventory) + Total(b.ReservedIncoming) +
@@ -19,7 +32,10 @@ namespace PlanetOne.Core
             var connected = new HashSet<long>();
             foreach (var b in p.Buildings)
             {
-                if (BuildingOwner(p,b)!=p.OwnerId || headquarters == null || FindPath(p, headquarters, b) == null) continue;
+                if(BuildingOwner(p,b)!=p.OwnerId || b.Destroyed)continue;
+                bool connectedToHeadquarters=headquarters!=null && FindPath(p,headquarters,b)!=null;
+                b.AccessBlocked = !connectedToHeadquarters && NoDepotCanReach(b);
+                if(!connectedToHeadquarters)continue;
                 connected.Add(b.Id);
                 if (!b.Built || !b.Enabled || b.Deconstructing) continue;
                 var definition = Definitions.Get(b.Kind);
@@ -131,7 +147,10 @@ namespace PlanetOne.Core
             {
                 for (int r = 0; r < Definitions.ResourceCount; r++)
                     if (b.Inventory[r] < definition.Cost[r])
-                    { SetStatus(p, b, "AwaitingConstructionMaterial", "Wartet auf Baumaterial"); return false; }
+                    {
+                        PlanInput(p,b,r,definition.Cost[r]);
+                        SetStatus(p,b,"AwaitingConstructionMaterial","Wartet auf Baumaterial");return false;
+                    }
             }
             var builder = p.Shipments.Find(s => s.TargetId == b.Id &&
                 (s.Phase == ShipmentPhase.BuilderOutbound || s.Phase == ShipmentPhase.Building));

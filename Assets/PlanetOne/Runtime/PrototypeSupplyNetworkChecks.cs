@@ -62,9 +62,9 @@ namespace PlanetOne.Runtime
                 "The first unloading already has a visible receiving pallet at the site");
             var physicalDoor=building.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(door.transform.position);
             var physicalTruck=unloading.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(unloading.position);
-            Require(Vector3.Distance(physicalDoor,physicalTruck)<.42f &&
-                Vector2.Distance(new Vector2(stop.x,stop.z),new Vector2((float)bay.X,(float)bay.Y))<.001f,
-                "Freight stops within unloading reach of the actual model hatch");
+            Require(GameSimulation.UsesEdgeBerths(cargo) && Vector3.Distance(physicalDoor,physicalTruck)>.15f,
+                "The courier stops at the building perimeter and leaves the door to the cargo");
+            bay=new SimPoint(stop.x,stop.z);
             var access=controller.WornRoadMesh;
             Require(access!=null,"Completed delivery leaves a trail inside the building hex");
             var trace=access.uv2;
@@ -86,6 +86,11 @@ namespace PlanetOne.Runtime
             AdvanceSeconds(Definitions.TransferSeconds*.5);yield return null;
             Require(unloading.gameObject.activeInHierarchy && crate.gameObject.activeInHierarchy && (crate.localPosition-bed).magnitude>.12f,
                 "Unloading at a construction site moves the real cargo model while the courier stays visible");
+            var halfway=unloading.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(crate.position);
+            AdvanceSeconds(Definitions.TransferSeconds*.3);yield return null;yield return null;
+            var nearDoor=unloading.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(crate.position);
+            Require(Vector3.Distance(nearDoor,physicalDoor)<Vector3.Distance(halfway,physicalDoor),
+                "The unloading cargo moves from its drop point towards the real door");
             controller.SetSurfaceFocus(unloading.position);
             Camera.main.orthographicSize=1.6f;controller.CaptureWorld(System.IO.Path.Combine(outputDirectory,"construction-delivery.png"));
             for(int i=0;i<100 && cargo.Phase!=ShipmentPhase.Returning;i++)AdvanceSeconds(Definitions.TickSeconds);
@@ -102,10 +107,10 @@ namespace PlanetOne.Runtime
                 var builder=p.Shipments.Find(s=>s.TargetId==site.Id && s.Phase==ShipmentPhase.Building);
                 if(builder==null || workedAtSite)continue;
                 yield return null;
-                var work=building.GetComponent<ColonyActivity>().WorkPoint;
+                var work=GameSimulation.GroundCourierPosition(builder);
                 Vector3 actual=controller.CourierView(builder.Id).position;
-                Require(Vector2.Distance(new Vector2(actual.x,actual.z),new Vector2((float)work.X,(float)work.Y))<.015f,
-                    "The crane works alongside the scaffold inside the construction cell");
+                Require(GameSimulation.UsesEdgeBerths(builder) && Vector2.Distance(new Vector2(actual.x,actual.z),new Vector2((float)work.X,(float)work.Y))<.4f,
+                    "The crane works at the assigned side of the site");
                 workedAtSite=true;
             }
             Require(workedAtSite,"Observed the working construction vehicle");

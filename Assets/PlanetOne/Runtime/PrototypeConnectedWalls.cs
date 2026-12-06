@@ -89,11 +89,16 @@ namespace PlanetOne.Runtime
                 if(delta.sqrMagnitude<.000001f)continue;
                 var top=Vector3.ProjectOnPlane((first+last).normalized,delta).normalized;
                 var rotation=Quaternion.LookRotation(delta,top);
-                void Panel(string name,float width,float height,float level,Color color)
+                void Panel(string name,float width,float height,float level,Color color,bool lamp=false)
                 {
-                    var size=new Vector3(width,height,delta.magnitude+.012f);
+                    var size=new Vector3(width,height,lamp?Mathf.Min(.17f,delta.magnitude*.55f):delta.magnitude+.012f);
                     var part=Part(arm,name,Vector3.up*level,size,color);
                     var renderer=part.GetComponent<Renderer>();
+                    if(lamp)
+                    {
+                        if(nightGlass==null)nightGlass=new Material(Resources.Load<Shader>("ColonyNightGlass"));
+                        renderer.sharedMaterial=nightGlass;
+                    }
                     renderer.GetPropertyBlock(properties);
                     var pose=Matrix4x4.TRS((first+last)*.5f+top*level,rotation,size);
                     properties.SetFloat("_ColonyRigid",1);
@@ -102,6 +107,7 @@ namespace PlanetOne.Runtime
                 }
                 Panel("Mauerfeld",.11f,.52f,.18f,Hull);
                 Panel("Mauerabschluss",.14f,.04f,.43f,Trim);
+                Panel("Lichtleiste auf der Mauerkrone",.046f,.008f,.455f,Amber,true);
                 first=last;
             }
         }

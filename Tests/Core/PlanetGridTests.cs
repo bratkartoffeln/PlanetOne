@@ -10,7 +10,7 @@ internal static class PlanetGridTests
         run("Geodesic foundations snap to one field and retain their 60-degree rotation and dock",FreeSites);
         run("Tank and survey boat cross an open spherical seam on a single continuous leg",OpenSurfaceMovement);
         run("Freight follows door geometry and only detours for intersecting footprints",FreightFootprints);
-        run("A tower replaces one finished friendly wall and pays its regular costs",TowerConversion);
+        run("A tower or gate replaces one finished friendly wall and pays its regular costs",TowerConversion);
         run("Five hex expansion matches actual neighbours at the equator and both poles",Topology);
         run("Construction needs a completed friendly anchor at execution as well as in the preview",BuildRadius);
         run("Folded and periodic edges stay continuous in both travel directions",ContinuousEdges);
@@ -108,24 +108,27 @@ internal static class PlanetGridTests
 
     private static void TowerConversion()
     {
-        var sim=GameSimulation.CreateDefault();var p=sim.FindPlanet(1);Array.Clear(p.Terrain,0,p.Terrain.Length);
-        var site=SurfaceSite.Snap(p,PlanetGeography.Direction(p,9,7),60,out var cell);
-        var wall=new BuildingState{Id=sim.State.NextEntityId++,PlanetId=p.Id,Kind=BuildingKind.Wall,Site=site,X=cell.X,Y=cell.Y,
-            Built=true,Health=Definitions.BuildingHealth(BuildingKind.Wall)};
-        p.Buildings.Add(wall);
-        string Reason(BuildingKind k)=>sim.ValidatePlacement(1,k,cell.X,cell.Y,1,site);
-        Check(Reason(BuildingKind.Farm)!=null,"An ordinary building replaced a wall");
-        wall.OwnerId=2;Check(Reason(BuildingKind.GunTower)!=null,"An enemy wall was replaced");wall.OwnerId=1;
-        wall.Built=false;Check(Reason(BuildingKind.GunTower)!=null,"An unfinished wall was replaced");wall.Built=true;
-        var costs=Definitions.Get(BuildingKind.GunTower).Cost;var hq=p.Buildings[0];
-        int metal=hq.Inventory[(int)ResourceKind.Metal];int count=p.Buildings.Count;
-        Check(Reason(BuildingKind.GunTower)==null,"Tower preview rejected the own wall");
-        sim.Enqueue(new SimCommand{Id=sim.NextCommandId(),Kind=CommandKind.PlaceBuilding,PlanetId=1,Building=BuildingKind.GunTower,X=cell.X,Y=cell.Y,Site=site});
-        sim.Step();Check(wall.Kind==BuildingKind.GunTower && !wall.Built && p.Buildings.Count==count,"Conversion did not create exactly one building site");
-        sim=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(sim.State)));p=sim.FindPlanet(1);wall=p.Buildings.Find(b=>b.Id==wall.Id);
-        for(int ticks=0;ticks<1800 && !wall.Built;ticks++)sim.Step();
-        Check(wall.Built && p.Buildings.Count==count && p.Buildings[0].Inventory[(int)ResourceKind.Metal]==metal-costs[(int)ResourceKind.Metal],
-            "Construction lost the wall identity, finished for free, or failed to finish");
+        foreach(var fortification in new[]{BuildingKind.GunTower,BuildingKind.Gate})
+        {
+            var sim=GameSimulation.CreateDefault();var p=sim.FindPlanet(1);Array.Clear(p.Terrain,0,p.Terrain.Length);
+            var site=SurfaceSite.Snap(p,PlanetGeography.Direction(p,9,7),60,out var cell);
+            var wall=new BuildingState{Id=sim.State.NextEntityId++,PlanetId=p.Id,Kind=BuildingKind.Wall,Site=site,X=cell.X,Y=cell.Y,
+                Built=true,Health=Definitions.BuildingHealth(BuildingKind.Wall)};
+            p.Buildings.Add(wall);
+            string Reason(BuildingKind k)=>sim.ValidatePlacement(1,k,cell.X,cell.Y,1,site);
+            Check(Reason(BuildingKind.Farm)!=null,"An ordinary building replaced a wall");
+            wall.OwnerId=2;Check(Reason(fortification)!=null,"An enemy wall was replaced");wall.OwnerId=1;
+            wall.Built=false;Check(Reason(fortification)!=null,"An unfinished wall was replaced");wall.Built=true;
+            var costs=Definitions.Get(fortification).Cost;var hq=p.Buildings[0];
+            int metal=hq.Inventory[(int)ResourceKind.Metal];int count=p.Buildings.Count;
+            Check(Reason(fortification)==null,"Tower preview rejected the own wall");
+            sim.Enqueue(new SimCommand{Id=sim.NextCommandId(),Kind=CommandKind.PlaceBuilding,PlanetId=1,Building=fortification,X=cell.X,Y=cell.Y,Site=site});
+            sim.Step();Check(wall.Kind==fortification && !wall.Built && p.Buildings.Count==count,"Conversion did not create exactly one building site");
+            sim=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(sim.State)));p=sim.FindPlanet(1);wall=p.Buildings.Find(b=>b.Id==wall.Id);
+            for(int ticks=0;ticks<1800 && !wall.Built;ticks++)sim.Step();
+            Check(wall.Built && p.Buildings.Count==count && p.Buildings[0].Inventory[(int)ResourceKind.Metal]==metal-costs[(int)ResourceKind.Metal],
+                "Construction lost the wall identity, finished for free, or failed to finish");
+        }
     }
 
     private static void FreeSites()
@@ -146,9 +149,9 @@ internal static class PlanetGridTests
         Check(reason!=null && reason.Contains("überlappt"),"Adjacent foundations overlap: "+reason);
         Check(sim.ValidatePlacement(1,BuildingKind.Farm,10,7,1,new SurfaceSite{Yaw=15})!=null,"Invalid rotation accepted");
         var siteBuilding=p.Buildings.Find(b=>b.Kind==BuildingKind.Warehouse);
-        var access=SurfaceSite.AccessCell(p,siteBuilding);
+        var grid=GeodesicGrid.ForPlacement(p);
         var route=sim.SupplyPath(1,p.Buildings[0].Id,siteBuilding.Id);
-        Check(route!=null && route.Count>=2 && route[route.Count-2].Equals(access),"Truck ignored the rotated loading bay");
+        Check(route!=null && route.Count>=2,"No supply corridor to the foundation");
         bool docked=false;
         for(int tick=0;tick<1200 && !siteBuilding.Built;tick++)
         {
@@ -158,7 +161,11 @@ internal static class PlanetGridTests
                 {
                     var q=GameSimulation.GroundCourierPosition(trip);
                     var shape=new SurfaceSite.Footprint(p,siteBuilding.Kind,siteBuilding.X,siteBuilding.Y,siteBuilding.Site);
-                    Check(Direction(p,q).SquaredDistance(shape.Dock(siteBuilding.Kind,false))<1e-12,"Delivery missed the physical bay");
+                    int field=grid.Nearest(shape.Normal);bool onEdge=false;
+                    for(int i=0;i<grid.Degree(field);i++)
+                        onEdge|=Direction(p,q).SquaredDistance(shape.ClearEdge(SurfaceSite.EdgeBerth(grid,field,i,PlanetGrid.SurfaceRadius(p))))<1e-10;
+                    for(int i=1;i<=16;i++)onEdge|=Direction(p,q).SquaredDistance(shape.ServiceSide(i,false))<1e-10;
+                    Check(onEdge,"Delivery missed the building perimeter");
                     docked=true;
                 }
         }

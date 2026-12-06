@@ -126,6 +126,15 @@ namespace PlanetOne.Runtime
             Part(pallet,"Abladepalette",Vector3.zero,new Vector3(.26f,.035f,.14f),Steel);
             for(int i=-1;i<=1;i++)
                 Part(pallet,"Palettenbohle",new Vector3(i*.09f,.026f,0),new Vector3(.068f,.022f,.16f),Industrial);
+            var perimeter=ColonyGroup(construction,"Baufeldmarkierung",Vector3.zero);
+            for(int i=0;i<6;i++)
+            {
+                var foot=HexCorner(i,.83f);
+                Part(perimeter,"Warnpfosten",foot+Vector3.up*.085f,new Vector3(.035f,.15f,.035f),Industrial);
+                Part(perimeter,"Reflektor",foot+Vector3.up*.14f,new Vector3(.039f,.028f,.039f),Amber);
+                var next=HexCorner((i+1)%6,.83f);
+                Rod(perimeter,"Absperrband",foot+Vector3.up*.105f,next+Vector3.up*.105f,.014f,Amber);
+            }
             var frame=ColonyGroup(construction,"Montagerahmen",Vector3.zero);
             for(int i=0;i<6;i++)
             {

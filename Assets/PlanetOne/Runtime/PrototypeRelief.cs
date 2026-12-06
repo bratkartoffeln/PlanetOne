@@ -158,7 +158,11 @@ namespace PlanetOne.Runtime
             float plane=Vector3.Dot(normal,model.MultiplyPoint3x4(Vector3.zero));
             var inverse=model.inverse;
             for(int i=0;i<corners.Length;i++)
-                corners[i]=inverse.MultiplyPoint3x4(corners[i]*(plane/Vector3.Dot(normal,corners[i])));
+            {
+                float projection=Vector3.Dot(normal,corners[i]);
+                corners[i]=Mathf.Abs(projection)>.0001f && Mathf.Abs(model.determinant)>.0001f
+                    ?inverse.MultiplyPoint3x4(corners[i]*(plane/projection)):HexCorner(i,.92f);
+            }
             return corners;
         }
 

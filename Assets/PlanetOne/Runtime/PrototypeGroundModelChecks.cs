@@ -67,6 +67,26 @@ namespace PlanetOne.Runtime
             var center=SurfaceSite.Position(planet.Buildings[0].X,planet.Buildings[0].Y,planet.Buildings[0].Site);
             controller.SetSurfaceFocus(new Vector3((float)center.X,0,(float)center.Y));controller.SetColonyZoom(6);
             yield return Capture("loaded-freight-before.png");
+            var grid=GeodesicGrid.ForPlacement(planet);
+            foreach(var building in planet.Buildings)
+            {
+                if(building.Destroyed || GameSimulation.BuildingOwner(planet,building)!=game.State.PlayerFactionId)continue;
+                var pos=SurfaceSite.Position(building.X,building.Y,building.Site);
+                int field=grid.Nearest(PlanetGeography.Direction(planet,pos.X,pos.Y/HexGrid.RowHeight));
+                var n=grid.Center(field);
+                controller.CloseContextPanel();controller.SetSurfaceFocus(new Vector3((float)pos.X,0,(float)pos.Y));yield return null;
+                for(int d=0;d<grid.Degree(field);d++)
+                {
+                    var near=grid.Center(grid.Neighbor(field,d));
+                    var inside=new Vector3((float)(n.X*.6+near.X*.4),(float)(n.Y*.6+near.Y*.4),(float)(n.Z*.6+near.Z*.4)).normalized;
+                    var pixel=controller.FieldScreenPoint(new GlobeDirection(inside.x,inside.y,inside.z));
+                    controller.CloseContextPanel();
+                    Require(controller.BeginSurfaceSelection(pixel) && controller.EndSurfaceSelection(pixel) &&
+                        controller.SelectedBuildingId==building.Id,"Click inside field selects the owning building "+building.Id+" / "+d);
+                }
+            }
+            controller.SelectBuilding(0);controller.CloseContextPanel();
+            controller.SetSurfaceFocus(new Vector3((float)center.X,0,(float)center.Y));
             long begin=game.State.Tick;
             while(sites.Exists(b=>!b.Built) && game.State.Tick-begin<3600)
             {
@@ -74,6 +94,25 @@ namespace PlanetOne.Runtime
             }
             Require(sites.TrueForAll(b=>b.Built),"Resumed all "+sites.Count+" original building orders within "+(game.State.Tick-begin)+" ticks");
             yield return Capture("loaded-freight-completed.png");
+            // Close the ground only in this isolated fixture and verify that a reopened
+            // colony clears its warning without any manual changes to a building.
+            var isolated=sites[sites.Count-1];var terrain=(int[])planet.Terrain.Clone();
+            var buildingAt=SurfaceSite.Position(isolated.X,isolated.Y,isolated.Site);
+            controller.SetSurfaceFocus(new Vector3((float)buildingAt.X,0,(float)buildingAt.Y));
+            Require(!isolated.AccessBlocked,"A reachable building has no access warning");
+            for(int side=0;side<6;side++)
+            {
+                var cell=PlanetGrid.Neighbor(planet,isolated.X,isolated.Y,side);
+                planet.Terrain[cell.Y*planet.Width+cell.X]=1;
+            }
+            controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
+            Require(isolated.AccessBlocked,"An isolated occupied field is marked inaccessible");
+            Require(!planet.Buildings[0].AccessBlocked,"The reachable headquarters keeps its normal appearance");
+            yield return Capture("loaded-inaccessible-site.png");
+            System.Array.Copy(terrain,planet.Terrain,terrain.Length);
+            controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);
+            Require(!isolated.AccessBlocked,"The warning clears automatically when access returns");
+            yield return Capture("loaded-reopened-site.png");
 
         }
         private IEnumerator RunGroundModelRadiusChecks()

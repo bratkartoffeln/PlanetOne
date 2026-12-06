@@ -37,6 +37,7 @@ namespace PlanetOne.Core
         private long groundSweepTick=-1;
         public static double GroundUnitRadius(UnitKind kind)
         {return kind==UnitKind.Infantry?.20:kind==UnitKind.AntiTank?.22:.25;}
+        public static bool UsesEdgeBerths(ShipmentState shipment)=>shipment.Course?.EdgeBerths==true;
         public static bool UsesFreeCourse(ShipmentState shipment)=>shipment.Course!=null;
         public static double GroundCourierRadius(ShipmentState shipment){return .24;}
         public static SimPoint GroundUnitPosition(UnitState unit){return HexGrid.ToWorld(unit.X,unit.Y);}

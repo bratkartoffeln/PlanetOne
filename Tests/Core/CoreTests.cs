@@ -37,6 +37,7 @@ internal static class CoreTests
         Run("Food shortage recovers without free rations or worker extinction", FoodShortageRecovery);
         Run("Priorities and enabled state control scarce energy and workers", OperatingPriorities);
         Run("Terrain isolation holds real loaded cargo until access is restored", RoadInterruption);
+        Run("An isolated site releases its loaded courier and resumes after the perimeter opens",RecallBlockedCargo);
         Run("Automatic terrain rerouting preserves the courier position", AlternateRoute);
         Run("Cancellation before collection releases every reservation", CancelUnloadedConstruction);
         Run("Cancellation returns loaded cargo physically and survives save load", CancelLoadedConstruction);
@@ -481,6 +482,34 @@ internal static class CoreTests
         sim.Step(1800); restored.Step(1800);
         Assert(SaveCodec.ToJson(sim.State) == SaveCodec.ToJson(restored.State), "Road repair continuation differs after reload.");
         Assert(!p.Shipments.Exists(s => s.Id == cargo.Id), "Repaired road did not finish the held trip.");
+    }
+
+    private static void RecallBlockedCargo()
+    {
+        var g=GameSimulation.CreateDefault();var p=g.FindPlanet(1);
+        Array.Clear(p.Terrain,0,p.Terrain.Length);
+        Build(g,BuildingKind.Warehouse,12,6);g.Step();
+        var site=p.Buildings.Find(b=>b.Kind==BuildingKind.Warehouse);
+        ShipmentState trip=null;
+        WaitFor(g,()=>{trip=p.Shipments.Find(s=>s.TargetId==site.Id && s.Phase==ShipmentPhase.InTransit && s.DistanceTravelled>0);return trip!=null;});
+        long vehicle=trip.CourierId;int resource=(int)trip.Resource;
+        var isolated=LogisticsBarrier.Ring(p,site.X,site.Y);
+        WaitFor(g,()=>site.AccessBlocked && trip.Phase==ShipmentPhase.Recovering);
+        Assert(trip.Amount>0 && trip.HomeId==p.Buildings[0].Id && trip.RecoveryReserved,"Recall discarded loaded goods or garage identity");
+        g=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(g.State)));p=g.FindPlanet(1);site=p.Buildings.Find(b=>b.Kind==BuildingKind.Warehouse);
+        WaitFor(g,()=>!p.Shipments.Exists(s=>s.CourierId==vehicle));
+        Assert(g.State.Events.Exists(e=>e.Code=="CourierRecalled") && site.Inventory[resource]==0,"Inaccessible site received recalled freight");
+        Build(g,BuildingKind.SolarPlant,8,7);
+        WaitFor(g,()=>p.Buildings.Exists(b=>b.Kind==BuildingKind.SolarPlant && b.Built));
+        LogisticsBarrier.Restore(p,isolated);
+        WaitFor(g,()=>site.Built);
+        Assert(!site.AccessBlocked,"A reopened foundation retained its inaccessible marker");
+        SaveCodec.Validate(g.State);
+
+        var landing=GameSimulation.CreateDefault();var colony=landing.FindPlanet(1);
+        colony.Buildings[0].Built=false;
+        landing.Step();
+        Assert(!colony.Buildings.Exists(b=>b.AccessBlocked),"A missing dispatch depot was reported as an obstructed route");
     }
 
     private static void AlternateRoute()

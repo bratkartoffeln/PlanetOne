@@ -299,9 +299,9 @@ namespace PlanetOne.Core
             return GroundCourierPosition(shipment);
         }
 
-        private static BuildingState TowerWall(PlanetState planet,BuildingKind kind,int x,int y,int owner,SurfaceSite site)
+        private static BuildingState ReplaceableWall(PlanetState planet,BuildingKind kind,int x,int y,int owner,SurfaceSite site)
         {
-            if(planet==null || !Definitions.IsTower(kind))return null;
+            if(planet==null || kind!=BuildingKind.Gate && !Definitions.IsTower(kind))return null;
             if(x<0 || y<0 || x>=planet.Width || y>=planet.Height)return null;
             GeodesicGrid fields=null;int selected=-1;
             foreach(var wall in planet.Buildings)
@@ -330,7 +330,7 @@ namespace PlanetOne.Core
             if (!State.Factions.Exists(f => f.Id == factionId)) return "Unbekannte Fraktion.";
             if(p!=null && site!=null && (!site.Valid(x,y) || site.AutomaticApproach || !site.OnGrid(p,x,y)))
                 return "Ungültige Ausrichtung des Bauplatzes.";
-            var wall=TowerWall(p,kind,x,y,factionId,site);
+            var wall=ReplaceableWall(p,kind,x,y,factionId,site);
             string error = ValidateCell(p, x, y, factionId, kind==BuildingKind.Bridge,site!=null,wall);
             if (error != null) return error;
             if (!Enum.IsDefined(typeof(BuildingKind), kind) || kind == BuildingKind.Headquarters)
@@ -506,7 +506,7 @@ namespace PlanetOne.Core
             if (command.Kind != CommandKind.PlaceBuilding) { Report(command, false, "InvalidCommand", "Unbekannter Befehl."); return; }
             error = ValidatePlacement(command.PlanetId, command.Building, command.X, command.Y, command.IssuerId,command.Site);
             if (error != null) { Report(command, false, PlacementCode(error), error); return; }
-            var building=TowerWall(p,command.Building,command.X,command.Y,command.IssuerId,command.Site);
+            var building=ReplaceableWall(p,command.Building,command.X,command.Y,command.IssuerId,command.Site);
             if(building==null)
             {
                 building=new BuildingState {Id=State.NextEntityId++, PlanetId=p.Id, X=command.X,Y=command.Y,
@@ -517,7 +517,7 @@ namespace PlanetOne.Core
             {
                 // Keep deliveries and ownership addressed to this location throughout the rebuild.
                 building.Built=false;building.ConstructionStarted=false;building.BuildProgress=0;
-                building.Operational=false;building.Status="Turm im Bau";
+                building.Operational=false;building.Status="Umbau der Mauer";
                 if(command.Site!=null)
                 {
                     if(building.Site==null)building.Site=new SurfaceSite();

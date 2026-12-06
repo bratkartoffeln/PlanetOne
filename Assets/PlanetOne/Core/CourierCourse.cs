@@ -8,6 +8,7 @@ namespace PlanetOne.Core
     internal sealed class CourierCourse
     {
         [DataMember] public SimPoint[] Points;
+        [DataMember(EmitDefaultValue=false)] public bool EdgeBerths;
         [IgnoreDataMember] private double[] cumulative;
         [IgnoreDataMember] private SurfaceLeg[] legs;
         [DataMember(EmitDefaultValue=false)] public long? CheckedTopology;
@@ -33,7 +34,7 @@ namespace PlanetOne.Core
         {
             var points=(SimPoint[])Points.Clone();
             Array.Reverse(points);
-            return new CourierCourse{Points=points,CheckedTopology=CheckedTopology};
+            return new CourierCourse{Points=points,CheckedTopology=CheckedTopology,EdgeBerths=EdgeBerths};
         }
         internal int NextVertex(PlanetState p,double fraction)
         {
@@ -78,31 +79,74 @@ namespace PlanetOne.Core
             return true;
         }
 
-        // Try the door-to-door line first. Only obstructed routes need a visibility
-        // graph of real building corners and bypasses around impassable terrain.
+        // Open sites permit direct great-circle segments. Obstructed segments use actual
+        // hull corners and traversable terrain waypoints as a visibility graph.
         private static CourierCourse PlanCourierCourse(PlanetState p,List<GridCell> corridor,BuildingState source,
             BuildingState target,bool sourceWork,bool targetWork,SimPoint? resume=null)
         {
             if(target==null || corridor.Count<2)return null;
             var map=CargoTopology(p);
-            SimPoint Dock(BuildingState b,bool work) => PlanetGeography.SurfacePoint(p,
-                new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site).Dock(b.Kind,work));
-            SimPoint Outside(BuildingState b,bool work)
+            bool reusable=!resume.HasValue && source?.Id>0 && target.Id>0;
+            long pathHash=17;
+            if(reusable)unchecked{foreach(var cell in corridor)pathHash=pathHash*31+cell.Y*p.Width+cell.X;}
+            var key=(source?.Id??0,target.Id,sourceWork,targetWork,pathHash);
+            CourierCourse Copy(CourierCourse c)=>c==null?null:new CourierCourse{Points=c.Points,EdgeBerths=c.EdgeBerths,CheckedTopology=map.Topology};
+            if(reusable && map.Courses.TryGetValue(key,out var stored))return Copy(stored);
+            List<(SimPoint dock,SimPoint outside)> Berths(BuildingState building,bool work,bool departing)
             {
-                var shape=new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site);
-                return PlanetGeography.SurfacePoint(p,work?shape.Offset(.30,-.76):shape.Entrance(b.Kind));
+                var berths=new List<(SimPoint dock,SimPoint outside)>();
+                if(building==null)
+                {
+                    var q=resume??HexGrid.ToWorld(corridor[0].X,corridor[0].Y);
+                    berths.Add((q,q));return berths;
+                }
+                var shape=new SurfaceSite.Footprint(p,building.Kind,building.X,building.Y,building.Site);
+                void Add(GlobeDirection edge,GlobeDirection outer)
+                {
+                    var dock=departing && resume.HasValue?resume.Value:PlanetGeography.SurfacePoint(p,edge);
+                    var outside=PlanetGeography.SurfacePoint(p,outer);
+                    if(CourierLegClear(p,map,dock,outside,building,null) && CourierLegClear(p,map,outside,outside,null,null))
+                        berths.Add((dock,outside));
+                }
+                var grid=GeodesicGrid.ForPlacement(p);int field=grid.Nearest(shape.Normal);
+                for(int side=0;side<grid.Degree(field);side++)
+                {
+                    var stop=shape.ClearEdge(SurfaceSite.EdgeBerth(grid,field,side,PlanetGrid.SurfaceRadius(p)));
+                    Add(stop,stop);
+                }
+                // A construction crew can also work alongside an incomplete wall
+                // where its neighbours already occupy the midpoint of a grid edge.
+                if(work || !building.Built || building.Kind==BuildingKind.Wall || building.Kind==BuildingKind.Gate)
+                    for(int side=1;side<=16;side++)Add(shape.ServiceSide(side,false),shape.ServiceSide(side,true));
+                return berths;
             }
-            var start=resume??(source==null?HexGrid.ToWorld(corridor[0].X,corridor[0].Y):Dock(source,sourceWork));
-            var finish=Dock(target,targetWork);
-            var exit=resume.HasValue || source==null?start:Outside(source,sourceWork);
-            var entrance=Outside(target,targetWork);
+            var starts=Berths(source,sourceWork,true);var ends=Berths(target,targetWork,false);
+            var choices=new List<(int a,int b,double estimate)>();
+            for(int i=0;i<starts.Count;i++)for(int j=0;j<ends.Count;j++)
+                choices.Add((i,j,CourierCourse.Distance(p,starts[i].outside,ends[j].outside)+
+                    CourierCourse.Distance(p,starts[i].dock,starts[i].outside)+CourierCourse.Distance(p,ends[j].dock,ends[j].outside)));
+            choices.Sort((a,b)=>a.estimate!=b.estimate?a.estimate.CompareTo(b.estimate):a.a!=b.a?a.a.CompareTo(b.a):a.b.CompareTo(b.b));
+            CourierCourse best=null;double length=double.PositiveInfinity;
+            foreach(var pair in choices)
+            {
+                if(pair.estimate>=length-.00001)break;
+                var start=starts[pair.a];var end=ends[pair.b];
+                var course=CourseBetweenBerths(p,map,corridor,start.dock,start.outside,end.outside,end.dock);
+                if(course!=null && course.Length(p)<length){best=course;length=course.Length(p);}
+            }
+            if(reusable)map.Courses[key]=Copy(best);
+            return best;
+        }
+
+        private static CourierCourse CourseBetweenBerths(PlanetState p,CargoRoutes map,List<GridCell> corridor,
+            SimPoint start,SimPoint exit,SimPoint entrance,SimPoint finish)
+        {
             bool Clear(SimPoint a,SimPoint b)=>CourierLegClear(p,map,a,b,null,null);
-            // The short service threshold is the only part allowed inside its own building.
-            if(!CourierLegClear(p,map,start,exit,source,null) || !CourierLegClear(p,map,entrance,finish,null,target))return null;
             var points=new List<SimPoint>{start};
             if(CourierCourse.Distance(p,start,exit)>.00001)points.Add(exit);
             if(!Clear(exit,entrance))
             {
+                if(!Clear(exit,exit) || !Clear(entrance,entrance))return null;
                 var nodes=new List<SimPoint>{exit,entrance};
                 double corridorLength=0;
                 for(int i=1;i<corridor.Count;i++)
@@ -142,7 +186,8 @@ namespace PlanetOne.Core
                 for(int i=prev[1];i!=0;i=prev[i])bypass.Add(nodes[i]);
                 bypass.Reverse();points.AddRange(bypass);
             }
-            points.Add(entrance);points.Add(finish);
+            points.Add(entrance);
+            if(CourierCourse.Distance(p,entrance,finish)>.00001)points.Add(finish);
             // Round each bend inside its clearance allowance. All interpolated points
             // stay on the same local surface, including across a periodic map seam.
             var rounded=new List<SimPoint>{points[0]};
@@ -158,7 +203,7 @@ namespace PlanetOne.Core
                 rounded.Add(end);
             }
             rounded.Add(finish);
-            return new CourierCourse{Points=rounded.ToArray(),CheckedTopology=map.Topology};
+            return new CourierCourse{Points=rounded.ToArray(),CheckedTopology=map.Topology,EdgeBerths=true};
         }
     }
 }

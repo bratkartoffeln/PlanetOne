@@ -79,7 +79,7 @@ namespace PlanetOne.Runtime
         private Vector3 ShipmentRoadPosition(ShipmentState shipment,double distance,SimPoint point,bool approachDock)
         {
             int last=shipment.Path.Count-1;
-            if(last>=0 && surfacePlanet!=null && approachDock)
+            if(last>=0 && surfacePlanet!=null && approachDock && !GameSimulation.UsesEdgeBerths(shipment))
             {
                 double d=distance;
                 bool start=d<=last*.5;
@@ -230,12 +230,48 @@ namespace PlanetOne.Runtime
                     else goal=size.CourierCenter;
                 }
                 goal=goal.normalized*radius;
-                size.CourierPoseValid=true;size.CourierCenter=goal;size.CourierRoutePoint=route;size.CourierPoseTime=time;
-                var point=PlanetGeography.SurfacePoint(surfacePlanet,new GlobeDirection(goal.x/radius,goal.y/radius,goal.z/radius));
-                view.position=new Vector3((float)point.X,ReliefHeight((float)point.X,(float)point.Y)+(AtmosphereSurface?.55f:.055f),(float)point.Y);
-                if(!AtmosphereSurface){SeatOnTerrain(view,false);LiftToBridgeDeck(view);}
+                PlaceRenderedCourier(view,size,goal,time);
+                size.CourierRoutePoint=route;
+                long garage=trip.HomeId!=0?trip.HomeId:trip.SourceId;
+                size.ArrivalGarage=GameSimulation.CourierDestination(trip)==garage?garage:0;
+                if(size.ArrivalGarage!=0)
+                    size.ArrivalBerth=At(trip.Path.Count-1);
+                PoseCargo(view,trip);
                 drawnCouriers.Add(new CourierFootprint{Center=goal,Heading=heading,Radius=size.VisualRadius});
             }
+        }
+
+        private void PlaceRenderedCourier(Transform view,VehicleModelSize size,Vector3 goal,double time)
+        {
+            var n=goal.normalized;
+            var point=PlanetGeography.SurfacePoint(surfacePlanet,new GlobeDirection(n.x,n.y,n.z));
+            if(size.CourierPoseValid && (goal-size.CourierCenter).sqrMagnitude>1e-8f)
+            {
+                var old=size.CourierCenter.normalized;
+                var before=PlanetGeography.SurfacePoint(surfacePlanet,new GlobeDirection(old.x,old.y,old.z));
+                var local=PlanetGrid.SurfaceImage(surfacePlanet.Width,surfacePlanet.Height,before,point,out _);
+                float desired=Mathf.Atan2((float)(local.X-before.X),(float)(local.Y-before.Y))*Mathf.Rad2Deg;
+                size.DisplayYaw=Mathf.MoveTowardsAngle(size.DisplayYaw,desired,(float)Math.Max(0,time-size.CourierPoseTime)*540);
+            }
+            else if(!size.CourierPoseValid)size.DisplayYaw=view.eulerAngles.y;
+            view.rotation=Quaternion.Euler(0,size.DisplayYaw,0);
+            view.position=new Vector3((float)point.X,ReliefHeight((float)point.X,(float)point.Y)+(AtmosphereSurface?.55f:.055f),(float)point.Y);
+            if(!AtmosphereSurface){SeatOnTerrain(view,false);LiftToBridgeDeck(view);}
+            size.CourierPoseValid=true;size.CourierCenter=goal;size.CourierPoseTime=time;
+        }
+
+        private bool FinishGarageApproach(Transform view)
+        {
+            var size=view.GetComponent<VehicleModelSize>();
+            if(!size.CourierPoseValid || size.ArrivalGarage==0 || !buildingViews.TryGetValue(size.ArrivalGarage,out var garage))return false;
+            double time=(simulation.State.Tick-1+(double)MovementInterpolation)*Definitions.TickSeconds;
+            float radius=(float)PlanetGrid.SurfaceRadius(surfacePlanet);
+            if((size.CourierCenter-size.ArrivalBerth).sqrMagnitude<.0004f)size.EnteringGarage=true;
+            var target=size.EnteringGarage?CourierGlobePoint(garage.position,radius):size.ArrivalBerth;
+            float step=(float)(Math.Max(0,time-size.CourierPoseTime)*Definitions.CourierSpeed);
+            var position=Vector3.MoveTowards(size.CourierCenter,target,step).normalized*radius;
+            PlaceRenderedCourier(view,size,position,time);
+            return !size.EnteringGarage || (target-position).sqrMagnitude>.0004f;
         }
 
         private float ClearanceAlong(Vector3 origin,Vector3 axis,float radius)
@@ -257,7 +293,7 @@ namespace PlanetOne.Runtime
             }
             return offset;
         }
-        private void UpdateShipmentPose(Transform view,ShipmentState shipment)
+        private void PoseCargo(Transform view,ShipmentState shipment)
         {
             var cargo=view.Find(AtmosphereSurface?"Frachtcontainer":"Ladebehälter");
             if(cargo!=null)
@@ -266,9 +302,22 @@ namespace PlanetOne.Runtime
                 bool loading=shipment.Phase==ShipmentPhase.Loading && !shipment.ApproachingSource;
                 bool unloading=shipment.Phase==ShipmentPhase.Unloading || shipment.Phase==ShipmentPhase.Recovering && GameSimulation.GroundCourierDocked(shipment);
                 float progress=Mathf.Clamp01((float)(shipment.PhaseProgress/Definitions.TransferSeconds));
-                load.Pose(loading?1-progress:unloading?progress:0);
+                long id=loading || shipment.Phase==ShipmentPhase.Recovering?shipment.SourceId:shipment.TargetId;
+                Vector3? door=null;
+                if((loading || unloading) && buildingViews.TryGetValue(id,out var building))
+                {
+                    var rig=building.GetComponent<ColonyActivity>();
+                    var socket=rig.FreightDoor==null?building.position+Vector3.up*.12f:rig.FreightDoor.transform.position;
+                    var surface=building.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(socket);
+                    var chart=ColonyModelFrame(view.position,view.rotation,!AtmosphereSurface,AtmosphereSurface).inverse.MultiplyPoint3x4(surface);
+                    door=view.InverseTransformPoint(chart);
+                }
+                load.Pose(loading?1-progress:unloading?progress:0,door);
                 cargo.gameObject.SetActive(shipment.Amount>0 && !shipment.ApproachingSource);
             }
+        }
+        private void UpdateShipmentPose(Transform view,ShipmentState shipment)
+        {
             Vector3 position=ShipmentRoadPosition(shipment);UpdateSurfaceMotion(view,position);
             if(GameSimulation.IsConstructionVehicle(shipment))
             {
@@ -277,7 +326,9 @@ namespace PlanetOne.Runtime
                 {
                     var crane=arm.GetComponent<ConstructionArmPose>();
                     if(crane==null)crane=arm.gameObject.AddComponent<ConstructionArmPose>();
-                    crane.SetWorking(shipment.Phase==ShipmentPhase.Building,(float)(simulation.State.Tick*Definitions.TickSeconds));
+                    var site=surfacePlanet.Buildings.Find(b=>b.Id==shipment.TargetId);
+                    bool working=shipment.Phase==ShipmentPhase.Building && site!=null && site.Enabled && !site.AccessBlocked && !site.Built;
+                    crane.SetWorking(working,(float)(simulation.State.Tick*Definitions.TickSeconds+simulation.State.Accumulator));
                 }
             }
         }
@@ -308,19 +359,30 @@ namespace PlanetOne.Runtime
     }
     internal sealed class ConstructionArmPose:MonoBehaviour
     {
-        private Quaternion restRotation;
-        private void Awake(){restRotation=transform.localRotation;}
+        private Transform boom,tool,arc;
+        private void Awake()
+        {boom=transform.Find("Hubarm");tool=boom?.Find("Werkzeugarm");arc=tool?.Find("Lichtbogen");}
         internal void SetWorking(bool working,float time)
-        {transform.localRotation=Quaternion.AngleAxis(working?Mathf.Sin(time*2)*22:0,Vector3.up)*restRotation;}
+        {
+            float lift=working?.5f+.5f*Mathf.Sin(time*2.7f):0;
+            transform.localRotation=Quaternion.Euler(0,working?Mathf.Sin(time*1.35f)*30:0,0);
+            if(boom!=null)boom.localRotation=Quaternion.Euler(-lift*19,0,0);
+            if(tool!=null)tool.localRotation=Quaternion.Euler(lift*32,0,0);
+            if(arc!=null)arc.gameObject.SetActive(working && lift<.32f && Mathf.Sin(time*31)>.05f);
+        }
     }
     internal sealed class CargoTransferPose:MonoBehaviour
     {
         private Vector3 bed;private bool initialized;
-        internal void Pose(float progress)
+        internal void Pose(float progress,Vector3? doorway)
         {
             if(!initialized){bed=transform.localPosition;initialized=true;}
             float eased=Mathf.SmoothStep(0,1,progress);
-            transform.localPosition=bed+Vector3.right*(eased*.55f)+Vector3.up*(Mathf.Sin(Mathf.PI*eased)*.39f-eased*.12f);
+            var door=doorway??bed+Vector3.right*.55f;
+            var outside=Vector3.ProjectOnPlane(door-bed,Vector3.up).normalized;
+            var ground=bed+outside*.38f;ground.y=.10f;
+            transform.localPosition=eased<.35f?Vector3.Lerp(bed,ground,eased/.35f)+Vector3.up*(Mathf.Sin(Mathf.PI*eased/.35f)*.18f):
+                Vector3.Lerp(ground,door,Mathf.SmoothStep(0,1,(eased-.35f)/.65f));
         }
     }
 

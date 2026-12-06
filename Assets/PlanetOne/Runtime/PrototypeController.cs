@@ -58,6 +58,8 @@ namespace PlanetOne.Runtime
         private GUIStyle bodyStyle;
         private GUIStyle mutedStyle;
         private GUIStyle smallStyle;
+        private GUIStyle accessLabelStyle;
+        private static readonly GUIContent BlockedAccessLabel = new GUIContent("Unzugänglich");
         private GUIStyle buttonStyle;
         private GUIStyle selectedButtonStyle;
         private Vector2 sidebarScroll;
@@ -560,6 +562,14 @@ namespace PlanetOne.Runtime
                     BuildGroundLogisticsModel(view,shipment);
                     BindColonyModel(view,true,true);
                     FitHeadlight(view,false);
+                    var size=view.GetComponent<VehicleModelSize>();size.VehicleId=shipment.CourierId;
+                    foreach(long old in obsoleteShipments)
+                    {
+                        var former=shipmentViews[old].GetComponent<VehicleModelSize>();
+                        if(size.VehicleId==0 || former.VehicleId!=size.VehicleId || !former.CourierPoseValid)continue;
+                        size.CourierPoseValid=true;size.CourierCenter=former.CourierCenter;size.CourierPoseTime=former.CourierPoseTime;
+                        size.DisplayYaw=former.DisplayYaw;former.ArrivalGarage=0;break;
+                    }
                     shipmentViews[shipment.Id] = view;
                 }
                 obsoleteShipments.Remove(shipment.Id);
@@ -577,8 +587,9 @@ namespace PlanetOne.Runtime
             if(!AtmosphereSurface)foreach(var courier in visibleCouriers)StampTracks(shipmentViews[courier.Id]);
             foreach (long id in obsoleteShipments)
             {
-                Destroy(shipmentViews[id].gameObject);
-                shipmentViews.Remove(id);
+                var retired=shipmentViews[id];
+                if(retired.gameObject.activeSelf && FinishGarageApproach(retired))continue;
+                Destroy(retired.gameObject);shipmentViews.Remove(id);
             }
             BuildingState selected = FindSelected(planet);
             selectedMarker.gameObject.SetActive(selected != null);
@@ -618,7 +629,7 @@ namespace PlanetOne.Runtime
             activity.Flag=root.GetComponentInChildren<ColonyFlag>();
             activity.FreightDoor=Array.Find(activity.Doors,d=>d.name=="Motorgitter") ??
                 Array.Find(activity.Doors,d=>d.name=="Hallentor");
-            var lantern=building.Kind!=BuildingKind.Wall && building.Kind!=BuildingKind.Bridge?BuildCourtyardLamp(root):null;
+            var lantern=building.Kind!=BuildingKind.Wall && building.Kind!=BuildingKind.Bridge?BuildCourtyardLamp(root,building.Kind):null;
             BuildNightWindows(root,building.Kind);
             AttachConstructionVisual(root,building,activity.FreightDoor);
             BindColonyModel(root);
@@ -710,6 +721,8 @@ namespace PlanetOne.Runtime
             bodyStyle.normal.textColor = Ink;
             mutedStyle = new GUIStyle(bodyStyle); mutedStyle.normal.textColor = Muted;
             smallStyle = new GUIStyle(bodyStyle) { fontSize = 11 }; smallStyle.normal.textColor = Muted;
+            accessLabelStyle = new GUIStyle(smallStyle) { alignment = TextAnchor.MiddleCenter, wordWrap = false, fontStyle = FontStyle.Bold };
+            accessLabelStyle.normal.textColor = Danger;
             buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 12, wordWrap = true, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(12, 10, 4, 4) };
             buttonStyle.normal.textColor = Ink;
             selectedButtonStyle = new GUIStyle(buttonStyle); selectedButtonStyle.normal.textColor = Cyan;
@@ -1043,11 +1056,20 @@ namespace PlanetOne.Runtime
             PlanetState planet = simulation.FindPlanet(openPlanetId);
             foreach (BuildingState building in planet.Buildings)
             {
-                if ((building.Built && !building.Deconstructing) || building.Id == selectedBuildingId) continue;
-                if(!simulation.CanSeeEntity(planet,PlayerFactionId,building.Id))continue;
-                Vector3 screen = WorldScreen(BuildingPosition(building,1));
-                if (screen.z<=0 || !sceneCamera.pixelRect.Contains(screen)) continue;
-                GUI.Label(new Rect(screen.x / scale - 60, (Screen.height - screen.y) / scale - 23, 140, 24), building.Deconstructing ? "RÜCKBAU" : "IM BAU", smallStyle);
+                if (building.Destroyed) continue;
+                bool showWork = (!building.Built || building.Deconstructing) && building.Id != selectedBuildingId;
+                bool showAccess = building.AccessBlocked && GameSimulation.BuildingOwner(planet, building) == PlayerFactionId;
+                if ((!showWork && !showAccess) || !simulation.CanSeeEntity(planet, PlayerFactionId, building.Id)) continue;
+                Vector3 screen = WorldScreen(BuildingPosition(building, 1));
+                if (screen.z <= 0 || !sceneCamera.pixelRect.Contains(screen)) continue;
+                float x = screen.x / scale, y = (Screen.height - screen.y) / scale - 23;
+                if (showWork)
+                    GUI.Label(new Rect(x - 60, y, 140, 24), building.Deconstructing ? "RÜCKBAU" : "IM BAU", smallStyle);
+                if (showAccess)
+                {
+                    Vector2 size = accessLabelStyle.CalcSize(BlockedAccessLabel);
+                    GUI.Label(new Rect(x - size.x / 2, showWork ? y - size.y : y, size.x, size.y), BlockedAccessLabel, accessLabelStyle);
+                }
             }
         }
 
