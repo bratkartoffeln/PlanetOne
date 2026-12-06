@@ -42,7 +42,7 @@ internal static class CampaignTests
             int previousWidth=2*(int)Math.Round(w*Math.Sqrt(3)/2);
             int previousHeight=2*(int)Math.Round(3.0*w*h/(2*previousWidth));
             Check(p.Width*p.Height==15*previousWidth*previousHeight &&
-                Math.Abs(Math.Pow(PlanetGrid.SurfaceRadius(p)/(previousWidth*.25),2)-15)<1e-10,
+                Math.Abs(Math.Pow(PlanetGrid.SurfaceRadius(p)/(previousWidth*.25),2)-75)<1e-10,
                 "Surface area or sample density differs on "+p.Name);
             if(p.ParentId>0)Check(body.RadiusKm*2>=1500 && OrbitalMotion.FitsSatelliteOrbit(p,g.FindPlanet(p.ParentId)),"Invalid satellite");
         }

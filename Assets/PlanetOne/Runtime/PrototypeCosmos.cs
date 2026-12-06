@@ -67,6 +67,7 @@ namespace PlanetOne.Runtime
                 material=new Material(Resources.Load<Shader>("CelestialSurface"));material.SetTexture("_MainTex",celestialAtlas);
                 celestialMaterials[p.Id]=material;
             }
+            material.SetFloat("_WeatherSeed",p.Kind==PlanetKind.Temperate?1+((uint)(simulation.State.Seed^p.Id)%997)*.031f:0);
             bool legacy=p.Kind==PlanetKind.Rocky || p.Kind==PlanetKind.GasGiant;
             material.SetTexture("_MainTex",legacy?celestialAtlas:Resources.Load<Texture2D>("PlanetBiomeAtlas"));
             material.SetFloat("_Row",p.Kind==PlanetKind.Rocky?0:p.Kind==PlanetKind.GasGiant?1:p.Kind==PlanetKind.Desert?3:p.Kind==PlanetKind.Temperate?2:p.Kind==PlanetKind.Ocean?1:0);

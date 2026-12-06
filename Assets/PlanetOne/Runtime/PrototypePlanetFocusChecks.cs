@@ -77,13 +77,16 @@ namespace PlanetOne.Runtime
             controller.EndConstructionPreview();
             Require(controller.ClickWorldListEntry(second) && controller.ClickWorldListEntry(second),
                 "Another surface can be selected before the list closes");
-            float widest=0;
+            float widest=0,maxArc=0;
             bool leftSource=false,centeredTarget=false;
             deadline=Time.realtimeSinceStartup+30;
             while(controller.IsViewTransitioning && Time.realtimeSinceStartup<deadline)
             {
                 if(controller.OpenPlanetId==0)
                 {
+                    var startBody=controller.CelestialView(first).position;
+                    var chord=controller.CelestialView(second).position-startBody;
+                    maxArc=Mathf.Max(maxArc,Vector3.ProjectOnPlane(controller.SpaceFocus-startBody,chord).magnitude);
                     widest=Mathf.Max(widest,Camera.main.orthographicSize);
                     leftSource|=Vector3.Distance(controller.SpaceFocus,controller.CelestialView(first).position)<.01f;
                     centeredTarget|=Vector3.Distance(controller.SpaceFocus,controller.CelestialView(second).position)<.01f;
@@ -91,6 +94,7 @@ namespace PlanetOne.Runtime
                 yield return null;
             }
             float radius=.5f*Mathf.Max(controller.CelestialView(first).localScale.x,controller.CelestialView(second).localScale.x);
+            Require(maxArc>radius*.15f,"Transfer follows a curved path between the two centers");
             Require(leftSource && centeredTarget && widest<=2*radius && controller.OpenPlanetId==second,
                 "Transfer centers both bodies, stays in close framing and lands on the requested surface");
             controller.SetView(0);

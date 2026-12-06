@@ -37,7 +37,7 @@ namespace PlanetOne.Runtime
                     var camera=Camera.main;
                     var start=camera.pixelRect.center+new Vector2(18,9);
                     var terrain=GameObject.Find("Durchgehendes Relief").GetComponent<MeshCollider>();
-                    Require(terrain.Raycast(camera.ScreenPointToRay(start),out var hit,300),"Grab touches real terrain at zoom "+zoom);
+                    Require(terrain.Raycast(camera.ScreenPointToRay(start),out var hit,Camera.main.farClipPlane),"Grab touches real terrain at zoom "+zoom);
                     var initial=camera.transform.rotation;
                     Require(controller.BeginSurfacePan(start),"Right button captures off-centre terrain");
                     float slip=0;
@@ -60,8 +60,8 @@ namespace PlanetOne.Runtime
             var centre=cameraFar.pixelRect.center;
             var inner=centre+Vector2.right*(cameraFar.pixelHeight*.30f);
             var outer=centre+new Vector2(cameraFar.pixelHeight*.55f,20);
-            Require(terrainFar.Raycast(cameraFar.ScreenPointToRay(inner),out var edge,300) &&
-                !terrainFar.Raycast(cameraFar.ScreenPointToRay(outer),out _,300) && controller.BeginSurfacePan(inner),
+            Require(terrainFar.Raycast(cameraFar.ScreenPointToRay(inner),out var edge,Camera.main.farClipPlane) &&
+                !terrainFar.Raycast(cameraFar.ScreenPointToRay(outer),out _,Camera.main.farClipPlane) && controller.BeginSurfacePan(inner),
                 "Long grab begins near the limb and ends outside the disc");
             var pose=cameraFar.transform.rotation;
             controller.ContinueSpacePan(outer);SettleGlobeGrab();
@@ -125,7 +125,7 @@ namespace PlanetOne.Runtime
                 {
                     Vector2 start=Camera.main.pixelRect.center+new Vector2(26,12),end=start+new Vector2(55,37);
                     var clouds=GameObject.Find("Wolkendecke unter den Stationen").GetComponent<MeshCollider>();
-                    Require(clouds.Raycast(Camera.main.ScreenPointToRay(start),out var contact,300) && controller.BeginSurfacePan(start),
+                    Require(clouds.Raycast(Camera.main.ScreenPointToRay(start),out var contact,Camera.main.farClipPlane) && controller.BeginSurfacePan(start),
                         "Grab lands on the visible clouds beneath the station");
                     controller.ContinueSpacePan(end);SettleGlobeGrab();
                     Require(Vector2.Distance(Camera.main.WorldToScreenPoint(contact.point),end)<.65f,"Cloud landmark follows the hand");

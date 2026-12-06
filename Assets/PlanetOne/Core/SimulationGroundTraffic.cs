@@ -430,6 +430,13 @@ namespace PlanetOne.Core
                 {StartYield(planet,agent,agent,new HashSet<long>(),0);return true;}
                 if(!GroundMoveFree(planet,agent,next,out blocker))
                 {if(blocker!=null&&blocker.Owner==agent.Owner)StartYield(planet,agent,blocker,new HashSet<long>{agent.Id},0);return true;}
+                if(agent.Shipment!=null && !agent.Shipment.Airborne && agent.Shipment.Path.Count>1)
+                {
+                    var route=agent.Shipment.Path;
+                    int i=Math.Min((int)agent.Shipment.DistanceTravelled,route.Count-2);
+                    var strip=new TrailStroke{A=start,Middle=PlanetGrid.SurfaceLerp(planet,start,finish,.5),B=finish};
+                    WearStroke(planet,route[i],route[i+1],strip,traffic.Progress,progress,(progress-traffic.Progress)*length);
+                }
                 RecordGroundMove(planet,agent,next);traffic.Progress=progress;
                 if(agent.Unit!=null){SetGroundUnitPosition(agent.Unit,next);agent.Unit.Status="Macht eigener Einheit Platz";}
                 else if(progress>=1&&planet.Buildings.Exists(b=>(b.Id==agent.Shipment.SourceId||b.Id==agent.Shipment.TargetId||b.Id==agent.Shipment.HomeId)&&b.Built&&b.X==traffic.GoalX&&b.Y==traffic.GoalY))traffic.Docked=true;

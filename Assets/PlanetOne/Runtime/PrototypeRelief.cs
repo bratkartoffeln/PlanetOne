@@ -97,6 +97,7 @@ namespace PlanetOne.Runtime
         private IEnumerator BuildReliefSteps(PlanetState planet)
         {
             surfacePlanet=planet;globeRadius=ColonyRadius(planet);
+            surfaceBuildStage="Gelände und Raster";
             SetSurveyGrid(planet);
             geography=new PlanetGeography(planet,simulation.State.Seed);
             var surface=BuildPlanetTerrain(planet);while(surface.MoveNext())yield return null;
@@ -104,6 +105,7 @@ namespace PlanetOne.Runtime
             CreateSurfaceAtmosphere(planet);
             UpdateCamera();
             if(reliefMap!=null)Destroy(reliefMap);
+            surfaceBuildStage="Radar";
             reliefMap=new Texture2D(96,80,TextureFormat.RGB24,false){name="Kolonieradar",filterMode=FilterMode.Bilinear};
             for(int y=0;y<80;y++)
             {
@@ -113,7 +115,7 @@ namespace PlanetOne.Runtime
                     float h=ReliefHeight(wx,wz),slope=ReliefHeight(wx+0.2f,wz)-h;
                     reliefMap.SetPixel(x,y,BiomeRadarColor(planet.Kind,h,slope));
                 }
-                if((y+1)%16==0)yield return null;
+                if((y&1)==1)yield return null;
             }
             reliefMap.Apply();
             yield return null;

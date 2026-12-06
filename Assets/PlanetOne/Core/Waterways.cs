@@ -18,6 +18,8 @@ namespace PlanetOne.Core
             {
                 // Approximate large rivers on the coarse colony grid. Preserve the mapped coastlines.
                 RiverOnEarth(p,new[]{new SimPoint(101,28),new SimPoint(105,29),new SimPoint(111,30),new SimPoint(117,31),new SimPoint(122,31)});
+                RiverOnEarth(p,new[]{new SimPoint(33,2),new SimPoint(31,9),new SimPoint(32,16),new SimPoint(31,22),new SimPoint(32,26),new SimPoint(31,31)});
+                RiverOnEarth(p,new[]{new SimPoint(-95,47),new SimPoint(-93,45),new SimPoint(-91,40),new SimPoint(-90,36),new SimPoint(-91,32),new SimPoint(-89,29)});
                 RiverOnEarth(p,new[]{new SimPoint(-74,-5),new SimPoint(-66,-4),new SimPoint(-58,-3),new SimPoint(-50,-1)});
                 return;
             }
@@ -63,6 +65,15 @@ namespace PlanetOne.Core
                     }
             }
             Basin(first,y1,3.8,2.4);Basin(second,y2,5.1,3.2);
+            // A tributary from the opposite uplands feeds the same navigable lake.
+            stream=new GridCell(p.Width*3/4,p.Height/4);
+            p.Terrain[stream.Y*p.Width+stream.X]=River;
+            int head=stream.X,headY=stream.Y;
+            for(int x=head-1;x>=first;x--)
+            {
+                double t=(head-x)/(double)(head-first);
+                Reach(x,(int)Math.Round(headY+(y1-headY)*t+2*Math.Sin(8*t+phase)*Math.Sin(Math.PI*t)));
+            }
         }
 
         private static void RiverOnEarth(PlanetState p,SimPoint[] course)

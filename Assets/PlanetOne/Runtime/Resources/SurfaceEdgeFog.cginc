@@ -20,11 +20,12 @@ float3 SurveyAlbedo(float3 radial,float2 chart,float3 detail,float3 broad)
     float edge=SurveyEdge(radial);
     float aa=max(.009,fwidth(edge));
     float grid=1-smoothstep(.012,.036+aa,edge);
-    float ink=grid*smoothstep(-.4,.4,sin(dot(radial,float3(13,17,7))*_SurveyFrequency));
     float grey=dot(broad,float3(.2126,.7152,.0722));
     float3 paper=lerp(grey*float3(.97,1.00,1.05),broad,.35);
-    float3 color=lerp(paper*(1-.33*ink*_SurveyDetail),detail,coverage.g);
-    color*=1-.17*grid*saturate(_PlanetOneGrid)*lerp(_SurveyDetail,1,coverage.g);
+    float3 color=lerp(paper,detail,coverage.g);
+    float surveyed=smoothstep(.55,.95,coverage.g);
+    float gridOpacity=grid*surveyed*saturate(_PlanetOneGrid)*lerp(.45,1,_SurveyDetail)*(1-smoothstep(.16,.42,aa));
+    color=lerp(color,color*.48+float3(.025,.045,.045),gridOpacity);
     float frontier=1-smoothstep(.08,.47,abs(coverage.g-.5));
     float sensor=(1-smoothstep(.09,.44,abs(coverage.r-.5)))*smoothstep(.64,.98,coverage.g);
     float dash=smoothstep(.23,.48,abs(sin(dot(chart,float2(5.3,4.7)))));

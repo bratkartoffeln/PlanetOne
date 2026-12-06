@@ -6,7 +6,7 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private float globeRadius;
-        private Material globeAir;
+        private Material globeAir,weatherMaterial;
         private MeshCollider cloudCollider;
         private Transform atmosphereShell;
         private PlanetState surfacePlanet;
@@ -44,7 +44,7 @@ namespace PlanetOne.Runtime
             var ray=sceneCamera.ScreenPointToRay(pointer);
             grabOrigin=ray.origin;
             // A gas colony's command plane is above the cloud deck that the player sees.
-            bool touched=cloudCollider!=null?cloudCollider.Raycast(ray,out var contact,300):SurfaceHit(ray,out contact);
+            bool touched=cloudCollider!=null?cloudCollider.Raycast(ray,out var contact,sceneCamera.farClipPlane):SurfaceHit(ray,out contact);
             grabRadius=touched?contact.point.magnitude:globeRadius;
             // The crest of a mountain can still be visible just beyond the mathematical limb.
             grabSide=touched && Vector3.Dot(contact.point,ray.direction)>0?1:-1;
@@ -173,7 +173,11 @@ namespace PlanetOne.Runtime
             Shader.SetGlobalFloat("_GroundOrbitRow",orbit.GetFloat("_Row"));
             Shader.SetGlobalFloat("_GroundOrbitWhole",orbit.GetFloat("_WholeMap"));
             float farMap=.68f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(10,24,surfaceZoom));
-            Shader.SetGlobalFloat("_GroundOrbitBlend",Mathf.Lerp(1,farMap,GroundApproach));
+            float orbitalBlend=Mathf.Lerp(1,farMap,GroundApproach);
+            Shader.SetGlobalFloat("_GroundOrbitBlend",orbitalBlend);
+            Shader.SetGlobalFloat("_GroundWeatherSeed",orbit.GetFloat("_WeatherSeed"));
+            if(weatherMaterial!=null)
+                weatherMaterial.SetFloat("_CloudOpacity",Mathf.Lerp(.12f,.78f,Mathf.InverseLerp(6,19,surfaceZoom))*(1-orbitalBlend));
             Shader.SetGlobalFloat("_SurveyDetail",1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(8,21,surfaceZoom)));
             Shader.SetGlobalVector("_PlanetChart",new Vector4(surfacePlanet.Width,surfacePlanet.Height,globeRadius,ReliefScale));
         }
@@ -203,6 +207,17 @@ namespace PlanetOne.Runtime
                 shell.transform.localScale=Vector3.one*(2*(maximumSurfaceRadius+globeRadius*depth)*1.01f);
                 globeAir=new Material(Resources.Load<Shader>("AtmosphereGlow"));
                 globeAir.SetFloat("_ColonyShell",1);
+                if(p.Kind==PlanetKind.Temperate)
+                {
+                    var clouds=new GameObject("Wolkenschicht");clouds.transform.SetParent(surfaceRoot,false);
+                    clouds.transform.localScale=Vector3.one*(2*(maximumSurfaceRadius+globeRadius*.018f+.12f));
+                    clouds.AddComponent<MeshFilter>().sharedMesh=shell.GetComponent<MeshFilter>().sharedMesh;
+                    weatherMaterial=new Material(Resources.Load<Shader>("TemperateClouds"));
+                    weatherMaterial.SetFloat("_WeatherSeed",celestialMaterials[p.Id].GetFloat("_WeatherSeed"));
+                    var layer=clouds.AddComponent<MeshRenderer>();layer.sharedMaterial=weatherMaterial;
+                    layer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                    clouds.AddComponent<OwnedBiomeMaterial>().Material=weatherMaterial;
+                }
                 globeAir.SetColor("_Color",p.Solar!=null?SolarAirColor(p):p.Kind==PlanetKind.Desert || p.Kind==PlanetKind.GasGiant?
                     new Color(1,.65f,.35f,.83f):new Color(.31f,.70f,1,.92f));
                 shell.GetComponent<Renderer>().sharedMaterial=globeAir;
@@ -211,7 +226,9 @@ namespace PlanetOne.Runtime
 
         private void ClearSurfaceGlobe()
         {
+            FinishTerrainColliderBake();
             globeMoving=false;carriedBasis=null;surfaceWheelTarget=null;geography=null;coastAdjustments=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
+            weatherMaterial=null;
             if(globeAir!=null)Destroy(globeAir);globeAir=null;
             ClearSurfaceSight();
             if(sceneCamera!=null)sceneCamera.ResetCullingMatrix();
@@ -252,7 +269,9 @@ namespace PlanetOne.Runtime
             if(viewFlightActive)
             {
                 rotation=Quaternion.Slerp(Quaternion.Inverse(planetViews[p.Id].rotation)*SystemCameraRotation,rotation,GroundApproach);
-                target*=GroundApproach;
+                float approach=GroundApproach;
+                var tangent=Vector3.ProjectOnPlane(rotation*Vector3.up,target.normalized);
+                target=target*approach+tangent*(globeRadius*.44f*approach*(1-approach));
             }
             float distance=globeRadius+30;
             if(p.Solar!=null)
@@ -288,8 +307,8 @@ namespace PlanetOne.Runtime
         private bool SurfaceHit(Ray ray,out RaycastHit hit)
         {
             hit=default;
-            bool found=reliefCollider!=null && reliefCollider.Raycast(ray,out hit,300);
-            if(seaCollider!=null && seaCollider.Raycast(ray,out var sea,300) && (!found || sea.distance<hit.distance))
+            bool found=reliefCollider!=null && reliefCollider.Raycast(ray,out hit,sceneCamera.farClipPlane);
+            if(seaCollider!=null && seaCollider.Raycast(ray,out var sea,sceneCamera.farClipPlane) && (!found || sea.distance<hit.distance))
             {hit=sea;return true;}
             return found;
         }

@@ -31,6 +31,23 @@ namespace PlanetOne.Runtime
             Destroy(frame);return light/121;
         }
 
+        private float GridContrast(string label)
+        {
+            float setting=Shader.GetGlobalFloat("_PlanetOneGrid");
+            Texture2D grid=null,plain=null;
+            try
+            {
+                Shader.SetGlobalFloat("_PlanetOneGrid",1);grid=CaptureSkyFrame(label+"-grid");
+                Shader.SetGlobalFloat("_PlanetOneGrid",0);plain=CaptureSkyFrame(label+"-plain");
+                float sum=0;int samples=0;
+                for(int y=grid.height/3;y<grid.height*2/3;y+=3)
+                    for(int x=grid.width/3;x<grid.width*2/3;x+=3)
+                    {sum+=Mathf.Abs(plain.GetPixel(x,y).grayscale-grid.GetPixel(x,y).grayscale);samples++;}
+                return sum/samples;
+            }
+            finally{Shader.SetGlobalFloat("_PlanetOneGrid",setting);if(grid!=null)Destroy(grid);if(plain!=null)Destroy(plain);}
+        }
+
         private IEnumerator CheckSurveyRendering()
         {
             var game=controller.Simulation;var world=game.FindPlanet(1);
@@ -58,6 +75,7 @@ namespace PlanetOne.Runtime
             }
             game.State.Tick=noon;yield return null;
             Require(Coverage().g<.02f && Coverage().r<.02f,"Unexplored terrain has neither survey history nor sensor coverage");
+            float unknownGrid=GridContrast("unexplored");
             float dayLight=SurveyBrightness("survey-unknown-day");
             game.State.Tick=night;yield return null;
             float nightLight=SurveyBrightness("survey-unknown-night");
@@ -74,6 +92,8 @@ namespace PlanetOne.Runtime
             Require(Coverage().r<.02f && Coverage().g>.98f && !controller.ConstructionView(foreign.Id).gameObject.activeInHierarchy,
                 "Surveyed ground stays mapped after departure and the foreign depot leaves view");
             float remembered=SurveyBrightness("survey-remembered");
+            float knownGrid=GridContrast("explored");
+            Require(knownGrid>.0003f && unknownGrid<knownGrid*.06f,"Grid contrast on explored and unknown ground: "+knownGrid+" / "+unknownGrid);
             Require(Mathf.Abs(live-remembered)<.06f,"Losing live sight preserves the brightness of surveyed terrain");
             controller.SetColonyZoom(24);yield return new WaitForEndOfFrame();
             Require(Shader.GetGlobalFloat("_SurveyDetail")<.01f,"Fine survey hatching fades at globe scale");
@@ -97,7 +117,7 @@ namespace PlanetOne.Runtime
             var moonPose=controller.CelestialView(moon.Id);
             var priorPosition=moonPose.position;
             controller.SetSimulationPaused(false);
-            game.Advance((Definitions.TickSeconds-game.State.Accumulator)*.75/game.State.TimeScale);
+            game.Advance((Definitions.TickSeconds-game.State.Accumulator)*.75/(game.State.TimeScale*OrbitalMotion.NormalPlayRate));
             controller.SetSimulationPaused(true);yield return null;
             double seconds=game.State.Tick*Definitions.TickSeconds+game.State.Accumulator;
             var expected=game.OrbitPositionAt(moon.Id,seconds);
@@ -139,7 +159,7 @@ namespace PlanetOne.Runtime
                     if(v.z<=0 || v.x<.08f || v.x>.92f || v.y<.09f || v.y>.91f)continue;
                     float dx=(v.x-.5f)*sky.aspect;
                     visible=Mathf.Sqrt(dx*dx+(v.y-.5f)*(v.y-.5f))>.49f &&
-                        !terrain.Raycast(Camera.main.ViewportPointToRay(v),out _,300);
+                        !terrain.Raycast(Camera.main.ViewportPointToRay(v),out _,Camera.main.farClipPlane);
                 }
                 Require(visible,"The "+names[phase]+" moon is visible beside its parent planet");
                 // Resolve the lunar phases through a telescope with the same sky camera and materials.

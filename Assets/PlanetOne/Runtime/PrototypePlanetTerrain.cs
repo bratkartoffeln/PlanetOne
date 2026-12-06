@@ -108,7 +108,7 @@ namespace PlanetOne.Runtime
                         var direction=PlanetGeography.Direction(p,qx*.25,qy/6.0);
                         positions[i]=new Vector3((float)direction.X,(float)direction.Y,(float)direction.Z);
                         heights[i]=(float)geography.Elevation(direction);
-                        if(woodland!=null)woodland[i].x=(float)geography.Woodland(direction);
+                        if(woodland!=null)woodland[i]=new Vector2((float)geography.Woodland(direction),(float)geography.Moisture(direction));
                     }
                     owners[i]=owner;
                     if(woodland!=null)woodland[i]=woodland[owner];
@@ -155,6 +155,7 @@ namespace PlanetOne.Runtime
                 }
                 if(i%2048==0){terrainPreparation=.70f+.10f*(1-i/(float)positions.Length);yield return null;}
             }
+            surfaceBuildStage="Geländemesh";
             terrainVertices=positions;seaVertices=ocean?layer:null;
             System.Array.Copy(triangles,cellIndices,cellIndices.Length);
             reliefMesh=new Mesh{name="Kugeliges Kolonierelief"};
@@ -165,8 +166,8 @@ namespace PlanetOne.Runtime
             // Configure before adding the MeshFilter so Unity never auto-cooks the globe
             // with the default fast midphase, which is limited to 2^21 triangles.
             reliefCollider=terrain.AddComponent<MeshCollider>();
-            reliefCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
-            reliefCollider.sharedMesh=reliefMesh;
+            var reliefBake=AttachTerrainCollider(reliefCollider,reliefMesh);
+            while(reliefBake.MoveNext())yield return null;
             terrain.AddComponent<MeshFilter>().sharedMesh=reliefMesh;
             var renderer=terrain.AddComponent<MeshRenderer>();renderer.sharedMaterial=BiomeMaterial(p);
             renderer.enabled=!gas;
@@ -180,8 +181,8 @@ namespace PlanetOne.Runtime
                 shell.AddComponent<OwnedSurfaceMesh>().Mesh=mesh;
                 var mat=gas?BiomeMaterial(p):new Material(Resources.Load<Shader>("OceanSurface"));
                 var surfaceCollider=shell.AddComponent<MeshCollider>();
-                surfaceCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
-                surfaceCollider.sharedMesh=mesh;
+                var layerBake=AttachTerrainCollider(surfaceCollider,mesh);
+                while(layerBake.MoveNext())yield return null;
                 shell.AddComponent<MeshFilter>().sharedMesh=mesh;
                 if(ocean)
                 {
@@ -191,6 +192,31 @@ namespace PlanetOne.Runtime
                 else cloudCollider=surfaceCollider;
                 shell.AddComponent<MeshRenderer>().sharedMaterial=mat;
             }
+        }
+
+        private System.Threading.Tasks.Task terrainColliderBake;
+
+        private IEnumerator AttachTerrainCollider(MeshCollider collider,Mesh mesh)
+        {
+            const MeshColliderCookingOptions options=MeshColliderCookingOptions.None;
+            collider.cookingOptions=options;
+            if(viewFlightActive)
+            {
+                var id=mesh.GetEntityId();
+                terrainColliderBake=System.Threading.Tasks.Task.Run(()=>Physics.BakeMesh(id,false,options));
+                while(!terrainColliderBake.IsCompleted)yield return null;
+                FinishTerrainColliderBake();
+            }
+            collider.sharedMesh=mesh;
+            yield return null;
+        }
+
+        // Join before releasing the mesh, including when a flight is cancelled.
+        private void FinishTerrainColliderBake()
+        {
+            if(terrainColliderBake==null)return;
+            terrainColliderBake.GetAwaiter().GetResult();
+            terrainColliderBake=null;
         }
 
         private IEnumerator FillTerrainMesh(Mesh mesh,Vector3[] points,Vector4[] coords,int[] triangles,int[] owners,bool terrain)

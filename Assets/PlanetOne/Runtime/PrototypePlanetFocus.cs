@@ -78,7 +78,7 @@ namespace PlanetOne.Runtime
             {CancelPlanetFocus();return;}
             Vector3 target=planetViews[focusedPlanetId].position;
             float progress=planetFocusAnimating?Mathf.Clamp01((Time.unscaledTime-planetFocusStarted)/PlanetFocusDuration):1;
-            spaceFocus=Vector3.Lerp(planetFocusFrom,target,FlightEase(progress));
+            spaceFocus=FlightArc(planetFocusFrom,target,FlightEase(progress));
             if(progress>=1)planetFocusAnimating=false;
             UpdateCamera();
         }

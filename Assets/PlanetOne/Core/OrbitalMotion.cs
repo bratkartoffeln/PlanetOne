@@ -12,6 +12,10 @@ namespace PlanetOne.Core
         // completes a year in 7200 simulation seconds.
         public static readonly double ClockRate=Tau*Math.Sqrt(AuKm*AuKm*AuKm/SolarGM)/7200;
 
+        // A sidereal turn of the catalogue Earth takes ten real minutes at normal play speed.
+        public const double RealSecondsPerEarthRotation = 600;
+        public static readonly double NormalPlayRate = SolarBody.Get(399).SpinPeriodSeconds/RealSecondsPerEarthRotation;
+
         public static double PeriodSeconds(double semiMajorKm,double combinedGM)
         {return Tau*Math.Sqrt(semiMajorKm*semiMajorKm*semiMajorKm/combinedGM)/ClockRate;}
 

@@ -12,7 +12,7 @@ namespace PlanetOne.Runtime
             controller.SetSimulationPaused(true);
             var game=controller.Simulation;
             var world=game.FindPlanet(1);
-            var hq=world.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
+            var hq=world.Buildings.Find(building=>building.Kind==BuildingKind.Headquarters);
             var tank=InvasionFixture.AddUnit(game,1,1,UnitKind.Tank,hq.X+1,hq.Y);
             var infantry=InvasionFixture.AddUnit(game,1,1,UnitKind.Infantry,hq.X,hq.Y+1);
             controller.SetView(1);controller.CloseContextPanel();controller.SetColonyZoom(24);
@@ -20,7 +20,7 @@ namespace PlanetOne.Runtime
             var start=camera.pixelRect.center;
             var end=start+new Vector2(62,24);
             var terrain=GameObject.Find("Durchgehendes Relief").GetComponent<MeshCollider>();
-            Require(terrain.Raycast(camera.ScreenPointToRay(start),out var landmark,300) && controller.BeginSurfacePan(start),
+            Require(terrain.Raycast(camera.ScreenPointToRay(start),out var landmark,Camera.main.farClipPlane) && controller.BeginSurfacePan(start),
                 "A real terrain landmark starts the inertial drag");
             var sky=controller.SpaceBackdropCamera;
             var skyBefore=sky.transform.rotation;
@@ -111,14 +111,14 @@ namespace PlanetOne.Runtime
                     Require(disc>.60f,"Rendered solar disc occupies the projected light-source direction ("+disc.ToString("F2")+")");
                     flare=true;
                 }
-                if(terrain.Raycast(camera.ViewportPointToRay(sun),out _,300) && controller.ColonyFlareVisibility==0)occulted=true;
+                if(terrain.Raycast(camera.ViewportPointToRay(sun),out _,Camera.main.farClipPlane) && controller.ColonyFlareVisibility==0)occulted=true;
             }
             Require(occulted && flare,"The sun appears beside the limb and terrain occludes its lens flare");
             controller.SetSurfaceFocus(new Vector3((float)site.X,0,(float)site.Y));
             var terrainPixel=controller.SurfaceScreenPoint(hq.X,hq.Y);
             Vector3 star=System.Array.Find(controller.BackgroundStarPositions,s=>{
                 var v=sky.WorldToViewportPoint(s);
-                return v.z>0 && v.x>.08f && v.x<.19f && v.y>.18f && v.y<.82f && !terrain.Raycast(camera.ViewportPointToRay(v),out _,300);
+                return v.z>0 && v.x>.08f && v.x<.19f && v.y>.18f && v.y<.82f && !terrain.Raycast(camera.ViewportPointToRay(v),out _,Camera.main.farClipPlane);
             });
             Require(star!=Vector3.zero,"A real background star is visible beside the colony globe");
             var from=(Vector2)sky.WorldToScreenPoint(star);

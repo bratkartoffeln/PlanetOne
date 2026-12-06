@@ -35,7 +35,17 @@ namespace PlanetOne.Core
     public static partial class Definitions
     {
         public const double TickSeconds = 0.05;
-        public const double MinimumGameSpeed=.25, DefaultGameSpeed=.5, MaximumGameSpeed=2;
+        public const double MinimumGameSpeed=.25, DefaultGameSpeed=1, MaximumSurfaceGameSpeed=2, MaximumGameSpeed=10;
+        public static readonly System.Collections.Generic.IReadOnlyList<double> GameSpeeds =
+            Array.AsReadOnly(new double[] {.25, .5, .75, 1, 1.25, 1.5, 1.75, 2, 3, 4, 5, 6, 7, 8, 9, 10});
+
+        public static int NearestGameSpeed(double speed)
+        {
+            int best=0;
+            for(int i=1;i<GameSpeeds.Count;i++)
+                if(Math.Abs(GameSpeeds[i]-speed)<Math.Abs(GameSpeeds[best]-speed))best=i;
+            return best;
+        }
         public const int ResourceCount = (int)ResourceKind.Hydrogen + 1;
         public const int CourierCapacity = 8;
         public const int CouriersPerColony = 4;

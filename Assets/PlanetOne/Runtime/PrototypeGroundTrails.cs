@@ -1,130 +1,115 @@
 using System.Collections.Generic;
 using PlanetOne.Core;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeController
     {
-        private readonly Dictionary<int,Transform> trailViews=new Dictionary<int,Transform>();
-        private readonly Dictionary<int,int> trailShapes=new Dictionary<int,int>();
-        private readonly Dictionary<int,long> trailDocks=new Dictionary<int,long>();
-        internal Mesh TrailMeshAt(PlanetState p,int x,int y)
-        {return trailViews.TryGetValue(y*p.Width+x,out var view)?view.GetComponent<MeshFilter>().sharedMesh:null;}
-        private PlanetState trailPlanet;
-        private Transform trailRoot;
-        private long trailTick=-1;
+        private Mesh trailMesh;
         private Material trailMaterial;
-        internal int RenderedTrailCount {get{return trailViews.Count;}}
-        private void UpdateGroundTrails(PlanetState planet)
+        private Transform trailRoot;
+        private long trailTick;
+        private float trailRefresh;
+        private readonly Dictionary<TrailStroke,GroundRibbon> ribbonCache=new Dictionary<TrailStroke,GroundRibbon>();
+        private readonly List<Vector3> trailVertices=new List<Vector3>();
+        private readonly List<Vector2> trailCoords=new List<Vector2>(),trailUV=new List<Vector2>();
+        private readonly List<Color32> trailColors=new List<Color32>();
+        private readonly List<int> trailIndices=new List<int>();
+        private const int TrailSections=5;
+        private sealed class GroundRibbon
         {
-            if(trailPlanet!=planet||trailRoot!=surfaceRoot)
-            {foreach(var view in trailViews.Values)if(view!=null)Destroy(view.gameObject);trailViews.Clear();trailShapes.Clear();trailDocks.Clear();trailPlanet=planet;trailRoot=surfaceRoot;trailTick=-1;}
+            public double Min,Max;
+            public SimPoint Dock;
+            public readonly Vector3[] Vertices=new Vector3[(TrailSections+1)*2];
+            public readonly Vector2[] Chart=new Vector2[TrailSections+1];
+        }
+        internal int RenderedTrailCount=>trailIndices.Count/(TrailSections*6);
+        internal Mesh WornRoadMesh=>trailMesh;
+
+        private void UpdateGroundTrails(PlanetState p)
+        {
             if(AtmosphereSurface)return;
-            if(trailTick==simulation.State.Tick)return;trailTick=simulation.State.Tick;
-            var shapes=new Dictionary<int,int>();var strengths=new Dictionary<int,float>();
-            foreach(var trail in planet.Trails)
+            if(trailRoot!=surfaceRoot || trailMesh==null)
             {
-                float strength=(float)trail.Strength(simulation.State.Tick);if(strength<.025f)continue;
-                AddTrailEnd(planet,trail.From,trail.To,strength,shapes,strengths);AddTrailEnd(planet,trail.To,trail.From,strength,shapes,strengths);
+                trailRoot=surfaceRoot;trailTick=-1;trailRefresh=0;ribbonCache.Clear();
+                var root=new GameObject("Befahrene Wege");root.transform.SetParent(surfaceRoot,false);
+                trailMesh=new Mesh{name="Gefahrene Transportstrecken",indexFormat=IndexFormat.UInt32};trailMesh.MarkDynamic();
+                root.AddComponent<MeshFilter>().sharedMesh=trailMesh;
+                root.AddComponent<OwnedSurfaceMesh>().Mesh=trailMesh;
+                if(trailMaterial==null)trailMaterial=new Material(Resources.Load<Shader>("GroundTrail"));
+                var renderer=root.AddComponent<MeshRenderer>();renderer.sharedMaterial=trailMaterial;renderer.shadowCastingMode=ShadowCastingMode.Off;
+                trailMaterial.color=p.Kind==PlanetKind.Ice?new Color(.38f,.43f,.45f):p.Kind==PlanetKind.Desert?new Color(.35f,.24f,.13f):new Color(.19f,.14f,.08f);
             }
-            var removed=new List<int>();foreach(var entry in trailViews)if(!shapes.ContainsKey(entry.Key))removed.Add(entry.Key);
-            foreach(int key in removed){if(trailViews[key]!=null)Destroy(trailViews[key].gameObject);trailViews.Remove(key);trailShapes.Remove(key);trailDocks.Remove(key);}
-            if(trailMaterial==null)trailMaterial=new Material(Resources.Load<Shader>("GroundTrail"));
-            foreach(var entry in shapes)
+            if(trailTick==simulation.State.Tick || !simulation.State.Paused && Time.unscaledTime<trailRefresh)return;
+            trailTick=simulation.State.Tick;trailRefresh=Time.unscaledTime+.25f;
+            trailVertices.Clear();trailCoords.Clear();trailUV.Clear();trailColors.Clear();trailIndices.Clear();
+            int strokes=0;
+            foreach(var edge in p.Trails)
             {
-                int x=entry.Key%planet.Width,y=entry.Key/planet.Width;
-                long dockId=0;
-                foreach(var b in planet.Buildings)
-                    if(!b.Destroyed && b.X==x && b.Y==y && b.Kind!=BuildingKind.Gate && BuildingInSight(planet,b) && buildingViews.ContainsKey(b.Id))
-                        dockId=unchecked(dockId*397+b.Id);
-                Transform view;int old;
-                if(!trailViews.TryGetValue(entry.Key,out view)||view==null||!trailShapes.TryGetValue(entry.Key,out old)||old!=entry.Value||trailDocks[entry.Key]!=dockId)
+                if(edge.Strokes==null)continue;
+                strokes+=edge.Strokes.Count;
+                foreach(var stroke in edge.Strokes)
                 {
-                    if(view!=null)Destroy(view.gameObject);
-                    view=BuildTrailMesh(planet,entry.Key,entry.Value);trailDocks[entry.Key]=dockId;trailViews[entry.Key]=view;trailShapes[entry.Key]=entry.Value;
+                    float strength=(float)stroke.Strength(trailTick);
+                    if(strength<.012f)continue;
+                    var dock=new SimPoint();BuildingState building=null;
+                    if(stroke.Dock!=0 && buildingViews.TryGetValue(stroke.Dock,out var model))
+                    {
+                        building=p.Buildings.Find(b=>b.Id==stroke.Dock);
+                        var activity=model.GetComponent<ColonyActivity>();dock=stroke.Work?activity.WorkPoint:activity.LoadingPoint;
+                    }
+                    if(!ribbonCache.TryGetValue(stroke,out var ribbon))
+                        ribbonCache[stroke]=ribbon=new GroundRibbon{Min=-1};
+                    if(ribbon.Min!=stroke.Min || ribbon.Max!=stroke.Max || ribbon.Dock.X!=dock.X || ribbon.Dock.Y!=dock.Y)
+                        SampleRibbon(p,stroke,ribbon,building,dock);
+                    var ink=new Color32(255,255,255,(byte)(255*Mathf.Lerp(.075f,.52f,Mathf.Sqrt(strength))));
+                    int first=trailVertices.Count;
+                    trailVertices.AddRange(ribbon.Vertices);
+                    for(int i=0;i<=TrailSections;i++)
+                    {
+                        trailCoords.Add(ribbon.Chart[i]);trailCoords.Add(ribbon.Chart[i]);
+                        trailUV.Add(new Vector2(i,0));trailUV.Add(new Vector2(i,1));
+                        trailColors.Add(ink);trailColors.Add(ink);
+                        if(i==TrailSections)continue;
+                        var chart=ribbon.Chart[i];var cell=HexGrid.FromWorld(chart.x,chart.y);
+                        if(cell.X>=0 && cell.X<p.Width && cell.Y>=0 && cell.Y<p.Height && Waterways.IsWater(p.Terrain[cell.Y*p.Width+cell.X]))continue;
+                        int n=first+2*i;
+                        trailIndices.Add(n);trailIndices.Add(n+2);trailIndices.Add(n+1);
+                        trailIndices.Add(n+1);trailIndices.Add(n+2);trailIndices.Add(n+3);
+                    }
                 }
-                var properties=new MaterialPropertyBlock();
-                Color color=planet.Kind==PlanetKind.Ice?new Color(.38f,.43f,.45f):planet.Kind==PlanetKind.Desert?new Color(.35f,.24f,.13f):new Color(.19f,.14f,.08f);
-                color.a=Mathf.Lerp(.06f,.48f,strengths[entry.Key]);properties.SetColor("_Color",color);view.GetComponent<MeshRenderer>().SetPropertyBlock(properties);
             }
-        }
-        private static void AddTrailEnd(PlanetState p,int from,int to,float strength,Dictionary<int,int> shapes,Dictionary<int,float> strengths)
-        {
-            if(Waterways.IsWater(p.Terrain[from]))return;
-            for(int d=0;d<6;d++)
-            {
-                var n=PlanetGrid.Neighbor(p,from%p.Width,from/p.Width,d);if(n.X!=to%p.Width||n.Y!=to/p.Width)continue;
-                int shape;float prior;shapes.TryGetValue(from,out shape);strengths.TryGetValue(from,out prior);shapes[from]=shape|(1<<d);strengths[from]=Mathf.Max(prior,strength);break;
-            }
-        }
-        private void AddDockTrail(List<Vector3> vertices,List<int> indices,GridCell cell,GridCell neighbor,SimPoint dock,bool freeSite)
-        {
-            var p=surfacePlanet;
-            var center=HexGrid.ToWorld(cell.X,cell.Y);
-            Vector3 Sample(float t)
-            {
-                float remaining=.5f*t;
-                var road=PlanetGrid.EdgePosition(p.Width,p.Height,cell,neighbor,remaining);
-                var turn=freeSite?PlanetGrid.SurfaceLerp(p,dock,road,Mathf.SmoothStep(0,1,remaining/.85f)):
-                    ApproachServicePoint(cell,neighbor,road,dock,remaining/.85f);
-                var near=PlanetGrid.SurfaceImage(p.Width,p.Height,center,turn,out _);
-                road=PlanetGrid.SurfaceImage(p.Width,p.Height,center,road,out _);
-                // Meet the adjacent ground ribbon on the shared edge with matching tangent.
-                float join=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.30f,.50f,remaining));
-                return new Vector3(Mathf.Lerp((float)near.X,(float)road.X,join),0,Mathf.Lerp((float)near.Y,(float)road.Y,join));
-            }
-            int first=vertices.Count;
-            const int segments=18;
-            for(int i=0;i<=segments;i++)
-            {
-                float t=i/(float)segments;
-                var tangent=Sample(Mathf.Min(1,t+.015f))-Sample(Mathf.Max(0,t-.015f));
-                AddRibbonSection(vertices,indices,Sample(t),tangent,.19f,.006f,first,i,segments);
-            }
+            if(ribbonCache.Count>strokes+64)ribbonCache.Clear();
+            trailMesh.Clear();trailMesh.SetVertices(trailVertices);trailMesh.SetColors(trailColors);
+            trailMesh.SetUVs(0,trailUV);trailMesh.SetUVs(1,trailCoords);trailMesh.SetTriangles(trailIndices,0);
         }
 
-        private Transform BuildTrailMesh(PlanetState p,int cell,int shape)
+        private void SampleRibbon(PlanetState p,TrailStroke s,GroundRibbon ribbon,BuildingState building,SimPoint dock)
         {
-            var vertices=new List<Vector3>();var triangles=new List<int>();var ends=new List<Vector3>();
-            var center=SurfacePosition(cell%p.Width,0,cell/p.Width);
-            var at=new GridCell(cell%p.Width,cell/p.Width);
-            for(int d=0;d<6;d++)
+            var a=PlanetGrid.SurfaceImage(p.Width,p.Height,s.Middle,s.A,out _);
+            var b=PlanetGrid.SurfaceImage(p.Width,p.Height,s.Middle,s.B,out _);
+            var neighbor=new GridCell(s.Neighbor%p.Width,s.Neighbor/p.Width);
+            Vector3 Sample(float t,out Vector2 chart)
             {
-                if((shape&(1<<d))==0)continue;
-                var neighbor=PlanetGrid.Neighbor(p,at.X,at.Y,d);
-                bool docked=false;
-                foreach(var b in p.Buildings)
-                {
-                    if(b.X!=at.X || b.Y!=at.Y || b.Destroyed || b.Kind==BuildingKind.Gate || !BuildingInSight(p,b) ||
-                        !buildingViews.TryGetValue(b.Id,out var model))continue;
-                    if(b.Site!=null && !b.Site.AutomaticApproach && !SurfaceSite.AccessCell(p,b).Equals(neighbor))continue;
-                    AddDockTrail(vertices,triangles,at,neighbor,model.GetComponent<ColonyActivity>().LoadingPoint,b.Site!=null && !b.Site.AutomaticApproach);
-                    docked=true;
-                }
-                if(!docked)
-                {
-                    var n=HexGrid.Neighbor(at.X,at.Y,d);
-                    ends.Add(Vector3.Lerp(center,SurfacePosition(n.X,0,n.Y),.51f));
-                }
+                float u=1-t;
+                var point=new SimPoint(u*(1-2*t)*a.X+4*u*t*s.Middle.X+t*(2*t-1)*b.X,
+                                       u*(1-2*t)*a.Y+4*u*t*s.Middle.Y+t*(2*t-1)*b.Y);
+                point=PlanetGrid.CanonicalPoint(p.Width,p.Height,point);
+                if(building!=null)point=DrawnApproach(building,new GridCell(building.X,building.Y),neighbor,point,dock,Mathf.Lerp(s.ApproachA,s.ApproachB,t));
+                chart=new Vector2((float)point.X,(float)point.Y);
+                return TerrainPoint(new Vector3(chart.x,0,chart.y));
             }
-            if(ends.Count==1)AddCurvedRibbon(vertices,triangles,ends[0],center,center,.19f,.006f);
-            else for(int a=0;a<ends.Count;a++)for(int b=a+1;b<ends.Count;b++)AddCurvedRibbon(vertices,triangles,ends[a],center,ends[b],.19f,.006f);
-            var uv=new List<Vector2>();for(int i=0;i<vertices.Count;i++)uv.Add(new Vector2((i%38)/2f/18f,i%2));
-            // Use the rendered terrain triangles for height, bounds and culling. A smooth
-            // chart projection can otherwise bury a ribbon where the dock meets a slope.
-            var chart=new List<Vector2>(vertices.Count);
-            for(int i=0;i<vertices.Count;i++)
+            for(int i=0;i<=TrailSections;i++)
             {
-                var v=vertices[i];chart.Add(new Vector2(v.x,v.z));
-                var ground=TerrainPoint(v);
-                vertices[i]=ground+ground.normalized*.012f;
+                float t=Mathf.Lerp((float)s.Min,(float)s.Max,i/(float)TrailSections);
+                var center=Sample(t,out ribbon.Chart[i]);
+                var tangent=Sample(Mathf.Min(1,t+.012f),out _)-Sample(Mathf.Max(0,t-.012f),out _);
+                var side=Vector3.Cross(center.normalized,tangent).normalized*.17f;
+                ribbon.Vertices[2*i]=TrackContact(center-side);ribbon.Vertices[2*i+1]=TrackContact(center+side);
             }
-            var mesh=new Mesh{name="Befahrene Bodenspur"};mesh.SetVertices(vertices);mesh.SetTriangles(triangles,0);
-            mesh.SetUVs(0,uv);mesh.SetUVs(1,chart);mesh.RecalculateNormals();mesh.RecalculateBounds();
-            var root=new GameObject("Nutzungsspur").transform;root.SetParent(surfaceRoot,false);root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
-            var renderer=root.gameObject.AddComponent<MeshRenderer>();renderer.sharedMaterial=trailMaterial;renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-            root.gameObject.AddComponent<OwnedSurfaceMesh>().Mesh=mesh;return root;
+            ribbon.Min=s.Min;ribbon.Max=s.Max;ribbon.Dock=dock;
         }
     }
 }

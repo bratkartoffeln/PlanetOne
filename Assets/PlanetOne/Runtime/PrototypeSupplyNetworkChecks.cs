@@ -41,7 +41,16 @@ namespace PlanetOne.Runtime
             controller.SelectBuilding(cargo.TargetId);controller.CloseContextPanel();yield return null;yield return null;
             Require(controller.CourierView(cargo.Id)!=null&&controller.CourierView(cargo.Id).Find("Ladebehälter").gameObject.activeInHierarchy,"Actual moving courier shows its real loaded container");
             yield return Capture("supply-live-delivery.png");Require(captureFailure==null,"Selected delivery route and full-size loaded courier captured");
-            for(int i=0;i<1600 && cargo.Phase==ShipmentPhase.InTransit;i++)AdvanceSeconds(Definitions.TickSeconds);
+            var driven=new System.Collections.Generic.List<Vector2>();
+            for(int i=0;i<1600 && cargo.Phase==ShipmentPhase.InTransit;i++)
+            {
+                if(i%5==0)
+                {
+                    var position=controller.ShipmentRoadPosition(cargo);
+                    driven.Add(new Vector2(position.x,position.z));
+                }
+                AdvanceSeconds(Definitions.TickSeconds);
+            }
             Require(cargo.Phase==ShipmentPhase.Unloading,"Courier reached the construction apron");
             yield return null;yield return null;
             var unloading=controller.CourierView(cargo.Id);
@@ -56,12 +65,22 @@ namespace PlanetOne.Runtime
             Require(Vector3.Distance(physicalDoor,physicalTruck)<.42f &&
                 Vector2.Distance(new Vector2(stop.x,stop.z),new Vector2((float)bay.X,(float)bay.Y))<.001f,
                 "Freight stops within unloading reach of the actual model hatch");
-            var access=controller.TrailMeshAt(p,site.X,site.Y);
+            var access=controller.WornRoadMesh;
             Require(access!=null,"Completed delivery leaves a trail inside the building hex");
             var trace=access.uv2;
-            var end=(trace[0]+trace[1])*.5f;
-            var endImage=PlanetGrid.SurfaceImage(p.Width,p.Height,bay,new SimPoint(end.x,end.y),out _);
-            Require(System.Math.Abs(endImage.X-bay.X)+System.Math.Abs(endImage.Y-bay.Y)<.001,
+            float widestMiss=0;
+            foreach(var position in driven)
+            {
+                float closest=float.MaxValue;
+                for(int i=0;i<trace.Length;i+=2)closest=Mathf.Min(closest,Vector2.Distance(trace[i],position));
+                widestMiss=Mathf.Max(widestMiss,closest);
+            }
+            Require(driven.Count>0 && widestMiss<.20f,"Driven freight positions match the worn road through bends and docking: "+widestMiss);
+            bool reachesBay=System.Array.Exists(trace,end=>{
+                var at=PlanetGrid.SurfaceImage(p.Width,p.Height,bay,new SimPoint(end.x,end.y),out _);
+                return System.Math.Abs(at.X-bay.X)+System.Math.Abs(at.Y-bay.Y)<.001;
+            });
+            Require(reachesBay,
                 "The worn approach ends at the truck's actual unloading threshold");
             var crate=unloading.Find("Ladebehälter");var bed=crate.localPosition;
             AdvanceSeconds(Definitions.TransferSeconds*.5);yield return null;

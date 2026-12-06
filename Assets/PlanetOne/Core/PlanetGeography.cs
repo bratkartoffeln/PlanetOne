@@ -212,7 +212,13 @@ namespace PlanetOne.Core
                 return Math.Max(-1.6,(shore+coastalShape)*1.65);
             }
             double broad=Noise(n,2.1,3),detail=Noise(n,9,13);
-            if(earth)return (EarthCoasts.Coverage(n)-.48)*2.8+.65*(broad-.5)+.22*detail;
+            if(earth)
+            {
+                double continent=EarthCoasts.Coverage(n)-.48;
+                double ridges=1/(1+85*Math.Pow(Noise(n,5.6,23)-.5,2));
+                return continent*2.8+.65*(broad-.5)+.22*detail+
+                    Smooth(continent*2)*(.72*ridges*Smooth((broad-.4)*3)+.19*(Noise(n,38,7)-.5));
+            }
             if(basins!=null)return .43+.60*broad+.13*detail+BasinRelief(n);
             if(kind==PlanetKind.FracturedIce)
             {
@@ -232,12 +238,21 @@ namespace PlanetOne.Core
             double fold=Noise(n,2.7,23)-.50;
             double ridge=1/(1+48*fold*fold);
             double highlands=Smooth((broad-.25)/.57);
-            return .06+1.18*broad+height*ridge*(.16+.84*highlands)+.16*detail;
+            return .06+1.18*broad+height*ridge*(.16+.84*highlands)+.16*detail+
+                (.08+.15*highlands)*(Noise(n,36,13)-.5);
+        }
+
+        public double Moisture(GlobeDirection n)
+        {
+            double latitude=Math.Abs(n.Y);
+            double desertBelt=Math.Exp(-Math.Pow((latitude-.45)/.15,2));
+            return Clamp01(.37+.62*Noise(n,4.4,5)-.49*desertBelt+.12*(1-latitude));
         }
 
         public double Woodland(GlobeDirection n)
         {
-            return (.72*Noise(n,4.4,5)+.28*Noise(n,10,14))*Wilderness(n);
+            double warmth=1-Smooth((Math.Abs(n.Y)-.79)/.16);
+            return warmth*Smooth((Moisture(n)-.19)/.55)*(.48+.52*Noise(n,10,14))*Wilderness(n);
         }
 
         public int Terrain(GlobeDirection n)

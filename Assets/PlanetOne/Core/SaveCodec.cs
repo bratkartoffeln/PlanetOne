@@ -119,7 +119,6 @@ namespace PlanetOne.Core
                     }
                     RestoreSurfaceStops(state);
                     RestoreSurfaceStops(state?.LinkedSystem);
-                    if(state!=null && state.TimeScale==4)state.TimeScale=Definitions.MaximumGameSpeed;
                     if(state!=null&&state.Planets!=null)foreach(var planet in state.Planets)if(planet.Trails==null)planet.Trails=new List<GroundTrailState>();
                     Validate(state);
                     return state;
@@ -252,10 +251,19 @@ namespace PlanetOne.Core
                 Require(p.Trails!=null&&p.Trails.Count<=p.Terrain.Length*3,"Ungültige Fahrspuren.");
                 var trailKeys=new HashSet<long>();
                 foreach(var trail in p.Trails)
+                {
                     Require(trail!=null&&trail.From>=0&&trail.To>trail.From&&trail.To<p.Terrain.Length&&
                         PlanetGrid.Adjacent(p,new GridCell(trail.From%p.Width,trail.From/p.Width),new GridCell(trail.To%p.Width,trail.To/p.Width))&&
                         Finite(trail.Wear)&&trail.Wear>=0&&trail.Wear<=1&&trail.LastTick>=0&&trail.LastTick<=state.Tick&&
                         trailKeys.Add((long)trail.From*p.Terrain.Length+trail.To)&&!PlanetEnvironment.Airborne(p),"Beschädigte Fahrspur.");
+                    if(trail.Strokes==null)continue;
+                    Require(trail.Strokes.Count<=64,"Zu viele Teilstücke einer Fahrspur.");
+                    bool Point(SimPoint at)=>Finite(at.X) && Finite(at.Y) && at.X>=-1 && at.X<=p.Width+1 && at.Y>=-1 && at.Y<=p.Height*HexGrid.RowHeight+1;
+                    foreach(var s in trail.Strokes)
+                        Require(s!=null && Point(s.A) && Point(s.Middle) && Point(s.B) && s.Min>=0 && s.Max<=1 && s.Max>s.Min &&
+                            s.Wear>=0 && s.Wear<=1 && s.Tick>=0 && s.Tick<=state.Tick && s.Dock>=0 && s.Neighbor>=0 &&
+                            s.Neighbor<p.Terrain.Length && Finite(s.ApproachA) && Finite(s.ApproachB),"Beschädigter Fahrspurverlauf.");
+                }
                 Require(p.Buildings.Count <= p.Width * p.Height && p.Shipments.Count <= p.Width*p.Height*8,
                     "Zu viele Gebäude oder Transporte.");
                 var cells = new HashSet<int>();

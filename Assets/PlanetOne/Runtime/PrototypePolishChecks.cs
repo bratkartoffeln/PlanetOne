@@ -41,7 +41,7 @@ namespace PlanetOne.Runtime
             while(controller.IsViewTransitioning)yield return null;
             Require(controller.OpenPlanetId==1 && SaveCodec.ToJson(controller.Simulation.State)==state,"Approach completes at the selected surface without changing the paused game");
             File.WriteAllText(Path.Combine(outputDirectory,"flight-performance.txt"),"Surface build ms: "+controller.LastFlightSurfaceBuildMilliseconds.ToString("F3",System.Globalization.CultureInfo.InvariantCulture));
-            File.AppendAllText(Path.Combine(outputDirectory,"flight-performance.txt"),"\nMaximum preparation slice ms: "+controller.LastFlightBuildSliceMilliseconds.ToString("F3",System.Globalization.CultureInfo.InvariantCulture));
+            File.AppendAllText(Path.Combine(outputDirectory,"flight-performance.txt"),"\nMaximum preparation slice ms: "+controller.LastFlightBuildSliceMilliseconds.ToString("F3",System.Globalization.CultureInfo.InvariantCulture)+" ("+controller.SlowestFlightBuildStage+")");
             Require(controller.LastFlightBuildSliceMilliseconds<33.3,"Atmospheric handoff prepares geometry in bounded frame batches");
             var frameTimes=new System.Collections.Generic.List<double>();
             for(int frame=0;frame<180;frame++){yield return null;frameTimes.Add(Time.unscaledDeltaTime*1000);}

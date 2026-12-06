@@ -355,7 +355,7 @@ namespace PlanetOne.Core
                 else GroundWait(planet,mover,blocker);
                 return;
             }
-            RecordGroundTrail(planet,shipment,next,StepLength(target));
+            RecordGroundTrail(planet,shipment,next,StepLength(target),lane);
             // Reserve only a short launch interval. Traffic already on the route cannot hold this exit.
             if(exit!=null && next>0)exit.NextCourierExitTick=State.Tick+Definitions.CourierExitIntervalTicks;
             RecordGroundMove(planet,mover,target);shipment.Traffic.Docked=false;shipment.DistanceTravelled=next;

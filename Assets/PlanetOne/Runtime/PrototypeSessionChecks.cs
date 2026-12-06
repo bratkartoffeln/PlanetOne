@@ -40,6 +40,37 @@ namespace PlanetOne.Runtime
             }
         }
 
+        private void CheckCloudMotion(Renderer clouds)
+        {
+            // Fixed camera, light and Earth orientation. Subtract the matching clear
+            // sky at each instant so animated water cannot count as moving weather.
+            float now=Shader.GetGlobalFloat("_PlanetOneSeconds");
+            Texture2D[] frames=new Texture2D[4];
+            try
+            {
+                for(int i=0;i<4;i++)
+                {
+                    clouds.enabled=i%2==0;
+                    Shader.SetGlobalFloat("_PlanetOneSeconds",now+(i/2)*(float)SolarBody.Get(399).SpinPeriodSeconds);
+                    frames[i]=CaptureSkyFrame("earth-weather-"+i);
+                }
+                float difference=0;int samples=0;
+                for(int y=frames[0].height/4;y<frames[0].height*3/4;y+=6)
+                    for(int x=frames[0].width/4;x<frames[0].width*3/4;x+=6)
+                    {
+                        float cloudy=frames[0].GetPixel(x,y).grayscale-frames[1].GetPixel(x,y).grayscale;
+                        float later=frames[2].GetPixel(x,y).grayscale-frames[3].GetPixel(x,y).grayscale;
+                        difference+=Mathf.Abs(later-cloudy);samples++;
+                    }
+                Require(difference/samples>.002f,"Cloud cover moves relative to fixed Earth over one rotation: "+difference/samples);
+            }
+            finally
+            {
+                clouds.enabled=true;Shader.SetGlobalFloat("_PlanetOneSeconds",now);
+                foreach(var frame in frames)if(frame!=null)Destroy(frame);
+            }
+        }
+
         private IEnumerator RunCampaignChecks()
         {
             controller.ConfigureSessionTestPath(Path.Combine(outputDirectory,"campaign"),true);
@@ -88,7 +119,18 @@ namespace PlanetOne.Runtime
                 var mat=surface.GetComponent<Renderer>().sharedMaterial;
                 Require(mat.GetFloat("_Solar")==1 && mat.GetTexture("_WorldMap")!=null && mat.shader.isSupported,
                     "Surface relief and mapped material rendered on "+world.Name);
-                if(id==1)CheckSolarAngularSizesAndDepth();
+                var weather=surface.transform.parent.Find("Wolkenschicht");
+                Require((weather!=null)==(world.Kind==PlanetKind.Temperate),"Climate-appropriate cloud shell on "+world.Name);
+                if(id==1)
+                {
+                    CheckCloudMotion(weather.GetComponent<Renderer>());
+                    CheckSolarAngularSizesAndDepth();
+                    var earth=PrototypeController.PlanetAxialRotation(world,0);
+                    var noon=PrototypeController.PlanetAxialRotation(world,300*OrbitalMotion.NormalPlayRate);
+                    var midnight=PrototypeController.PlanetAxialRotation(world,600*OrbitalMotion.NormalPlayRate);
+                    Require(Quaternion.Angle(earth,noon)>179.9f && Quaternion.Angle(earth,midnight)<.05f,
+                        "Earth completes half a sidereal turn in five real minutes and a full turn in ten at 1x");
+                }
                 if(id==15)
                 {
                     var sky=controller.SpaceBackdropCamera;
@@ -165,8 +207,17 @@ namespace PlanetOne.Runtime
             Require(SaveCodec.ToJson(controller.Simulation.State)==SaveCodec.ToJson(GameSimulation.CreateDiplomacyScenario(2026).State),"Diplomatic scenario uses its actual deterministic start");
             controller.RequestNewSession(0,"8026");controller.ResolveSessionConfirmation(true);
             long speedTick=controller.Simulation.State.Tick;
-            Require(controller.Simulation.State.TimeScale==.5 && controller.SetSimulationSpeed(.25) &&
-                controller.Simulation.State.TimeScale==.25 && controller.Simulation.State.Tick==speedTick,"New sessions start at half speed and accept quarter speed while the menu is open");
+            controller.SetView(0);
+            Require(controller.EffectiveGameSpeed==1 && controller.SetSimulationSpeed(10) && controller.EffectiveGameSpeed==10,
+                "The system view starts at normal speed and accepts tenfold speed");
+            controller.SetView(1);
+            Require(controller.EffectiveGameSpeed==2 && !controller.SetSimulationSpeed(3) && controller.Simulation.State.TimeScale==10,
+                "Terrain caps the active clock and blocks higher orders while retaining the system preference");
+            controller.SetView(0);
+            Require(controller.EffectiveGameSpeed==10,"Returning to space restores the selected system speed");
+            controller.SetView(1);
+            Require(controller.SetSimulationSpeed(.25) && controller.EffectiveGameSpeed==.25 && controller.Simulation.State.Tick==speedTick,
+                "The terrain accepts quarter speed without advancing the menu clock");
             controller.SetSimulationPaused(true);reference=SaveCodec.ToJson(controller.Simulation.State);
             for(int page=0;page<4;page++)
             {controller.OpenGuideDestination(page);Require(SaveCodec.ToJson(controller.Simulation.State)==reference,"Guide navigation issues no simulation commands: "+page);controller.ShowSessionPage(SessionPage.Guide);}
@@ -214,7 +265,8 @@ namespace PlanetOne.Runtime
                 }
             }
             controller.ShowSessionPage(SessionPage.Home);tick=controller.Simulation.State.Tick;
-            controller.HandleShortcut(KeyCode.Escape);yield return new WaitForSecondsRealtime(.15f);
+            controller.HandleShortcut(KeyCode.Escape);
+            yield return new WaitForSecondsRealtime(RealTimeForSimulation(1.5*Definitions.TickSeconds));
             Require(controller.Simulation.State.Tick>tick,"Closing the menu resumes an unpaused game");
             controller.SetSimulationPaused(true);tick=controller.Simulation.State.Tick;controller.ShowSessionPage(SessionPage.Home);controller.HandleShortcut(KeyCode.Escape);yield return new WaitForSecondsRealtime(.15f);
             Require(controller.Simulation.State.Tick==tick && controller.Simulation.State.Paused,"Closing the menu preserves a player-paused game");

@@ -10,6 +10,7 @@ namespace PlanetOne.Core
         public readonly string Name;
         public readonly PlanetKind Kind;
         public readonly double RadiusKm, GM, AxisKm, MapAxis, Eccentricity, Periapsis, MeanAnomaly, Tilt, SpinDays;
+        public double SpinPeriodSeconds => SpinDays*86400/OrbitalMotion.ClockRate;
         public readonly bool RetrogradeOrbit;
         public readonly double OrbitInclination,AscendingNode;
 

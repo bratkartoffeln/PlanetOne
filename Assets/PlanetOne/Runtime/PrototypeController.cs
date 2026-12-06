@@ -129,9 +129,9 @@ namespace PlanetOne.Runtime
         private void Update()
         {
             if (simulation == null) return;
-            Shader.SetGlobalFloat("_PlanetOneSeconds",(float)(simulation.State.Tick*Definitions.TickSeconds));
             HandleKeyboard();
-            if(hasSession && !menuOpen && !settingsOpen)simulation.Advance(Time.unscaledDeltaTime);
+            if(hasSession && !menuOpen && !settingsOpen)simulation.Advance(Time.unscaledDeltaTime,ViewSpeedLimit);
+            Shader.SetGlobalFloat("_PlanetOneSeconds",(float)(simulation.State.Tick*Definitions.TickSeconds+simulation.State.Accumulator));
             UpdateMission();
             UpdateFoodRates();
             if (!string.IsNullOrEmpty(simulation.State.LastMessage) && simulation.State.LastMessage != lastSimulationMessage)
@@ -417,7 +417,6 @@ namespace PlanetOne.Runtime
                 surfaceZoom = DefaultColonyZoom;
                 if(terrainPrepared)
                 {
-                    RefreshSurfaceSight(planet);
                     surfaceBuildSteps=BuildSurfaceContents(planet);
                 }
                 else
@@ -431,11 +430,18 @@ namespace PlanetOne.Runtime
 
         private System.Collections.IEnumerator surfaceBuildSteps;
         private double surfaceBuildSliceMilliseconds;
+        private string surfaceBuildStage;
+        internal string SlowestFlightBuildStage {get;private set;}
         private void AdvanceSurfaceBuild()
         {
             var watch=System.Diagnostics.Stopwatch.StartNew();
-            do {if(!surfaceBuildSteps.MoveNext()){surfaceBuildSteps=null;break;}}while(watch.Elapsed.TotalMilliseconds<4);
-            surfaceBuildSliceMilliseconds=Math.Max(surfaceBuildSliceMilliseconds,watch.Elapsed.TotalMilliseconds);
+            do {if(!surfaceBuildSteps.MoveNext()){surfaceBuildSteps=null;break;}}while(terrainColliderBake==null && watch.Elapsed.TotalMilliseconds<4);
+            double duration=watch.Elapsed.TotalMilliseconds;
+            if(duration>surfaceBuildSliceMilliseconds)
+            {
+                surfaceBuildSliceMilliseconds=duration;
+                SlowestFlightBuildStage=surfaceBuildStage;
+            }
             if(viewFlightActive)LastFlightSurfaceBuildMilliseconds+=watch.Elapsed.TotalMilliseconds;
         }
 
@@ -447,13 +453,20 @@ namespace PlanetOne.Runtime
             roadViews = new Transform[planet.Width * planet.Height];
             depositViews=new GameObject[roadViews.Length];
             roadVisualHash=0;
+            surfaceBuildStage="Sichtmaske";
             var sight=PrepareSurfaceSight(planet);while(sight.MoveNext())yield return null;
             var relief=BuildReliefSteps(planet);while(relief.MoveNext())yield return relief.Current;
+            simulation.ReadGroundVisibility(planet,PlayerFactionId,liveCells);
+            surfaceBuildStage="Erkundungsgrenze";
+            var fog=PrepareFogRegions(planet);while(fog.MoveNext())yield return null;
+            RefreshSurfaceSight(planet);
         }
 
         private System.Collections.IEnumerator BuildSurfaceContents(PlanetState planet)
         {
+            surfaceBuildStage="Vegetation";
             var scenery=BuildBiomeScenery(planet);while(scenery.MoveNext())yield return null;
+            surfaceBuildStage="Vorkommen";
             for (int y = 0; y < planet.Height; y++)
             for (int x = 0; x < planet.Width; x++)
             {
@@ -480,13 +493,15 @@ namespace PlanetOne.Runtime
             selectedMarker = MakeHexOutline("Auswahl", surfaceRoot, Cyan, 0.045f);
             ghost.gameObject.SetActive(false);
             selectedMarker.gameObject.SetActive(false);
+            surfaceBuildStage="Gebäude";
             var pendingBuildings=planet.Buildings.ToArray();
             for(int i=0;i<pendingBuildings.Length;i++)
             {
                 var building=pendingBuildings[i];var view=BuildBuilding(building);
                 buildingViews[building.Id]=view;view.gameObject.SetActive(BuildingInSight(planet,building));
-                if(i%4==3)yield return null;
+                yield return null;
             }
+            surfaceBuildStage="Kolonie";
             sightDirty=true;
             UpdateSurface();
         }
@@ -1134,8 +1149,13 @@ namespace PlanetOne.Runtime
             return SubmitIntent(new SimCommand { Kind = CommandKind.SetPaused, BoolValue = paused });
         }
 
+        private double ViewSpeedLimit => openPlanetId==0 && transferTarget==0
+            ? Definitions.MaximumGameSpeed : Definitions.MaximumSurfaceGameSpeed;
+        internal double EffectiveGameSpeed => Math.Min(simulation.State.TimeScale,ViewSpeedLimit);
+
         public bool SetSimulationSpeed(double speed)
         {
+            if(speed>ViewSpeedLimit)return false;
             return SubmitIntent(new SimCommand { Kind = CommandKind.SetTimeScale, Speed = speed });
         }
 

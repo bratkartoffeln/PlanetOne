@@ -9,7 +9,8 @@ namespace PlanetOne.Runtime
         private bool crossingBetweenWorlds;
         private float transferElapsed,savedSystemZoom,terrainPreparation;
         private Vector3 savedSystemFocus;
-        private const float TransferFraming=1.85f,TransferCrossingSeconds=.65f;
+        private const float TransferFraming=1.85f,TransferLegSeconds=1.10f,TransferZoomSpeed=.12f;
+        private float crossingSeconds;
         private float returnSpaceZoom=24,flightSurfaceZoom;
         private Vector3 returnSpaceFocus;
         private float orbitRadius,orbitLogSpan,groundLogSpan,midpointWeight;
@@ -83,7 +84,19 @@ namespace PlanetOne.Runtime
             float phase=flightDestination!=0?progress:1-progress;
             float u=FlightEase(phase);
             float weight=midpointWeight*u/(midpointWeight*u+(1-midpointWeight)*(1-u));
-            return Mathf.Exp(Mathf.Lerp(orbitLogSpan,groundLogSpan,weight));
+            float logSpan=Mathf.Lerp(orbitLogSpan,groundLogSpan,weight);
+            if(transferTarget!=0)logSpan-=TransferZoomSpeed*phase*(1-phase)*(1-phase);
+            return Mathf.Exp(logSpan);
+        }
+
+        // The chord fixes both target centers. The quadratic term provides a
+        // projected ballistic arc with no sharp corner or change of target.
+        private Vector3 FlightArc(Vector3 from,Vector3 to,float t)
+        {
+            var chord=to-from;
+            var up=SystemCameraRotation*Vector3.up;
+            var side=Vector3.ProjectOnPlane(up,chord);
+            return Vector3.Lerp(from,to,t)+side*(.56f*chord.magnitude*t*(1-t));
         }
 
         private void AimFlightCamera()
@@ -95,7 +108,7 @@ namespace PlanetOne.Runtime
                 spaceZoom=orbitRadius*flightSpan;
                 // Keep the remaining pan proportional to the shrinking visible field.
                 float offset=(1-centered)*Mathf.Min(1,spaceZoom/returnSpaceZoom);
-                spaceFocus=transferTarget!=0?FlightPlanetPosition():Vector3.Lerp(FlightPlanetPosition(),returnSpaceFocus,offset);
+                spaceFocus=transferTarget!=0?FlightPlanetPosition():FlightArc(FlightPlanetPosition(),returnSpaceFocus,offset);
                 SetFlightExposure(centered);
             }
             else
@@ -108,9 +121,9 @@ namespace PlanetOne.Runtime
         private void AdvanceFlightClock()
         {
             double now=Time.unscaledTimeAsDouble;
-            float step=Mathf.Min((float)(now-lastFlightTime),1f/24)/(transferTarget==0?FlightDuration:.85f);
+            float step=Mathf.Min((float)(now-lastFlightTime),.075f)/(transferTarget==0?FlightDuration:TransferLegSeconds);
             lastFlightTime=now;
-            if(surfaceBuildSteps==null)
+            if(surfaceBuildSteps==null || viewFlightSwitched && flightDestination==0)
             {
                 flightProgress=skipFlight?1:Mathf.Min(1,flightProgress+step);
                 return;
@@ -154,16 +167,22 @@ namespace PlanetOne.Runtime
                 try{SetView(flightDestination);}
                 finally{switchingFlight=false;}
                 viewFlightSwitched=true;
+                if(transferTarget!=0 && flightDestination==0)
+                {
+                    terrainPreparation=0;
+                    surfaceBuildSteps=PrepareSurfaceTerrain(simulation.FindPlanet(transferTarget),true);
+                    surfaceBuildSliceMilliseconds=0;LastFlightSurfaceBuildMilliseconds=0;
+                }
                 AimFlightCamera();
             }
             if(flightProgress>=FlightHandoff+FlightBlend)ReleaseFlightImage();
-            if(flightProgress>=1 && viewFlightSwitched && surfaceBuildSteps==null)
+            if(flightProgress>=1 && viewFlightSwitched && (surfaceBuildSteps==null || transferTarget!=0 && flightDestination==0))
             {
                 if(transferTarget!=0 && flightDestination==0)
                 {
-                    crossingBetweenWorlds=true;transferElapsed=0;terrainPreparation=0;
-                    surfaceBuildSteps=PrepareSurfaceTerrain(simulation.FindPlanet(transferTarget),true);
-                    surfaceBuildSliceMilliseconds=0;LastFlightSurfaceBuildMilliseconds=0;
+                    crossingBetweenWorlds=true;transferElapsed=0;
+                    var separation=Vector3.Distance(planetViews[transferSource].position,planetViews[transferTarget].position);
+                    crossingSeconds=Mathf.Clamp(.95f+.24f*Mathf.Log(1+separation/Mathf.Max(.01f,spaceZoom)),1,2.4f);
                     return;
                 }
                 if(flightDestination==0){spaceZoom=returnSpaceZoom;spaceFocus=returnSpaceFocus;}
@@ -175,7 +194,7 @@ namespace PlanetOne.Runtime
         private void AdvanceWorldCrossing()
         {
             double now=Time.unscaledTimeAsDouble;
-            float step=Mathf.Min((float)(now-lastFlightTime),1f/24)/TransferCrossingSeconds;
+            float step=Mathf.Min((float)(now-lastFlightTime),.075f)/crossingSeconds;
             lastFlightTime=now;
             // Keep approaching while the terrain loads. The two endpoints share their
             // live orbital positions and the framing of the adjoining flight legs.
@@ -186,8 +205,9 @@ namespace PlanetOne.Runtime
             float progress=transferElapsed;
             var source=planetViews[transferSource];var target=planetViews[transferTarget];
             float t=FlightEase(progress);
-            spaceFocus=Vector3.Lerp(source.position,target.position,t);
-            spaceZoom=TransferFraming*.5f*Mathf.Lerp(source.localScale.x,target.localScale.x,t);
+            spaceFocus=FlightArc(source.position,target.position,t);
+            float lift=TransferZoomSpeed*crossingSeconds/TransferLegSeconds*progress*(1-progress);
+            spaceZoom=TransferFraming*.5f*Mathf.Exp(Mathf.Lerp(Mathf.Log(source.localScale.x),Mathf.Log(target.localScale.x),t)+lift);
             UpdateCamera();
             if(progress<1 || surfaceBuildSteps!=null)return;
             crossingBetweenWorlds=false;

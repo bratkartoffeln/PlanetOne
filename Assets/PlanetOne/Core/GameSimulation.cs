@@ -146,7 +146,7 @@ namespace PlanetOne.Core
                 {
                     double speed=command.Speed??command.IntValue;
                     if (!(speed>=Definitions.MinimumGameSpeed && speed<=Definitions.MaximumGameSpeed))
-                    { Report(command, false, "InvalidValue", "Spieltempo muss zwischen 0,25× und 2× liegen."); return false; }
+                    { Report(command, false, "InvalidValue", "Spieltempo muss zwischen 0,25× und 10× liegen."); return false; }
                     State.TimeScale=speed;Report(command,true,"SpeedChanged","Spieltempo: "+speed.ToString("0.##")+"×.");
                 }
                 if (OtherSystem != null)
@@ -165,13 +165,15 @@ namespace PlanetOne.Core
             return true;
         }
 
-        public void Advance(double realSeconds)
+        public void Advance(double realSeconds,double maximumTimeScale=Definitions.MaximumGameSpeed)
         {
-            if (homeSystem != null) { homeSystem.Advance(realSeconds); return; }
+            if (homeSystem != null) { homeSystem.Advance(realSeconds,maximumTimeScale); return; }
+            if (!(maximumTimeScale>=Definitions.MinimumGameSpeed && maximumTimeScale<=Definitions.MaximumGameSpeed))
+                throw new ArgumentOutOfRangeException("maximumTimeScale");
             if (double.IsNaN(realSeconds) || double.IsInfinity(realSeconds) || realSeconds < 0)
                 throw new ArgumentOutOfRangeException("realSeconds");
             if (State.Paused || MissionEnded) return;
-            State.Accumulator += realSeconds * State.TimeScale;
+            State.Accumulator += realSeconds * OrbitalMotion.NormalPlayRate * Math.Min(State.TimeScale,maximumTimeScale);
             while (State.Accumulator + 0.000000001 >= Definitions.TickSeconds)
             {
                 State.Accumulator = Math.Max(0, State.Accumulator - Definitions.TickSeconds);

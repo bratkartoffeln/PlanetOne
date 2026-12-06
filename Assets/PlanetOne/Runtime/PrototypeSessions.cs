@@ -261,7 +261,7 @@ namespace PlanetOne.Runtime
             if(pendingTitle.Contains("Testszenario"))return "Prüfkarte öffnen";
             return "Partie beginnen";
         }
-        private string GameSpeedCaption => simulation.State.TimeScale.ToString("0.##",CultureInfo.GetCultureInfo("de-DE"))+"×";
+        private string GameSpeedCaption => EffectiveGameSpeed.ToString("0.##",CultureInfo.GetCultureInfo("de-DE"))+"×";
 
         private void DrawSessionHome()
         {
@@ -271,13 +271,11 @@ namespace PlanetOne.Runtime
             if(hasSession)
             {
                 GUILayout.Label("Spielgeschwindigkeit   "+GameSpeedCaption,bodyStyle);
-                float speed=GUILayout.HorizontalSlider((float)simulation.State.TimeScale,(float)Definitions.MinimumGameSpeed,(float)Definitions.MaximumGameSpeed);
-                if(speed!=(float)simulation.State.TimeScale)
-                {
-                    double next=Mathf.Round(speed*4)/4f;
-                    if(next!=simulation.State.TimeScale)SetSimulationSpeed(next);
-                }
-                GUILayout.BeginHorizontal();GUILayout.Label("0,25×",smallStyle);GUILayout.FlexibleSpace();GUILayout.Label("2×",smallStyle);GUILayout.EndHorizontal();
+                int current=Definitions.NearestGameSpeed(EffectiveGameSpeed);
+                int next=Mathf.RoundToInt(GUILayout.HorizontalSlider(current,0,Definitions.NearestGameSpeed(ViewSpeedLimit)));
+                if(next!=current)SetSimulationSpeed(Definitions.GameSpeeds[next]);
+                GUILayout.BeginHorizontal();GUILayout.Label("0,25×",smallStyle);GUILayout.FlexibleSpace();GUILayout.Label(ViewSpeedLimit.ToString("0")+"×",smallStyle);GUILayout.EndHorizontal();
+                GUILayout.Label("Bei 1× dreht sich die Erde in 10 Minuten einmal um ihre Achse.",smallStyle);
                 GUILayout.Space(12);
                 if(SessionButton(MissionState.MissionResult==MissionResult.Active?"Partie fortsetzen":"Welt ansehen",HudIcon.Play,true))CloseSessionMenu();
                 GUILayout.Space(10);
