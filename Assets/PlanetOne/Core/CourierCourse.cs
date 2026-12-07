@@ -147,7 +147,7 @@ namespace PlanetOne.Core
         // Open sites permit direct great-circle segments. Obstructed segments use actual
         // hull corners and traversable terrain waypoints as a visibility graph.
         private static CourierCourse PlanCourierCourse(PlanetState p,List<GridCell> corridor,BuildingState source,
-            BuildingState target,bool sourceWork,bool targetWork,SimPoint? resume=null,bool reachabilityOnly=false)
+            BuildingState target,bool sourceWork,bool targetWork,SimPoint? resume=null,bool reachabilityOnly=false,List<GroundAgent> traffic=null)
         {
             if(target==null || corridor.Count<2)return null;
             var map=CargoTopology(p);
@@ -190,7 +190,7 @@ namespace PlanetOne.Core
                 return berths;
             }
             var starts=Berths(source,sourceWork,true);var ends=Berths(target,targetWork,false);
-            var best=FindBerthCourse(p,map,corridor,starts,ends,reachabilityOnly?source?.Id??0:0);
+            var best=FindBerthCourse(p,map,corridor,starts,ends,reachabilityOnly?source?.Id??0:0,traffic);
             if(reusable && !reachabilityOnly)map.Courses[key]=Copy(best);
             return best;
         }
@@ -198,7 +198,7 @@ namespace PlanetOne.Core
         // One A* search connects all legal departure and arrival berths via the
         // same gate portals and hull corners. Dock approach distances count too.
         private static CourierCourse FindBerthCourse(PlanetState p,CargoRoutes map,List<GridCell> corridor,
-            List<CourseBerth> starts,List<CourseBerth> ends,long accessSource)
+            List<CourseBerth> starts,List<CourseBerth> ends,long accessSource,List<GroundAgent> traffic)
         {
             if(starts.Count==0 || ends.Count==0)return null;
             var nodes=new List<CourseNode>();
@@ -213,7 +213,16 @@ namespace PlanetOne.Core
                 double d=starts[a].Approach+radius*nodes[a].ArcTo(nodes[endOffset+b])+ends[b].Approach;
                 if(d<lower){first=a;last=b;lower=d;}
             }
-            bool direct=Visible(p,map,nodes[first],nodes[endOffset+last]);
+            bool Open(CourseNode a,CourseNode b)
+            {
+                if(!Visible(p,map,a,b))return false;
+                if(traffic!=null)
+                    foreach(var agent in traffic)
+                        if(EntersOccupiedField(p,a.Point,b.Point,agent.Position) ||
+                            PhysicalSweepGap(p,a.Point,b.Point,agent.Position,agent.Position)<CourierHullRadius+agent.Radius-GroundTrafficTolerance)return false;
+                return true;
+            }
+            bool direct=Open(nodes[first],nodes[endOffset+last]);
             // Nearby buildings often share the approach through the same gate.
             // Reuse a proven prefix and validate the final leg to the new site.
             if(!direct && accessSource>0 && map.Approaches.TryGetValue(accessSource,out var approach))
@@ -248,6 +257,19 @@ namespace PlanetOne.Core
                     if(from.ArcTo(node)+to.ArcTo(node)<=limit)nodes.Add(node);
                 for(int i=1;i<corridor.Count-1;i++)
                     nodes.Add(new CourseNode(p,HexGrid.ToWorld(corridor[i].X,corridor[i].Y)));
+                if(traffic!=null)
+                {
+                    var grid=GeodesicGrid.ForPlacement(p);var fields=new HashSet<int>();
+                    foreach(var agent in traffic)
+                    {
+                        int field=grid.Nearest(CourierCourse.Normal(p,agent.Position));
+                        for(int j=0;j<grid.Degree(field);j++)
+                        {
+                            int side=grid.Neighbor(field,j);
+                            if(fields.Add(side))nodes.Add(new CourseNode(p,PlanetGeography.SurfacePoint(p,grid.Center(side))));
+                        }
+                    }
+                }
 
                 if(accessSource>0)
                     return ReachableBerth(p,map,nodes,starts,ends,to,accessSource);
@@ -279,7 +301,7 @@ namespace PlanetOne.Core
                     {
                         if(i==at)continue;
                         double candidate=cost[at]+radius*nodes[at].ArcTo(nodes[i]);
-                        if(candidate+1e-8>=cost[i] || !Visible(p,map,nodes[at],nodes[i]))continue;
+                        if(candidate+1e-8>=cost[i] || !Open(nodes[at],nodes[i]))continue;
                         if(!double.IsPositiveInfinity(cost[i]))pending.Remove((cost[i]+heuristic[i],i));
                         parent[i]=at;cost[i]=candidate;pending.Add((candidate+heuristic[i],i));
                     }

@@ -674,3 +674,24 @@ Beim Wechsel vom Entladen zur Rückfahrt bleibt der Transporter bis zur ersten f
 Die Rückfahrtprüfung ab Tick 10674 in einer Kopie von Slot 3 verfolgt die tatsächlich dargestellten Modelle bis zur Garage. Zwei Transporter und das Baufahrzeug beliefern beziehungsweise bauen eine Solaranlage außerhalb des Mauerrings. Auf dem Rückweg müssen Fracht und Baugerät die Öffnung von Tor 222 passieren. Die Prüfung kontrolliert jeden beobachteten Abschnitt einschließlich der letzten Einfahrt auf Überschneidungen des Fahrzeugrumpfs mit Mauerstücken und Torpfosten. Aufruf wie oben mit einer Kopie von Slot 3.
 
 `tools/Test-Presentation.ps1 -SessionUiOnly` prüft das asynchrone Speichern, bestätigtes Überschreiben, Wiederherstellen der Sicherung und den Erhalt der laufenden Partie bei einem beschädigten Stand. Mit `-ReferenceSave <Kopie-von-Slot-3>` zählt der Windows-Spieler zusätzlich die während des Ladens und Speicherns gerenderten Frames. Im lokalen Vergleich mit Kopien von drei Hauptständen und drei Sicherungen benötigte die frühere vollständige Prüfung für acht Einträge 3549 ms, das Lesen der Dateibelegung 1,4 ms. Die separate Prüfung von Slot 3 und seiner Sicherung benötigte 1309 ms. Im isolierten Windows-Spieler öffnete sich das Menü mit einer Kopie von Slot 3 in 0,3 ms. Der Spieler zeichnete während des Ladens und Speicherns weiter Frames. Auf dem Rückweg schnitt Fahrzeug 412 im Vergleichslauf bei Tick 10758 die Befestigung. Mit der Korrektur blieben alle 503 beobachteten Fahrtabschnitte frei, und alle drei Fahrzeuge erreichten durch das Tor ihre Garage.
+
+### TEST-071 · Wegfindung und Kolonielogistik unter Last
+
+**M16/P29 · Prüfstand.** Die Referenz ist eine unveränderte Kopie von Slot 3 bei Tick 21795 auf der Erde. Die Kolonie hat fünf Panzer, 42 Mauerstücke, ein Tor, eine Kaserne und ein Fahrzeugwerk. Die SHA-256-Prüfsumme der Kopie ist `2651C98AB1A28F6372CD1CCE69006178D2F70FFCBD2CE78808B699909673B42B`. Der Windows-Spieler lädt die Kopie in sein separates Testverzeichnis.
+
+1. Einen gemeinsamen Fahrbefehl in den Mauerring und im selben Takt je zwei reguläre Rekrutierungsaufträge für Panzer und Infanterie erteilen. Der erste Panzer muss binnen zehn Takten anfahren.
+2. Sobald alle fünf Panzer im Mittelpunkt ihres jeweils reservierten Feldes stehen, die Gruppe zu einem Außenfeld hinter der gegenüberliegenden Mauer schicken. In beiden Richtungen muss jede Fahrzeughülle das Tor passieren. Jeder Fahrschritt wird gegen die festen Hindernisse geprüft.
+3. Mindestens zwei Transporter müssen gleichzeitig unterwegs sein. Ihre tatsächlichen Fahrpositionen dürfen weder eine Mauer schneiden noch zum Anfang einer früheren Route springen. Alle 14 Ladungen müssen den Umschlag erreichen. Nach der Ausfahrt der Panzer muss die Kolonie mindestens 20 Takte ohne offene Fahrt bleiben. Für beide Fahrbefehle und die Lieferungen zusammen gelten höchstens 2200 Takte.
+4. Den bereits ausgebildeten Trupp vom Kasernenausgang abziehen. Zwei neue Panzer und zwei neue Infanterietrupps müssen auf dem Gelände stehen. Zum Abschluss die Ressourcen- und Spielstandintegrität prüfen.
+
+**Nachweis in 1.0.55.** Im Vergleichslauf mit 1.0.54 endete die Beobachtung nach 2200 Takten mit acht Entladungen, zwei festsitzenden Transportern und offenen Fahrbefehlen. In 1.0.55 begann die erste Bewegung nach sieben Takten. Alle fünf Panzer standen nach 831 Takten innen und nach 1101 Takten außen auf den zugewiesenen Feldern. Drei Transporter übernahmen 14 Lieferungen, in der Spitze waren alle drei gleichzeitig unterwegs. Die letzte Rückfahrt und die 20 ruhigen Takte waren bei Takt 1202 abgeschlossen.
+
+Im gebauten Windows-Spieler bei 1440 × 900 dauerten die beiden Gruppenbefehle im Simulationskern 10,00 und 0,22 ms. Das 95. Perzentil lag bei 1,18 ms pro Simulationstakt und 7,47 ms pro gerendertem Bild mit einem Simulationstakt. Der längste einzelne Takt dauerte 174,80 ms. Die Bildmessung lässt die Aufnahme des Prüfbilds aus. Die Budgets aus T-052 betragen 20 ms pro Takt und 33,3 ms pro Bild für das 95. Perzentil.
+
+```powershell
+./tools/Test-Core.ps1
+./tools/Unity.ps1 -Action Build
+./tools/Test-Presentation.ps1 -ColonyTrafficOnly -ReferenceSave TestResults/Reference/m16-slot3.json
+```
+
+Die Spielerkontrolle benötigt die angegebene Spielstandkopie. Der automatisierte Core-Test erzeugt eine eigene Kolonie mit einem abgestellten Panzer auf der Lieferstrecke und prüft freie Umfahrung, Abstand, Fahrgeschwindigkeit und Ankunft am Gebäude.
