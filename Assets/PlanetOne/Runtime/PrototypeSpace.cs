@@ -158,10 +158,11 @@ namespace PlanetOne.Runtime
             lastClickedPlanet=chosen;lastPlanetClick=Time.unscaledTime;
         }
         public bool IsShipMovePending {get{return spaceMoveTargetMode;}}
-        public void BeginShipMove()
+        private bool choosingPatrol;
+        public void BeginShipMove(bool patrol=false)
         {
             if(openPlanetId!=0 || selectedShips.Count==0)return;
-            spaceMoveTargetMode=true;shipSelectionStart=null;
+            spaceMoveTargetMode=true;choosingPatrol=patrol;shipSelectionStart=null;
         }
         public bool RequestShipMoveAtScreen(Vector2 screenPoint)
         {
@@ -174,7 +175,8 @@ namespace PlanetOne.Runtime
                 if(distance<Mathf.Max(24,PlanetScreenRadius(p.Id)+8) && distance<nearest){target=p.Id;nearest=distance;}
             }
             bool accepted=false;
-            if(target!=0)
+            bool patrol=spaceMoveTargetMode && choosingPatrol;
+            if(target!=0 && !patrol)
             {
                 spaceTarget=target;
                 foreach(long id in selectedShips)accepted=RequestSpaceOrder(CommandKind.FlyShip,id,planet:target) || accepted;
@@ -185,7 +187,7 @@ namespace PlanetOne.Runtime
                 if(new Plane(Vector3.up,Vector3.up*ShipDisplayHeight).Raycast(ray,out distance))
                 {
                     var point=ray.GetPoint(distance);
-                    foreach(long id in selectedShips)accepted=SubmitIntent(new SimCommand {Kind=CommandKind.MoveShipPosition,ActorId=id,PlanetId=1,X=Mathf.RoundToInt(point.x/SpaceDistanceScale),Y=Mathf.RoundToInt(point.z/SpaceDistanceScale)}) || accepted;
+                    foreach(long id in selectedShips)accepted=SubmitIntent(new SimCommand {Kind=patrol?CommandKind.PatrolShip:CommandKind.MoveShipPosition,ActorId=id,PlanetId=1,X=Mathf.RoundToInt(point.x/SpaceDistanceScale),Y=Mathf.RoundToInt(point.z/SpaceDistanceScale)}) || accepted;
                 }
             }
             if(accepted && spaceMoveTargetMode){spaceMoveTargetMode=false;suppressShipSelectionUntilUp=true;shipSelectionStart=null;}

@@ -471,6 +471,7 @@ namespace PlanetOne.Core
             }
             if (command.Kind == CommandKind.SalvageCargo) { ApplySalvage(command); return; }
             if (command.Kind == CommandKind.MineAsteroid) { ApplyMining(command); return; }
+            if (command.Kind == CommandKind.PatrolShip || command.Kind == CommandKind.StopShipPatrol) { ApplySpace(command); return; }
             if (command.Kind >= CommandKind.ProposeTreaty) { ApplyDiplomacy(command); return; }
             if (p == null) { Report(command, false, "UnknownPlanet", "Unbekannter Planet."); return; }
             if (command.Kind >= CommandKind.AttackShip) { ApplyInvasion(command); return; }

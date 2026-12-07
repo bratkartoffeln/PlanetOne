@@ -9,6 +9,41 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeSmokeRunner
     {
+        private IEnumerator RunPatrolChecks()
+        {
+            controller.SetMenuVisible(false);controller.StartInvasionFixture();controller.SetSimulationPaused(true);controller.SetView(0);
+            var game=controller.Simulation;
+            var ship=game.State.Ships.Find(s=>s.OwnerId==1 && s.Kind==ShipKind.EscortFrigate);
+            ship.X=30;ship.Y=30;ship.Order=ShipOrder.Hold;
+            controller.SelectShip(ship.Id);controller.CloseContextPanel();
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(31,30,2.3f));yield return null;
+            Camera.main.orthographicSize=10;yield return null;
+            var point=(Vector2)Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(29,33,2.3f));
+            Require(controller.BeginSpacePan(point,true) && controller.EndSpacePan(point) &&
+                Array.Exists(controller.CommandMenuLabels,label=>label=="Bis hier patrouillieren"),"Ctrl-right-click offers a patrol to this point");
+            yield return Capture("fleet-patrol-menu.png");
+            Require(controller.InvokeContextCommand("patrol-here"),"Queue patrol through the location menu");
+            void Step(){controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);}
+            Step();Require(ship.Order==ShipOrder.Patrol && ship.GoalX==29 && ship.GoalY==33,"Patrol starts at the selected coordinates");
+            controller.SetView(1);yield return null;
+            for(int i=0;i<240 && !ship.PatrolReturning;i++)Step();
+            Require(ship.PatrolReturning,"Ship changed direction during colony view");
+            Require(controller.SaveGame() && controller.LoadGame(),"Patrol restored via player save and load");
+            game=controller.Simulation;ship=game.State.Ships.Find(s=>s.Id==ship.Id);
+            Require(ship!=null && ship.Order==ShipOrder.Patrol && ship.PatrolReturning && ship.Status=="Patrouille · zum Ausgangspunkt","Loaded return leg and matching ship status");
+            controller.SetView(0);controller.SelectShip(ship.Id);controller.CloseContextPanel();
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(31,30,2.3f));
+            yield return null;Camera.main.orthographicSize=10;yield return null;yield return null;
+            yield return Capture("fleet-patrol-return.png");
+            Require(controller.VisibleOrderArrowCount==1,"Reselected patrol has an active return forecast after loading");
+            Require(controller.OpenSelectionCommandMenu(point) && controller.InvokeContextCommand("stop-patrol"),"Stop patrol from the selected ship");
+            Step();Require(ship.Order==ShipOrder.Hold,"Ship acknowledges the stop");
+            Require(controller.OpenSelectionCommandMenu(point) && controller.InvokeContextCommand("patrol") && controller.IsShipMovePending,"Ship menu starts patrol target selection");
+            point=Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(32,30,2.3f));
+            Require(controller.RequestShipMoveAtScreen(point),"Choose the patrol point in the system");
+            Step();Require(ship.Order==ShipOrder.Patrol && ship.GoalX==32 && ship.GoalY==30,"Ship menu assigns the chosen patrol");
+        }
+
         private IEnumerator RunSpaceTrafficVisualChecks()
         {
             controller.StartInvasionFixture();controller.SetSimulationPaused(true);controller.SetView(0);controller.CloseContextPanel();

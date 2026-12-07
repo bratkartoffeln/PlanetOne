@@ -695,3 +695,13 @@ Im gebauten Windows-Spieler bei 1440 × 900 dauerten die beiden Gruppenbefehle i
 ```
 
 Die Spielerkontrolle benötigt die angegebene Spielstandkopie. Der automatisierte Core-Test erzeugt eine eigene Kolonie mit einem abgestellten Panzer auf der Lieferstrecke und prüft freie Umfahrung, Abstand, Fahrgeschwindigkeit und Ankunft am Gebäude.
+
+## TEST-072 · Flottenpatrouille
+
+**M17/P30 · CORE-012.** Zwei Schiffe erhalten in taktischer Pause denselben Wendepunkt. Nach dem Fortsetzen fliegen beide mindestens zweimal hin und zurück. Ihre Ausgangspunkte bleiben getrennt. Der Test prüft die tatsächliche Bewegung und die Abstände auf der Strecke.
+
+1. Während des ersten Rückflugs die Prognose mit dem Ausgangspunkt vergleichen. Speichern und Laden müssen nach acht weiteren Takten denselben Simulationszustand ergeben.
+2. Ein Ziel außerhalb des Systems und ein Stoppbefehl eines fremden Eigentümers werden abgelehnt. Ein Schiff beendet die Patrouille auf eigenen Befehl, das andere erreicht das Ziel eines neuen Flugauftrags. Ein beladener Frachter behält die Ladung. Ein leerer Frachter kann von der Patrouille in die automatische Versorgung wechseln.
+3. Im gebauten Windows-Spieler am Wendepunkt mit Strg + Rechtsklick die Patrouille starten, die Kolonie besuchen und nach der Umkehr speichern und laden. Das Schiff erneut auswählen und den grünen Prognosepfeil kontrollieren. Die Patrouille im Schiffsmenü beenden und von dort einen neuen Wendepunkt wählen.
+
+Ausführung im Projektverzeichnis mit `tools/Test-Core.ps1`, `tools/Unity.ps1 -Action Build` und `tools/Test-Presentation.ps1 -PatrolOnly`. Der Spielertest verwendet einen separaten Desktop und ein eigenes Speicherverzeichnis.

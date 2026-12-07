@@ -66,10 +66,26 @@ namespace PlanetOne.Core
             }
             else if (ship.Freight != null || ship.Mining != null || Total(ship.Cargo) > 0 && ship.Kind != ShipKind.ColonyShip && ship.Kind != ShipKind.LandingTransport) error = "Frachtauftrag zuerst abschließen oder abbrechen.";
             else if (c.Kind == CommandKind.Colonize) error = Colonize(ship, p);
-            else if (c.Kind == CommandKind.MoveShipPosition)
+            else if (c.Kind == CommandKind.StopShipPatrol)
+            {
+                if(ship.Order!=ShipOrder.Patrol)error="Das Schiff hat keine aktive Patrouille.";
+                else { ship.Order=ShipOrder.Hold;ship.Status="Patrouille beendet"; }
+            }
+            else if (c.Kind == CommandKind.MoveShipPosition || c.Kind == CommandKind.PatrolShip)
             {
                 double limit=OrbitalMotion.ChartBoundary(State);
                 if (Math.Abs((long)c.X) > limit || Math.Abs((long)c.Y) > limit) error = "Flugziel außerhalb des Sternsystems.";
+                else if(c.Kind==CommandKind.PatrolShip)
+                {
+                    if(Distance(ship.X,ship.Y,new SimPoint(c.X,c.Y))<1)error="Einen weiter entfernten Wendepunkt wählen.";
+                    else if((double)c.X*c.X+(double)c.Y*c.Y<SafeStarRadius*SafeStarRadius)error="Den Wendepunkt außerhalb der Sonnenkorona wählen.";
+                    else if(State.Routes.Exists(r=>r.ShipId==ship.Id && r.Enabled))error="Zuerst die feste Frachtroute beenden.";
+                    else
+                    {
+                        ship.PatrolStartX=ship.X;ship.PatrolStartY=ship.Y;ship.PatrolReturning=false;
+                        ship.GoalX=c.X;ship.GoalY=c.Y;ship.Order=ShipOrder.Patrol;ship.AutoSupply=false;
+                    }
+                }
                 else { ship.GoalX = c.X; ship.GoalY = c.Y; ship.Order = ShipOrder.MovePosition; ship.AutoSupply = false; }
             }
             else if (c.Kind == CommandKind.FlyShip || c.Kind == CommandKind.GuardPlanet)
@@ -84,7 +100,14 @@ namespace PlanetOne.Core
                 else { ship.Order = ShipOrder.Escort; ship.EscortId = target.Id; ship.AutoSupply = false; }
             }
             else error = "Unbekannter Raumbefehl.";
-            if(error==null && ship!=null && c.Kind!=CommandKind.SetAutoSupply && c.Kind!=CommandKind.Colonize)ResetSpaceDestination(ship);
+            if (error == null && ship != null && ship.Order == ShipOrder.Patrol &&
+                (c.Kind == CommandKind.SetTradeRoute || c.Kind == CommandKind.SetAutoSupply && c.BoolValue))
+            {
+                ship.Order = ShipOrder.Hold;
+                ship.Status = "Wartet auf Frachtauftrag";
+                ResetSpaceDestination(ship);
+            }
+            else if(error==null && ship!=null && c.Kind!=CommandKind.SetAutoSupply && c.Kind!=CommandKind.Colonize)ResetSpaceDestination(ship);
             Report(c, error == null, error == null ? "SpaceOrderAccepted" : "InvalidSpaceOrder", error ?? "Auftrag angenommen.");
         }
         private bool EscortCycle(long ownId, ShipState target)
@@ -183,7 +206,18 @@ namespace PlanetOne.Core
                     else if (route == null && ship.AutoSupply) PlanAutomaticFreight(ship);
                 }
                 if (ship.Freight != null) { TickFreight(ship, occupiedBerths); continue; }
-                if (ship.Order == ShipOrder.MovePosition)
+                if(ship.Order==ShipOrder.Patrol)
+                {
+                    const string inbound = "Patrouille · zum Ausgangspunkt", outbound = "Patrouille · zum Wendepunkt";
+                    ship.Status = ship.PatrolReturning ? inbound : outbound;
+                    if(MoveShip(ship,ship.PatrolDestination))
+                    {
+                        ship.PatrolReturning=!ship.PatrolReturning;
+                        ship.Status = ship.PatrolReturning ? inbound : outbound;
+                        ResetSpaceDestination(ship);
+                    }
+                }
+                else if (ship.Order == ShipOrder.MovePosition)
                 {
                     ship.Status = "Freier Flug / Erkundung";
                     if (MoveShip(ship, new SimPoint(ship.GoalX, ship.GoalY))) { ship.Order = ShipOrder.Hold; ship.Status = "Position erreicht"; }

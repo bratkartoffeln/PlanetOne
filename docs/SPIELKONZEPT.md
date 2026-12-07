@@ -1,10 +1,10 @@
 # PlanetOne Gesamtes Spielkonzept
 
-Stand: 23. November 2026. PlanetOne verbindet planetaren Aufbau, physische Warenlogistik, Raumstrategie, steuerbare Bodeninvasionen, Tower Defense und Diplomatie in einer gemeinsamen Echtzeitsimulation.
+Stand vom 7. Dezember 2026, Produktversion 1.0.56. PlanetOne verbindet planetaren Aufbau, physische Warenlogistik, Raumstrategie, steuerbare Bodeninvasionen, Tower Defense und Diplomatie in einer gemeinsamen Echtzeitsimulation.
 
 Diese Übersicht rekonstruiert den im Projekt erhaltenen Konzeptstand; sie ist kein wörtliches Transkript des früheren Chats. Verbindliche Detailregeln und stabile Anforderungs-IDs stehen in [GAME_DESIGN](GAME_DESIGN.md), [AI_DIPLOMACY](AI_DIPLOMACY.md) und [TECHNICAL_ARCHITECTURE](TECHNICAL_ARCHITECTURE.md). Vorgaben und Arbeitsannahmen unterscheidet [DECISIONS](DECISIONS.md). Die Übersicht ändert diese Regeln nicht. Das hier beschriebene Gesamtspiel ist das Entwicklungsziel; der bereits umgesetzte Stand ist am Ende separat aufgeführt.
 
-Die Oberflächen verwenden seit Version 1.0.6 ein Hexraster aus sechseckigen Waben: sechs Nachbarn für Bauanschluss, Straßen und Bewegung, geometrisch passende Sicht und Reichweiten sowie Landezonen aus sieben Waben. Spielstandübernahme und Nachweise: [HEXRASTER_NACHWEIS](HEXRASTER_NACHWEIS.md).
+Auf den Planetenkugeln folgen die Baufelder einem Ikosaedergitter. Fahrzeuge und Boote fahren auf freien Abschnitten direkt zum Ziel. Hindernisse, Durchfahrtsrechte und andere Einheiten beeinflussen den tatsächlichen Weg. Der ursprüngliche Ausbau des Hexrasters und der heutige Bewegungsnachweis sind getrennt dokumentiert. [Ursprüngliches Hexraster](HEXRASTER_NACHWEIS.md) · [Baufelder und Fahrwege](GAME_DESIGN.md#surface-014--baufelder-auf-dem-ikosaederglobus)
 
 Seit Version 1.0.7 ist M6 lokal umgesetzt und automatisiert geprüft: eigenständige Wirtschaft, Forschung, Erkundung, Kolonisierung, Operationsplanung und Rückzug über reguläre Befehle mit begrenztem Wissen. Einstieg über **M6 Gegen Computer spielen**; Nachweise, separate taktische Fixture und noch offene manuelle/Git-Abnahme: [M6_NACHWEIS](M6_NACHWEIS.md). Seit 1.0.8 ist auch M7 lokal implementiert und automatisiert geprüft: Verträge, physischer Handel, Koalitionssicht, gemeinsame Operationen, geschützter Abzug, Kapitulation und Sprungtorabschluss. Einstieg über **M7 Diplomatische Partie** beziehungsweise **Diplomatie und Sprungtor**. [M7_NACHWEIS](M7_NACHWEIS.md) trennt regulären Start, vorbereitete Fixtures und offene manuelle/CI-Abnahme.
 
@@ -12,7 +12,7 @@ Seit Version 1.0.7 ist M6 lokal umgesetzt und automatisiert geprüft: eigenstän
 
 Der Spieler führt eine Weltraumfraktion: erkunden, besiedeln, produzieren, transportieren, erforschen, verteidigen und expandieren. Wirtschaft, Flotten, Bodenarmeen und diplomatische Beziehungen beeinflussen sich unmittelbar. Auf Planeten entstehen Bevölkerung, Waren, Forschung und Truppen. Flotten sichern Expansion und Versorgung. Bodenarmeen kämpfen auf den tatsächlich aufgebauten Kolonieflächen.
 
-Einzelspieler gegen eine oder mehrere eigenständige Computerfraktionen ist der erste Umfang. Als Arbeitsannahme für das erste vollständige Referenzszenario gelten ein Sternsystem, drei Startwelten, zwei erschließbare beziehungsweise umkämpfte Monde, ein Spieler und zwei KI-Fraktionen. Das langfristige Weltmodell kann mehrere Sterne und Systeme aufnehmen; deren spielbare Umsetzung folgt später.
+Einzelspieler gegen eine oder mehrere eigenständige Computerfraktionen ist der erste Umfang. Als Arbeitsannahme für das erste vollständige Referenzszenario gelten ein Sternsystem, drei Startwelten, zwei erschließbare beziehungsweise umkämpfte Monde, ein Spieler und zwei KI-Fraktionen. Das Mehrsystem-Szenario aus M12 verbindet zwei Systeme über eine befahrbare Sprungverbindung.
 
 Grundlage: CORE-001 bis CORE-006, D-001 bis D-015.
 
@@ -227,13 +227,23 @@ Grundlage: ARCH-001 bis ARCH-016, D-008, D-011, D-014 bis D-016, T-001 bis T-006
 
 ## 16 Abgrenzung und offene Balance
 
-Mehrere Systeme, Sprungverbindungen als bespielbare Erweiterung, Gasriesenförderung, zusätzliche Schiffsklassen, Bergung, Kampagnen und besondere Szenarien sind spätere Ausbaustufen. Mehrspieler, vollständige bebaubare Planetenkugeln, frei gesteuerte Raumhöhe, ein eigenständiges Luftkampfspiel und beliebig große Galaxien gehören nicht zum ersten Lieferumfang. Onlinekonto, Cloud und ML-Dienst sind keine Voraussetzung.
+Die ursprünglichen Erweiterungsziele Gasriesenförderung, Sprungverbindungen, Wrackbergung und Kampagne sind in M11–M14 spielbar. Die kugelförmigen Koloniekarten besitzen bebaubares Gelände und natürliche Hindernisse. Mehrspieler, frei steuerbare Raumhöhe, eigenständiger Luftkampf und beliebig große Galaxien liegen außerhalb des ersten Lieferumfangs.
 
 Kosten, Produktionsraten, Reichweiten, Schaden, Schildstärke, Vorräte, Sicherungsdauer, Forschungsbaumumfang und Kartenabmessungen bleiben überprüfbare Balanceparameter. Vorläufige Werte der aktuellen Koloniewirtschaft stehen in den Detailregeln und Definitionsdaten; sie werden nicht als endgültige Gesamtspielbalance festgeschrieben.
 
 ## 17 Entwicklungsstand und Reihenfolge
 
-Ab 1.0.19 bildet M10 die freie Kolonielogistik mit sichtbaren Nutzungsspuren und den regulären Referenzpartien ab. Die geplanten Erweiterungen aus Abschnitt 16 sind den Paketen M11–M15 mit Abhängigkeiten und spielbaren Abnahmeszenarien zugeordnet. [Aktuelle Roadmap](IMPLEMENTATION_PLAN.md#roadmap-ab-m10).
+### Konzeptabgleich mit Version 1.0.56
+
+| Bereich | Spielbarer Stand und Abnahmegrenze |
+|---|---|
+| Gemeinsame Welt, Sicht und Aufträge (§§ 1–3) | Sonnensystem und Kolonien teilen Zeit und Aufträge. M17 ergänzt den wiederkehrenden Patrouillenflug für Schiffe. Die Patrouille für Bodentruppen bleibt offen. [TEST-072](ACCEPTANCE_TESTS.md#test-072--flottenpatrouille) |
+| Kolonie, Versorgung und Forschung (§§ 4–7) | Gebäude erhalten reale Waren. M16 prüft den gleichzeitigen Lieferverkehr und die Fahrt einer Panzergruppe durch ein Tor. Der Forschungsbaum enthält fünf Technologien. Der Ausbau zu den fünf größeren Forschungsrichtungen aus § 7 bleibt offen. [M4-Nachweis](M4_NACHWEIS.md) · [TEST-071](ACCEPTANCE_TESTS.md#test-071--wegfindung-und-kolonielogistik-unter-last) |
+| Flotten, Gefechte und Landung | Raumkampf und Bodeninvasion sind im Referenzszenario spielbar. Spätere Pakete ergänzen atmosphärische Förderung, Systemwechsel und die Bergung realer Wrackladung. [M5-Nachweis](M5_NACHWEIS.md) · [Roadmap M11–M13](IMPLEMENTATION_PLAN.md#roadmap-ab-m10) |
+| KI, Diplomatie und Sieg | KI-Fraktionen führen reguläre Befehle mit eigenem Wissen aus. Verträge, Koalitionen und Sprungtorsieg sind implementiert. Die regulären Siegpfade wurden im Windows-Spieler geprüft. [M6](M6_NACHWEIS.md) · [M7](M7_NACHWEIS.md) · [M15](M15_NACHWEIS.md) |
+| Kampagne und Plattformen | Kampagne, Sonderszenario und Windows-Installer sind vorhanden. Für weitere Zielplattformen steht die Abnahme auf den jeweiligen Geräten aus. [M15-Nachweis](M15_NACHWEIS.md) |
+
+### Historische Zwischenstände
 
 Aktualisierung **1.0.17**: M8/F05 und die Befehlsoberfläche 1.0.16 sind integriert. M9/P22 ergänzt Startmenü, acht getrennte Speicherplätze und Starthilfe. [M9_NACHWEIS](M9_NACHWEIS.md) trennt die lokalen Prüfungen von Git-Integration und verbleibenden Bedienungsgrenzen. Die nachfolgenden Meilensteinangaben dokumentieren den historischen Ausbau.
 

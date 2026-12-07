@@ -5,7 +5,7 @@ using System.Runtime.Serialization;
 namespace PlanetOne.Core
 {
     public enum ShipKind { Freighter, ColonyShip, SurveyShip, OrbitalYard, Scout, Corvette, EscortFrigate, TorpedoShip, LandingTransport, Salvager }
-    public enum ShipOrder { Hold, Fly, Guard, Escort, Freight, MovePosition, Attack, Retreat, Repair, Bombard, Mine }
+    public enum ShipOrder { Hold, Fly, Guard, Escort, Freight, MovePosition, Attack, Retreat, Repair, Bombard, Mine, Patrol }
     public enum FreightPhase { Collect, Loading, Deliver, Unloading }
     public enum Technology { Transport, Colonization, CrystalMining, Electronics, Sensors }
 
@@ -21,6 +21,9 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public double StationOffsetX, StationOffsetY;
         internal ShipState ForecastCopy() { return (ShipState)MemberwiseClone(); }
         [DataMember] public double GoalX, GoalY;
+        [DataMember(EmitDefaultValue=false)] public double PatrolStartX, PatrolStartY;
+        [DataMember(EmitDefaultValue=false)] public bool PatrolReturning;
+        public SimPoint PatrolDestination => PatrolReturning ? new SimPoint(PatrolStartX,PatrolStartY) : new SimPoint(GoalX,GoalY);
         [DataMember] public ShipOrder Order;
         [DataMember] public int TargetPlanetId;
         [DataMember] public long EscortId;

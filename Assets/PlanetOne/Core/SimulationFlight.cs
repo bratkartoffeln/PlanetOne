@@ -132,6 +132,7 @@ namespace PlanetOne.Core
             yield return new SimPoint(ship.X,ship.Y);
             double range=attack?Definitions.SpaceWeapons[(int)ship.Kind].Range:0;
             var goal=planet?GetOrbitPosition(order.PlanetId):attack?new SimPoint(enemy.X,enemy.Y):new SimPoint(order.X,order.Y);
+            if(order.Kind==CommandKind.PatrolShip && !pending && ship.Order==ShipOrder.Patrol)goal=ship.PatrolDestination;
             int horizon=Math.Min(3600,200+(int)(2*Distance(ship.X,ship.Y,goal)/(Definitions.TickSeconds*Definitions.Ships[(int)ship.Kind].Speed)));
             int stride=Math.Max(3,horizon/120);
             for(int i=0;i<horizon;i++,flight.State.Tick++)
