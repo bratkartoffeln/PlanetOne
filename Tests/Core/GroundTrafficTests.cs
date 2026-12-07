@@ -17,6 +17,7 @@ internal static class GroundTrafficTests
         run("Tank orders traverse the real gate, wait behind a sealed wall and resume after opening",FortifiedField);
         run("Outbound tanks approach the real exit and share the gate corridor after losing their guide",GateExit);
         run("A free visible field remains drivable between two parked tanks along all three axes",FieldPassages);
+        run("A delivery bypasses a parked tank and reaches a real building berth",()=>FreeCourseMeeting(0,true));
         run("Free-course freight passes with clear shoulders, a building and a one-lane wall opening",()=>{for(int sides=0;sides<=2;sides++)FreeCourseMeeting(sides);});
         run("Nine units settle on separate destination hexes",LargeGroup);
         run("Diagonal passage follows the shared edge between parked tanks",DiagonalPassage);
@@ -283,7 +284,7 @@ internal static class GroundTrafficTests
         }
     }
 
-    internal static void FreeCourseMeeting(int shoulders)
+    internal static void FreeCourseMeeting(int shoulders,bool parkedTank=false)
     {
         var sim=GameSimulation.CreateDefault();var p=sim.FindPlanet(1);
         p.Buildings.Clear();p.Shipments.Clear();p.Units.Clear();
@@ -306,9 +307,32 @@ internal static class GroundTrafficTests
             t.Course=new CourierCourse{EdgeBerths=true,Points=new[]{Point(-4*sign,0),Point(4*sign,0)}};
             t.SampledPath=t.Path;t.SampledStart=t.Path[0];p.Shipments.Add(t);return t;
         }
-        var a=Add(left,right,1);var b=Add(right,left,-1);
         var move=typeof(GameSimulation).GetMethod("MoveShipment",BindingFlags.NonPublic|BindingFlags.Instance);
         var walls=GameSimulation.CourierFootprints(p);
+        var a=Add(left,right,1);
+        if(parkedTank)
+        {
+            var grid=GeodesicGrid.ForPlacement(p);
+            var start=Point(0,0);
+            int field=grid.Nearest(CourierCourse.Normal(p,start));
+            var tank=GroundTrafficTests.Add(sim,20,16);tank.GroundField=field;
+            GameSimulation.SetGroundUnitPosition(tank,start);
+            for(int i=0;i<200 && a.DistanceTravelled<GameSimulation.ShipmentArrivalDistance(a)-1e-8;i++)
+            {
+                var previous=GameSimulation.CourierDisplayPosition(a);
+                sim.State.Tick++;move.Invoke(sim,new object[]{p,a});
+                var current=GameSimulation.CourierDisplayPosition(a);
+                Check(CourierCourse.Distance(p,previous,current)<=Definitions.CourierSpeed*Definitions.TickSeconds+.001,
+                    "Courier jumped while switching to the detour");
+                Check(CourierCourse.Distance(p,start,current)>=GameSimulation.GroundCourierRadius(a)+GameSimulation.GroundUnitRadius(tank.Kind)-.001,
+                    "Courier crossed the parked hull");
+                Check(tank.Traffic?.Yielding!=true,"Parked tank displaced despite an open detour");
+            }
+            Check(a.DistanceTravelled>=GameSimulation.ShipmentArrivalDistance(a)-1e-8 &&
+                CourierCourse.Distance(p,GameSimulation.CourierDisplayPosition(a),Point(5,0))<1.2,"Courier failed to reach its building");
+            return;
+        }
+        var b=Add(right,left,-1);
         var prevA=GameSimulation.CourierDisplayPosition(a);var prevB=GameSimulation.CourierDisplayPosition(b);
         double min=10,maxA=0,maxB=0;
         for(int tick=0;tick<150 && (a.DistanceTravelled<.99999 || b.DistanceTravelled<.99999);tick++)

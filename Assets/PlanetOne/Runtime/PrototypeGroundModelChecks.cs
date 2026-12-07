@@ -162,6 +162,128 @@ namespace PlanetOne.Runtime
             yield return Capture("loaded-reopened-site.png");
 
         }
+        private IEnumerator RunColonyTrafficChecks()
+        {
+            var args=Environment.GetCommandLineArgs();
+            int arg=Array.IndexOf(args,"-referenceSave");
+            Require(arg>=0 && arg+1<args.Length,"Reference save supplied for mixed colony traffic");
+            PlanetOne.Platform.SnapshotStore.Save(controller.ActiveSavePath,PlanetOne.Platform.SnapshotStore.Load(args[arg+1]));
+            Require(controller.LoadGame(),"Loaded isolated colony");
+            controller.SetSimulationPaused(true);controller.SetView(1);controller.CloseContextPanel();
+            var game=controller.Simulation;var planet=game.FindPlanet(1);
+            var grid=GeodesicGrid.ForPlacement(planet);double radius=PlanetGrid.SurfaceRadius(planet);
+            var gate=planet.Buildings.Find(b=>b.Kind==BuildingKind.Gate && b.Built && !b.Destroyed);
+            var headquarters=planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters && b.Built && !b.Destroyed);
+            var tanks=planet.Units.FindAll(u=>!u.Destroyed && u.OwnerId==planet.OwnerId && u.Kind==UnitKind.Tank);
+            Require(gate!=null && headquarters!=null && tanks.Count==5 && planet.Shipments.Count==0,"Five original tanks and an idle depot in the fortified colony");
+            var g=SurfaceSite.Position(gate.X,gate.Y,gate.Site);var h=SurfaceSite.Position(headquarters.X,headquarters.Y,headquarters.Site);
+            GlobeDirection Normal(SimPoint q)=>PlanetGeography.Direction(planet,q.X,q.Y/HexGrid.RowHeight);
+            var entrance=Normal(g);var center=Normal(h);var target=PlanetGrid.SurfaceLerp(planet,g,h,.6);
+            controller.SetSurfaceFocus(new Vector3((float)target.X,0,(float)target.Y));controller.SetColonyZoom(4);
+            yield return null;yield return null;
+            var reserved=new Dictionary<long,int>();
+            double Order(int field)
+            {
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                var orders=game.PlanGroupMove(planet,planet.OwnerId,tanks.ConvertAll(u=>u.Id),field);
+                reserved.Clear();
+                foreach(var command in orders)
+                {
+                    command.Id=game.NextCommandId();
+                    if(!game.Enqueue(command))throw new InvalidOperationException("Rejected formation order");
+                    reserved.Add(command.ActorId,command.GroundField.Value);
+                }
+                timer.Stop();
+                Require(new HashSet<int>(reserved.Values).Count==5,"Five distinct assigned fields");
+                return timer.Elapsed.TotalMilliseconds;
+            }
+            double inwardCommand=Order(grid.Nearest(Normal(target)));
+            int recruits=0;
+            foreach(var building in planet.Buildings)
+                if(building.Built && !building.Destroyed && (building.Kind==BuildingKind.Barracks || building.Kind==BuildingKind.VehicleFactory))
+                    for(int i=0;i<2;i++)
+                    {
+                        var kind=building.Kind==BuildingKind.Barracks?UnitKind.Infantry:UnitKind.Tank;
+                        if(game.Enqueue(new SimCommand{Id=game.NextCommandId(),PlanetId=planet.Id,IssuerId=planet.OwnerId,
+                            Kind=CommandKind.RecruitUnit,TargetId=building.Id,IntValue=(int)kind}))recruits++;
+                    }
+            Require(recruits==4,"Four recruitment orders placed with regular material costs");
+            var delivered=new HashSet<long>();var couriers=new HashSet<long>();var crossed=new HashSet<long>();
+            var previous=new Dictionary<long,GlobeDirection>();
+            var cargoPositions=new Dictionary<long,GlobeDirection>();
+            foreach(var tank in tanks)previous.Add(tank.Id,Normal(GameSimulation.GroundUnitPosition(tank)));
+            var walls=GameSimulation.CourierFootprints(planet);var frames=new List<double>();
+            int inward=0,outward=0,departure=0,peak=0,quiet=0,tick=0;double outwardCommand=0;
+            game.Metrics=new SimulationMetrics();
+            for(tick=1;tick<=2200;tick++)
+            {
+                double frameStart=Time.realtimeSinceStartupAsDouble;
+                controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);
+                foreach(var trip in planet.Shipments)
+                {
+                    couriers.Add(trip.CourierId);
+                    var now=Normal(GameSimulation.CourierDisplayPosition(trip));
+                    if(cargoPositions.TryGetValue(trip.Id,out var before) &&
+                        (!walls.Clear(before,now,GameSimulation.GroundCourierRadius(trip)-.001,berth:GameSimulation.CourierDestination(trip)) ||
+                        radius*Math.Sqrt(now.SquaredDistance(before))>Definitions.CourierSpeed*Definitions.TickSeconds*1.03))
+                        throw new InvalidOperationException("Courier crossed a structure or jumped at tick "+tick);
+                    cargoPositions[trip.Id]=now;
+                    if(trip.Phase==ShipmentPhase.Unloading)delivered.Add(trip.Id);
+                }
+                if(outward==0)peak=Math.Max(peak,planet.Shipments.Count);
+                bool settled=true;
+                foreach(var tank in tanks)
+                {
+                    var now=Normal(GameSimulation.GroundUnitPosition(tank));var before=previous[tank.Id];
+                    if(!walls.Clear(before,now,GameSimulation.GroundUnitRadius(tank.Kind)-.001))
+                        throw new InvalidOperationException("Tank crossed a solid structure at tick "+tick);
+                    if(departure==0 && before.SquaredDistance(now)>1e-14)departure=tick;
+                    if(radius*Math.Sqrt(now.SquaredDistance(entrance))<.42)crossed.Add(tank.Id);
+                    settled &= tank.Order==UnitOrder.Hold && tank.Traffic?.Yielding!=true &&
+                        radius*Math.Sqrt(now.SquaredDistance(grid.Center(reserved[tank.Id])))<.001;
+                    previous[tank.Id]=now;
+                }
+                if(settled && inward==0)
+                {
+                    Require(crossed.Count==5,"All five hulls passed through the gate into the colony");
+                    inward=tick;crossed.Clear();
+                    yield return Capture("mixed-traffic-inside.png");
+                    double x=3*center.X-2*entrance.X,y=3*center.Y-2*entrance.Y,z=3*center.Z-2*entrance.Z;
+                    double length=Math.Sqrt(x*x+y*y+z*z);
+                    outwardCommand=Order(grid.Nearest(new GlobeDirection(x/length,y/length,z/length)));
+                }
+                else if(settled && inward>0 && outward==0)
+                {
+                    Require(crossed.Count==5,"All five hulls passed through the gate on their outward journey");
+                    outward=tick;
+                }
+                quiet=outward>0 && planet.Shipments.Count==0 && delivered.Count>=14?quiet+1:0;
+                if(quiet>=20)break;
+                yield return null;
+                if(tick!=inward)frames.Add((Time.realtimeSinceStartupAsDouble-frameStart)*1000);
+            }
+            SaveCodec.Validate(game.State);
+            Require(departure>0 && departure<=10 && inward>0 && outward>0 && quiet>=20 &&
+                couriers.Count>=2 && peak>=2,"Group arrives in both directions and concurrent freight clears before the tick limit");
+            File.WriteAllText(Path.Combine(outputDirectory,"traffic-stages.csv"),game.Metrics.Csv());
+            double tickP95=SimulationMetrics.Percentile(game.Metrics.TickMilliseconds,.95),frameP95=SimulationMetrics.Percentile(frames,.95);
+            Require(tickP95<=20 && frameP95<=33.3,string.Format(CultureInfo.InvariantCulture,
+                "Mixed traffic: first motion {0}, interior {1}, exterior {2}, finished {3} ticks. {4} unloads, {5} couriers, peak {6}. Orders {7:F2}/{8:F2} ms. Tick p95 {9:F2} ms, frame p95 {10:F2} ms.",
+                departure,inward,outward,tick,delivered.Count,couriers.Count,peak,inwardCommand,outwardCommand,
+                tickP95,frameP95));
+            // A paid squad can still be waiting for the first squad to clear the barracks exit.
+            var squad=planet.Units.Find(u=>u.OwnerId==planet.OwnerId && u.Kind==UnitKind.Infantry && !u.Destroyed);
+            Require(squad!=null,"First trained squad deployed");
+            foreach(var command in game.PlanGroupMove(planet,planet.OwnerId,new[]{squad.Id},grid.Nearest(Normal(target))))
+            {command.Id=game.NextCommandId();game.Enqueue(command);}
+            bool Deployed()=>planet.Units.FindAll(u=>!u.Destroyed && u.OwnerId==planet.OwnerId && u.Kind==UnitKind.Tank).Count==7 &&
+                planet.Units.FindAll(u=>!u.Destroyed && u.OwnerId==planet.OwnerId && u.Kind==UnitKind.Infantry).Count==2;
+            for(int i=0;i<200 && !Deployed();i++)
+            {controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;}
+            Require(Deployed(),"Two paid tanks and two squads reached the surface after clearing the barracks exit");
+            SaveCodec.Validate(game.State);
+        }
+
         private IEnumerator RunSavedTankGateChecks()
         {
             var args=Environment.GetCommandLineArgs();int arg=Array.IndexOf(args,"-referenceSave");

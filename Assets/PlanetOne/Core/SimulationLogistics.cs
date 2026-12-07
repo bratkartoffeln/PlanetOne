@@ -362,7 +362,9 @@ namespace PlanetOne.Core
                 var local=PlanetGrid.SurfaceImage(planet.Width,planet.Height,mover.Position,to,out _);
                 return Distance(mover.Position.X,mover.Position.Y,local.X,local.Y);
             }
-            if(StepLength(target)>budget)
+            // Free courses bound the actual shoulder-to-shoulder step in AdvanceCourseTraffic.
+            // Measuring the centreline from an offset hull here would spend its budget twice.
+            if(!drive && StepLength(target)>budget)
             {
                 double low=shipment.DistanceTravelled,high=next;
                 for(int i=0;i<18;i++){double middle=(low+high)*.5;var point=CourierPositionAt(shipment,middle);if(StepLength(point)>budget)high=middle;else low=middle;}
@@ -372,10 +374,22 @@ namespace PlanetOne.Core
             if(drive)
             {
                 if(!AdvanceCourseTraffic(planet,shipment,budget,ref next,ref lane,out driveFrom,out driveTo))return;
-                target=CourierPositionAt(shipment,next);
+                mover.Position=driveFrom;target=driveTo;
             }
             if(!GroundMoveFree(planet,mover,target,out blocker))
             {
+                if(drive && blocker?.Unit?.GroundField!=null && blocker.Unit.Order==UnitOrder.Hold &&
+                    shipment.Traffic.WaitTicks%20==0)
+                {
+                    var parked=new List<GroundAgent>();
+                    foreach(var other in GroundAgents(planet))
+                        if(other.Unit?.GroundField!=null && other.Unit.Order==UnitOrder.Hold &&
+                            CourierCourse.Distance(planet,other.Position,mover.Position)<5 &&
+                            (other.Owner==mover.Owner || CanSeeEntity(planet,mover.Owner,other.Id)))parked.Add(other);
+                    var destination=planet.Buildings.Find(b=>b.Id==CourierDestination(shipment));
+                    if(parked.Exists(other=>other.Id==blocker.Id) && ResumeGroundTrip(planet,shipment,destination,driveFrom,
+                        IsConstructionVehicle(shipment) && destination?.Id==shipment.TargetId,parked))return;
+                }
                 if(!shipment.Airborne&&blocker!=null&&blocker.Shipment!=null)
                     shipment.Traffic.WaitTicks++;
                 else GroundWait(planet,mover,blocker);
@@ -443,7 +457,7 @@ namespace PlanetOne.Core
 
         // The atlas supplies a connected corridor; the physical course starts at the
         // live position, including when a legacy vehicle is halfway through a turn.
-        private static bool ResumeGroundTrip(PlanetState p,ShipmentState trip,BuildingState destination,SimPoint actual,bool work)
+        private static bool ResumeGroundTrip(PlanetState p,ShipmentState trip,BuildingState destination,SimPoint actual,bool work,List<GroundAgent> traffic=null)
         {
             if(destination==null || destination.Destroyed)return false;
             var at=CourierCourse.Normal(p,actual);var cell=SurfaceSite.Cell(p,at);
@@ -460,13 +474,13 @@ namespace PlanetOne.Core
             foreach(var obstacle in map.Obstacles)
                 if(obstacle.shape.Blocks(at,at,GroundCourierRadius(trip))){origin=obstacle.building;break;}
             CourierCourse course=null;
-            if(origin==destination)
+            if(origin==destination && traffic==null)
             {
                 var dock=SurfaceSite.DockPoint(p,destination,work);
                 if(CourierLegClear(p,map,actual,dock,null,destination))
                     course=new CourierCourse{Points=new[]{actual,dock},CheckedTopology=map.Topology,EdgeBerths=true};
             }
-            if(course==null)course=PlanCourierCourse(p,path,origin,destination,IsConstructionVehicle(trip) && origin?.Id==trip.TargetId,work,actual);
+            if(course==null)course=PlanCourierCourse(p,path,origin,destination,IsConstructionVehicle(trip) && origin?.Id==trip.TargetId,work,actual,false,traffic);
             if(course==null)return false;
             // Replanning a return trip at a loading berth does not release the vehicle
             // into traffic. MoveShipment undocks it only after its first clear movement.

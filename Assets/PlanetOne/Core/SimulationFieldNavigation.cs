@@ -160,7 +160,8 @@ namespace PlanetOne.Core
             // A route from an older save may contain only an exploratory prefix.
             // Start from the actual position whenever its topology is unknown or stale.
             if(u.FieldCourse!=null && u.FieldCourseTopology!=map.Topology)u.FieldCourse=null;
-            if(u.FieldCourse==null && !TryGroupFieldCourse(p,map,u,network,from))
+            bool congested=u.Traffic!=null && u.Traffic.WaitTicks>=8;
+            if(u.FieldCourse==null && (congested || !TryGroupFieldCourse(p,map,u,network,from)))
             {
                 if(fieldRequests.TryGetValue(u.Id,out var pending) && pending.Goal==destination)return;
                 var job=new FieldSearch(this,p,map,u,grid,network,from);
@@ -220,6 +221,7 @@ namespace PlanetOne.Core
             private readonly double radius;
             private bool liveRestrictions;
             private readonly List<SimPoint> parked=new List<SimPoint>();
+            private readonly List<GroundAgent> traffic=new List<GroundAgent>();
             private readonly Frontier forward,backward;
             private bool reverse;
             private int expansions;
@@ -247,6 +249,17 @@ namespace PlanetOne.Core
                     if(other!=u && !other.Destroyed && other.Layer==TargetLayer.Ground && other.Kind!=UnitKind.SurveyBoat &&
                         !FootSoldier(other) && other.Order==UnitOrder.Hold && (other.OwnerId==u.OwnerId || game.CanSeeEntity(p,u.OwnerId,other.Id)))
                         parked.Add(GroundUnitPosition(other));
+                if(u.Traffic!=null && u.Traffic.WaitTicks>=8)
+                    foreach(var agent in game.GroundAgents(p))
+                    {
+                        if(agent.Unit==u || agent.Afloat)continue;
+                        if(agent.Owner!=u.OwnerId)
+                        {
+                            var cell=HexGrid.FromWorld(agent.Position.X,agent.Position.Y);
+                            if(agent.Unit==null?!game.IsCellVisible(p,u.OwnerId,cell.X,cell.Y):!game.CanSeeEntity(p,u.OwnerId,agent.Id))continue;
+                        }
+                        traffic.Add(agent);
+                    }
             }
             private CourseNode Node(int field)=>field==Origin?origin:network.Node(field);
 
@@ -279,6 +292,9 @@ namespace PlanetOne.Core
                 }
                 foreach(var at in parked)
                     if(EntersOccupiedField(planet,from.Point,to.Point,at)){OnlyStaticObstacles=false;return false;}
+                foreach(var agent in traffic)
+                    if(PhysicalSweepGap(planet,from.Point,to.Point,agent.Position,agent.Position)<radius+agent.Radius-GroundTrafficTolerance)
+                    {OnlyStaticObstacles=false;return false;}
                 return true;
             }
             // The common case is a short corridor through a single opening. Try
