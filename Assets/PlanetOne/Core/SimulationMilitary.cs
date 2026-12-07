@@ -132,6 +132,11 @@ namespace PlanetOne.Core
                 }
                 layer=next;
             }
+            if(fortifications!=null && result.Count>1)
+            {
+                var batch=new FieldMoveBatch();
+                foreach(var command in result)command.FieldBatch=batch;
+            }
             return result;
         }
 
@@ -385,6 +390,7 @@ namespace PlanetOne.Core
                 {Report(c,false,"InvalidPosition","Das gewählte Zielfeld ist nicht befahrbar.");return;}
             }
             u.GroundField=fieldOrder?requestedField:null;u.NextGroundField=null;u.FieldCourse=null;u.FieldRetryTick=0;
+            u.FieldGroupId=fieldOrder?c.FieldGroupId:0;u.Formation=null;
             if(u.Traffic!=null&&u.Traffic.Yielding){u.Traffic.Yielding=false;u.Traffic.YieldForId=0;u.Traffic.Progress=0;}
             bool holdStand=order==UnitOrder.Hold && u.InfantrySlot>0;
             if(!holdStand)u.InfantrySlot=0;

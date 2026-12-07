@@ -399,6 +399,7 @@ Bezug: LOG-015, SURFACE-011, GUI-022, D-045–047.
 - Gegenläufige Transporter erreichen auf getrennten Richtungsfahrspuren ihre Depots ohne kooperatives Ausweichen; Körper und Bewegungssegmente überlagern sich nie.
 - Mehrere echte Materiallieferungen und Baufahrzeuge passieren Verzweigungen, schließen bezahlte Baustellen ab und erhalten alle Ressourcen. Gegenverkehr gilt auch an getrennten Depotzugängen; Rückfahrt, Straßenreparatur und Save/Load erhalten die tatsächlichen Positionen.
 - Zwei Panzer erreichen benachbarte Hexfelder. Ein stehender Panzer bleibt bei freier Umfahrung unverändert, auch wenn ein Hindernis während einer bereits begonnenen Bewegung auftaucht. Eingeschlossene Einheiten dürfen weiterhin tatsächlich nötige Hilfe anfordern.
+- Beim Ausfahren aus dem Mauerring zu einem Ziel hinter der gegenüberliegenden Mauer führt schon der erste Fahrschritt auf die Torroute. Mehrere Panzer passieren das Tor mit Fahrzeugabstand und erreichen ihre einzeln reservierten Felder. Bei vollständig geschlossenem Ring warten sie. Ein geänderter Fahrbefehl verwirft die alte Zielzuordnung.
 - Ein arbeitendes Baufahrzeug behält Identität und Arbeitsposition, während ein Panzer einen freien Umweg nimmt. Erst Abschluss oder Abbruch erlaubt die Rückfahrt.
 - Im isolierten Player erscheinen grüne bzw. rote Bögen aus tatsächlichen Mausbefehlen. Sie verschwinden nach realer Ankunft oder einem tatsächlichen Schuss. Bildkontrolle und aktive Anzeigenelemente werden getrennt geprüft; kein Screenreader, Computer-Use oder Arbeitsdesktopwechsel.
 

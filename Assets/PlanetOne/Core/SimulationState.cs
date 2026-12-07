@@ -84,6 +84,8 @@ namespace PlanetOne.Core
         [DataMember] public long TargetId;
         [DataMember] public int IntValue;
         [DataMember(EmitDefaultValue=false)] public int? GroundField;
+        [IgnoreDataMember] internal FieldMoveBatch FieldBatch;
+        [DataMember(EmitDefaultValue=false)] internal long FieldGroupId;
         [DataMember(EmitDefaultValue=false)] public double? Speed;
         [DataMember] public bool BoolValue;
         [DataMember] public long ActorId;

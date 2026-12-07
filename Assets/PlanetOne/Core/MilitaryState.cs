@@ -34,6 +34,9 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public int? GroundField;
         [DataMember(EmitDefaultValue=false)] internal int? NextGroundField;
         [DataMember(EmitDefaultValue=false)] internal List<SimPoint> FieldCourse;
+        [IgnoreDataMember] internal long? FieldCourseTopology;
+        [DataMember(EmitDefaultValue=false)] internal long FieldGroupId;
+        [IgnoreDataMember] internal FieldFormation Formation;
         [DataMember(EmitDefaultValue=false)] internal long FieldRetryTick;
         [DataMember] public int GoalX;
         [DataMember] public int GoalY;

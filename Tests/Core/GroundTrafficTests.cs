@@ -15,6 +15,7 @@ internal static class GroundTrafficTests
         run("A group reserves reachable visible fields before travelling and occupies those same fields",GroupFields);
         run("Movement orders and saves accept packed placement IDs on every icosahedral face",PackedFieldOrders);
         run("Tank orders traverse the real gate, wait behind a sealed wall and resume after opening",FortifiedField);
+        run("Outbound tanks approach the real exit and share the gate corridor after losing their guide",GateExit);
         run("A free visible field remains drivable between two parked tanks along all three axes",FieldPassages);
         run("Free-course freight passes with clear shoulders, a building and a one-lane wall opening",()=>{for(int sides=0;sides<=2;sides++)FreeCourseMeeting(sides);});
         run("Nine units settle on separate destination hexes",LargeGroup);
@@ -142,6 +143,104 @@ internal static class GroundTrafficTests
         p.Units.Remove(parked);sim.Step(240);
         Check(tank.Order==UnitOrder.Hold && CourierCourse.Distance(p,GameSimulation.GroundUnitPosition(tank),Point(start))<.001,
             "Temporary occupancy permanently closed the cached gate connection");
+    }
+
+    internal static void GateExit()
+    {
+        var sim=Fixture();var p=sim.FindPlanet(1);var grid=GeodesicGrid.ForPlacement(p);
+        int center=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(22,18)));
+        var inner=new HashSet<int>{center};
+        for(int i=0;i<grid.Degree(center);i++)inner.Add(grid.Neighbor(center,i));
+        var perimeter=new SortedSet<int>();
+        foreach(int id in inner)
+            for(int i=0;i<grid.Degree(id);i++)if(!inner.Contains(grid.Neighbor(id,i)))perimeter.Add(grid.Neighbor(id,i));
+        int opening=-1;BuildingState gate=null;
+        foreach(int id in perimeter)
+        {
+            int inward=0;
+            for(int i=0;i<grid.Degree(id);i++)if(inner.Contains(grid.Neighbor(id,i)))inward++;
+            var site=SurfaceSite.Snap(p,grid.Center(id),0,out var cell);
+            var wall=new BuildingState{Id=sim.State.NextEntityId++,PlanetId=p.Id,OwnerId=1,X=cell.X,Y=cell.Y,Site=site,
+                Kind=BuildingKind.Wall,Built=true,Health=Definitions.BuildingHealth(BuildingKind.Wall)};
+            p.Buildings.Add(wall);
+            if(opening<0 && inward==2){opening=id;gate=wall;}
+        }
+        var start=grid.Center(center);var portal=grid.Center(opening);
+        var behind=GeodesicGrid.Unit(4*start.X-3*portal.X,4*start.Y-3*portal.Y,4*start.Z-3*portal.Z);
+        int outside=grid.Nearest(behind);var at=SurfaceSite.Cell(p,start);
+        var unit=Add(sim,at.X,at.Y);GameSimulation.SetGroundUnitPosition(unit,PlanetGeography.SurfacePoint(p,start));
+        GlobeDirection Position()=>CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(unit));
+        void Order(int field)
+        {
+            var order=sim.PlanGroupMove(p,1,new[]{unit.Id},field)[0];
+            order.Id=sim.NextCommandId();sim.Enqueue(order);
+        }
+        Order(outside);sim.Step();
+        int innerField=grid.Neighbor(center,0);
+        Order(innerField);sim.Step(60);
+        Check(unit.Order==UnitOrder.Hold && unit.GroundField==innerField && Position().SquaredDistance(grid.Center(innerField))<1e-14,
+            "The superseded exit search displaced a new indoor order");
+        Order(center);sim.Step(60);
+        Order(outside);
+        sim.Step(200);
+        Check(Position().SquaredDistance(start)<1e-14 && unit.Order==UnitOrder.Move,"Sealed interior released a speculative first leg");
+        gate.Kind=BuildingKind.Gate;gate.Health=Definitions.BuildingHealth(gate.Kind);
+        var walls=GameSimulation.CourierFootprints(p);double radius=PlanetGrid.SurfaceRadius(p);
+        bool departed=false,crossed=false;
+        for(int i=0;i<400 && unit.Order==UnitOrder.Move;i++)
+        {
+            var prior=Position();sim.Step();var next=Position();
+            if(!departed && start.SquaredDistance(next)>1e-14)
+            {
+                Check(next.SquaredDistance(portal)<start.SquaredDistance(portal),"Tank started toward the far wall before finding its exit");
+                departed=true;
+            }
+            Check(walls.Clear(prior,next,GameSimulation.GroundUnitRadius(unit.Kind)-.0001),"Outbound tank crossed wall or gate post");
+            crossed|=radius*Math.Sqrt(next.SquaredDistance(portal))<.42;
+        }
+        Check(departed && crossed && unit.Order==UnitOrder.Hold && unit.GroundField==outside &&
+            radius*Math.Sqrt(Position().SquaredDistance(grid.Center(outside)))<.001,"Tank did not leave through the gate and reach the exterior goal");
+
+        // Stage a formation inside the same enclosure. Its guide can be lost
+        // mid-move; the survivors still own their clearance and destination slots.
+        var group=new List<UnitState>();
+        foreach(int field in new[]{center,grid.Neighbor(center,0),grid.Neighbor(center,3)})
+        {
+            var n=grid.Center(field);var cell=SurfaceSite.Cell(p,n);
+            var member=Add(sim,cell.X,cell.Y);
+            GameSimulation.SetGroundUnitPosition(member,PlanetGeography.SurfacePoint(p,n));
+            group.Add(member);
+        }
+        var orders=sim.PlanGroupMove(p,1,group.ConvertAll(u=>u.Id),outside);
+        Check(orders.Count==group.Count,"Missing exterior formation destination");
+        var slots=new Dictionary<long,int>();
+        foreach(var c in orders){slots.Add(c.ActorId,c.GroundField.Value);c.Id=sim.NextCommandId();sim.Enqueue(c);}
+        Check(new HashSet<int>(slots.Values).Count==group.Count,"Group members claimed the same field");
+        for(int tick=0;tick<150 && !group.TrueForAll(u=>u.Formation?.Course!=null && u.FieldCourse!=null);tick++)sim.Step();
+        var shared=group[0].Formation;
+        Check(shared?.Course!=null && shared.Guide!=null && group.TrueForAll(u=>u.Formation==shared),
+            "The group did not obtain a shared route");
+        bool commonLeg=false;
+        foreach(var member in group)
+            if(member!=shared.Guide && member.FieldCourse!=null)
+                for(int i=1;i<shared.Course.Count;i++)commonLeg|=member.FieldCourse.Contains(shared.Course[i]);
+        Check(commonLeg,"Followers did not reuse a waypoint of the common corridor");
+        shared.Guide.Destroyed=true;shared.Guide.Health=0;
+        var survivors=group.FindAll(u=>!u.Destroyed);
+        var usedGate=new HashSet<long>();
+        for(int t=0;t<600 && !survivors.TrueForAll(u=>u.Order==UnitOrder.Hold);t++)
+        {
+            var prior=survivors.ConvertAll(u=>CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(u)));sim.Step();
+            for(int i=0;i<survivors.Count;i++)
+            {
+                var member=survivors[i];var n=CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(member));
+                Check(walls.Clear(prior[i],n,GameSimulation.GroundUnitRadius(member.Kind)-.0001),"A group member crossed the closed wall");
+                if(radius*Math.Sqrt(n.SquaredDistance(portal))<.42)usedGate.Add(member.Id);
+            }
+        }
+        Check(usedGate.Count==survivors.Count && survivors.TrueForAll(u=>u.Order==UnitOrder.Hold && u.GroundField==slots[u.Id] &&
+            grid.Nearest(CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(u)))==slots[u.Id]),
+            "Losing the guide stranded a follower or changed its destination");
     }
 
     internal static void FieldPassages()

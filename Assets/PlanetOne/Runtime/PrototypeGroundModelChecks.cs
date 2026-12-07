@@ -194,7 +194,7 @@ namespace PlanetOne.Runtime
             bool accepted=controller.IssueDefaultOrderAtScreen(click);timer.Stop();
             Require(accepted && game.State.PendingCommands.Count==pending+tanks.Count,"One interior click reserves a field for each tank");
             Debug.Log("Interior group click for "+tanks.Count+" tanks: "+timer.Elapsed.TotalMilliseconds.ToString("F2",CultureInfo.InvariantCulture)+" ms");
-            var crossed=new HashSet<long>();var previous=new Dictionary<long,GlobeDirection>();
+            var crossed=new HashSet<long>();var previous=new Dictionary<long,GlobeDirection>();var departed=new HashSet<long>();
             foreach(var u in tanks)previous[u.Id]=Position(u);
             var obstacles=GameSimulation.CourierFootprints(planet);
             for(ticks=0;ticks<600;ticks++)
@@ -203,8 +203,8 @@ namespace PlanetOne.Runtime
                 foreach(var u in tanks)
                 {
                     var n=Position(u);
-                    if(ticks==0)Require(radius*Math.Sqrt(previous[u.Id].SquaredDistance(n))>.00001,
-                        "Tank "+u.Id+" starts on a cleared segment in the first tick");
+                    if(previous[u.Id].SquaredDistance(n)>1e-14 && departed.Add(u.Id))
+                        Debug.Log("Interior order starts tank "+u.Id+" on tick "+(ticks+1));
                     if(!obstacles.Clear(previous[u.Id],n,GameSimulation.GroundUnitRadius(u.Kind)-.001))
                         throw new InvalidOperationException("Tank "+u.Id+" intersected a solid structure");
                     previous[u.Id]=n;
@@ -216,6 +216,49 @@ namespace PlanetOne.Runtime
                 radius*Math.Sqrt(Position(u).SquaredDistance(grid.Center(u.GroundField.Value)))<.001),
                 "All "+tanks.Count+" tanks crossed the gate and reached their assigned interior field");
             yield return Capture("tanks-inside-wall.png");
+
+            // Reflect the gate across headquarters and go one headquarters-to-gate
+            // distance farther. The direct path to this exterior field hits the far wall.
+            var headquarters=PlanetGeography.Direction(planet,h.X,h.Y/HexGrid.RowHeight);
+            double dx=3*headquarters.X-2*entrance.X,dy=3*headquarters.Y-2*entrance.Y,dz=3*headquarters.Z-2*entrance.Z;
+            double length=Math.Sqrt(dx*dx+dy*dy+dz*dz);
+            int outside=grid.Nearest(new GlobeDirection(dx/length,dy/length,dz/length));
+            Require(tanks.TrueForAll(u=>!obstacles.Clear(Position(u),grid.Center(outside),GameSimulation.GroundUnitRadius(u.Kind))),
+                "The opposite exterior destination is behind a solid wall");
+            controller.CloseContextPanel();
+            var focus=PlanetGeography.SurfacePoint(planet,grid.Center(outside));controller.SetSurfaceFocus(new Vector3((float)focus.X,0,(float)focus.Y));
+            yield return null;yield return null;
+            pending=game.State.PendingCommands.Count;
+            Require(controller.IssueDefaultOrderAtScreen(controller.FieldScreenPoint(grid.Center(outside))),
+                "Exterior field click orders the selected group to leave the enclosure");
+            var slots=new Dictionary<long,int>();
+            for(int i=pending;i<game.State.PendingCommands.Count;i++)
+            {
+                var command=game.State.PendingCommands[i];
+                if(command.Kind==CommandKind.MoveUnit && command.GroundField.HasValue)slots.Add(command.ActorId,command.GroundField.Value);
+            }
+            Require(slots.Count==tanks.Count && new HashSet<int>(slots.Values).Count==tanks.Count && slots.ContainsValue(outside),
+                "Outbound click reserves five distinct fields around the exterior destination");
+            crossed.Clear();departed.Clear();
+            for(ticks=1;ticks<=600;ticks++)
+            {
+                Step();yield return null;
+                foreach(var u in tanks)
+                {
+                    var now=Position(u);var prior=previous[u.Id];
+                    if(!obstacles.Clear(prior,now,GameSimulation.GroundUnitRadius(u.Kind)-.001))
+                        throw new InvalidOperationException("Outbound tank "+u.Id+" crossed a wall or gate post");
+                    if(prior.SquaredDistance(now)>1e-14 && departed.Add(u.Id))
+                        Require(now.SquaredDistance(entrance)<prior.SquaredDistance(entrance),
+                            "Tank "+u.Id+" approaches the gate on its first outbound step (tick "+ticks+")");
+                    if(radius*Math.Sqrt(now.SquaredDistance(entrance))<.42)crossed.Add(u.Id);
+                    previous[u.Id]=now;
+                }
+                if(tanks.TrueForAll(u=>u.Order==UnitOrder.Hold))break;
+            }
+            Require(crossed.Count==tanks.Count && departed.Count==tanks.Count && ticks<=600 && tanks.TrueForAll(u=>
+                u.GroundField==slots[u.Id] && radius*Math.Sqrt(Position(u).SquaredDistance(grid.Center(slots[u.Id])))<.001),
+                "All "+tanks.Count+" tanks passed the gate and reached their assigned exterior fields by tick "+ticks);
         }
 
         private IEnumerator CheckCourierBetweenTicks(PlanetState planet,ShipmentState trip)

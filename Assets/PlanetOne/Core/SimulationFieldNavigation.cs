@@ -43,6 +43,57 @@ namespace PlanetOne.Core
                     if(i%3!=0)Join(id,id+1);
                 }
             }
+            // Six optional visibility nodes skirt the bounding rectangle of this
+            // connected fortification in the gate's tangent plane. The rectangle
+            // only supplies candidates; each connection must pass the real hull test.
+            private Dictionary<int,GlobeDirection> defenses;
+            private readonly Dictionary<int,List<int>> skirts=new Dictionary<int,List<int>>();
+            internal List<int> GateSkirt(int center)
+            {
+                if(skirts.TryGetValue(center,out var ring))return ring;
+                skirts[center]=ring=new List<int>(6);
+                if(defenses==null)
+                {
+                    defenses=new Dictionary<int,GlobeDirection>();
+                    foreach(var b in planet.Buildings)
+                    {
+                        if(b.Destroyed || b.Kind!=BuildingKind.Wall && b.Kind!=BuildingKind.Gate && !Definitions.IsTower(b.Kind))continue;
+                        var n=CourierCourse.Normal(planet,SurfaceSite.Position(b.X,b.Y,b.Site));
+                        defenses[grid.Nearest(n)]=n;
+                    }
+                }
+                var normal=Node(center).Normal;var end=Node(center-1).Normal;
+                double dot=GeodesicGrid.Dot(normal,end);
+                var along=GeodesicGrid.Unit(end.X-dot*normal.X,end.Y-dot*normal.Y,end.Z-dot*normal.Z);
+                var across=new GlobeDirection(normal.Y*along.Z-normal.Z*along.Y,normal.Z*along.X-normal.X*along.Z,normal.X*along.Y-normal.Y*along.X);
+                double radius=PlanetGrid.SurfaceRadius(planet),x0=0,x1=0,y0=0,y1=0;
+                int root=grid.Nearest(normal);
+                var cells=new List<int>{root};var seen=new HashSet<int>{root};
+                for(int i=0;i<cells.Count;i++)
+                {
+                    int field=cells[i];
+                    if(!defenses.TryGetValue(field,out var n))continue;
+                    double projection=GeodesicGrid.Dot(n,normal);
+                    if(projection<.98 || cells.Count>256)return ring;
+                    double x=GeodesicGrid.Dot(n,across)*radius/projection,y=GeodesicGrid.Dot(n,along)*radius/projection;
+                    x0=Math.Min(x0,x);x1=Math.Max(x1,x);y0=Math.Min(y0,y);y1=Math.Max(y1,y);
+                    for(int j=0;j<grid.Degree(field);j++)
+                    {
+                        int next=grid.Neighbor(field,j);
+                        if(defenses.ContainsKey(next) && seen.Add(next))cells.Add(next);
+                    }
+                }
+                const double margin=1.1;
+                x0-=margin;x1+=margin;y0-=margin;y1+=margin;
+                void Add(double x,double y)
+                {
+                    var n=GeodesicGrid.Unit(normal.X*radius+across.X*x+along.X*y,normal.Y*radius+across.Y*x+along.Y*y,normal.Z*radius+across.Z*x+along.Z*y);
+                    int id=int.MinValue+6*(skirts.Count-1)+ring.Count;
+                    nodes.Add(id,new CourseNode(planet,PlanetGeography.SurfacePoint(planet,n)));ring.Add(id);
+                }
+                Add(x0,y0);Add(0,y0);Add(x1,y0);Add(x1,y1);Add(0,y1);Add(x0,y1);
+                return ring;
+            }
             internal CourseNode Node(int field)
             {
                 if(!nodes.TryGetValue(field,out var n))
@@ -67,15 +118,15 @@ namespace PlanetOne.Core
                 var job=queue.Dequeue();var u=job.Unit;
                 if(!fieldRequests.TryGetValue(u.Id,out var active) || active!=job)continue;
                 if(u.Destroyed || u.Layer!=TargetLayer.Ground || (u.Order!=UnitOrder.Move && u.Order!=UnitOrder.Retreat) || u.GroundField!=job.Goal ||
-                    !p.Units.Contains(u) || job.Topology!=map.Topology ||
-                    !(u.FieldCourse!=null && u.FieldCourse[0].Equals(job.Start) || job.Start.Equals(GroundUnitPosition(u))))
+                    !p.Units.Contains(u) || job.Topology!=map.Topology || !job.Start.Equals(GroundUnitPosition(u)))
                 {fieldRequests.Remove(u.Id);continue;}
                 if(!job.Expand()){queue.Enqueue(job);continue;}
                 fieldRequests.Remove(u.Id);
                 if(job.Route!=null)
                 {
-                    if(u.FieldCourse!=null)job.Route.AddRange(u.FieldCourse);
                     u.FieldCourse=job.Route;
+                    u.FieldCourseTopology=map.Topology;
+                    RememberGroupFieldCourse(u);
                 }
                 else
                 {
@@ -105,26 +156,24 @@ namespace PlanetOne.Core
             {
                 u.Order=UnitOrder.Hold;u.FieldCourse=null;u.FieldRetryTick=0;u.Status="Zielfeld erreicht";return;
             }
-            bool pending=fieldRequests.TryGetValue(u.Id,out var existing) && existing.Goal==destination;
-            // A saved partial course ends at the starting node of the remaining search.
-            var searchStart=u.FieldCourse==null?from:u.FieldCourse[0];
-            if(!pending && !searchStart.Equals(goal) && State.Tick>=u.FieldRetryTick &&
-                !network.Sealed.Contains((searchStart,destination,GroundUnitRadius(u.Kind))))
+            // A route from an older save may contain only an exploratory prefix.
+            // Start from the actual position whenever its topology is unknown or stale.
+            if(u.FieldCourse!=null && u.FieldCourseTopology!=map.Topology)u.FieldCourse=null;
+            if(u.FieldCourse==null && !TryGroupFieldCourse(p,map,u,network,from))
             {
-                var job=new FieldSearch(this,p,map,u,grid,network,searchStart);
-                if(job.Direct())
+                if(fieldRequests.TryGetValue(u.Id,out var pending) && pending.Goal==destination)return;
+                var job=new FieldSearch(this,p,map,u,grid,network,from);
+                if(job.TryCorridor())
                 {
-                    if(u.FieldCourse==null)u.FieldCourse=new List<SimPoint>();
-                    u.FieldCourse.Insert(0,goal);
+                    u.FieldCourse=job.Route;u.FieldCourseTopology=map.Topology;
+                    RememberGroupFieldCourse(u);
                 }
                 else
                 {
-                    if(u.FieldCourse==null && job.TryApproach())u.FieldCourse=new List<SimPoint>{job.Start};
                     if(!fieldQueues.TryGetValue(p.Id,out var queue))fieldQueues.Add(p.Id,queue=new Queue<FieldSearch>());
-                    fieldRequests[u.Id]=job;queue.Enqueue(job);u.Status="Sucht Zufahrt zum Zielfeld";
+                    fieldRequests[u.Id]=job;queue.Enqueue(job);u.Status="Sucht Zufahrt zum Zielfeld";return;
                 }
             }
-            if(u.FieldCourse==null)return;
             var agent=UnitAgent(u);double budget=Definitions.GroundSpeed(u)*Definitions.TickSeconds;
             // Spend the remaining distance after short gate waypoints in the same tick.
             while(u.FieldCourse!=null && budget>1e-8)
@@ -165,7 +214,7 @@ namespace PlanetOne.Core
             private readonly CargoRoutes map;
             private readonly GeodesicGrid grid;
             private readonly FieldNetwork network;
-            private CourseNode origin;
+            private readonly CourseNode origin;
             private readonly List<int> originLinks=new List<int>(7);
             private readonly double radius;
             private bool liveRestrictions;
@@ -186,7 +235,9 @@ namespace PlanetOne.Core
                 Topology=map.Topology;
                 radius=GroundUnitRadius(u.Kind);
                 this.network=network;
-                SetStart(new CourseNode(p,start));
+                origin=new CourseNode(p,start);
+                int field=grid.Nearest(origin.Normal);originLinks.Add(field);
+                for(int i=0;i<grid.Degree(field);i++)originLinks.Add(grid.Neighbor(field,i));
                 forward=new Frontier(Origin);backward=new Frontier(Goal);
                 foreach(var other in p.Units)
                     if(other!=u && !other.Destroyed && other.Layer==TargetLayer.Ground && other.Kind!=UnitKind.SurveyBoat &&
@@ -194,47 +245,6 @@ namespace PlanetOne.Core
                         parked.Add(GroundUnitPosition(other));
             }
             private CourseNode Node(int field)=>field==Origin?origin:network.Node(field);
-
-            private void SetStart(CourseNode start)
-            {
-                origin=start;
-                originLinks.Clear();
-                int field=grid.Nearest(start.Normal);originLinks.Add(field);
-                for(int i=0;i<grid.Degree(field);i++)originLinks.Add(grid.Neighbor(field,i));
-            }
-
-            // Commit one traversable local leg. Both frontiers plan the continuation
-            // from its endpoint, so movement never invalidates the search in progress.
-            internal bool TryApproach()
-            {
-                bool entrance=false;
-                for(int i=0;i<grid.Degree(Goal) && !entrance;i++)entrance=Clear(grid.Neighbor(Goal,i),Goal);
-                if(!entrance && network.GateLinks.TryGetValue(Goal,out var gates))entrance=gates.Exists(n=>Clear(n,Goal));
-                if(!entrance)return false;
-                var goal=Node(Goal);
-                double nearest=origin.Normal.SquaredDistance(goal.Normal);
-                var towardGoal=new SurfaceLeg(planet,Start,goal.Point,true);
-                if(!towardGoal.Ambiguous)
-                {
-                    for(double distance=Math.Min(3,towardGoal.Length*.5);distance>=.55;distance*=.5)
-                    {
-                        var point=towardGoal.Point(distance/towardGoal.Length);
-                        if(game.VehicleLegClear(planet,map,Unit,origin.Normal,CourierCourse.Normal(planet,point)) &&
-                            !parked.Exists(at=>EntersOccupiedField(planet,Start,point,at)))
-                        {SetStart(new CourseNode(planet,point));return true;}
-                    }
-                }
-                int best=Origin;
-                foreach(int field in originLinks)
-                {
-                    var node=Node(field);
-                    double distance=node.Normal.SquaredDistance(goal.Normal);
-                    if(distance>=nearest || node.Normal.SquaredDistance(origin.Normal)<1e-14 || !Clear(Origin,field))continue;
-                    best=field;nearest=distance;
-                }
-                if(best==Origin)return false;
-                SetStart(Node(best));return true;
-            }
 
             // Permissions and landing zones are live. Such searches bypass shared clearance.
             private void CheckRestrictions()
@@ -267,7 +277,90 @@ namespace PlanetOne.Core
                     if(EntersOccupiedField(planet,from.Point,to.Point,at)){OnlyStaticObstacles=false;return false;}
                 return true;
             }
-            internal bool Direct(){CheckRestrictions();return Clear(Origin,Goal);}
+            // The common case is a short corridor through a single opening. Try
+            // the nearest useful portal; complex or nested enclosures use the
+            // budgeted field search. No movement is published on a partial match.
+            internal bool TryCorridor()
+            {
+                CheckRestrictions();
+                if(Clear(Origin,Goal)){Route=new List<SimPoint>{Node(Goal).Point};return true;}
+                var goal=Node(Goal).Normal;
+                double radius=PlanetGrid.SurfaceRadius(planet),limit=32/radius,best=double.MaxValue;
+                int center=Origin;
+                for(int i=1;i<map.GateWaypoints.Count;i+=3)
+                {
+                    var gate=map.GateWaypoints[i].Normal;
+                    double a=origin.Normal.SquaredDistance(gate),b=goal.SquaredDistance(gate);
+                    if(a>limit*limit || b>limit*limit)continue;
+                    double cost=Math.Sqrt(a)+Math.Sqrt(b);
+                    if(cost<best){best=cost;center=-2-i;}
+                }
+                if(center==Origin)return false;
+                // Treat the aperture as closed when joining/leaving the corridor.
+                // Otherwise an approach coming from behind the wall could cross the
+                // gate, turn back at the entrance and traverse it a second time.
+                var n=Node(center).Normal;var mouth=Node(center+1).Normal;
+                var side=GeodesicGrid.Unit(n.Y*mouth.Z-n.Z*mouth.Y,n.Z*mouth.X-n.X*mouth.Z,n.X*mouth.Y-n.Y*mouth.X);
+                GlobeDirection Post(double offset)=>GeodesicGrid.Unit(n.X+side.X*offset/radius,n.Y+side.Y*offset/radius,n.Z+side.Z*offset/radius);
+                var threshold=new SurfaceSite.Footprint(Post(-GatePostOffset),Post(GatePostOffset),radius);
+                bool ConnectorClear(int a,int b)=>!threshold.Blocks(Node(a).Normal,Node(b).Normal,0) && Clear(a,b);
+                best=double.MaxValue;
+                for(int direction=-1;direction<=1;direction+=2)
+                {
+                    int entry=center-direction,exit=center+direction;
+                    if(!Clear(entry,center) || !Clear(center,exit))continue;
+                    var route=new List<int>{Origin,entry,center,exit,Goal};
+                    bool Connect(int gap,int from,int to)
+                    {
+                        if(ConnectorClear(from,to))return true;
+                        // The unit may have to round parked neighbours or a building
+                        // before reaching the portal. Use the actual nearby fields.
+                        if(Node(from).Normal.SquaredDistance(Node(to).Normal)<36/(radius*radius))
+                        {
+                            int portal=from==Origin?to:from;
+                            var local=new List<int>(network.GateLinks[portal]);
+                            void Add(int id){if(id!=center && !local.Contains(id))local.Add(id);}
+                            if(from==Origin){foreach(int id in originLinks)Add(id);}
+                            else for(int i=0;i<grid.Degree(Goal);i++)Add(grid.Neighbor(Goal,i));
+                            if(JoinAroundWall(route,gap,local,ConnectorClear))return true;
+                        }
+                        return JoinAroundWall(route,gap,network.GateSkirt(center),ConnectorClear);
+                    }
+                    if(!Connect(3,exit,Goal) || !Connect(0,Origin,entry))continue;
+                    double cost=0;
+                    for(int i=1;i<route.Count;i++)cost+=Node(route[i-1]).ArcTo(Node(route[i]));
+                    if(cost>=best)continue;
+                    best=cost;Route=new List<SimPoint>();
+                    for(int i=route.Count-1;i>0;i--)Route.Add(Node(route[i]).Point);
+                }
+                return Route!=null;
+            }
+
+            // Small visibility graph for a single connector. Parked vehicles remain live.
+            private bool JoinAroundWall(List<int> route,int gap,List<int> rim,Func<int,int,bool> clear)
+            {
+                int start=route[gap],end=route[gap+1];
+                var frontier=new Frontier(start);
+                while(frontier.Open.Count>0)
+                {
+                    var best=frontier.Open.Min;frontier.Open.Remove(best);int at=best.id;
+                    if(at!=start && clear(at,end))
+                    {
+                        do{route.Insert(gap+1,at);at=frontier.Parent[at];}while(at!=start);
+                        return true;
+                    }
+                    foreach(int next in rim)
+                    {
+                        double cost=frontier.Cost[at]+Node(at).ArcTo(Node(next));
+                        bool seen=frontier.Cost.TryGetValue(next,out double old);
+                        if((seen && old<=cost+1e-12) || !clear(at,next))continue;
+                        double h=Node(next).ArcTo(Node(end));
+                        if(seen)frontier.Open.Remove((old+h,next));
+                        frontier.Cost[next]=cost;frontier.Parent[next]=at;frontier.Open.Add((cost+h,next));
+                    }
+                }
+                return false;
+            }
 
             internal bool Expand()
             {
@@ -279,13 +372,13 @@ namespace PlanetOne.Core
                 if(there.Parent.ContainsKey(at)){Finish(at);return true;}
                 // Long sight tests across an entire planet are useful at departure.
                 // During expansion, use a local shortcut near the other endpoint.
-                if(Node(at).ArcTo(Node(end))*PlanetGrid.SurfaceRadius(planet)<=32 && Clear(at,end))
+                if(Node(at).ArcTo(Node(end))*PlanetGrid.SurfaceRadius(planet)<=32 && (reverse?Clear(end,at):Clear(at,end)))
                 {here.Parent[end]=at;Finish(end);return true;}
                 void Visit(int id)
                 {
                     double cost=here.Cost[at]+Node(at).ArcTo(Node(id));
                     bool seen=here.Cost.TryGetValue(id,out double old);
-                    if((seen && old<=cost+1e-12) || !Clear(at,id))return;
+                    if((seen && old<=cost+1e-12) || !(reverse?Clear(id,at):Clear(at,id)))return;
                     double h=Node(id).ArcTo(Node(end));
                     if(seen)here.Open.Remove((old+h,id));
                     here.Cost[id]=cost;here.Parent[id]=at;here.Open.Add((cost+h,id));
