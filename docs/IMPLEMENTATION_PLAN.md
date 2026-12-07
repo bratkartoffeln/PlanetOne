@@ -15,6 +15,7 @@ Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzep
 | M14 · P27 Kampagne und Sonderszenarien | M11–M13, Szenariomenü | Zwei verknüpfte Missionen und ein eigenständig startbares Sonderszenario verwenden definierte Startbedingungen und sichtbare Ziele. Sieg schaltet die Folgemission frei. Niederlage, Neustart und Laden mitten in der Mission erhalten den richtigen Kampagnenfortschritt. |
 | M15 · P28 Balance und Plattformabnahme | M14 | Eine vollständige Kampagne und die regulären Siegpfade laufen im gebauten Windows-Player. Laufzeit, Speichern, Bedienung und Installer werden auf dem Zielgerät geprüft. Für Web, Mobilgeräte und Konsolen wird je Ziel die Machbarkeit und der erforderliche Geräte- und Eingabetest dokumentiert. Eine Portierung braucht eine eigene Zielplattformentscheidung. |
 | M16 · P29 Wegfindung und Kolonielogistik unter Last | M10, M15 | Fünf Panzer fahren bei laufender Materialversorgung durch dasselbe Tor hinein und hinaus. Die Abnahme prüft Anfahrzeit, reservierte Felder, Fahrzeughüllen, Entladungen, Rückkehr zur Garage und Bildzeiten. [TEST-071](ACCEPTANCE_TESTS.md#test-071--wegfindung-und-kolonielogistik-unter-last) |
+| M17 · P30 Flottenpatrouille | M4, M5 | Einzelne oder gemeinsam ausgewählte Schiffe pendeln wiederholt zwischen Start und Wendepunkt. Die Abnahme umfasst Befehlsmenüs, Flugprognose, Abstände, Ansichtswechsel, Speichern auf dem Rückweg und Auftragswechsel. [TEST-072](ACCEPTANCE_TESTS.md#test-072--flottenpatrouille) |
 
 **P29 in 1.0.55.** Eine Panzergruppe nutzt zunächst den gemeinsamen Weg zum Tor. Steckt ein Fahrzeug wiederholt im Verkehr fest, sucht es einen eigenen Weg anhand der aktuell sichtbaren Fahrzeugpositionen. Für ein Ausweichmanöver bleiben bereits zugewiesene Zielfelder anderer eigener Einheiten frei. Ein Transporter kann einen abgestellten Panzer über freie Nachbarfelder umfahren. Nach dem Ausweichen beginnt seine weitere Fahrt an seiner tatsächlichen Position. Bei Gegenverkehr berücksichtigt die Kollisionsprüfung auch die seitliche Bewegung des Fahrzeugs.
 
@@ -129,6 +130,7 @@ Fachliche Grundlage sind insbesondere SURFACE-003 bis SURFACE-008, ECO-001 bis E
 | M14 | Kampagne und Sonderszenarien | P27 | M11–M13 |
 | M15 | Balance und Plattformabnahme | P28 | M14 |
 | M16 | Wegfindung und Kolonielogistik unter Last | P29 | M10, M15 |
+| M17 | Flottenpatrouille | P30 | M4, M5 |
 
 M3 und M4 können nach M2 parallel bearbeitet werden, sofern die Schnittstellen und Dateizuständigkeiten vorher geklärt sind. Die vorgezogene reine Raumansicht benötigt nur die gemeinsame Simulation; die übrigen Abhängigkeiten von P08 bleiben erhalten. Parallele Agenten bearbeiten getrennte Dateien beziehungsweise ausdrücklich zugewiesene Module.
 

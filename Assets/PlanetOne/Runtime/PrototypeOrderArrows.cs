@@ -10,7 +10,7 @@ namespace PlanetOne.Runtime
         {
             public SimCommand Command;
             public long Tick, Sequence;
-            public bool Attack, Space;
+            public bool Attack, Space, Returning;
             public List<SimPoint> Forecast;
             public List<SimPoint> Updating;
             public IEnumerator<SimPoint> Samples;
@@ -26,7 +26,7 @@ namespace PlanetOne.Runtime
         private void TrackOrderArrow(SimCommand command)
         {
             if(arrowSimulation!=simulation){orderArrows.Clear();arrowSimulation=simulation;}
-            bool space=command.Kind==CommandKind.MoveShipPosition||command.Kind==CommandKind.AttackShip || command.Kind==CommandKind.FlyShip || command.Kind==CommandKind.GuardPlanet;
+            bool space=command.Kind==CommandKind.MoveShipPosition||command.Kind==CommandKind.AttackShip || command.Kind==CommandKind.FlyShip || command.Kind==CommandKind.GuardPlanet || command.Kind==CommandKind.PatrolShip;
             bool ground=command.Kind==CommandKind.MoveUnit||command.Kind==CommandKind.AttackTarget||command.Kind==CommandKind.AttackPosition;
             if(command.ActorId==0)return;
             orderArrows.Remove(command.ActorId);
@@ -40,7 +40,26 @@ namespace PlanetOne.Runtime
         {
             VisibleOrderArrowCount=0;
             if(arrowSimulation!=simulation){orderArrows.Clear();arrowSimulation=simulation;return;}
-            if(openPlanetId==0 && Event.current.type==EventType.Repaint)AdvanceForecasts();
+            if(openPlanetId==0 && Event.current.type==EventType.Repaint)
+            {
+                foreach(long id in selectedShips)
+                {
+                    var ship=simulation.State.Ships.Find(s=>s.Id==id && !s.Destroyed && !s.Consumed && s.Order==ShipOrder.Patrol);
+                    if(ship==null)continue;
+                    if(!orderArrows.TryGetValue(id,out var arrow))
+                    {
+                        // Loaded patrols have a live route even though their original click is gone.
+                        TrackOrderArrow(new SimCommand{Kind=CommandKind.PatrolShip,ActorId=id,X=(int)ship.GoalX,Y=(int)ship.GoalY});
+                        arrow=orderArrows[id];
+                    }
+                    if(arrow.Command.Kind==CommandKind.PatrolShip && arrow.Returning!=ship.PatrolReturning)
+                    {
+                        arrow.Samples?.Dispose();arrow.Samples=null;arrow.Updating=null;arrow.Forecast=null;
+                        arrow.Returning=ship.PatrolReturning;
+                    }
+                }
+                AdvanceForecasts();
+            }
             expiredOrderArrows.Clear();
             foreach(var entry in orderArrows)
             {
@@ -53,7 +72,8 @@ namespace PlanetOne.Runtime
                     if(ship==null){expiredOrderArrows.Add(entry.Key);continue;}
                     bool orbit=command.Kind==CommandKind.FlyShip || command.Kind==CommandKind.GuardPlanet;
                     active=arrow.Attack?ship.Order==ShipOrder.Attack&&ship.CombatTargetId==command.TargetId:
-                        orbit?ship.TargetPlanetId==command.PlanetId && (ship.Order==ShipOrder.Fly || ship.Order==ShipOrder.Guard && !simulation.AtPlanetDock(ship,command.PlanetId)):ship.Order==ShipOrder.MovePosition;
+                        orbit?ship.TargetPlanetId==command.PlanetId && (ship.Order==ShipOrder.Fly || ship.Order==ShipOrder.Guard && !simulation.AtPlanetDock(ship,command.PlanetId)):
+                        command.Kind==CommandKind.PatrolShip?ship.Order==ShipOrder.Patrol:ship.Order==ShipOrder.MovePosition;
                     start=SpacePosition(ship.X,ship.Y,ShipDisplayHeight);end=SpacePosition(command.X,command.Y,ShipDisplayHeight);
                     if(arrow.Attack)
                     {

@@ -7,6 +7,7 @@ internal static class SpaceTrafficTests
     internal static void Register(Action<string,Action> run)
     {
         run("Ships retain momentum on retarget and preview their stellar detour",FlightCourse);
+        run("A fleet patrol repeats both legs, preserves its return on load and accepts a replacement order",Patrol);
         run("Off-axis celestial gravity bends cruise outside the solar exclusion zone",GravityCruise);
         run("Attack preview ends at first firing range and respects hidden contacts",AttackForecast);
         run("Corona radiation accumulates only inside the zone and a central order parks outside",Corona);
@@ -26,6 +27,50 @@ internal static class SpaceTrafficTests
         run("Space traffic overlapping saves are rejected without relocating bodies",LegacyOverlap);
     }
     private static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
+    private static void Patrol()
+    {
+        var game=World();var first=Add(game,18.25,28,ShipKind.Scout);var second=Add(game,18,30,ShipKind.Corvette);
+        long Order(ShipState ship,CommandKind kind,int x=32,int y=29,int faction=1)
+        {
+            long id=game.NextCommandId();
+            Check(game.Enqueue(new SimCommand{Id=id,IssuerId=faction,Kind=kind,PlanetId=1,ActorId=ship.Id,X=x,Y=y}),"Intent not queued");
+            return id;
+        }
+        bool Accepted(long id)=>game.State.CommandResults.Exists(r=>r.CommandId==id && r.Success);
+        game.State.Paused=true;
+        long start=Order(first,CommandKind.PatrolShip);Order(second,CommandKind.PatrolShip);
+        game.Step(8);Check(first.Order==ShipOrder.Hold && first.X==18.25,"Patrol started in tactical pause");
+        game.State.Paused=false;game.Step();
+        Check(Accepted(start) && first.PatrolStartX==18.25 && second.PatrolStartY==30,"Formation lost individual origins");
+        int turns=0, companionTurns=0;bool inbound=false, companionInbound=false;
+        for(int i=0;i<1800 && (turns<4 || companionTurns<4);i++)
+        {
+            CheckedStep(game);
+            if(second.PatrolReturning!=companionInbound){companionInbound=second.PatrolReturning;companionTurns++;}
+            if(first.PatrolReturning==inbound)continue;
+            inbound=first.PatrolReturning;turns++;
+            var reached=inbound?new SimPoint(32,29):new SimPoint(18.25,28);
+            Check(GameSimulation.AtSpaceDock(first,reached) || Math.Abs(first.X-reached.X)+Math.Abs(first.Y-reached.Y)<1.4,"Turned before arriving");
+            if(turns!=1)continue;
+            var forecast=new List<SimPoint>(game.PredictFlight(first,new SimCommand{Kind=CommandKind.PatrolShip,X=32,Y=29},1));
+            Check(forecast.Count>1 && Math.Abs(forecast[forecast.Count-1].X-18.25)<1.4,"Return preview follows wrong leg");
+            var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+            restored.Step(8);game.Step(8);
+            Check(SaveCodec.ToJson(game.State)==SaveCodec.ToJson(restored.State),"Saved return flight diverged");
+        }
+        Check(turns>=4 && companionTurns>=4 && second.Order==ShipOrder.Patrol,"Fleet stopped before both ships completed two circuits");
+        long outside=Order(first,CommandKind.PatrolShip,int.MaxValue),foreign=Order(second,CommandKind.StopShipPatrol,faction:2);
+        game.Step();Check(!Accepted(outside) && !Accepted(foreign) && first.Order==ShipOrder.Patrol && second.Order==ShipOrder.Patrol,"Invalid order replaced a patrol");
+        long stop=Order(first,CommandKind.StopShipPatrol);Move(game,second,20,36);game.Step(320);
+        Check(Accepted(stop) && first.Order==ShipOrder.Hold && second.Order==ShipOrder.Hold && Math.Abs(second.Y-36)<.1,"Stop or replacement did not persist");
+        var carrier=Add(game,40,36);carrier.Cargo[(int)ResourceKind.Metal]=2;
+        long busy=Order(carrier,CommandKind.PatrolShip);game.Step();
+        Check(!Accepted(busy) && carrier.Cargo[(int)ResourceKind.Metal]==2,"A patrol commandeered a loaded freighter");
+        var freighter=Add(game,45,38,ShipKind.Freighter);
+        Order(freighter,CommandKind.PatrolShip);game.Step();Check(freighter.Order==ShipOrder.Patrol,"Idle freighter failed to patrol");
+        game.Enqueue(new SimCommand{Id=game.NextCommandId(),IssuerId=1,PlanetId=1,ActorId=freighter.Id,Kind=CommandKind.SetAutoSupply,BoolValue=true});
+        game.Step();Check(freighter.AutoSupply && freighter.Order!=ShipOrder.Patrol,"Automatic supply left the former patrol running");
+    }
     private static void FlightCourse()
     {
         var s=World();var ship=Add(s,-14,0,ShipKind.Scout);

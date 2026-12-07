@@ -227,6 +227,9 @@ namespace PlanetOne.Runtime
             if(c.Subject==CommandSubject.Ships)
             {
                 AddAction(list,"move","Flugziel wählen",HudIcon.Back,()=>{selectedShips.Clear();selectedShips.AddRange(actors);BeginShipMove();},"Ziel danach direkt anklicken",noActors);
+                var patrols=Array.FindAll(actors,id=>simulation.State.Ships.Exists(s=>s.Id==id && s.Order==ShipOrder.Patrol));
+                if(patrols.Length>0)AddAction(list,"stop-patrol","Patrouille beenden",HudIcon.Stop,()=>{foreach(long id in patrols)RequestSpaceOrder(CommandKind.StopShipPatrol,id);},"Schiffe bremsen und halten Position");
+                AddAction(list,"patrol","Patrouillenziel wählen",HudIcon.Fleet,()=>{selectedShips.Clear();selectedShips.AddRange(actors);BeginShipMove(true);},"Vom aktuellen Standort zum Wendepunkt und zurück",noActors);
                 AddAction(list,"details","Flottenaufträge",HudIcon.Fleet,()=>{fleetTask=1;OpenPresentationSection(3);},"Zielwelt, Bewachung und Kolonisierung",noActors);
                 if(Array.Exists(actors,id=>simulation.State.Ships.Exists(s=>s.Id==id && s.Kind==ShipKind.Freighter)))AddAction(list,"supply","Fracht verwalten",HudIcon.Supply,()=>OpenPresentationSection(5),"Routen, Waren und Versorgung");
                 AddAction(list,"combat","Raumkampf / Landung",HudIcon.Units,()=>ShowSpacePanel(3),"Reparatur, Transport und Gefechte",noActors);
@@ -258,7 +261,11 @@ namespace PlanetOne.Runtime
                 AddAction(list,"attack","Ziel angreifen",HudIcon.Units,()=>{foreach(long id in actors){if(ship)RequestInvasionOrder(CommandKind.AttackShip,id,c.Id);else RequestUnitOrder(id,CommandKind.AttackTarget,c.X,c.Y,c.Id);}},"Nur bei erklärtem Krieg",noActors??(!simulation.AtWar(PlayerFactionId,owner)?"Kein Krieg mit dieser Fraktion":null));
                 AddAction(list,"diplomacy","Diplomatie öffnen",HudIcon.Diplomacy,()=>OpenPresentationSection(6));return list;
             }
-            if(c.Subject==CommandSubject.Space && actors.Length>0)AddAction(list,"move-here","Hierhin fliegen",HudIcon.Back,()=>{foreach(long id in actors)SubmitIntent(new SimCommand {Kind=CommandKind.MoveShipPosition,ActorId=id,PlanetId=1,X=c.X,Y=c.Y});},actors.Length+" Schiffe · Ziel "+c.X+" / "+c.Y);
+            if(c.Subject==CommandSubject.Space && actors.Length>0)
+            {
+                AddAction(list,"move-here","Hierhin fliegen",HudIcon.Back,()=>{foreach(long id in actors)SubmitIntent(new SimCommand {Kind=CommandKind.MoveShipPosition,ActorId=id,PlanetId=1,X=c.X,Y=c.Y});},actors.Length+" Schiffe · Ziel "+c.X+" / "+c.Y);
+                AddAction(list,"patrol-here","Bis hier patrouillieren",HudIcon.Fleet,()=>{foreach(long id in actors)SubmitIntent(new SimCommand {Kind=CommandKind.PatrolShip,ActorId=id,PlanetId=1,X=c.X,Y=c.Y});},"Wiederholt zwischen Schiffsposition und diesem Punkt fliegen");
+            }
             if(c.Subject==CommandSubject.Ground && actors.Length>0)
             {
                 AddAction(list,"move-here","Hierhin bewegen",HudIcon.Back,()=>RequestGroupMove(actors,new GridCell(c.X,c.Y),c.GroundField));

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$ReferenceSave,[string]$PlayerPath,[switch]$CommandUiOnly,[switch]$SessionUiOnly,[switch]$PolishOnly,[switch]$FlightOnly,[switch]$InteractionOnly,[switch]$CourierSpacingOnly,[switch]$TankGateOnly,[switch]$ColonyTrafficOnly,[switch]$BuildSidebarOnly,[switch]$SurfaceEdgeOnly,[switch]$WaterOnly,[switch]$SupplyNetworkOnly,[switch]$CargoRocketOnly,[switch]$CampaignOnly,[switch]$BalanceOnly,[switch]$PerformanceOnly,[ValidateRange(1024,3840)][int]$Width=1440,[ValidateRange(720,2160)][int]$Height=900)
+param([string]$ReferenceSave,[string]$PlayerPath,[switch]$CommandUiOnly,[switch]$SessionUiOnly,[switch]$PolishOnly,[switch]$FlightOnly,[switch]$InteractionOnly,[switch]$CourierSpacingOnly,[switch]$TankGateOnly,[switch]$ColonyTrafficOnly,[switch]$PatrolOnly,[switch]$BuildSidebarOnly,[switch]$SurfaceEdgeOnly,[switch]$WaterOnly,[switch]$SupplyNetworkOnly,[switch]$CargoRocketOnly,[switch]$CampaignOnly,[switch]$BalanceOnly,[switch]$PerformanceOnly,[ValidateRange(1024,3840)][int]$Width=1440,[ValidateRange(720,2160)][int]$Height=900)
 $ErrorActionPreference='Stop'
 $projectRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 if(-not $PlayerPath){$PlayerPath=Join-Path $projectRoot 'Builds\Windows\PlanetOne.exe'}
@@ -51,6 +51,7 @@ if($WaterOnly){
  $arguments+=' -waterOnly'
 }
 if($ReferenceSave){$referencePath=(Resolve-Path -LiteralPath $ReferenceSave).Path;$arguments+=' -referenceSave "'+$referencePath+'"'}
+if($PatrolOnly){$arguments+=' -patrolOnly'}
 if($FlightOnly){$arguments+=' -flightOnly'}
 if($PolishOnly){$arguments+=' -polishOnly'}
 if($PerformanceOnly){
@@ -88,7 +89,7 @@ try {
  if([PlanetOneIsolatedDesktop]::ExitCode() -ne 0){throw ('Player fehlgeschlagen: '+$outputDirectory)}
  $report=Join-Path $outputDirectory 'smoke-result.txt'
  if(-not (Test-Path -LiteralPath $report)){throw 'Player lieferte kein Pruefprotokoll.'}
- $layouts=if($WaterOnly -or $FlightOnly -or $InteractionOnly -or $CourierSpacingOnly -or $ColonyTrafficOnly -or $TankGateOnly -or $BuildSidebarOnly -or $SurfaceEdgeOnly -or $SupplyNetworkOnly -or $CargoRocketOnly -or $CampaignOnly -or $BalanceOnly -or $PerformanceOnly){@()}else{@('CommandCenter','OrbitalBridge','OpenSpace')}
+ $layouts=if($WaterOnly -or $FlightOnly -or $InteractionOnly -or $CourierSpacingOnly -or $ColonyTrafficOnly -or $PatrolOnly -or $TankGateOnly -or $BuildSidebarOnly -or $SurfaceEdgeOnly -or $SupplyNetworkOnly -or $CargoRocketOnly -or $CampaignOnly -or $BalanceOnly -or $PerformanceOnly){@()}else{@('CommandCenter','OrbitalBridge','OpenSpace')}
  foreach($layout in $layouts){
   $views=if($PolishOnly){@('surface','space','type140','large')}elseif($SessionUiOnly){@('Home','NewGame','Save','Guide')}elseif($CommandUiOnly){@('building','unit')}else{@('surface','space')}
   foreach($view in $views){

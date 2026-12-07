@@ -83,6 +83,11 @@ namespace PlanetOne.Core
                     "Ungültiger Flugimpuls oder Orbitalbezug.");
                 Require(Finite(ship.X) && Finite(ship.Y) && Math.Abs(ship.X) <= 10000 && Math.Abs(ship.Y) <= 10000 && ship.Crew >= 0, "Ungültiger Schiffsstandort."); Goods(ship.Cargo);
                 Require(Finite(ship.GoalX) && Finite(ship.GoalY) && Math.Abs(ship.GoalX) <= chartLimit && Math.Abs(ship.GoalY) <= chartLimit && ship.Crew <= Definitions.Ships[(int)ship.Kind].Crew, "Ungültiges Flugziel oder Besatzung.");
+                if(ship.Order==ShipOrder.Patrol)
+                    Require(!ship.Destroyed && !ship.Consumed && ship.Kind!=ShipKind.OrbitalYard && ship.TransportPhase==TransportPhase.Space &&
+                        ship.Freight==null && ship.Mining==null && Finite(ship.PatrolStartX) && Finite(ship.PatrolStartY) &&
+                        Math.Abs(ship.PatrolStartX)<=10000 && Math.Abs(ship.PatrolStartY)<=10000 &&
+                        Math.Pow(ship.PatrolStartX-ship.GoalX,2)+Math.Pow(ship.PatrolStartY-ship.GoalY,2)>=1,"Ungültige Patrouillenstrecke.");
                 Require(Finite(ship.TrafficAnchorX) && Finite(ship.TrafficAnchorY) && Finite(ship.TrafficOffsetX) && Finite(ship.TrafficOffsetY) &&
                     Finite(ship.TrafficYieldX) && Finite(ship.TrafficYieldY) && ship.TrafficYieldUntil>=0 && ship.TrafficYieldFor>=0 && ship.TrafficWaitTicks>=0,
                     "Ungültiger Raumverkehrszustand.");
