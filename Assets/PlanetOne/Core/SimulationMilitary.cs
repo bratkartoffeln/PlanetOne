@@ -485,7 +485,8 @@ namespace PlanetOne.Core
                 p.Population -= d.Crew; p.WorkersTotal = Math.Min(p.WorkersTotal, p.Population);
                 p.WorkersUsed = Math.Min(p.WorkersUsed, p.WorkersTotal); b.RecruitPaid = true;
             }
-            b.RecruitProgress = Math.Min(d.Seconds, b.RecruitProgress + Definitions.TickSeconds * p.Productivity * Definitions.ProductionRate(b));
+            double trainingRate = b.Kind == BuildingKind.Barracks ? ResearchWorkRate(BuildingOwner(p,b),Technology.InfantryTraining) : 1;
+            b.RecruitProgress = Math.Min(d.Seconds, b.RecruitProgress + Definitions.TickSeconds * p.Productivity * Definitions.ProductionRate(b) * trainingRate);
             b.Status = "Rekrutierung " + (int)(100 * b.RecruitProgress / d.Seconds) + " %";
             if (b.RecruitProgress + 0.000001 < d.Seconds) return;
 
@@ -580,12 +581,12 @@ namespace PlanetOne.Core
             if (u.Health >= max) { ResetRepair(u); u.Order = UnitOrder.Hold; }
         }
 
-        private static bool RepairInterval(UnitState worker,long target)
+        private static bool RepairInterval(UnitState worker,long target,double rate=1)
         {
             if (worker.ActiveRepairTarget != target) worker.RepairProgress = 0;
             worker.ActiveRepairTarget = target;
             worker.Status = "Repariert";
-            worker.RepairProgress += Definitions.TickSeconds;
+            worker.RepairProgress += Definitions.TickSeconds * rate;
             if (worker.RepairProgress + .000001 < Definitions.WorkshopRepairSeconds) return false;
             worker.RepairProgress = 0;
             return true;
@@ -817,7 +818,8 @@ namespace PlanetOne.Core
 
         private void TickTower(PlanetState p, BuildingState b)
         {
-            b.FireCooldown = Math.Max(0, b.FireCooldown - Definitions.TickSeconds);
+            if (b.FireCooldown > 0)
+                b.FireCooldown = Math.Max(0, b.FireCooldown - Definitions.TickSeconds * ResearchWorkRate(BuildingOwner(p,b),Technology.TowerFeed));
             if (!b.Built || !b.Operational) return;
             if (b.Ammunition <= Definitions.TowerAmmoCapacity - Definitions.AmmoPerPart &&
                 b.Inventory[0] - b.ReservedOutgoing[0] > 0 && b.Inventory[3] - b.ReservedOutgoing[3] > 0)
@@ -882,7 +884,7 @@ namespace PlanetOne.Core
             if (u.Parts == 0) { ResetRepair(u); u.Status = "Reparatur benötigt mitgeführte Bauteile"; return; }
             if (u.Kind == UnitKind.MobileWorkshop)
             {
-                if (!RepairInterval(u,targetId)) return;
+                if (!RepairInterval(u,targetId,ResearchWorkRate(u.OwnerId,Technology.FieldMaintenance))) return;
             }
             else
             {
@@ -899,6 +901,8 @@ namespace PlanetOne.Core
         private void HurtBuilding(PlanetState p, BuildingState b, double damage)
         {
             if (b.Destroyed) return;
+            if ((b.Kind == BuildingKind.Wall || b.Kind == BuildingKind.Gate) && HasTechnology(BuildingOwner(p,b),Technology.ReinforcedWalls))
+                damage *= Definitions.ReinforcedDamageFactor;
             b.Health = Math.Max(0, b.Health - damage);
             if (b.Health > 0) return;
             RecordCombatExplosion(p.Id, b.Id, b.X, b.Y);

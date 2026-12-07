@@ -43,6 +43,7 @@ namespace PlanetOne.Runtime
             if (setupFailure != null) { Complete(false, setupFailure); yield break; }
 
             IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-waterOnly")>=0 ? RunWaterChecks() :
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-researchOnly")>=0 ? RunResearchChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-colonyTrafficOnly")>=0 ? RunColonyTrafficChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-patrolOnly")>=0 ? RunPatrolChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-skyOnly")>=0 ? RunSkyChecks() :
@@ -62,6 +63,27 @@ namespace PlanetOne.Runtime
             Complete(true, null);
         }
 
+        private IEnumerator RunResearchChecks()
+        {
+            controller.SetMenuVisible(false);controller.StartSpaceFixture();controller.SetSimulationPaused(true);
+            controller.SetInterfaceLayout(InterfaceLayout.CommandCenter,false);
+            controller.SetSpaceWorkspace(1);
+            var game=controller.Simulation;
+            var state=SaveCodec.ToJson(game.State);
+            foreach(var id in new[]{Technology.CargoHandling,Technology.Electronics,Technology.Sensors,Technology.FieldMaintenance,Technology.ReinforcedWalls})
+            {
+                controller.SelectResearch(id);yield return null;yield return null;
+                yield return Capture("research-"+id+".png");
+                Require(captureFailure==null && SaveCodec.ToJson(game.State)==state,"Inspecting "+id+" preserves goods and orders");
+            }
+            var lab=game.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Laboratory);
+            controller.SetSimulationPaused(false);
+            Require(controller.RequestSpaceOrder(CommandKind.StartResearch,target:lab.Id,planet:lab.PlanetId,value:(int)Technology.ReinforcedWalls),"Lab accepts selected fortification research");
+            for(int i=0;i<2000 && !game.State.Factions[0].Research.Paid;i++)game.Step();
+            Require(game.State.Factions[0].Research.Paid && game.State.Factions[0].Research.Progress>0,"Delivered materials start the project");
+            controller.SetSimulationPaused(true);yield return null;yield return Capture("research-progress.png");
+            Require(captureFailure==null,"Active research rendered");
+        }
         private IEnumerator RunCargoRocketChecks()
         {
             controller.SetMenuVisible(false);controller.StartInvasionFixture();controller.SetSimulationPaused(false);

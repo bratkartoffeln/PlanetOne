@@ -7,6 +7,8 @@ internal static class MilitaryTests
     internal static void Register(Action<string, Action> run)
     {
         run("Workshop repairs local machinery using finite parts and damage limits mobility and output", FieldMaintenance);
+        run("M19 field maintenance and tower loading accelerate without free supplies", SpecializedService);
+        run("M19 reinforcement reduces hostile hits on walls and gates", ReinforcedDefenses);
         run("Workshop bay receives a vehicle and consumes real parts over time", WorkshopBay);
         run("Tanks fire from a moving column without losing their destination", MovingFire);
         run("Gate traffic uses only the opposing pair aligned with its aperture", GateAperture);
@@ -121,6 +123,35 @@ internal static class MilitaryTests
         Check(s.IsCellVisible(p,1,7,6) && map.Contains(behind),"Removing the wall failed to uncover its far side");
     }
 
+    private static void SpecializedService()
+    {
+        var s=Empty();var shop=Unit(s,UnitKind.MobileWorkshop,1,7,7);
+        var tank=Unit(s,UnitKind.Tank,1,8,7);tank.Health=10;shop.Parts=1;
+        var turret=Building(s,BuildingKind.GunTower,11,7);turret.FireCooldown=2;
+        var completed=s.State.Factions[0].Research.Completed;
+        completed.Add(Technology.FieldMaintenance);completed.Add(Technology.TowerFeed);
+        s.Step(23);
+        Check(shop.Parts==1 && tank.Health==10,"Premature repair");
+        s.Step();Check(shop.Parts==0 && tank.Health==26 && s.FindPlanet(1).ConsumedTotals[3]==1,"Repair payment or duration incorrect");
+        Check(Math.Abs(turret.FireCooldown-.5)<1e-8,"Tower did not reload at upgraded rate");
+    }
+    private static void ReinforcedDefenses()
+    {
+        foreach(var kind in new[]{BuildingKind.Wall,BuildingKind.Gate})
+        {
+            double Hit(bool upgraded)
+            {
+                var s=Empty();var artillery=Unit(s,UnitKind.Artillery,2,3,5);
+                var wall=Building(s,kind,8,5);Unit(s,UnitKind.Infantry,2,7,4).Ammunition=0;
+                if(upgraded)s.State.Factions[0].Research.Completed.Add(Technology.ReinforcedWalls);
+                double initial=wall.Health;s.Step();Command(s,artillery,CommandKind.AttackPosition,8,5);
+                for(int i=0;i<80 && wall.Health==initial;i++)s.Step();
+                return initial-wall.Health;
+            }
+            double regular=Hit(false);
+            Check(regular>0 && Math.Abs(Hit(true)-regular*.8)<1e-8,"Incorrect damage on "+kind);
+        }
+    }
     private static void FieldMaintenance()
     {
         var s=Empty();var p=s.FindPlanet(1);var shop=Unit(s,UnitKind.MobileWorkshop,1,7,7);

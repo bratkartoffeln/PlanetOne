@@ -714,3 +714,12 @@ Ausführung im Projektverzeichnis mit `tools/Test-Core.ps1`, `tools/Unity.ps1 -A
 4. Bei gedrehter Systemkamera abseits der Bildmitte auf denselben Punkt ein- und auszoomen. Auf einer geneigten Kolonieansicht ein Geländemerkmal durch den Übergang zur Globusansicht und zurück verfolgen. Zulässige Bildschirmabweichung im System 0,1 Pixel, im Terrain 0,25 Pixel.
 
 Lokale Befehle nach dem Windows-Build sind `tools/Test-Core.ps1` sowie `tools/Test-Presentation.ps1` mit jeweils `-PatrolOnly`, `-CargoRocketOnly` und `-SkyOnly`. `tools/Package-Windows.ps1` erzeugt den lokalen Installer. `tools/Test-Installer.ps1` vergleicht den installierten Inhalt mit der ZIP-Datei und prüft die Deinstallation.
+
+## TEST-074 · Forschungsrichtungen und Spezialisierungen
+
+1. Im Forschungsmenü jede der fünf Richtungen öffnen. Je zwei Technologien müssen anwählbar sein. Bei Feldinstandsetzung die fehlenden Vorarbeiten und die im Labor noch benötigten Proben ablesen. Das Betrachten darf keine Bestellung auslösen.
+2. Infanterieausbildung mit angelieferten Waren erforschen und speichern. Nach dem Laden den Fortschritt einer bezahlten Kasernenrekrutierung mit dem Ausgangswert vergleichen. Die andere Fraktion behält ihre eigene Forschung.
+3. Bodentransporter mit Frachtumschlag brauchen acht statt zehn Ticks zum Entladen. Die Ware muss bis zum letzten Tick beim Transporter bleiben. Die mobile Werkstatt muss ein Bauteil je Reparatur verbrauchen. Turmladeautomatik und verstärkte Mauern und Tore mit den gleichen Angriffen vor der Forschung vergleichen.
+4. Über Koloniegründung und Kristalltransport eine Elektronikfabrik und anschließend das Sensorschiff mit tatsächlichen Gütern finanzieren. Der bestehende M4-Wirtschaftsdurchlauf deckt diesen Zweig ab.
+
+Lokale Prüfung mit `tools/Test-Core.ps1` und nach dem Windows-Build mit `tools/Test-Presentation.ps1 -ResearchOnly`.

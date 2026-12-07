@@ -17,6 +17,8 @@ internal static class SpaceTests
         run("M4 automatic demand counts promised cargo and fixed routes repeat", Automatic);
         run("M4 research prerequisites materials laboratory loss and unlocks", Research);
         run("M4 technology graph rejects missing references and cycles", Graph);
+        run("M19 lab unlocks accelerated training for its faction and retains it on load", TrainingResearch);
+        run("M19 cargo research accelerates a physical laboratory delivery", CargoHandling);
         run("M4 space saves migrate and preserve exact freight continuation", Persistence);
         run("M4 paid ship cancellation recovers crew and materials only once", CancelConstruction);
         run("M4 full destinations release capacity after real space becomes available", FullDestination);
@@ -144,8 +146,41 @@ internal static class SpaceTests
     private static void Graph()
     {
         Definitions.ValidateTechnologies(Definitions.Technologies);
-        bool rejected=false; try { Definitions.ValidateTechnologies(new[] { new TechnologyDefinition(Technology.Transport,"cycle",1,new int[Definitions.ResourceCount],Technology.Transport) }); } catch(ArgumentException) { rejected=true; } Check(rejected,"Cycle accepted");
-        rejected=false; try { Definitions.ValidateTechnologies(new[] { new TechnologyDefinition(Technology.Transport,"missing",1,new int[Definitions.ResourceCount],Technology.Electronics) }); } catch(ArgumentException) { rejected=true; } Check(rejected,"Missing node accepted");
+        foreach(ResearchBranch branch in Enum.GetValues(typeof(ResearchBranch)))
+            Check(Array.FindAll(Definitions.Technologies,d=>d.Branch==branch).Length>=2,"Incomplete branch "+branch);
+        foreach(var d in Definitions.Technologies)
+            Check(Definitions.Technologies[(int)d.Id]==d && !string.IsNullOrWhiteSpace(d.Benefit),"Unaddressable blueprint or missing effect");
+        bool rejected=false; try { Definitions.ValidateTechnologies(new[] { new TechnologyDefinition(Technology.Transport,ResearchBranch.Logistics,"cycle","test",1,new int[Definitions.ResourceCount],Technology.Transport) }); } catch(ArgumentException) { rejected=true; } Check(rejected,"Cycle accepted");
+        rejected=false; try { Definitions.ValidateTechnologies(new[] { new TechnologyDefinition(Technology.Transport,ResearchBranch.Logistics,"missing","test",1,new int[Definitions.ResourceCount],Technology.Electronics) }); } catch(ArgumentException) { rejected=true; } Check(rejected,"Missing node accepted");
+    }
+    private static void TrainingResearch()
+    {
+        var s=GameSimulation.CreateDefault();var lab=Add(s,1,BuildingKind.Laboratory,9,5);
+        Check(Cmd(s,CommandKind.StartResearch,target:lab.Id,value:(int)Technology.InfantryTraining),"Training research rejected");
+        Wait(s,()=>s.HasTechnology(1,Technology.InfantryTraining));
+        Check(!s.HasTechnology(2,Technology.InfantryTraining),"Shared private research with opponent");
+        var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        Check(restored.HasTechnology(1,Technology.InfantryTraining),"Lost training on load");
+        var barracks=Add(s,1,BuildingKind.Barracks,10,5);lab.Enabled=false;
+        barracks.RecruitPaid=true;barracks.RecruitKind=(int)UnitKind.Infantry;
+        s.Step();double first=barracks.RecruitProgress;
+        s.State.Factions[0].Research.Completed.Remove(Technology.InfantryTraining);
+        s.Step();
+        Check(first>0 && Math.Abs(first-(barracks.RecruitProgress-first)*1.25)<1e-8,"Training rate did not change");
+    }
+    private static void CargoHandling()
+    {
+        var s=GameSimulation.CreateDefault();var lab=Add(s,1,BuildingKind.Laboratory,9,5);
+        var owner=s.State.Factions[0];owner.Research.Completed.Add(Technology.Transport);
+        Check(Cmd(s,CommandKind.StartResearch,target:lab.Id,value:(int)Technology.CargoHandling),"Handling research rejected");
+        Wait(s,()=>s.HasTechnology(1,Technology.CargoHandling));
+        Cmd(s,CommandKind.StartResearch,target:lab.Id,value:(int)Technology.Colonization);
+        var p=s.FindPlanet(1);
+        Wait(s,()=>p.Shipments.Exists(j=>j.TargetId==lab.Id && j.Phase==ShipmentPhase.Unloading && j.PhaseProgress==0));
+        var trip=p.Shipments.Find(j=>j.TargetId==lab.Id && j.Phase==ShipmentPhase.Unloading);
+        int resource=(int)trip.Resource,stock=lab.Inventory[resource],amount=trip.Amount;
+        s.Step(7);Check(trip.Amount==amount && lab.Inventory[resource]==stock,"Cargo unloaded early");
+        s.Step();Check(trip.Amount==0 && lab.Inventory[resource]==stock+amount,"Expected delivery after eight ticks");
     }
     private static void Persistence()
     {
