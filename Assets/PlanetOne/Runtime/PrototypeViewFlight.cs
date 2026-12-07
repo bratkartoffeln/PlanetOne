@@ -5,7 +5,11 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private bool viewFlightActive,viewFlightSwitched,switchingFlight;
-        private int flightDestination,flightPlanet;
+        private int flightDestination,flightPlanet,transferTarget,transferSource;
+        private bool crossingBetweenWorlds;
+        private float transferElapsed,savedSystemZoom,terrainPreparation;
+        private Vector3 savedSystemFocus;
+        private const float TransferFraming=1.85f,TransferCrossingSeconds=.65f;
         private float returnSpaceZoom=24,flightSurfaceZoom;
         private Vector3 returnSpaceFocus;
         private float orbitRadius,orbitLogSpan,groundLogSpan,midpointWeight;
@@ -22,15 +26,33 @@ namespace PlanetOne.Runtime
         {
             if(viewFlightActive || destination==openPlanetId)return false;
             if(destination!=0 && (simulation.FindPlanet(destination)==null || !simulation.IsPlanetKnown(PlayerFactionId,destination)))return false;
-            if(openPlanetId!=0 && destination!=0){SetView(destination);return true;}
+            if(openPlanetId!=0 && destination!=0)
+            {
+                CancelPlanetFocus();
+                transferSource=openPlanetId;transferTarget=destination;
+                savedSystemFocus=returnSpaceFocus;savedSystemZoom=returnSpaceZoom;
+                returnSpaceFocus=planetViews[transferSource].position;
+                returnSpaceZoom=TransferFraming*planetViews[transferSource].localScale.x*.5f;
+                destination=0;
+            }
+            StartFlightLeg(destination,false);
+            return true;
+        }
+
+        private void StartFlightLeg(int destination,bool terrainPrepared)
+        {
             if(destination!=0)CancelPlanetFocus();
             CloseCommandMenu();CancelPlacement();CancelSpacePan();militaryTargetMode=null;spaceMoveTargetMode=false;
+            if(!terrainPrepared)terrainPreparation=0;
             flightDestination=destination;flightPlanet=destination==0?openPlanetId:destination;
             if(destination!=0)
             {
                 returnSpaceFocus=spaceFocus;returnSpaceZoom=spaceZoom;
-                surfaceBuildSteps=PrepareSurfaceTerrain(simulation.FindPlanet(destination),true);
-                surfaceBuildSliceMilliseconds=0;LastFlightSurfaceBuildMilliseconds=0;
+                if(!terrainPrepared)
+                {
+                    surfaceBuildSteps=PrepareSurfaceTerrain(simulation.FindPlanet(destination),true);
+                    surfaceBuildSliceMilliseconds=0;LastFlightSurfaceBuildMilliseconds=0;
+                }
             }
             orbitRadius=planetViews[flightPlanet].localScale.x*.5f;
             flightSurfaceZoom=destination==0?surfaceZoom:DefaultColonyZoom;
@@ -41,7 +63,6 @@ namespace PlanetOne.Runtime
             midpointWeight=Mathf.Clamp(Mathf.InverseLerp(orbitLogSpan,groundLogSpan,Mathf.Log(1.30f)),.15f,.85f);
             flightProgress=0;flightSpan=FlightSpanAt(0);lastFlightTime=Time.unscaledTimeAsDouble;
             skipFlight=false;viewFlightSwitched=false;viewFlightActive=true;
-            return true;
         }
         private static float FlightEase(float t){t=Mathf.Clamp01(t);return t*t*t*(t*(t*6-15)+10);}
         private float GroundApproach
@@ -74,7 +95,7 @@ namespace PlanetOne.Runtime
                 spaceZoom=orbitRadius*flightSpan;
                 // Keep the remaining pan proportional to the shrinking visible field.
                 float offset=(1-centered)*Mathf.Min(1,spaceZoom/returnSpaceZoom);
-                spaceFocus=Vector3.Lerp(FlightPlanetPosition(),returnSpaceFocus,offset);
+                spaceFocus=transferTarget!=0?FlightPlanetPosition():Vector3.Lerp(FlightPlanetPosition(),returnSpaceFocus,offset);
                 SetFlightExposure(centered);
             }
             else
@@ -87,7 +108,7 @@ namespace PlanetOne.Runtime
         private void AdvanceFlightClock()
         {
             double now=Time.unscaledTimeAsDouble;
-            float step=Mathf.Min((float)(now-lastFlightTime),1f/24)/FlightDuration;
+            float step=Mathf.Min((float)(now-lastFlightTime),1f/24)/(transferTarget==0?FlightDuration:.85f);
             lastFlightTime=now;
             if(surfaceBuildSteps==null)
             {
@@ -96,7 +117,7 @@ namespace PlanetOne.Runtime
             }
             // Only a late build slows the approach to a handoff. Keep advancing
             // toward it, including while colony contents are populated after reveal.
-            float limit=viewFlightSwitched?1:FlightHandoff;
+            float limit=viewFlightSwitched?1:FlightHandoff*(.32f+.68f*terrainPreparation);
             const float lead=.10f;
             float regular=Mathf.Min(step,Mathf.Max(0,limit-lead-flightProgress));
             flightProgress+=regular;
@@ -122,6 +143,7 @@ namespace PlanetOne.Runtime
         private void UpdateViewFlight()
         {
             if(!viewFlightActive)return;
+            if(crossingBetweenWorlds){AdvanceWorldCrossing();return;}
             AdvanceFlightClock();
             flightSpan=FlightSpanAt(flightProgress);
             AimFlightCamera();
@@ -137,10 +159,41 @@ namespace PlanetOne.Runtime
             if(flightProgress>=FlightHandoff+FlightBlend)ReleaseFlightImage();
             if(flightProgress>=1 && viewFlightSwitched && surfaceBuildSteps==null)
             {
+                if(transferTarget!=0 && flightDestination==0)
+                {
+                    crossingBetweenWorlds=true;transferElapsed=0;terrainPreparation=0;
+                    surfaceBuildSteps=PrepareSurfaceTerrain(simulation.FindPlanet(transferTarget),true);
+                    surfaceBuildSliceMilliseconds=0;LastFlightSurfaceBuildMilliseconds=0;
+                    return;
+                }
                 if(flightDestination==0){spaceZoom=returnSpaceZoom;spaceFocus=returnSpaceFocus;}
                 EndViewFlight();
                 UpdateCamera();
             }
+        }
+
+        private void AdvanceWorldCrossing()
+        {
+            double now=Time.unscaledTimeAsDouble;
+            float step=Mathf.Min((float)(now-lastFlightTime),1f/24)/TransferCrossingSeconds;
+            lastFlightTime=now;
+            // Keep approaching while the terrain loads. The two endpoints share their
+            // live orbital positions and the framing of the adjoining flight legs.
+            float limit=surfaceBuildSteps==null?1:.18f+.81f*terrainPreparation;
+            float remaining=Mathf.Max(0,limit-transferElapsed);
+            if(surfaceBuildSteps!=null)step*=Mathf.Clamp01(remaining/.12f);
+            transferElapsed=skipFlight?limit:transferElapsed+Mathf.Min(step,remaining);
+            float progress=transferElapsed;
+            var source=planetViews[transferSource];var target=planetViews[transferTarget];
+            float t=FlightEase(progress);
+            spaceFocus=Vector3.Lerp(source.position,target.position,t);
+            spaceZoom=TransferFraming*.5f*Mathf.Lerp(source.localScale.x,target.localScale.x,t);
+            UpdateCamera();
+            if(progress<1 || surfaceBuildSteps!=null)return;
+            crossingBetweenWorlds=false;
+            bool finish=skipFlight;
+            StartFlightLeg(transferTarget,true);
+            skipFlight=finish;
         }
 
         private void FinishViewFlight()
@@ -157,6 +210,8 @@ namespace PlanetOne.Runtime
         private void EndViewFlight()
         {
             if(viewFlightActive)SetFlightExposure(0);
+            if(transferTarget!=0){returnSpaceFocus=savedSystemFocus;returnSpaceZoom=savedSystemZoom;}
+            crossingBetweenWorlds=false;transferTarget=0;
             ReleaseFlightImage();viewFlightActive=false;
         }
 
@@ -183,8 +238,8 @@ namespace PlanetOne.Runtime
         private void DrawViewFlight(float width,float height)
         {
             if(!viewFlightActive)return;
-            var planet=simulation.FindPlanet(flightPlanet);
-            string label=(flightDestination==0?"Rückkehr ins Sonnensystem":"Anflug auf "+(planet==null?"Planet":planet.Name));
+            var planet=simulation.FindPlanet(transferTarget!=0?transferTarget:flightPlanet);
+            string label=(flightDestination==0 && transferTarget==0?"Rückkehr ins Sonnensystem":"Anflug auf "+(planet==null?"Planet":planet.Name));
             float w=bodyStyle.CalcSize(new GUIContent(label)).x+48;
             w+=48;
             var panel=new Rect((width-w)/2,height-BottomHeight-65,w,48);DrawPanel(panel);LabelFitted(new Rect(panel.x+24,panel.y+10,w-48,TextLineHeight),label,bodyStyle);

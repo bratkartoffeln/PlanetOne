@@ -9,22 +9,14 @@ namespace PlanetOne.Runtime
         private Transform placementModel;
         private SurfaceSite hoverSite,drawnSite;
         private float placementYaw;
-        private GridCell PickBuildSite(Vector2 screen,BuildingKind kind)
+        internal SurfaceSite PlacementSite => hoverSite;
+        internal GridCell PickBuildSite(Vector2 screen)
         {
             hoverSite=null;
             if(!SurfaceHit(sceneCamera.ScreenPointToRay(screen),out var hit))return new GridCell(-1,-1);
-            var p=surfacePlanet;
-            if(SurfaceSite.Snapped(kind))
-            {
-                int i=hit.triangleIndex/TrianglesPerTerrainCell;
-                return new GridCell(i%p.Width,i/p.Width);
-            }
-            if(Input.GetKeyDown(KeyCode.R))placementYaw=Mathf.Repeat(placementYaw+(Input.GetKey(KeyCode.LeftShift)||Input.GetKey(KeyCode.RightShift)?-15:15),360);
-            var uv=hit.textureCoord;var cell=HexGrid.FromWorld(uv.x,uv.y);
-            int x=(cell.X+p.Width)%p.Width,y=Mathf.Clamp(cell.Y,0,p.Height-1);
-            var center=HexGrid.ToWorld(cell.X,y);
-            hoverSite=new SurfaceSite{OffsetX=uv.x-center.X,OffsetZ=uv.y-center.Y,Yaw=placementYaw};
-            return new GridCell(x,y);
+            var normal=hit.point.normalized;
+            hoverSite=SurfaceSite.Snap(surfacePlanet,new GlobeDirection(normal.x,normal.y,normal.z),placementYaw,out var cell);
+            return cell;
         }
         private int placementModelKind=-999,placementModelX=-1,placementModelY=-1,placementRoadShape;
         private bool placementModelValid;
@@ -104,7 +96,7 @@ namespace PlanetOne.Runtime
             if(kind>=0 && (rebuild || moved))
             {
                 SeatBuilding(placementModel,(BuildingKind)kind,x,y,false,hoverSite);
-                if((BuildingKind)kind==BuildingKind.Bridge)FitBridgeBanks(placementModel,x,y);
+                if((BuildingKind)kind==BuildingKind.Bridge)FitBridgeBanks(placementModel,x,y,hoverSite);
                 if(wall)placementModel.Find("Maueranschluss").localPosition=Vector3.up*(SurfacePosition(x,0,y).y-placementModel.localPosition.y);
                 placementModelX=x;placementModelY=y;
             }

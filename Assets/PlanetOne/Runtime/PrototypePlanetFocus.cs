@@ -32,7 +32,7 @@ namespace PlanetOne.Runtime
             SelectPlanet(id);pendingPlanetFocusId=id;focusedPlanetId=0;planetFocusAnimating=false;return true;
         }
 
-        private int lastListWorld,delayedListWorld,landingAfterReturn;
+        private int lastListWorld,delayedListWorld;
         private double listClickTime;
         private const double ListDoubleClickSeconds=.35;
 
@@ -46,9 +46,7 @@ namespace PlanetOne.Runtime
             {
                 if(openPlanetId==id)return true;
                 if(openPlanetId==0)return SelectPlanet(id) && BeginViewFlight(id);
-                if(!NavigateToPlanet(id))return false;
-                landingAfterReturn=id;
-                return true;
+                return BeginViewFlight(id);
             }
             // Some HUDs replace the list on selection. Keep the row under the
             // pointer until the double-click window closes in those layouts.
@@ -57,7 +55,7 @@ namespace PlanetOne.Runtime
         }
 
         public void CancelPlanetFocus()
-        {focusedPlanetId=0;pendingPlanetFocusId=0;planetFocusAnimating=false;landingAfterReturn=0;delayedListWorld=0;}
+        {focusedPlanetId=0;pendingPlanetFocusId=0;planetFocusAnimating=false;delayedListWorld=0;}
         private void ResetPlanetFocus(){CancelPlanetFocus();}
 
         private void UpdatePlanetFocus()
@@ -67,12 +65,6 @@ namespace PlanetOne.Runtime
             {
                 int selected=delayedListWorld;delayedListWorld=0;
                 if(!menuOpen && !settingsOpen)NavigateToPlanet(selected);
-                return;
-            }
-            if(landingAfterReturn!=0 && openPlanetId==0)
-            {
-                int selected=landingAfterReturn;landingAfterReturn=0;
-                if(SelectPlanet(selected))BeginViewFlight(selected);
                 return;
             }
             if(pendingPlanetFocusId!=0)

@@ -57,7 +57,7 @@ namespace PlanetOne.Core
             double approach=last==1?.5:.85;
             if(remaining>=approach || start && shipment.RoadEntryCentered)return route;
             var endpoint=CourierEndpoint(shipment.World,shipment,start);
-            if(endpoint?.Site==null)return route;
+            if(endpoint?.Site==null || endpoint.Site.AutomaticApproach)return route;
             var shape=new SurfaceSite.Footprint(shipment.World,endpoint.Kind,endpoint.X,endpoint.Y,endpoint.Site);
             bool work=IsConstructionVehicle(shipment) && endpoint.Id==shipment.TargetId;
             var dock=PlanetGeography.SurfacePoint(shipment.World,shape.Dock(endpoint.Kind,work));
@@ -527,7 +527,7 @@ namespace PlanetOne.Core
                     bool adjacent=unit.Order!=UnitOrder.Move&&unit.Order!=UnitOrder.Retreat;
                     var detour=GroundPath(planet,unit,unit.GoalX,unit.GoalY,adjacent,true,false);
                     if(detour!=null&&detour.Count>1)
-                    {bool cut=PlanetGrid.HasCut(detour);unit.Path=offset<.000001?(cut?detour:StraightenGroundPath(planet,unit,detour)):new List<GridCell>();unit.DirectPath=!cut;unit.RoundedPath=!cut;unit.PathDistance=0;unit.Status="Umfährt belegten Weg";return false;}
+                    {unit.Path=offset<.000001?StraightenGroundPath(planet,unit,detour):new List<GridCell>();unit.DirectPath=true;unit.RoundedPath=true;unit.SurfacePath=true;unit.PathDistance=0;unit.Status="Umfährt belegten Weg";return false;}
                 }
                 GroundWait(planet,agent,blocker);unit.Status="Wartet auf freien Weg";return false;
             }

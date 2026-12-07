@@ -8,7 +8,48 @@ namespace PlanetOne.Core
     {
         [DataMember] public double OffsetX,OffsetZ,Yaw;
 
-        public static bool Snapped(BuildingKind kind) =>
+        // Integer scenario orders identify a terrain sample. Their entrances are chosen
+        // by the route planner, while the footprint still occupies a geodesic field.
+        [DataMember(EmitDefaultValue=false)] public bool AutomaticApproach;
+
+        public static SurfaceSite Snap(PlanetState p,GlobeDirection direction,double yaw,out GridCell cell)
+        {
+            var grid=GeodesicGrid.For(p);
+            var center=grid.Center(grid.Nearest(direction));
+            var position=PlanetGeography.SurfacePoint(p,center);
+            cell=Cell(p,center);
+            var origin=HexGrid.ToWorld(cell.X,cell.Y);
+            return new SurfaceSite{OffsetX=position.X-origin.X,OffsetZ=position.Y-origin.Y,Yaw=yaw};
+        }
+
+        internal static SurfaceSite ForSample(PlanetState p,int x,int y)
+        {
+            var grid=GeodesicGrid.For(p);
+            var origin=HexGrid.ToWorld(x,y);
+            var direction=PlanetGeography.Direction(p,origin.X,y);
+            int id=grid.Nearest(direction);
+            var hosts=grid.SurveyMap(p)[y*p.Width+x];
+            if(hosts.Length>0)
+            {
+                id=hosts[0];
+                foreach(int other in hosts)
+                    if(grid.Center(other).SquaredDistance(direction)<grid.Center(id).SquaredDistance(direction))id=other;
+            }
+            var at=PlanetGeography.SurfacePoint(p,grid.Center(id));
+            return new SurfaceSite{OffsetX=at.X-origin.X,OffsetZ=at.Y-origin.Y,AutomaticApproach=true};
+        }
+
+        public bool OnGrid(PlanetState p,int x,int y)
+        {
+            if(double.IsNaN(Yaw) || Yaw<0 || Yaw>=360 || Yaw%60!=0 ||
+                double.IsNaN(OffsetX) || double.IsInfinity(OffsetX) || double.IsNaN(OffsetZ) || double.IsInfinity(OffsetZ))return false;
+            var at=Position(x,y,this);
+            var direction=PlanetGeography.Direction(p,at.X,at.Y/HexGrid.RowHeight);
+            var grid=GeodesicGrid.For(p);
+            return direction.SquaredDistance(grid.Center(grid.Nearest(direction)))<1e-14;
+        }
+
+        public static bool TerrainAligned(BuildingKind kind) =>
             kind==BuildingKind.Wall || kind==BuildingKind.Gate || Definitions.IsTower(kind) ||
             kind==BuildingKind.Bridge || kind==BuildingKind.Shipyard;
 
@@ -29,7 +70,7 @@ namespace PlanetOne.Core
             return HexGrid.FromWorld(at.X,at.Y).Equals(new GridCell(x,y));
         }
 
-        // Units at the foundation are metres in the rigid model's tangent frame.
+        // Offsets at the foundation are metres in the rigid model's tangent frame.
         internal sealed class Footprint
         {
             public readonly GlobeDirection Normal;

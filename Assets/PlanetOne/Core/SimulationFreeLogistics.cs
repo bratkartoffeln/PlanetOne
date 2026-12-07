@@ -49,7 +49,7 @@ namespace PlanetOne.Core
                 bool from=a.X==gate.X && a.Y==gate.Y;
                 if(!from && (b.X!=gate.X || b.Y!=gate.Y))continue;
                 var other=from?b:a;
-                int axis=bridge?Waterways.BridgeAxis(p,gate.X,gate.Y):GatePassage(FortificationMask(p,gate.X,gate.Y,BuildingOwner(p,gate)));
+                int axis=bridge?Waterways.BridgeAxis(p,gate.X,gate.Y,gate.Site):(GatePassage(FortificationMask(p,gate.X,gate.Y,BuildingOwner(p,gate)))-(int)((gate.Site?.Yaw??0)/60)+6)%3;
                 if(axis<0)return false;
                 var first=PlanetGrid.Neighbor(p,gate.X,gate.Y,axis);var second=PlanetGrid.Neighbor(p,gate.X,gate.Y,axis+3);
                 if(!(first.X==other.X && first.Y==other.Y || second.X==other.X && second.Y==other.Y))return false;
@@ -88,7 +88,7 @@ namespace PlanetOne.Core
             return cache;
         }
         // The authoritative A* corridor retains doors, gates, ownership and replanning.
-        // Pull the lane taut over traversable spherical arcs inside that corridor.
+        // Straighten the driving lane across all traversable terrain between waypoints.
         // Work from a canonical direction so a return trip retraces the same lane.
         private static SimPoint[] CourierLane(PlanetState p,List<GridCell> path)
         {
@@ -99,12 +99,17 @@ namespace PlanetOne.Core
             void Put(int i,SimPoint point){samples[reverse?last-i:i]=point;}
             SimPoint Point(GridCell c) => HexGrid.ToWorld(c.X,c.Y);
             GlobeDirection Direction(SimPoint q) => PlanetGeography.Direction(p,q.X,q.Y/HexGrid.RowHeight);
-            var corridor=new HashSet<GridCell>(path);
+            // The navigation mesh supplies a fallback around obstacles. Any open
+            // ground between waypoints is available to the actual driving lane.
+            bool Portal(GridCell cell) => p.Buildings.Exists(b=>!b.Destroyed && b.X==cell.X && b.Y==cell.Y &&
+                b.Site!=null && !b.Site.AutomaticApproach && !SurfaceSite.TerrainAligned(b.Kind));
+            bool firstPortal=Portal(At(0)),lastPortal=Portal(At(last));
+            var terrain=CargoTopology(p);
             Put(0,Point(At(0)));
             int start=0;
             while(start<last)
             {
-                int end=Math.Min(last,start+16);
+                int end=start==0 && firstPortal?1:lastPortal && start<last-1?last-1:last;
                 for(;end>start+1;end--)
                 {
                     var a=Direction(Point(At(start)));var b=Direction(Point(At(end)));
@@ -122,7 +127,9 @@ namespace PlanetOne.Core
                     {
                         var q=Along(i/(double)steps);var c=HexGrid.FromWorld(q.X,q.Y);
                         c.X=(c.X+p.Width)%p.Width;c.Y=Math.Max(0,Math.Min(p.Height-1,c.Y));
-                        clear=corridor.Contains(c) && (c.Equals(previous) || PlanetGrid.Adjacent(p,previous,c) && GateEdgeOpen(p,previous,c));
+                        int index=c.Y*p.Width+c.X;
+                        clear=(!terrain.Blocked[index] || c.Equals(At(0)) || c.Equals(At(last))) &&
+                            (c.Equals(previous) || PlanetGrid.Adjacent(p,previous,c) && GateEdgeOpen(p,previous,c));
                         previous=c;
                     }
                     if(!clear)continue;
@@ -148,7 +155,7 @@ namespace PlanetOne.Core
             var cache=CargoTopology(p);int start=source.Y*p.Width+source.X,finish=target.Y*p.Width+target.X;
             int Portal(BuildingState b)
             {
-                if(b.Site==null)return -1;
+                if(b.Site==null || b.Site.AutomaticApproach || SurfaceSite.TerrainAligned(b.Kind))return -1;
                 var cell=SurfaceSite.AccessCell(p,b);
                 return cell.Y*p.Width+cell.X;
             }

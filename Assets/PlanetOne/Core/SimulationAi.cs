@@ -35,7 +35,7 @@ namespace PlanetOne.Core
                     w.Population=p.Population;w.Housing=p.HousingCapacity;w.Workers=p.WorkersTotal;w.WorkersUsed=p.WorkersUsed;
                     w.Energy=p.EnergyProduced;w.Shipments=p.Shipments.Count;w.PendingDeliveries=p.Deliveries.Count;Array.Copy(p.Roads,w.Roads,p.Roads.Length);Array.Copy(p.OreRemaining,w.Ore,p.OreRemaining.Length);
                 }
-                for(int y=0;y<p.Height;y++) for(int x=0;x<p.Width;x++) w.Visible[y*p.Width+x]=IsCellVisible(p,faction,x,y);
+                ReadGroundVisibility(p,faction,w.Visible);
                 foreach(var b in p.Buildings)
                 {
                     int owner=BuildingOwner(p,b);if(b.Destroyed) continue;

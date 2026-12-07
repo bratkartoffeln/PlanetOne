@@ -98,8 +98,8 @@ namespace PlanetOne.Runtime
                 {
                     if(b.X!=at.X || b.Y!=at.Y || b.Destroyed || b.Kind==BuildingKind.Gate || !BuildingInSight(p,b) ||
                         !buildingViews.TryGetValue(b.Id,out var model))continue;
-                    if(b.Site!=null && !SurfaceSite.AccessCell(p,b).Equals(neighbor))continue;
-                    AddDockTrail(vertices,triangles,at,neighbor,model.GetComponent<ColonyActivity>().LoadingPoint,b.Site!=null);
+                    if(b.Site!=null && !b.Site.AutomaticApproach && !SurfaceSite.AccessCell(p,b).Equals(neighbor))continue;
+                    AddDockTrail(vertices,triangles,at,neighbor,model.GetComponent<ColonyActivity>().LoadingPoint,b.Site!=null && !b.Site.AutomaticApproach);
                     docked=true;
                 }
                 if(!docked)

@@ -55,9 +55,9 @@ namespace PlanetOne.Runtime
             }
         }
 
-        private void FitBridgeBanks(Transform root,int x,int y)
+        private void FitBridgeBanks(Transform root,int x,int y,SurfaceSite site)
         {
-            int axis=Waterways.BridgeAxis(surfacePlanet,x,y);
+            int axis=Waterways.BridgeAxis(surfacePlanet,x,y,site);
             if(axis<0)return;
             var frame=ColonyModelFrame(root.position,Quaternion.identity,false,false);
             var center=new GridCell(x,y);
@@ -67,7 +67,8 @@ namespace PlanetOne.Runtime
                 var at=PlanetGrid.EdgePosition(surfacePlanet.Width,surfacePlanet.Height,center,cell,.92);
                 return frame.inverse.MultiplyPoint3x4(TerrainPoint(new Vector3((float)at.X,0,(float)at.Y)));
             }
-            Vector3 positive=Bank(axis),negative=Bank(axis+3);
+            int facing=(Waterways.BridgeAxis(surfacePlanet,x,y)-(int)((site?.Yaw??0)/60)+6)%6;
+            Vector3 positive=Bank(facing),negative=Bank((facing+3)%6);
             root.rotation=Quaternion.LookRotation(Vector3.ProjectOnPlane(positive-negative,Vector3.up));
             for(int side=-1;side<=1;side+=2)
             {

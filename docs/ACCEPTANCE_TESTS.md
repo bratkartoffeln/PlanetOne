@@ -617,3 +617,13 @@ Mit tools/Test-Core.ps1 die Nachbarschaften, die zwölf Fünfecke und die Rückp
 Nach dem Windows-Build prüft tools/Test-Presentation.ps1 -SurfaceEdgeOnly die Polgebiete, Kartennähte und Ladeschleusen auf dem gerenderten Globus. Der Listenanflug gehört zu -InteractionOnly und -PolishOnly. Eine Einfachauswahl im Sonnensystem verfolgt das Ziel, ein Doppelklick landet. Von einer anderen Oberfläche aus muss auch der zweite Flugabschnitt am gewählten Ziel enden. Bei -CampaignOnly wird die erdzugewandte Seite des Mondes an 32 gleichmäßig über den Umlauf verteilten Zeitpunkten geprüft.
 
 Windows-Nachweis für 1.0.50: Alle 271 Core-Tests bestanden. Vier An- und Abflüge lieferten in 1.040 geprüften Übergangsbildern sichtbare Weltdetails. Die Grafikprüfung kontrollierte beide Listenanflüge und die erdzugewandte Mondseite an 32 Bahnpositionen.
+
+### TEST-066 · Baufelder, Fahrwege und Direktflug
+
+Mit tools/Test-Core.ps1 die Flächen aller 18 Sol-Welten, den Kampagnenstart auf trockenem Land, die Belegung desselben Feldes, das Speichern gedrehter Fundamente und die freie Fahrt von Panzer und Boot über eine Kartennaht prüfen. Für Fracht- und Baufahrzeuge auch eine vorübergehend blockierte Fahrt speichern und fortsetzen.
+
+Im Windows-Player den Doppelklick von einer geöffneten Oberfläche auf einen anderen bekannten Himmelskörper auslösen. Start und Ziel müssen kurz zentriert erscheinen, die Zwischenfahrt bleibt eng gerahmt. Mit R und T muss die Bauvorschau auf derselben Zelle in beide Richtungen um jeweils 60 Grad drehen. Beide Bedienabläufe prüft `tools/Test-Presentation.ps1 -InteractionOnly`.
+
+Unter Windows bestanden für 1.0.51 alle 272 Core-Tests. Der gebaute Player bestand die Interaktions-, Kampagnen- und Oberflächenprüfungen einschließlich der Polregionen und Kartennähte. `tools/Test-Presentation.ps1 -FlightOnly` erfasste bei vier An- und Abflügen 704 Übergangsbilder mit sichtbarer Landschaft oder Weltraumszene.
+
+Der vollständige Playerdurchlauf speichert die Verteidigungskarte nach dem Rückzug des Panzers. Beim Laden müssen die Transporter dieselben Positionen auf ihren Fahrspuren einnehmen. Der wiederhergestellte Spielstand einschließlich aller Befehle muss mit dem gespeicherten übereinstimmen.
