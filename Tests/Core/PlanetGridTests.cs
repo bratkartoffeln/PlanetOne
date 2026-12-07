@@ -6,6 +6,8 @@ internal static class PlanetGridTests
 {
     internal static void Register(Action<string,Action> run)
     {
+        run("Geodesic surface cells connect at all twelve pentagons and round-trip across both atlas rims",Geodesic);
+        run("Freely rotated foundations survive save and reject terrain and physical overlap",FreeSites);
         run("Five hex expansion matches actual neighbours at the equator and both poles",Topology);
         run("Construction needs a completed friendly anchor at execution as well as in the preview",BuildRadius);
         run("Folded and periodic edges stay continuous in both travel directions",ContinuousEdges);
@@ -14,6 +16,66 @@ internal static class PlanetGridTests
     }
 
     private static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+
+    private static void Geodesic()
+    {
+        var p=GameSimulation.CreateDefault().FindPlanet(1);
+        var grid=GeodesicGrid.For(p);
+        int pentagons=0;
+        for(int i=0;i<grid.Count;i++)
+        {
+            int degree=grid.Degree(i);
+            Check(degree==5 || degree==6,"Bad valence");
+            if(degree==5)pentagons++;
+            var center=grid.Center(i);
+            Check(grid.Nearest(center)==i,"Missing geodesic address");
+            var point=PlanetGeography.SurfacePoint(p,center);
+            Check(Direction(p,point).SquaredDistance(center)<1e-12,"Spherical inverse at cell "+i);
+            for(int j=0;j<degree;j++)
+            {
+                int n=grid.Neighbor(i,j);bool back=false;
+                for(int k=0;k<grid.Degree(n);k++)back|=grid.Neighbor(n,k)==i;
+                Check(back,"One-way geodesic edge");
+            }
+        }
+        Check(pentagons==12 && grid.Count==10*grid.Frequency*grid.Frequency+2,"Icosahedral topology");
+    }
+
+    private static void FreeSites()
+    {
+        var sim=GameSimulation.CreateDefault();var p=sim.FindPlanet(1);
+        Array.Clear(p.Terrain,0,p.Terrain.Length);
+        var site=new SurfaceSite{OffsetX=.33,OffsetZ=.08,Yaw=75};
+        string reason=sim.ValidatePlacement(1,BuildingKind.Warehouse,10,6,1,site);
+        Check(reason==null,"Clear free foundation rejected: "+reason);
+        sim.Enqueue(new SimCommand{Id=sim.NextCommandId(),PlanetId=1,Kind=CommandKind.PlaceBuilding,
+            Building=BuildingKind.Warehouse,X=10,Y=6,Site=site});sim.Step();
+        var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(sim.State))).FindPlanet(1);
+        var building=restored.Buildings.Find(b=>b.Kind==BuildingKind.Warehouse);
+        Check(building?.Site?.Yaw==75 && building.Site.OffsetX==.33,"Placement moved on reload");
+        var other=new SurfaceSite{OffsetX=-.45,OffsetZ=.08,Yaw=15};
+        reason=sim.ValidatePlacement(1,BuildingKind.Farm,11,6,1,other);
+        Check(reason!=null && reason.Contains("überlappt"),"Adjacent foundations overlap: "+reason);
+        Check(sim.ValidatePlacement(1,BuildingKind.Farm,10,7,1,new SurfaceSite{Yaw=double.NaN})!=null,"Invalid rotation accepted");
+        var siteBuilding=p.Buildings.Find(b=>b.Kind==BuildingKind.Warehouse);
+        var access=SurfaceSite.AccessCell(p,siteBuilding);
+        var route=sim.SupplyPath(1,p.Buildings[0].Id,siteBuilding.Id);
+        Check(route!=null && route.Count>=2 && route[route.Count-2].Equals(access),"Truck ignored the rotated loading bay");
+        bool docked=false;
+        for(int tick=0;tick<1200 && !siteBuilding.Built;tick++)
+        {
+            sim.Step();
+            foreach(var trip in p.Shipments)
+                if(trip.TargetId==siteBuilding.Id && trip.Phase==ShipmentPhase.Unloading)
+                {
+                    var q=GameSimulation.GroundCourierPosition(trip);
+                    var shape=new SurfaceSite.Footprint(p,siteBuilding.Kind,siteBuilding.X,siteBuilding.Y,siteBuilding.Site);
+                    Check(Direction(p,q).SquaredDistance(shape.Dock(siteBuilding.Kind,false))<1e-12,"Delivery missed the physical bay");
+                    docked=true;
+                }
+        }
+        Check(docked && siteBuilding.Built,"Freight or construction vehicle stuck at the rotated warehouse");
+    }
 
     private static void Topology()
     {

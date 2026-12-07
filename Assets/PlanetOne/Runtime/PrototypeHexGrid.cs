@@ -82,6 +82,12 @@ namespace PlanetOne.Runtime
             return new Vector3((float)point.X, height+ReliefHeight((float)point.X,(float)point.Y), (float)point.Y);
         }
 
+        private Vector3 BuildingPosition(BuildingState building,float height)
+        {
+            var p=SurfaceSite.Position(building.X,building.Y,building.Site);
+            return new Vector3((float)p.X,height+ReliefHeight((float)p.X,(float)p.Y),(float)p.Y);
+        }
+
         private static Vector3 HexCorner(int corner, float scale)
         {
             float angle = (30 + corner * 60) * Mathf.Deg2Rad;

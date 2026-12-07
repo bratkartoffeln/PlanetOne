@@ -218,7 +218,7 @@ namespace PlanetOne.Runtime
         }
 
         private const float DefaultColonyZoom=6.2f;
-        internal static float ColonyRadius(PlanetState planet){return planet.Width*.25f;}
+        internal static float ColonyRadius(PlanetState planet){return (float)PlanetGrid.SurfaceRadius(planet);}
 
         private static float SurfaceOrthoSize(PlanetState planet,float zoom)
         {

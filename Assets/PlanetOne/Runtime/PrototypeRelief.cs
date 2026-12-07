@@ -23,9 +23,11 @@ namespace PlanetOne.Runtime
 
         // Probe the corners of the undistorted platform in physical space. At a chart
         // seam these contacts can land on triangles from the neighbouring hemisphere.
-        private void SeatBuilding(Transform root,BuildingKind kind,int x,int y,bool buildPiers)
+        private void SeatBuilding(Transform root,BuildingKind kind,int x,int y,bool buildPiers,SurfaceSite site=null)
         {
-            Vector3 at=SurfacePosition(x,0,y);
+            var point=SurfaceSite.Position(x,y,site);
+            Vector3 at=new Vector3((float)point.X,ReliefHeight((float)point.X,(float)point.Y),(float)point.Y);
+            root.localRotation=Quaternion.Euler(0,(float)(site?.Yaw??0),0);
             root.localPosition=at;
             if(kind==BuildingKind.Bridge || kind==BuildingKind.Shipyard)
             {
@@ -44,21 +46,58 @@ namespace PlanetOne.Runtime
                 return SurfaceHit(ray,out var hit) && hit.distance<2*reach?reach-hit.distance:0;
             }
             float rise=0;
-            for(int i=0;i<6;i++)rise=Mathf.Max(rise,Contact(frame.MultiplyPoint3x4(at+HexCorner(i,.89f))));
+            for(int i=0;i<6;i++)rise=Mathf.Max(rise,Contact(frame.MultiplyPoint3x4(at+root.localRotation*HexCorner(i,.89f))));
             float lift=(rise+.015f)/slope;
             root.localPosition=at+Vector3.up*lift;
             if(!buildPiers)return;
             for(int i=0;i<6;i++)
             {
                 var foot=HexCorner(i,.79f);
-                float depth=-Contact(frame.MultiplyPoint3x4(at+foot)+radial*lift);
+                float depth=-Contact(frame.MultiplyPoint3x4(at+root.localRotation*foot)+radial*lift);
                 if(depth>.05f)Rod(root,"Fundamentstütze",foot-Vector3.up*depth,foot+Vector3.up*.04f,.10f,Steel);
             }
+        }
+
+        private RenderTexture surveyDistance;
+        private int bakedFrequency;
+        private void SetSurveyGrid(PlanetState planet)
+        {
+            int frequency=GeodesicGrid.For(planet).Frequency;
+            if(surveyDistance!=null && bakedFrequency==frequency && surveyDistance.IsCreated())
+            {
+                Shader.SetGlobalTexture("_SurveyDistance",surveyDistance);
+                Shader.SetGlobalFloat("_SurveyFrequency",frequency);return;
+            }
+            if(surveyDistance!=null){surveyDistance.Release();Destroy(surveyDistance);}
+            bakedFrequency=frequency;
+            var a=new Vector4[20];var b=new Vector4[20];var c=new Vector4[20];var normals=new Vector4[20];
+            Vector3 V(int face,int index)
+            {
+                var d=GeodesicGrid.Corner(face,index);
+                return new Vector3((float)d.X,(float)d.Y,(float)d.Z);
+            }
+            for(int i=0;i<20;i++)
+            {
+                var start=V(i,0);var end=V(i,1);var last=V(i,2);
+                a[i]=start;b[i]=end-start;c[i]=last-start;normals[i]=(start+end+last).normalized;
+            }
+            Shader.SetGlobalVectorArray("_SurveyFaceA",a);Shader.SetGlobalVectorArray("_SurveyEdgeB",b);
+            Shader.SetGlobalVectorArray("_SurveyEdgeC",c);Shader.SetGlobalVectorArray("_SurveyNormals",normals);
+            Shader.SetGlobalFloat("_SurveyFrequency",frequency);
+            int size=Mathf.Clamp(frequency*40,512,3072);
+            surveyDistance=new RenderTexture(size,size,0,RenderTextureFormat.RHalf,RenderTextureReadWrite.Linear)
+                {name="Geodätische Zellgrenzen",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+            var bake=new Material(Resources.Load<Shader>("GeodesicSurveyBake"));
+            var old=RenderTexture.active;
+            try{Graphics.Blit(null,surveyDistance,bake);}
+            finally{RenderTexture.active=old;Destroy(bake);}
+            Shader.SetGlobalTexture("_SurveyDistance",surveyDistance);
         }
 
         private IEnumerator BuildReliefSteps(PlanetState planet)
         {
             surfacePlanet=planet;globeRadius=ColonyRadius(planet);
+            SetSurveyGrid(planet);
             geography=new PlanetGeography(planet,simulation.State.Seed);
             var surface=BuildPlanetTerrain(planet);while(surface.MoveNext())yield return null;
             surfaceFocus.y=ReliefHeight(surfaceFocus.x,surfaceFocus.z);
@@ -80,10 +119,11 @@ namespace PlanetOne.Runtime
             yield return null;
             Physics.SyncTransforms();
         }
-        private void ConformMarker(Transform marker,double x,double y)
+        private void ConformMarker(Transform marker,double x,double y,SurfaceSite site=null)
         {
             marker.localPosition=Vector3.zero;var line=marker.GetComponent<LineRenderer>();line.positionCount=24;
             Vector3 center=SurfacePosition(x,0,y);
+            if(site!=null)center+=new Vector3((float)site.OffsetX,0,(float)site.OffsetZ);
             for(int i=0;i<24;i++)
             {var point=center+Vector3.Lerp(HexCorner(i/4,0.96f),HexCorner((i/4+1)%6,0.96f),(i%4)/4f);point.y=ReliefHeight(point.x,point.z)+0.06f;line.SetPosition(i,point);}
         }

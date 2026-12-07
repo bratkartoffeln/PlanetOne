@@ -609,3 +609,11 @@ Nach `tools/Unity.ps1 -Action Build` prüft `tools/Test-Presentation.ps1 -Campai
 `tools/Test-Presentation.ps1 -FlightOnly` vergleicht Blickrichtung und globale Farbkarte beim Anflug und Rückflug und prüft die Bildfolge auf schwarze oder eingefrorene Frames. `tools/Test-Presentation.ps1 -SurfaceEdgeOnly` prüft den Globus bis über die Kartennähte hinweg, den Tag-Nacht-Wechsel und die Mondphasen. Für die Pixelmessung der kleinen Scheiben verwendet der Test die Himmelskamera mit einem engeren Bildwinkel.
 
 **Windows-Nachweis für 1.0.49.** Im Testlauf betrugen die Winkeldurchmesser von der Erde aus 0,542° für die Sonne und 0,498° für den Mond. Von Titan aus betrug der Öffnungswinkel der Saturnringe 0,35°. In den vier geprüften An- und Abflügen stimmten Ausrichtung und Farbkarte bei der Übergabe überein. Alle 167 ausgewerteten Übergangsbilder zeigten Weltdetails.
+
+### TEST-065 · Kugelraster, Bauplätze und Listenanflug
+
+Mit tools/Test-Core.ps1 die Nachbarschaften, die zwölf Fünfecke und die Rückprojektion jeder Zellmitte prüfen. Ein frei versetztes, um 75 Grad gedrehtes Lager bauen, speichern und laden. Ein überlappendes Fundament im Nachbarfeld muss abgelehnt werden. Bei der Lieferung und beim Bau muss das Fahrzeug die richtige Zufahrt erreichen.
+
+Nach dem Windows-Build prüft tools/Test-Presentation.ps1 -SurfaceEdgeOnly die Polgebiete, Kartennähte und Ladeschleusen auf dem gerenderten Globus. Der Listenanflug gehört zu -InteractionOnly und -PolishOnly. Eine Einfachauswahl im Sonnensystem verfolgt das Ziel, ein Doppelklick landet. Von einer anderen Oberfläche aus muss auch der zweite Flugabschnitt am gewählten Ziel enden. Bei -CampaignOnly wird die erdzugewandte Seite des Mondes an 32 gleichmäßig über den Umlauf verteilten Zeitpunkten geprüft.
+
+Windows-Nachweis für 1.0.50: Alle 271 Core-Tests bestanden. Vier An- und Abflüge lieferten in 1.040 geprüften Übergangsbildern sichtbare Weltdetails. Die Grafikprüfung kontrollierte beide Listenanflüge und die erdzugewandte Mondseite an 32 Bahnpositionen.

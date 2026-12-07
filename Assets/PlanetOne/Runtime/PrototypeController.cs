@@ -179,6 +179,7 @@ namespace PlanetOne.Runtime
             foreach(var material in artMaterials.Values)Destroy(material);
             foreach(var icon in buildingIcons.Values)Destroy(icon);
             if(domeGlass!=null)Destroy(domeGlass);
+            if(surveyDistance!=null){surveyDistance.Release();Destroy(surveyDistance);}
             if(trailMaterial!=null)Destroy(trailMaterial);
             if(smokeMaterial!=null)Destroy(smokeMaterial);
             if(particleMaterial!=null)Destroy(particleMaterial);
@@ -257,7 +258,7 @@ namespace PlanetOne.Runtime
                 return;
             }
 
-            var hoverCell = SurfaceCellAtScreen(Input.mousePosition);
+            var hoverCell = placement.HasValue?PickBuildSite(Input.mousePosition,placement.Value):SurfaceCellAtScreen(Input.mousePosition);
             hoverX = hoverCell.X; hoverY = hoverCell.Y;
             PlanetState planetState = simulation.FindPlanet(openPlanetId);
             bool inside = hoverX >= 0 && hoverY >= 0 && hoverX < planetState.Width && hoverY < planetState.Height;
@@ -271,7 +272,7 @@ namespace PlanetOne.Runtime
                 {
                     if (!valid) { Notify(placementReason); return; }
                     if (placingRoad || removingRoad) RequestRoadChange(openPlanetId, hoverX, hoverY, removingRoad);
-                    else RequestConstruction(openPlanetId, placement.Value, hoverX, hoverY);
+                    else RequestConstruction(openPlanetId, placement.Value, hoverX, hoverY,hoverSite);
                     if (simulation.State.Paused) Notify("Bauauftrag vorgemerkt – mit Leertaste fortsetzen.");
                 }
             }
@@ -375,7 +376,7 @@ namespace PlanetOne.Runtime
             if(planetId==0 && openPlanetId!=0){spaceFocus=returnSpaceFocus;spaceZoom=returnSpaceZoom;}
             bool terrainPrepared=switchingFlight && planetId!=0 && surfacePlanet==simulation.FindPlanet(planetId) &&
                 surfaceRoot!=null && surfaceBuildSteps==null;
-            if(!switchingFlight){EndViewFlight();ResetPlanetFocus();}
+            if(!switchingFlight){EndViewFlight();ResetPlanetFocus();lastListWorld=0;}
             followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceBuildSteps=null;
             ClearCombatVisuals();CloseCommandMenu();openPlanetId = planetId;
@@ -455,7 +456,7 @@ namespace PlanetOne.Runtime
                 {
                     var node=new GameObject("Vorkommen");node.transform.SetParent(surfaceRoot,false);
                     int cell=y*planet.Width+x;
-                    node.SetActive(surveyCells[cell]!=0);depositViews[cell]=node;deposit=node.transform;
+                    node.SetActive(simulation.IsCellVisible(planet,PlayerFactionId,x,y) || GameSimulation.SurveyFor(planet,PlayerFactionId)?.Contains(cell)==true);depositViews[cell]=node;deposit=node.transform;
                 }
                 if (terrain == 3)
                 {
@@ -554,7 +555,7 @@ namespace PlanetOne.Runtime
             }
             BuildingState selected = FindSelected(planet);
             selectedMarker.gameObject.SetActive(selected != null);
-            if (selected != null) ConformMarker(selectedMarker,selected.X,selected.Y);
+            if (selected != null) ConformMarker(selectedMarker,selected.X,selected.Y,selected.Site);
             UpdateMilitaryViews(planet);
             UpdateColonyActivity(planet);
             if(trackField!=null)trackField.Refresh(SurfaceClock);
@@ -567,7 +568,7 @@ namespace PlanetOne.Runtime
         {
             var root = new GameObject(Definitions.Get(building.Kind).Name).transform;
             root.SetParent(surfaceRoot, false);
-            SeatBuilding(root,building.Kind,building.X,building.Y,true);
+            SeatBuilding(root,building.Kind,building.X,building.Y,true,building.Site);
             if(AtmosphereSurface)BuildFloatingPlatform(root);
             if(IsFortification(building.Kind))BuildConnectedWall(root,building.Kind,building.X,building.Y,GameSimulation.BuildingOwner(simulation.FindPlanet(openPlanetId),building));
             else
@@ -726,7 +727,7 @@ namespace PlanetOne.Runtime
             {                CancelPlacement();selectedBuildingId=0;
                 if(jobs==1 && !active.Enabled) RequestBuildingOperation(openPlanetId,active.Id,CommandKind.SetBuildingEnabled,0,true);
                 else if(locked!=null) Notify(locked);
-                else if(!selected) placement=kind;
+                else if(!selected){placement=kind;placementYaw=0;hoverSite=null;}
             }
         }
 
@@ -1015,7 +1016,7 @@ namespace PlanetOne.Runtime
             {
                 if ((building.Built && !building.Deconstructing) || building.Id == selectedBuildingId) continue;
                 if(!simulation.CanSeeEntity(planet,PlayerFactionId,building.Id))continue;
-                Vector3 screen = WorldScreen(SurfacePosition(building.X, 1, building.Y));
+                Vector3 screen = WorldScreen(BuildingPosition(building,1));
                 if (screen.z<=0 || !sceneCamera.pixelRect.Contains(screen)) continue;
                 GUI.Label(new Rect(screen.x / scale - 60, (Screen.height - screen.y) / scale - 23, 140, 24), building.Deconstructing ? "RÜCKBAU" : "IM BAU", smallStyle);
             }
@@ -1103,9 +1104,9 @@ namespace PlanetOne.Runtime
         }
 
         /// <summary>The same validated intent path is used by pointer input and integration checks.</summary>
-        public bool RequestConstruction(int planetId, BuildingKind kind, int x, int y)
+        public bool RequestConstruction(int planetId, BuildingKind kind, int x, int y,SurfaceSite site=null)
         {
-            return SubmitIntent(new SimCommand { Kind = CommandKind.PlaceBuilding, PlanetId = planetId, Building = kind, X = x, Y = y });
+            return SubmitIntent(new SimCommand { Kind = CommandKind.PlaceBuilding, PlanetId = planetId, Building = kind, X = x, Y = y, Site=site });
         }
 
         public bool RequestRoadChange(int planetId, int x, int y, bool remove)

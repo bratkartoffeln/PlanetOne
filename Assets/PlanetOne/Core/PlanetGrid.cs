@@ -8,7 +8,7 @@ namespace PlanetOne.Core
     public static class PlanetGrid
     {
         public const int BuildRadius = 5;
-        public const int MaximumDimension = 192;
+        public const int MaximumDimension = 384;
 
         public static GridCell Dimensions(PlanetKind kind, bool moon)
         {
@@ -25,7 +25,16 @@ namespace PlanetOne.Core
             int height = 2 * (int)Math.Round(width / (4 * HexGrid.RowHeight));
             int cols = 2 * (int)Math.Round(width * Math.Sqrt(3) / 2);
             int rows = 2 * (int)Math.Round(3.0 * width * height / (2 * cols));
-            return new GridCell(cols, rows);
+            // The previous atlas is approximately sqrt(3):1. Transposing it and
+            // tripling the shorter side preserves that aspect and triples area exactly.
+            return new GridCell(3 * rows, cols);
+        }
+
+        public static double SurfaceRadius(PlanetState p)
+        {
+            // New atlases retain the previous width as their row count.
+            // Their physical surface area grows by exactly three as well.
+            return Dimensions(p).Equals(new GridCell(p.Width,p.Height)) ? p.Height*Math.Sqrt(3)*.25 : p.Width*.25;
         }
 
         public static GridCell Neighbor(int width, int height, int x, int y, int direction)
@@ -234,6 +243,23 @@ namespace PlanetOne.Core
                     if (BeltSteps(width, x, y, edge, row) + 1 +
                         BeltSteps(width, width - 1 - edge, row, tx, ty) <= limit) return true;
                 }
+            }
+            return false;
+        }
+
+        public static bool CanExpand(PlanetState p,int faction,int x,int y,SurfaceSite site)
+        {
+            if(site==null && !p.Buildings.Exists(b=>b.Site!=null))
+                return CanExpand(p.Width,p.Height,p.Buildings,p.OwnerId,faction,x,y);
+            var point=SurfaceSite.Position(x,y,site);
+            var normal=PlanetGeography.Direction(p,point.X,point.Y/HexGrid.RowHeight);
+            double spacing=Math.Sqrt(4*Math.PI/(GeodesicGrid.For(p).Count*HexGrid.RowHeight));
+            double chord=2*Math.Sin(BuildRadius*spacing*.5);
+            foreach(var b in p.Buildings)
+            {
+                if(!b.Built || b.Deconstructing || b.Destroyed || GameSimulation.BuildingOwner(p,b)!=faction)continue;
+                var origin=SurfaceSite.Position(b.X,b.Y,b.Site);
+                if(normal.SquaredDistance(PlanetGeography.Direction(p,origin.X,origin.Y/HexGrid.RowHeight))<=chord*chord)return true;
             }
             return false;
         }

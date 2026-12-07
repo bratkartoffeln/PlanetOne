@@ -15,6 +15,8 @@ Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzep
 | M14 · P27 Kampagne und Sonderszenarien | M11–M13, Szenariomenü | Zwei verknüpfte Missionen und ein eigenständig startbares Sonderszenario verwenden definierte Startbedingungen und sichtbare Ziele. Sieg schaltet die Folgemission frei. Niederlage, Neustart und Laden mitten in der Mission erhalten den richtigen Kampagnenfortschritt. |
 | M15 · P28 Balance und Plattformabnahme | M14 | Eine vollständige Kampagne und die regulären Siegpfade laufen im gebauten Windows-Player. Laufzeit, Speichern, Bedienung und Installer werden auf dem Zielgerät geprüft. Für Web, Mobilgeräte und Konsolen wird je Ziel die Machbarkeit und der erforderliche Geräte- und Eingabetest dokumentiert. Eine Portierung braucht eine eigene Zielplattformentscheidung. |
 
+**P04/P07/P23/P27 · Kolonieflächen in 1.0.50.** Freie Fundamente, geodätische Erkundung, dreifache Geländegröße, geglättete Lieferwege und der Listenanflug gehören zu [TEST-065](ACCEPTANCE_TESTS.md#test-065--kugelraster-bauplätze-und-listenanflug).
+
 **P04/P07/P27 · Planetenansicht in 1.0.49.** Die neue Gittergröße, der Anflug mit durchgehender geografischer Ausrichtung, die scheinbaren Durchmesser und die Ringe der vier Riesenplaneten werden im Core und im gebauten Windows-Player geprüft. [TEST-064](ACCEPTANCE_TESTS.md#test-064--planetenansicht-und-ringe)
 
 **P27 · Sol in 1.0.48.** „Erste Ernte“ beginnt auf der Erde. Die Systemkarte umfasst acht Planeten, zehn große Monde und den Hauptgürtel. Das Gelände und die globalen Farbkarten folgen dem jeweiligen Körper. [Abnahme TEST-063](ACCEPTANCE_TESTS.md#test-063--sonnensystem-der-ersten-mission)

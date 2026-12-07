@@ -154,19 +154,20 @@ namespace PlanetOne.Runtime
                 var raw=HexGrid.Neighbor(x,y,d);
                 if(raw.X>=0 && raw.X<p.Width && raw.Y>=0 && raw.Y<p.Height)continue;
                 var other=PlanetGrid.Neighbor(p,x,y,d);
-                int start=(y*p.Width+x)*19,neighbour=(other.Y*p.Width+other.X)*19,k=(d+5)%6;
-                int a=start+7+2*k,b=start+7+2*((k+1)%6);
-                int otherA=0,otherB=0,otherMid=0;float best=float.MaxValue;
+                int stride=points.Length/(p.Width*p.Height);
+                int start=(y*p.Width+x)*stride,neighbour=(other.Y*p.Width+other.X)*stride,k=(d+5)%6;
+                int a=start+1+k,b=start+1+(k+1)%6;
+                int otherA=0,otherB=0;float best=float.MaxValue;
                 for(int j=0;j<6;j++)
                 {
-                    int c=neighbour+7+j*2,e=neighbour+7+2*((j+1)%6);
+                    int c=neighbour+1+j,e=neighbour+1+(j+1)%6;
                     float direct=Vector3.Distance(points[a],points[c])+Vector3.Distance(points[b],points[e]);
                     float reverse=Vector3.Distance(points[a],points[e])+Vector3.Distance(points[b],points[c]);
                     if(Mathf.Min(direct,reverse)>=best)continue;
-                    best=Mathf.Min(direct,reverse);otherA=direct<reverse?c:e;otherB=direct<reverse?e:c;otherMid=c+1;
+                    best=Mathf.Min(direct,reverse);otherA=direct<reverse?c:e;otherB=direct<reverse?e:c;
                 }
-                Compare(a,otherA);Compare(a+1,otherMid);Compare(b,otherB);edges++;
-                low=Mathf.Min(low,attributes[a+1].z);high=Mathf.Max(high,attributes[a+1].z);
+                Compare(a,otherA);Compare(b,otherB);edges++;
+                low=Mathf.Min(low,attributes[a].z);high=Mathf.Max(high,attributes[a].z);
             }
             Require(edges>p.Width*4 && maxGap<.00002f && maxNormal<.00002f && maxAttribute<.00002f,
                 mesh.name+" on "+p.Name+": "+edges+" chart edge pairs, maximum position/normal/material gap "+
