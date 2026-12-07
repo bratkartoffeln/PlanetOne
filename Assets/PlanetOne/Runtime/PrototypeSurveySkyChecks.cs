@@ -62,7 +62,7 @@ namespace PlanetOne.Runtime
             float high=-2,low=2;
             for(int i=0;i<32;i++)
             {
-                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(world.Kind)/32/(Definitions.TickSeconds*OrbitalMotion.CelestialRate));
+                game.State.Tick=start+(long)(i*PlanetEnvironment.RotationSeconds(world.Kind)/32/(Definitions.TickSeconds*OrbitalMotion.CelestialSecondsPerGameSecond));
                 yield return null;
                 float elevation=Vector3.Dot(normal,controller.ColonySunDirection);
                 if(elevation>high){high=elevation;noon=game.State.Tick;}
@@ -117,7 +117,7 @@ namespace PlanetOne.Runtime
             var moonPose=controller.CelestialView(moon.Id);
             var priorPosition=moonPose.position;
             controller.SetSimulationPaused(false);
-            game.Advance((Definitions.TickSeconds-game.State.Accumulator)*.75/(game.State.TimeScale));
+            game.Advance((Definitions.TickSeconds-game.State.Accumulator)*.75/controller.GameplaySecondsPerRealSecond);
             controller.SetSimulationPaused(true);yield return null;
             double seconds=game.CurrentCelestialSeconds;
             var expected=game.OrbitPositionAt(moon.Id,seconds);
@@ -135,7 +135,7 @@ namespace PlanetOne.Runtime
                 float best=2;long when=start;
                 for(int i=0;i<400;i++)
                 {
-                    long tick=start+(long)(i*phasePeriod/200/(Definitions.TickSeconds*OrbitalMotion.CelestialRate));
+                    long tick=start+(long)(i*phasePeriod/200/(Definitions.TickSeconds*OrbitalMotion.CelestialSecondsPerGameSecond));
                     double t=game.CelestialSeconds(tick*Definitions.TickSeconds);
                     var pos=PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(moon.Id,t));
                     var host=PrototypeController.SkyPosition(game.PhysicalOrbitPositionKmAt(parent.Id,t));

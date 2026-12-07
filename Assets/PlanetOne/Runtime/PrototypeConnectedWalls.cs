@@ -12,9 +12,9 @@ namespace PlanetOne.Runtime
 
         private int WallShape(PlanetState p,int x,int y,int owner,bool towers,SurfaceSite site)
         {
-            int hash=17;
+            int hash=towers?17:19;
             foreach(var b in GameSimulation.FortificationNeighbours(p,x,y,site,owner,towers))
-                hash=unchecked(hash*31+b.Id.GetHashCode());
+                hash=unchecked(hash*31+b.Id.GetHashCode()+(int)b.Kind*17);
             return hash;
         }
 

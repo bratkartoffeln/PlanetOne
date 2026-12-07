@@ -15,17 +15,20 @@ namespace PlanetOne.Core
         public readonly double Length;
         public bool Curved => angle>0;
 
-        public SurfaceLeg(PlanetState p,SimPoint from,SimPoint to)
+        public SurfaceLeg(PlanetState p,SimPoint from,SimPoint to,bool geodesic=false)
         {
             planet=p;start=from;end=to;a=default;b=default;angle=0;
             double dx=to.X-from.X,dy=to.Y-from.Y;
             Length=Math.Sqrt(dx*dx+dy*dy);
-            var image=PlanetGrid.SurfaceImage(p.Width,p.Height,from,to,out bool folded);
-            if(Length<=16 && !folded && Math.Abs(image.X-to.X)<1e-8)return;
+            if(!geodesic && Length<=16)
+            {
+                var image=PlanetGrid.SurfaceImage(p.Width,p.Height,from,to,out bool folded);
+                if(!folded && Math.Abs(image.X-to.X)<1e-8)return;
+            }
             a=PlanetGeography.Direction(p,from.X,from.Y/HexGrid.RowHeight);
             b=PlanetGeography.Direction(p,to.X,to.Y/HexGrid.RowHeight);
             angle=2*Math.Asin(Math.Min(1,Math.Sqrt(a.SquaredDistance(b))*.5));
-            Length=angle*PlanetGrid.NavigationRadius(p);
+            Length=angle*(geodesic?PlanetGrid.SurfaceRadius(p):PlanetGrid.NavigationRadius(p));
         }
 
         public bool Ambiguous => angle>Math.PI-.00001;

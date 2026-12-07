@@ -64,7 +64,9 @@ namespace PlanetOne.Runtime
 
     internal sealed class VehicleModelSize:MonoBehaviour
     {
-        internal Vector2 DisplayOffset;
+        internal bool CourierPoseValid;
+        internal double CourierPoseTime;
+        internal Vector3 CourierCenter,CourierRoutePoint;
         internal float PreferredScale,AppliedScale,VisualRadius,BeforeRadius,AfterRadius;
     }
 }

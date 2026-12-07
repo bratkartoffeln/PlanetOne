@@ -173,7 +173,7 @@ namespace PlanetOne.Core
             if (double.IsNaN(realSeconds) || double.IsInfinity(realSeconds) || realSeconds < 0)
                 throw new ArgumentOutOfRangeException("realSeconds");
             if (State.Paused || MissionEnded) return;
-            State.Accumulator += realSeconds * Math.Min(State.TimeScale,maximumTimeScale);
+            State.Accumulator += realSeconds * Definitions.GameplayRate * Math.Min(State.TimeScale,maximumTimeScale);
             while (State.Accumulator + 0.000000001 >= Definitions.TickSeconds)
             {
                 State.Accumulator = Math.Max(0, State.Accumulator - Definitions.TickSeconds);
@@ -260,8 +260,7 @@ namespace PlanetOne.Core
 
         public double CelestialSeconds(double gameSeconds)
         {
-            double epoch=(State.CelestialEpochTick??0)*Definitions.TickSeconds;
-            return epoch+(gameSeconds-epoch)*OrbitalMotion.CelestialRate;
+            return State.CelestialOffsetSeconds.GetValueOrDefault()+gameSeconds*OrbitalMotion.CelestialSecondsPerGameSecond;
         }
         public double CurrentCelestialSeconds => CelestialSeconds(State.Tick*Definitions.TickSeconds+State.Accumulator);
 
@@ -300,11 +299,39 @@ namespace PlanetOne.Core
             return GroundCourierPosition(shipment);
         }
 
+        private static BuildingState TowerWall(PlanetState planet,BuildingKind kind,int x,int y,int owner,SurfaceSite site)
+        {
+            if(planet==null || !Definitions.IsTower(kind))return null;
+            if(x<0 || y<0 || x>=planet.Width || y>=planet.Height)return null;
+            GeodesicGrid fields=null;int selected=-1;
+            foreach(var wall in planet.Buildings)
+            {
+                if(wall.Kind!=BuildingKind.Wall || !wall.Built || wall.Destroyed || wall.Deconstructing || BuildingOwner(planet,wall)!=owner)continue;
+                if(site==null)
+                {
+                    if(wall.X==x && wall.Y==y && (wall.Site==null || wall.Site.AutomaticApproach))return wall;
+                    continue;
+                }
+                if(fields==null)
+                {
+                    var q=SurfaceSite.Position(x,y,site);
+                    fields=GeodesicGrid.ForPlacement(planet);
+                    selected=fields.Nearest(PlanetGeography.Direction(planet,q.X,q.Y/HexGrid.RowHeight));
+                }
+                var at=SurfaceSite.Position(wall.X,wall.Y,wall.Site);
+                if(fields.Nearest(PlanetGeography.Direction(planet,at.X,at.Y/HexGrid.RowHeight))==selected)return wall;
+            }
+            return null;
+        }
+
         public string ValidatePlacement(int planetId, BuildingKind kind, int x, int y, int factionId = 1, SurfaceSite site = null)
         {
             PlanetState p = FindPlanet(planetId);
             if (!State.Factions.Exists(f => f.Id == factionId)) return "Unbekannte Fraktion.";
-            string error = ValidateCell(p, x, y, factionId, kind==BuildingKind.Bridge,site!=null);
+            if(p!=null && site!=null && (!site.Valid(x,y) || site.AutomaticApproach || !site.OnGrid(p,x,y)))
+                return "Ungültige Ausrichtung des Bauplatzes.";
+            var wall=TowerWall(p,kind,x,y,factionId,site);
+            string error = ValidateCell(p, x, y, factionId, kind==BuildingKind.Bridge,site!=null,wall);
             if (error != null) return error;
             if (!Enum.IsDefined(typeof(BuildingKind), kind) || kind == BuildingKind.Headquarters)
                 return "Dieser Gebäudetyp kann hier nicht gebaut werden.";
@@ -325,13 +352,13 @@ namespace PlanetOne.Core
             if (kind != BuildingKind.CrystalMine && p.Terrain[index] == 3) return "Dieses Feld ist für Kristallabbau reserviert.";
             if (kind == BuildingKind.Mine && p.Terrain[index] != 2) return "Erzminen benötigen ein Erzvorkommen.";
             if (kind != BuildingKind.Mine && p.Terrain[index] == 2) return "Dieses Feld ist für den Erzabbau reserviert.";
-            if(site!=null && (!site.OnGrid(p,x,y) || site.AutomaticApproach || !site.Valid(x,y)))return "Ungültige Ausrichtung des Bauplatzes.";
             if (!PlanetGrid.CanExpand(p,factionId,x,y,site))return BuildRadiusMessage;
             if(site!=null || p.Buildings.Exists(b=>b.Site!=null && !b.Site.AutomaticApproach))
             {
                 var foundation=new SurfaceSite.Footprint(p,kind,x,y,site);
                 foreach(var b in p.Buildings)
-                    if(!b.Destroyed && foundation.Overlaps(new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site)))
+                    if(b!=wall && !b.Destroyed && foundation.Overlaps(new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site)) &&
+                        !JoinedFortification(p,kind,x,y,site,factionId,b))
                         return "Die Grundfläche überlappt ein Gebäude.";
                 if(site!=null && !SurfaceSite.TerrainAligned(kind))
                 {
@@ -346,8 +373,6 @@ namespace PlanetOne.Core
                         double h=terrain.Elevation(sample);low=Math.Min(low,h);high=Math.Max(high,h);
                     }
                     if((high-low)*(p.Solar==null?.64:.23)>.42)return "Das Gelände ist für dieses Fundament zu steil.";
-                    var entry=foundation.Approach(p,x,y,kind);
-                    if(!CargoCellOpen(p,entry.X,entry.Y))return "Die Zufahrt zur Ladeschleuse ist versperrt.";
                 }
             }
             if(site==null)
@@ -357,7 +382,7 @@ namespace PlanetOne.Core
                 var normal=PlanetGeography.Direction(p,where.X,where.Y/HexGrid.RowHeight);
                 foreach(var existing in p.Buildings)
                 {
-                    if(existing.Destroyed || existing.Site==null)continue;
+                    if(existing==wall || existing.Destroyed || existing.Site==null)continue;
                     var other=SurfaceSite.Position(existing.X,existing.Y,existing.Site);
                     if(normal.SquaredDistance(PlanetGeography.Direction(p,other.X,other.Y/HexGrid.RowHeight))<1e-14)
                         return "Die Baufläche ist bereits belegt.";
@@ -381,7 +406,7 @@ namespace PlanetOne.Core
             return shortages.Count == 0 ? null : "Am Bauplatz fehlen: " + string.Join(", ",shortages);
         }
 
-        private static string ValidateCell(PlanetState p, int x, int y, int factionId, bool bridge=false,bool freeSite=false)
+        private static string ValidateCell(PlanetState p, int x, int y, int factionId, bool bridge=false,bool freeSite=false,BuildingState replacedWall=null)
         {
             if (p == null) return "Unbekannter Planet.";
             if (p.OwnerId == 0 || p.OwnerId != factionId) return "Keine eigene Kolonie an diesem Ort.";
@@ -394,7 +419,7 @@ namespace PlanetOne.Core
                 return "Fels ist nicht bebaubar.";
             }
             if (Waterways.IsWater(p.Terrain[y*p.Width+x]) && !bridge) return "Hier ist Wasser. Einen Bauplatz am Ufer wählen.";
-            if (!freeSite && p.Buildings.Exists(b => b.X == x && b.Y == y)) return "Die Baufläche ist bereits belegt.";
+            if (!freeSite && p.Buildings.Exists(b => b!=replacedWall && b.X == x && b.Y == y)) return "Die Baufläche ist bereits belegt.";
             return null;
         }
 
@@ -481,11 +506,26 @@ namespace PlanetOne.Core
             if (command.Kind != CommandKind.PlaceBuilding) { Report(command, false, "InvalidCommand", "Unbekannter Befehl."); return; }
             error = ValidatePlacement(command.PlanetId, command.Building, command.X, command.Y, command.IssuerId,command.Site);
             if (error != null) { Report(command, false, PlacementCode(error), error); return; }
-            var building = new BuildingState { Id = State.NextEntityId++, PlanetId = p.Id,
-                Kind = command.Building, X = command.X, Y = command.Y, Site = command.Site ?? SurfaceSite.ForSample(p,command.X,command.Y),
-                Health = Definitions.BuildingHealth(command.Building),
-                Priority = command.Building == BuildingKind.Farm ? 2 : 1 };
-            p.Buildings.Add(building);
+            var building=TowerWall(p,command.Building,command.X,command.Y,command.IssuerId,command.Site);
+            if(building==null)
+            {
+                building=new BuildingState {Id=State.NextEntityId++, PlanetId=p.Id, X=command.X,Y=command.Y,
+                    Site=command.Site??SurfaceSite.ForSample(p,command.X,command.Y)};
+                p.Buildings.Add(building);
+            }
+            else
+            {
+                // Keep deliveries and ownership addressed to this location throughout the rebuild.
+                building.Built=false;building.ConstructionStarted=false;building.BuildProgress=0;
+                building.Operational=false;building.Status="Turm im Bau";
+                if(command.Site!=null)
+                {
+                    if(building.Site==null)building.Site=new SurfaceSite();
+                    building.Site.Yaw=command.Site.Yaw;
+                }
+            }
+            building.Kind=command.Building;building.Health=Definitions.BuildingHealth(command.Building);
+            building.Priority=command.Building==BuildingKind.Farm?2:1;
             if(building.Kind==BuildingKind.Spaceport && PlanetEnvironment.Airborne(p))
                 building.Supply.Target[(int)ResourceKind.Hydrogen]=8;
             var definition = Definitions.Get(command.Building);

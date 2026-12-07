@@ -37,6 +37,7 @@ namespace PlanetOne.Core
         private long groundSweepTick=-1;
         public static double GroundUnitRadius(UnitKind kind)
         {return kind==UnitKind.Infantry?.20:kind==UnitKind.AntiTank?.22:.25;}
+        public static bool UsesFreeCourse(ShipmentState shipment)=>shipment.Course!=null;
         public static double GroundCourierRadius(ShipmentState shipment){return .24;}
         public static SimPoint GroundUnitPosition(UnitState unit){return HexGrid.ToWorld(unit.X,unit.Y);}
         public static bool GroundCourierDocked(ShipmentState shipment)
@@ -51,7 +52,7 @@ namespace PlanetOne.Core
         private static SimPoint CourierPositionAt(ShipmentState shipment,double distance)
         {
             var route=CourierPathPosition(shipment,distance,0);
-            if(shipment.World==null || shipment.Path.Count==0)return route;
+            if(shipment.World==null || shipment.Path.Count==0 || shipment.Course!=null)return route;
             int last=shipment.Path.Count-1;
             bool start=distance<=last*.5;
             double remaining=start?distance:last-distance;
@@ -108,6 +109,20 @@ namespace PlanetOne.Core
             int last=shipment.Path.Count-1;double d=Math.Max(0,Math.Min(last,distance));
             Func<int,SimPoint> point=i=>HexGrid.ToWorld(shipment.Path[i].X,shipment.Path[i].Y);
             if(last==0)return point(0);
+            if(shipment.World!=null && !shipment.Airborne)
+            {
+                if(shipment.SampledPath!=shipment.Path || !shipment.SampledStart.Equals(shipment.Path[0]))
+                {
+                    var p=shipment.World;
+                    var source=shipment.RoadEntryCentered?null:CourierEndpoint(p,shipment,true);
+                    var target=CourierEndpoint(p,shipment,false);
+                    shipment.Course=(source?.Site!=null || target?.Site!=null) && target!=null
+                        ?PlanCourierCourse(p,shipment.Path,source,target,IsConstructionVehicle(shipment) && source?.Id==shipment.TargetId,
+                            IsConstructionVehicle(shipment) && target.Id==shipment.TargetId):null;
+                    shipment.Lane=null;shipment.SampledPath=shipment.Path;shipment.SampledStart=shipment.Path[0];
+                }
+                if(shipment.Course!=null)return shipment.Course.Position(shipment.World,d/last);
+            }
             if(shipment.World!=null && !shipment.Airborne && last>=2)
             {
                 if(shipment.SampledPath!=shipment.Path || !shipment.SampledStart.Equals(shipment.Path[0]) ||
@@ -143,6 +158,12 @@ namespace PlanetOne.Core
                 a.Path[i].X==b.Path[j+1].X && a.Path[i].Y==b.Path[j+1].Y &&
                 a.Path[i+1].X==b.Path[j].X && a.Path[i+1].Y==b.Path[j].Y;
         }
+        private static double CourierStep(PlanetState planet,ShipmentState trip)
+        {
+            double distance=Definitions.CourierSpeed*Definitions.TickSeconds;
+            return trip.Course==null?distance:distance*ShipmentArrivalDistance(trip)/Math.Max(.00001,trip.Course.Length(planet));
+        }
+
         private static bool PassingTraffic(PlanetState planet,ShipmentState shipment)
         {
             // Include the edge just passed so both tails clear before merging.
@@ -164,9 +185,8 @@ namespace PlanetOne.Core
                     return PlanetGrid.SurfaceRadius(planet)*Math.Sqrt(dx.SquaredDistance(dy));
                 }
                 double gap=PhysicalGap(a,b);
-                double step=Definitions.TickSeconds*Definitions.CourierSpeed;
-                var nextA=CourierCenterPosition(shipment,shipment.DistanceTravelled+step);
-                var nextB=CourierCenterPosition(other,other.DistanceTravelled+step);
+                var nextA=CourierCenterPosition(shipment,shipment.DistanceTravelled+CourierStep(planet,shipment));
+                var nextB=CourierCenterPosition(other,other.DistanceTravelled+CourierStep(planet,other));
                 double close=Math.Max(0,gap-PhysicalGap(nextA,nextB));
                 if(gap>4*GroundCourierRadius(shipment)+2*close)continue;
                 // At a fork the same two routes can approach on different branches.
@@ -175,6 +195,15 @@ namespace PlanetOne.Core
                 var otherRight=CourierPathPosition(other,other.DistanceTravelled,RoadLaneOffset);
                 otherRight=PlanetGrid.SurfaceImage(planet.Width,planet.Height,right,otherRight,out _);
                 if (Distance(right.X,right.Y,otherRight.X,otherRight.Y)<separation) continue;
+                if(shipment.Course!=null && other.Course!=null)
+                {
+                    var n=CourierCourse.Normal(planet,a);var m=CourierCourse.Normal(planet,b);
+                    var x=CourierCourse.Normal(planet,nextA);var y=CourierCourse.Normal(planet,nextB);
+                    var u=new GlobeDirection(x.X-n.X,x.Y-n.Y,x.Z-n.Z);
+                    var v=new GlobeDirection(y.X-m.X,y.Y-m.Y,y.Z-m.Z);
+                    if(GeodesicGrid.Dot(u,v)<-.5*Math.Sqrt(GeodesicGrid.Dot(u,u)*GeodesicGrid.Dot(v,v)))return true;
+                    continue;
+                }
                 int first=Math.Max(0,(int)Math.Floor(shipment.DistanceTravelled)-1);
                 int second=Math.Max(0,(int)Math.Floor(other.DistanceTravelled)-1);
                 for(int i=first;i<shipment.Path.Count-1 && i<=shipment.DistanceTravelled+2;i++)

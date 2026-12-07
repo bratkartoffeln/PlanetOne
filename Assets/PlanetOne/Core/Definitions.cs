@@ -35,6 +35,8 @@ namespace PlanetOne.Core
     public static partial class Definitions
     {
         public const double TickSeconds = 0.05;
+        // Gameplay seconds per real second at the selected 1× setting.
+        public const double GameplayRate = 0.5;
         public const double MinimumGameSpeed=.25, DefaultGameSpeed=1, MaximumSurfaceGameSpeed=2, MaximumGameSpeed=10;
         public static readonly System.Collections.Generic.IReadOnlyList<double> GameSpeeds =
             Array.AsReadOnly(new double[] {.25, .5, .75, 1, 1.25, 1.5, 1.75, 2, 3, 4, 5, 6, 7, 8, 9, 10});

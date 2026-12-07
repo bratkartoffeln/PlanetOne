@@ -49,7 +49,7 @@ namespace PlanetOne.Runtime
             for(int i=0;i<48;i++)
             {
                 // Sample two spin periods in this paused test fixture. Advance no economic orders.
-                game.State.Tick=initial+(long)(i*PlanetEnvironment.RotationSeconds(world.Kind)/24/(Definitions.TickSeconds*OrbitalMotion.CelestialRate));
+                game.State.Tick=initial+(long)(i*PlanetEnvironment.RotationSeconds(world.Kind)/24/(Definitions.TickSeconds*OrbitalMotion.CelestialSecondsPerGameSecond));
                 yield return null;
                 var toStar=(controller.StarView.position-controller.CelestialView(world.Id).position).normalized;
                 var sunInCamera=sky.transform.InverseTransformDirection(toStar);

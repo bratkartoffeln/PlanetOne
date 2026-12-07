@@ -97,7 +97,7 @@ namespace PlanetOne.Runtime
                 var point=new SimPoint(u*(1-2*t)*a.X+4*u*t*s.Middle.X+t*(2*t-1)*b.X,
                                        u*(1-2*t)*a.Y+4*u*t*s.Middle.Y+t*(2*t-1)*b.Y);
                 point=PlanetGrid.CanonicalPoint(p.Width,p.Height,point);
-                if(building!=null)point=DrawnApproach(building,new GridCell(building.X,building.Y),neighbor,point,dock,Mathf.Lerp(s.ApproachA,s.ApproachB,t));
+                if(building!=null)point=DrawnApproach(building,new GridCell(building.X,building.Y),neighbor,point,dock,Mathf.Lerp(s.ApproachA,s.ApproachB,t),s.FreeCourse,s.Work);
                 chart=new Vector2((float)point.X,(float)point.Y);
                 return TerrainPoint(new Vector3(chart.x,0,chart.y));
             }

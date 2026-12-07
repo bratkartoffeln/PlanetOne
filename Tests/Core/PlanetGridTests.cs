@@ -9,6 +9,8 @@ internal static class PlanetGridTests
         run("Geodesic surface cells connect at all twelve pentagons and round-trip across both atlas rims",Geodesic);
         run("Geodesic foundations snap to one field and retain their 60-degree rotation and dock",FreeSites);
         run("Tank and survey boat cross an open spherical seam on a single continuous leg",OpenSurfaceMovement);
+        run("Freight follows door geometry and only detours for intersecting footprints",FreightFootprints);
+        run("A tower replaces one finished friendly wall and pays its regular costs",TowerConversion);
         run("Five hex expansion matches actual neighbours at the equator and both poles",Topology);
         run("Construction needs a completed friendly anchor at execution as well as in the preview",BuildRadius);
         run("Folded and periodic edges stay continuous in both travel directions",ContinuousEdges);
@@ -65,6 +67,65 @@ internal static class PlanetGridTests
             }
             Check(unit.Order==UnitOrder.Hold && unit.X==destination.X && unit.Y==destination.Y,"Missed surface destination: "+kind);
         }
+    }
+
+    private static void FreightFootprints()
+    {
+        var g=GameSimulation.CreateDefault();var p=g.FindPlanet(1);
+        Array.Clear(p.Terrain,0,p.Terrain.Length);p.Buildings.Clear();
+        var a=new BuildingState{Id=11,X=6,Y=8,Kind=BuildingKind.Warehouse,Site=new SurfaceSite(),Built=true};
+        var b=new BuildingState{Id=12,X=14,Y=8,Kind=BuildingKind.Warehouse,Site=new SurfaceSite(),Built=true};
+        p.Buildings.Add(a);p.Buildings.Add(b);
+        ShipmentState Trip()
+        {
+            var s=new ShipmentState(p){SourceId=a.Id,TargetId=b.Id,Phase=ShipmentPhase.InTransit};
+            for(int x=a.X;x<=b.X;x++)s.Path.Add(new GridCell(x,a.Y));
+            GameSimulation.CourierPathPosition(s,0,0);
+            Check(s.Course!=null,"Missing continuous freight path");
+            return s;
+        }
+        var open=Trip();var middle=open.Course.Position(p,.5);
+        var cell=HexGrid.FromWorld(middle.X,middle.Y);var center=HexGrid.ToWorld(cell.X,cell.Y);
+        var at=new SurfaceSite{OffsetX=middle.X-center.X,OffsetZ=middle.Y-center.Y};
+        var shape=new SurfaceSite.Footprint(p,BuildingKind.Warehouse,cell.X,cell.Y,at);
+        var clearPoint=PlanetGeography.SurfacePoint(p,shape.Offset(0,1.05));
+        var clearCell=HexGrid.FromWorld(clearPoint.X,clearPoint.Y);var clearCenter=HexGrid.ToWorld(clearCell.X,clearCell.Y);
+        var obstacle=new BuildingState{Id=13,X=clearCell.X,Y=clearCell.Y,Kind=BuildingKind.Warehouse,
+            Site=new SurfaceSite{OffsetX=clearPoint.X-clearCenter.X,OffsetZ=clearPoint.Y-clearCenter.Y},Built=true};
+        p.Buildings.Add(obstacle);var clear=Trip();
+        Check(Math.Abs(open.Course.Length(p)-clear.Course.Length(p))<1e-8,"A building clear of the actual corridor caused a detour");
+        obstacle.X=cell.X;obstacle.Y=cell.Y;obstacle.Site=at;var detour=Trip();
+        Check(detour.Course.Points.Length>clear.Course.Points.Length,"Obstructed and clear routes used the same bends: "+detour.Course.Length(p)+" / "+clear.Course.Length(p));
+        var midway=detour.Course.Position(p,.37);
+        detour.ReverseDrivingPath(true);
+        Check(CourierCourse.Distance(p,midway,detour.Course.Position(p,.63))<.00001,"Recall moved the courier off its driven path");
+        for(int i=0;i<=100;i++)
+        {
+            var n=CourierCourse.Normal(p,detour.Course.Position(p,i/100.0));
+            Check(!shape.Blocks(n,n,GameSimulation.GroundCourierRadius(detour)-.01),"Detour clips the physical footprint");
+        }
+    }
+
+    private static void TowerConversion()
+    {
+        var sim=GameSimulation.CreateDefault();var p=sim.FindPlanet(1);Array.Clear(p.Terrain,0,p.Terrain.Length);
+        var site=SurfaceSite.Snap(p,PlanetGeography.Direction(p,9,7),60,out var cell);
+        var wall=new BuildingState{Id=sim.State.NextEntityId++,PlanetId=p.Id,Kind=BuildingKind.Wall,Site=site,X=cell.X,Y=cell.Y,
+            Built=true,Health=Definitions.BuildingHealth(BuildingKind.Wall)};
+        p.Buildings.Add(wall);
+        string Reason(BuildingKind k)=>sim.ValidatePlacement(1,k,cell.X,cell.Y,1,site);
+        Check(Reason(BuildingKind.Farm)!=null,"An ordinary building replaced a wall");
+        wall.OwnerId=2;Check(Reason(BuildingKind.GunTower)!=null,"An enemy wall was replaced");wall.OwnerId=1;
+        wall.Built=false;Check(Reason(BuildingKind.GunTower)!=null,"An unfinished wall was replaced");wall.Built=true;
+        var costs=Definitions.Get(BuildingKind.GunTower).Cost;var hq=p.Buildings[0];
+        int metal=hq.Inventory[(int)ResourceKind.Metal];int count=p.Buildings.Count;
+        Check(Reason(BuildingKind.GunTower)==null,"Tower preview rejected the own wall");
+        sim.Enqueue(new SimCommand{Id=sim.NextCommandId(),Kind=CommandKind.PlaceBuilding,PlanetId=1,Building=BuildingKind.GunTower,X=cell.X,Y=cell.Y,Site=site});
+        sim.Step();Check(wall.Kind==BuildingKind.GunTower && !wall.Built && p.Buildings.Count==count,"Conversion did not create exactly one building site");
+        sim=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(sim.State)));p=sim.FindPlanet(1);wall=p.Buildings.Find(b=>b.Id==wall.Id);
+        for(int ticks=0;ticks<1800 && !wall.Built;ticks++)sim.Step();
+        Check(wall.Built && p.Buildings.Count==count && p.Buildings[0].Inventory[(int)ResourceKind.Metal]==metal-costs[(int)ResourceKind.Metal],
+            "Construction lost the wall identity, finished for free, or failed to finish");
     }
 
     private static void FreeSites()

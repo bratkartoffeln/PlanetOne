@@ -645,3 +645,11 @@ Mit `tools/Test-Presentation.ps1 -WaterOnly` den gebauten Player mit der Flussfi
 In 1.0.52 bestanden mit der freien Sol-Karte alle 273 Core-Prüfungen. Im Windows-Player blieb der Fluss bei umgeschalteter Rasteranzeige in allen 67.194 geprüften Wasserpixeln gleich. Das Wassermodell der Prüfkarte umfasst 56.560 Dreiecke bei insgesamt 549.270 Geländedreiecken. Die drei Dachleuchten des Kontrollzentrums hellten bei Nacht 194 Bildpunkte auf. In vier Kameraflügen zeigten alle 1.713 geprüften Bilder Weltdetails.
 
 Auf einem i7-13700 mit RTX 3060 Ti benötigte die Startsimulation bei identischem Referenzszenario über 5.000 Ticks vor der Wiederverwendung des Geländeprüfwerts 3,30 ms pro Tick im 95. Perzentil, danach 0,81 ms. Im geladenen Siegspiel mit 100 Gebäuden betrug das 95. Perzentil 2,86 ms pro Tick. Bei pausierter Simulation und 1.440 × 900 Pixeln lagen die getrennt erfassten Bildzeiten bei 3,30 ms im System und 5,87 ms auf der Oberfläche.
+
+### TEST-069 · Fahrwege, Spieltempo und Mauerumbau
+
+Die Kernprüfung vergleicht bei 1× zehn reale Minuten mit 300 Sekunden Spielzeit und einer siderischen Erddrehung. Ein Spielstand aus 1.0.52 muss seinen Himmel einschließlich des angebrochenen Ticks in beiden verbundenen Systemen beibehalten. Beim Transport darf eine freie Verbindung durch ein seitliches Gebäude keinen Umweg erhalten. Ein Gebäude mitten auf der Strecke muss das Fahrzeug mit ausreichendem Abstand passieren. Ein nachträgliches Geländehindernis muss eine Umfahrung aus der aktuellen Position auslösen.
+
+Im Windows-Spieler prüft `tools/Test-Presentation.ps1 -CourierSpacingOnly` vier Fahrzeuge auf Modellabstand und begrenzte Geschwindigkeit beim Begegnen und Einscheren. Mit `-ReferenceSave <Kopie>` lässt sich zusätzlich eine Kolonie mit offenen Baustellen fortsetzen. `-InteractionOnly` prüft die Turmvorschau auf einer fertigen eigenen Mauer und den normalen Bauauftrag am selben Ort. Der Core-Test prüft auch Kosten, Fertigstellung, Besitzgrenzen und die Fortsetzung nach dem Laden.
+
+Nachweis mit einer Kopie von Speicherplatz 1 vom 6. Dezember 2026: Die Erdkolonie begann bei Tick 6131 mit zwei offenen Mauerbaustellen und einer offenen Flugabwehrstellung. In 1.0.52 blieben alle drei nach weiteren 3.600 Ticks offen. Der Windows-Spieler von 1.0.53 stellte alle drei nach 485 Ticks fertig.

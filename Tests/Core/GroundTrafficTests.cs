@@ -212,9 +212,10 @@ internal static class GroundTrafficTests
         sim.Step(5);
         var convoy=sim.FindPlanet(1).Shipments;
         Check(convoy.FindAll(c=>c.DistanceTravelled>0).Count==1,"Reload lost the depot departure interval");
-        double lead=Math.Max(convoy[0].DistanceTravelled,convoy[1].DistanceTravelled);
         sim.Step();
-        Check(convoy.FindAll(c=>c.DistanceTravelled>0).Count==(lead>=1.15?2:1),"Second return did not respect the exit clearance");
+        Check(convoy.TrueForAll(c=>c.DistanceTravelled>0),"A vehicle already on the road held the depot exit");
+        double separation=CourierCourse.Distance(sim.FindPlanet(1),GameSimulation.GroundCourierPosition(convoy[0]),GameSimulation.GroundCourierPosition(convoy[1]));
+        Check(separation>=GameSimulation.GroundCourierRadius(convoy[0])+GameSimulation.GroundCourierRadius(convoy[1]),"Departures lack physical vehicle clearance");
         sim.Step(120);
         Check(sim.FindPlanet(1).Shipments.Count==0,"Overlapping deliveries failed to finish");
     }
