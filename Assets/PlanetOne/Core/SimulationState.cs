@@ -83,6 +83,9 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public SurfaceSite Site;
         [DataMember] public long TargetId;
         [DataMember] public int IntValue;
+        [DataMember(EmitDefaultValue=false)] public int? GroundField;
+        [IgnoreDataMember] internal FieldMoveBatch FieldBatch;
+        [DataMember(EmitDefaultValue=false)] internal long FieldGroupId;
         [DataMember(EmitDefaultValue=false)] public double? Speed;
         [DataMember] public bool BoolValue;
         [DataMember] public long ActorId;
@@ -113,6 +116,7 @@ namespace PlanetOne.Core
         [DataMember] public List<AsteroidState> Asteroids = new List<AsteroidState>();
         [DataMember] public int SpaceMinedOre;
         [DataMember] public bool DiplomacyScenario;
+        [DataMember(EmitDefaultValue=false)] public string ScenarioTitle;
         [DataMember] public List<TreatyState> Treaties=new List<TreatyState>();
         [DataMember] public List<EvacuationState> Evacuations=new List<EvacuationState>();
         [DataMember] public List<DiplomacyEvent> DiplomacyEvents=new List<DiplomacyEvent>();
@@ -218,6 +222,7 @@ namespace PlanetOne.Core
         [DataMember] public BuildingKind Kind;
         [DataMember(EmitDefaultValue=false)] public SurfaceSite Site;
         [DataMember] public bool Built;
+        [DataMember(EmitDefaultValue=false)] public bool AccessBlocked;
         [DataMember] public bool ConstructionStarted;
         [DataMember] public double BuildProgress;
         [DataMember] public bool CycleActive;
@@ -289,11 +294,13 @@ namespace PlanetOne.Core
         }
         [OnDeserialized] private void RestoreLane(StreamingContext context)
         {
+            DrivingSampleTick=-1;
             if((Lane==null && Course==null) || Path==null || Path.Count==0)return;
             SampledPath=Path;SampledStart=Path[0];
         }
         internal void ReverseDrivingPath(bool retrace)
         {
+            DrivingSampleTick=-1;YieldingToCourier=0;
             bool reuse=retrace && Path.Count>1 && Path==SampledPath && Path[0].Equals(SampledStart);
             Course=reuse?Course?.Reversed():null;
             if(reuse && Lane!=null)Array.Reverse(Lane);
@@ -316,12 +323,17 @@ namespace PlanetOne.Core
         [DataMember] public List<GridCell> Path = new List<GridCell>();
         [DataMember] public double DistanceTravelled;
         [DataMember] public double PhaseProgress;
+        [DataMember(EmitDefaultValue=false)] internal long? BlockedSince;
+        [IgnoreDataMember] internal long? FailedTopology, ReturnAttemptTopology;
         [DataMember] public bool RecoveryReserved;
         [DataMember] public bool RouteBlocked;
         [DataMember] public GroundTrafficState Traffic;
         [DataMember] public bool Airborne;
         [DataMember] public bool BuilderTurnPending;
         [DataMember] public bool RoadEntryCentered;
+        [IgnoreDataMember] internal long DrivingSampleTick=-1;
+        [IgnoreDataMember] internal SimPoint PreviousDrivePoint,CurrentDrivePoint;
+        [DataMember(EmitDefaultValue=false)] internal long YieldingToCourier;
         [DataMember] public double PassingOffset;
     }
 }

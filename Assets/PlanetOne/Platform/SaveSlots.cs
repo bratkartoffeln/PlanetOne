@@ -7,12 +7,12 @@ namespace PlanetOne.Platform
 {
     public sealed class SaveSlotInfo
     {
-        public string Id, Label, Error, BackupError;
-        public bool ReadOnly, Exists, Valid, BackupExists, BackupValid;
+        public string Id, Label, Error, BackupError, GameTitle, BackupTitle;
+        public bool ReadOnly, Exists, Inspected, Valid, BackupExists, BackupValid;
         public long Tick;
         public int Seed;
         public MissionId Mission;
-        public DateTime SavedUtc;
+        public DateTime SavedUtc, BackupUtc;
     }
 
     /// <summary>Fixed local slots; metadata is derived from validated snapshots, never a second manifest.</summary>
@@ -38,25 +38,51 @@ namespace PlanetOne.Platform
             {string path=PathFor(Id(i));if(!File.Exists(path) && !File.Exists(path+".bak"))return Id(i);}
             return null;
         }
-        public List<SaveSlotInfo> List()
+        public List<SaveSlotInfo> List(bool inspect=true)
         {
+            SaveSlotInfo Read(string id)=>inspect?Inspect(id):Describe(id);
             var result=new List<SaveSlotInfo>();
-            for(int i=1;i<=Count;i++)result.Add(Inspect(Id(i)));
+            for(int i=1;i<=Count;i++)result.Add(Read(Id(i)));
             foreach(string name in LegacyNames)
-            {var info=Inspect(name);if(info.Exists || info.BackupExists)result.Add(info);}
+            {var info=Read(name);if(info.Exists || info.BackupExists)result.Add(info);}
             return result;
+        }
+        public SaveSlotInfo Describe(string id)
+        {
+            string path=PathFor(id);bool legacy=IsReadOnly(id);
+            var file=new FileInfo(path);var backup=new FileInfo(path+".bak");
+            return new SaveSlotInfo {Id=id,ReadOnly=legacy,Label=legacy?LegacyLabels[Array.IndexOf(LegacyNames,id)]:"Platz "+id.Substring(5),
+                Exists=file.Exists,BackupExists=backup.Exists,SavedUtc=file.Exists?file.LastWriteTimeUtc:default,
+                BackupUtc=backup.Exists?backup.LastWriteTimeUtc:default};
+        }
+        public static string GameTitle(GameState state)
+        {
+            if(state.Mission!=MissionId.None)return (state.Mission==MissionId.LostFreighter?"Sonderszenario · ":"Kampagne · ")+MissionDefinition.Get(state.Mission).Name;
+            if(!string.IsNullOrWhiteSpace(state.ScenarioTitle))return state.ScenarioTitle;
+            if(state.LinkedSystem!=null)return "Sprungverbindung Helia–Vesper";
+            if(state.InvasionTestFixture)return "Invasion";
+            if(state.MilitaryTestFixture)return "Bodengefecht";
+            if(state.SpaceTestFixture)
+            {
+                if(state.DiplomacyScenario)return "Verträge und Sprungtor";
+                if(state.Planets.Exists(p=>p.SolarCatalogueId==399))return "Unser Sonnensystem";
+                if(state.Seed==251126)return "Planetentypen und Luftfracht";
+                if(state.Seed==2)return "Asteroidenabbau";
+                return "Aufbau und Raumfahrt";
+            }
+            if(state.DiplomacyScenario)return state.Planets.Exists(p=>p.Name=="Selene" && p.ParentId==4)?"Drei Kolonien":"Diplomatische Partie";
+            return state.AiScenario?"Gegen einen Computer":"Aufbaupartie";
         }
         public SaveSlotInfo Inspect(string id)
         {
-            string path=PathFor(id);bool legacy=IsReadOnly(id);
-            var info=new SaveSlotInfo {Id=id,ReadOnly=legacy,Label=legacy?"Bisheriger Stand · "+LegacyLabels[Array.IndexOf(LegacyNames,id)]:"Speicherplatz "+id.Substring(5),Exists=File.Exists(path),BackupExists=File.Exists(path+".bak")};
+            string path=PathFor(id);var info=Describe(id);info.Inspected=true;
             try
             {
-                if(info.Exists){var state=SnapshotStore.Load(path);info.Mission=state.Mission;info.Tick=state.Tick;info.Seed=state.Seed;info.SavedUtc=File.GetLastWriteTimeUtc(path);info.Valid=true;}
+                if(info.Exists){var state=SnapshotStore.Load(path);info.Mission=state.Mission;info.Tick=state.Tick;info.Seed=state.Seed;info.GameTitle=GameTitle(state);info.Valid=true;}
             }
             catch(Exception error) when(error is IOException || error is UnauthorizedAccessException || error is InvalidDataException)
             {info.Error=error.Message;}
-            try {if(info.BackupExists){SnapshotStore.Load(path+".bak");info.BackupValid=true;}}
+            try {if(info.BackupExists){info.BackupTitle=GameTitle(SnapshotStore.Load(path+".bak"));info.BackupValid=true;}}
             catch(Exception error) when(error is IOException || error is UnauthorizedAccessException || error is InvalidDataException)
             {info.BackupError=error.Message;}
             return info;

@@ -23,7 +23,17 @@ internal static class SaveSlotTests
         Check(rejected && SaveCodec.ToJson(slots.Load("slot-1"))==original,"Unconfirmed overwrite changed a save");
         slots.Save("slot-1",a.State,true);
         Check(SaveCodec.ToJson(slots.Load("slot-1",true))==original && SaveCodec.ToJson(slots.Load("slot-2"))==other,"Slot or backup isolation failed");
-        var info=slots.Inspect("slot-1");Check(info.Valid && info.BackupValid && info.Seed==7 && info.Tick==a.State.Tick,"Metadata does not describe saved state");
+        var stamp=new DateTime(2026,1,7,9,15,0,DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(slots.PathFor("slot-1"),stamp);
+        File.SetLastWriteTimeUtc(slots.PathFor("slot-1")+".bak",stamp.AddDays(-1));
+        var info=slots.Inspect("slot-1");
+        Check(info.GameTitle=="Aufbaupartie" && info.BackupTitle=="Aufbaupartie" && info.SavedUtc==stamp &&
+            info.BackupUtc==stamp.AddDays(-1) && slots.Inspect("slot-2").GameTitle=="Drei Kolonien","Wrong slot titles or timestamps");
+        b.State.ScenarioTitle=null;
+        Check(SaveSlots.GameTitle(b.State)=="Drei Kolonien","Older reference game lost its title");
+        b.State.Mission=MissionId.FirstHarvest;
+        Check(SaveSlots.GameTitle(b.State)=="Kampagne · Erste Ernte","Chapter title missing");
+        Check(info.Valid && info.BackupValid && info.Seed==7 && info.Tick==a.State.Tick,"Metadata does not describe saved state");
     }
     private static void Recovery()
     {

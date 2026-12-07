@@ -70,6 +70,12 @@ namespace PlanetOne.Runtime
                     if(unit==null){expiredOrderArrows.Add(entry.Key);continue;}
                     active=arrow.Attack?(unit.Order==UnitOrder.Attack&&unit.TargetId==command.TargetId||unit.Order==UnitOrder.Bombard):unit.Order==UnitOrder.Move;
                     start=SurfacePosition(unit.X,.3f,unit.Y);end=SurfacePosition(command.X,.3f,command.Y);
+                    if(command.GroundField.HasValue)
+                    {
+                        var field=GeodesicGrid.ForPlacement(planet).Center(command.GroundField.Value);
+                        var point=PlanetGeography.SurfacePoint(planet,field);
+                        end=new Vector3((float)point.X,.3f+ReliefHeight((float)point.X,(float)point.Y),(float)point.Y);
+                    }
                     if(arrow.Attack&&command.TargetId!=0)
                     {
                         var target=planet.Units.Find(u=>u.Id==command.TargetId&&!u.Destroyed);
@@ -102,7 +108,13 @@ namespace PlanetOne.Runtime
                         if(IsWorldPoint(aim))DrawTargetBrackets(new Rect(aim.x/scale-8,(Screen.height-aim.y)/scale-8,16,16),color);
                     }
                 }
-                else DrawBallisticOrderArrow(start,end,color,scale);
+                else if(arrow.Attack)DrawBallisticOrderArrow(start,end,color,scale);
+                else
+                {
+                    var origin=view!=null && view.TryGetComponent<ColonyModelAnchor>(out var anchor)
+                        ?anchor.Frame.MultiplyPoint3x4(start):ProjectSurface(start);
+                    DrawBallisticOrderArrow(origin,ProjectSurface(end),color,scale,true);
+                }
             }
             foreach(long id in expiredOrderArrows)orderArrows.Remove(id);
         }
@@ -173,14 +185,26 @@ namespace PlanetOne.Runtime
             DrawMapLine(previous,previous-direction*14/scale+side*7/scale,color,4/scale);
             DrawMapLine(previous,previous-direction*14/scale-side*7/scale,color,4/scale);
         }
-        private void DrawBallisticOrderArrow(Vector3 from,Vector3 to,Color color,float scale)
+        // Interpolate on the globe, so the ground trace stays on the great circle
+        // between the endpoints even when the movement crosses a chart seam.
+        internal static Vector3 GroundOrderArc(Vector3 from,Vector3 to,float height,float t)
+        {
+            if(t<=0)return from;
+            if(t>=1)return to;
+            var up=Vector3.Slerp(from.normalized,to.normalized,t);
+            return up*(Mathf.Lerp(from.magnitude,to.magnitude,t)+4*height*t*(1-t));
+        }
+
+        private void DrawBallisticOrderArrow(Vector3 from,Vector3 to,Color color,float scale,bool globe=false)
         {
             float height=Mathf.Clamp(Vector3.Distance(from,to)*.22f,.65f,8);
             Vector2 previous=Vector2.zero,last=Vector2.zero;bool previousVisible=false;
             for(int i=0;i<=40;i++)
             {
-                float t=i/40f;var world=Vector3.Lerp(from,to,t)+Vector3.up*(4*height*t*(1-t));
-                var screen=WorldScreen(world);var point=new Vector2(screen.x/scale,(Screen.height-screen.y)/scale);
+                float t=i/40f;
+                var screen=globe?SurfacePixel(GroundOrderArc(from,to,height,t)):
+                    WorldScreen(Vector3.Lerp(from,to,t)+Vector3.up*(4*height*t*(1-t)));
+                var point=new Vector2(screen.x/scale,(Screen.height-screen.y)/scale);
                 bool visible=screen.z>0&&IsWorldPoint(screen);
                 if(i>0&&visible&&previousVisible)DrawMapLine(previous,point,color,3/scale);
                 last=previous;previous=point;previousVisible=visible;

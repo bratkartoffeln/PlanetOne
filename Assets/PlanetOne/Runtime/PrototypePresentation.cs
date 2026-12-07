@@ -16,7 +16,7 @@ namespace PlanetOne.Runtime
         private string settingsError;
         private string presentationPath;
         private Texture2D panelTexture, buttonTexture, hoverTexture, bridgePanelTexture, glassPanelTexture;
-        private Vector2 settingsScroll;
+        internal bool MenuContentFits {get;private set;}
         private int settingsPage;
         private Vector2 navigationScroll;
         private int presentationSection, buildCategory;
@@ -225,33 +225,41 @@ namespace PlanetOne.Runtime
             float dialogWidth=Mathf.Min(1000,width-48),dialogHeight=Mathf.Min(760,height-48);
             Rect box=new Rect((width-dialogWidth)/2,(height-dialogHeight)/2,dialogWidth,dialogHeight);DrawPanel(box);
             GUILayout.BeginArea(new Rect(box.x+28,box.y+28,box.width-56,box.height-56));
+            GUILayout.BeginVertical();
             if(settingsOpen)DrawReadableSettings(box.width-56);else DrawSessionMenu(box.width-56);
+            GUILayout.EndVertical();
+            if(Event.current.type==EventType.Repaint)
+            {
+                Rect content=GUILayoutUtility.GetLastRect();
+                MenuContentFits=content.yMax<=box.height-55 && content.xMax<=box.width-55;
+            }
             GUILayout.EndArea();
         }
         private void DrawReadableSettings(float width)
         {
-            GUILayout.Label("EINSTELLUNGEN",titleStyle);GUILayout.Space(16);
+            GUILayout.BeginHorizontal();GUILayout.Label("Einstellungen",titleStyle);GUILayout.FlexibleSpace();
+            if(SessionButton("Zurück",HudIcon.Back)){CloseSettings();GUIUtility.ExitGUI();}
+            GUILayout.EndHorizontal();GUILayout.Space(12);
             int nextPage=DrawWorkspaceTabs(settingsPage,new[]{"Layout","Schrift und Größe","Anzeige"},width);
-            if(nextPage!=settingsPage){settingsPage=nextPage;settingsScroll=Vector2.zero;GUIUtility.ExitGUI();}
-            GUILayout.Space(16);settingsScroll=GUILayout.BeginScrollView(settingsScroll);
+            if(nextPage!=settingsPage){settingsPage=nextPage;GUIUtility.ExitGUI();}
+            GUILayout.Space(12);
             if(settingsPage==0)
             {
                 for(int i=0;i<3;i++)
                 {
-                    GUILayout.BeginVertical(GUI.skin.box);GUILayout.Space(8);
+                    GUILayout.BeginVertical();
                     if(GUILayout.Button(((char)('A'+i))+"   "+LayoutNames[i],presentation.Layout==i?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(48))))SetInterfaceLayout((InterfaceLayout)i);
-                    GUILayout.Label(LayoutDescriptions[i],bodyStyle);GUILayout.Space(8);GUILayout.EndVertical();GUILayout.Space(12);
+                    GUILayout.Label(LayoutDescriptions[i],bodyStyle);GUILayout.EndVertical();GUILayout.Space(8);
                 }
             }
             else if(settingsPage==1)
             {
                 GUILayout.Label("Schriftgröße",headingStyle);
-                GUILayout.Label("Texte unabhängig von der Oberfläche vergrößern. Die Vorschau wird sofort aktualisiert.",bodyStyle);GUILayout.Space(12);
                 GUILayout.Label(Mathf.RoundToInt(TextScale*100)+" %",headingStyle);
                 float next=Mathf.Round(GUILayout.HorizontalSlider(TextScale,.9f,1.4f)*20)/20;
                 if(!Mathf.Approximately(next,TextScale))SetTextScale(next);
                 GUILayout.BeginHorizontal();foreach(float factor in new[]{1f,1.15f,1.3f,1.4f})if(GUILayout.Button(Mathf.RoundToInt(factor*100)+" %",Mathf.Approximately(TextScale,factor)?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight())))SetTextScale(factor);GUILayout.EndHorizontal();
-                GUILayout.Space(22);GUILayout.Label("ASTER · Kolonie bereit",headingStyle);GUILayout.Label("Nahrung und Energie versorgen deine Kolonie. Wähle ein Gebäude, um Details und passende Befehle zu sehen.",bodyStyle);GUILayout.Label("Hinweise, Bestände und Statusmeldungen bleiben ebenfalls lesbar.",smallStyle);
+                GUILayout.Space(22);GUILayout.Label("ASTER · Kolonie bereit",headingStyle);GUILayout.Label("Nahrung und Energie versorgen deine Kolonie. Wähle ein Gebäude, um Details und passende Befehle zu sehen.",bodyStyle);
                 GUILayout.Space(28);GUILayout.Label("Oberflächengröße",headingStyle);GUILayout.BeginHorizontal();
                 float[] scales={.85f,1,1.2f};string[] labels={"Kompakt","Normal","Groß"};
                 for(int i=0;i<scales.Length;i++)if(GUILayout.Button(labels[i],Mathf.Approximately(presentation.Scale,scales[i])?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight()))) {presentation.Scale=scales[i];UpdateCamera();SavePresentationSettings();}
@@ -264,8 +272,7 @@ namespace PlanetOne.Runtime
                 if(grid!=presentation.Grid){presentation.Grid=grid;Shader.SetGlobalFloat("_PlanetOneGrid",grid?1:0);SavePresentationSettings();}
                 GUILayout.Space(20);GUILayout.Label("Kamera: rechts ziehen zum Verschieben, Q/E oder mittlere Maustaste zum Drehen. Mausrad zum Zoomen.",bodyStyle);
             }
-            GUILayout.EndScrollView();if(settingsError!=null)GUILayout.Label(settingsError,bodyStyle);GUILayout.Space(12);
-            if(GUILayout.Button("Zurück",buttonStyle,GUILayout.MinHeight(UiRowHeight(44))))CloseSettings();
+            if(settingsError!=null)GUILayout.Label(settingsError,bodyStyle);
         }
         private GUIStyle panelStyle;
         private void DrawPanel(Rect rect)

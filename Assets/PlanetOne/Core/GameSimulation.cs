@@ -157,8 +157,10 @@ namespace PlanetOne.Core
                 return true;
             }
             // Copy the intent. The presentation cannot change an already queued command afterwards.
+            if(command.FieldBatch!=null && command.FieldBatch.Id==0)command.FieldBatch.Id=command.Id;
             State.PendingCommands.Add(new SimCommand { Id = command.Id, IssuerId = command.IssuerId,
-                Kind = command.Kind, PlanetId = command.PlanetId, X = command.X, Y = command.Y,
+                Kind = command.Kind, PlanetId = command.PlanetId, X = command.X, Y = command.Y, GroundField=command.GroundField,
+                FieldGroupId=command.FieldBatch?.Id??command.FieldGroupId,
                 Site=command.Site==null?null:new SurfaceSite{OffsetX=command.Site.OffsetX,OffsetZ=command.Site.OffsetZ,Yaw=command.Site.Yaw,AutomaticApproach=command.Site.AutomaticApproach},
                 Building = command.Building, TargetId = command.TargetId, ActorId = command.ActorId, DestinationId = command.DestinationId, IntValue = command.IntValue, BoolValue = command.BoolValue, Amount = command.Amount, Minimum = command.Minimum, Reserve = command.Reserve, Terms = command.Terms==null?null:CopyAiValue(command.Terms) });
             if(command.IssuerId==State.PlayerFactionId) State.LastMessage = State.Paused ? "Befehl für die Fortsetzung vorgemerkt." : "Befehl vorgemerkt.";
@@ -299,9 +301,9 @@ namespace PlanetOne.Core
             return GroundCourierPosition(shipment);
         }
 
-        private static BuildingState TowerWall(PlanetState planet,BuildingKind kind,int x,int y,int owner,SurfaceSite site)
+        public static BuildingState ReplaceableWall(PlanetState planet,BuildingKind kind,int x,int y,int owner,SurfaceSite site)
         {
-            if(planet==null || !Definitions.IsTower(kind))return null;
+            if(planet==null || kind!=BuildingKind.Gate && !Definitions.IsTower(kind))return null;
             if(x<0 || y<0 || x>=planet.Width || y>=planet.Height)return null;
             GeodesicGrid fields=null;int selected=-1;
             foreach(var wall in planet.Buildings)
@@ -330,7 +332,7 @@ namespace PlanetOne.Core
             if (!State.Factions.Exists(f => f.Id == factionId)) return "Unbekannte Fraktion.";
             if(p!=null && site!=null && (!site.Valid(x,y) || site.AutomaticApproach || !site.OnGrid(p,x,y)))
                 return "Ungültige Ausrichtung des Bauplatzes.";
-            var wall=TowerWall(p,kind,x,y,factionId,site);
+            var wall=ReplaceableWall(p,kind,x,y,factionId,site);
             string error = ValidateCell(p, x, y, factionId, kind==BuildingKind.Bridge,site!=null,wall);
             if (error != null) return error;
             if (!Enum.IsDefined(typeof(BuildingKind), kind) || kind == BuildingKind.Headquarters)
@@ -394,13 +396,34 @@ namespace PlanetOne.Core
                 return "Kein befahrbarer Weg vom Kommandozentrum zum Bauplatz. Gelände und Gebäude versperren die Zufahrt.";
             var definition = Definitions.Get(kind);
             var shortages = new List<string>();
+            var total=new int[Definitions.ResourceCount];
+            var reachable=new int[Definitions.ResourceCount];
+            foreach(var source in p.Buildings)
+            {
+                if(!IsStorage(source) || !source.Built || source.Deconstructing || source.Destroyed || BuildingOwner(p,source)!=factionId)continue;
+                bool useful=false;
+                for(int r=0;r<total.Length;r++)
+                {
+                    int free=FreeSupplyStock(p,factionId,source,r);
+                    total[r]+=free;
+                    if(free>0 && reachable[r]<definition.Cost[r])useful=true;
+                }
+                if(!useful || source!=headquarters && FindPath(p,source,proposedSite)==null)continue;
+                bool supplied=true;
+                for(int r=0;r<reachable.Length;r++)
+                {
+                    reachable[r]+=FreeSupplyStock(p,factionId,source,r);
+                    if(reachable[r]<definition.Cost[r])supplied=false;
+                }
+                if(supplied)return null;
+            }
             for (int r = 0; r < Definitions.ResourceCount; r++)
             {
                 if(definition.Cost[r]==0)continue;
-                int available = FreeBuildingStock(p,factionId,r,proposedSite);
+                int available = reachable[r];
                 if (available >= definition.Cost[r]) continue;
                 string missing = (definition.Cost[r]-available) + " " + Definitions.ResourceName((ResourceKind)r);
-                if (FreeBuildingStock(p,factionId,r) >= definition.Cost[r]) missing += " (Lager nicht erreichbar)";
+                if (total[r] >= definition.Cost[r]) missing += " (Lager nicht erreichbar)";
                 shortages.Add(missing);
             }
             return shortages.Count == 0 ? null : "Am Bauplatz fehlen: " + string.Join(", ",shortages);
@@ -461,10 +484,12 @@ namespace PlanetOne.Core
             if (command.Kind == CommandKind.RemoveRoad)
             {
                 if (command.X < 0 || command.Y < 0 || command.X >= p.Width || command.Y >= p.Height ||
-                    !p.Roads[command.Y * p.Width + command.X])
+                    command.Site!=null && !command.Site.OnGrid(p,command.X,command.Y) ||
+                    !RoadAtField(p,command.X,command.Y,command.Site,State.Tick))
                 { Report(command, false, "InvalidTarget", "Hier verläuft keine Versorgungsverbindung."); return; }
+                ChangeTrailField(p,SurfaceSite.Position(command.X,command.Y,command.Site),State.Tick,true);
                 p.Roads[command.Y * p.Width + command.X] = false;
-                Report(command, true, "RoadRemoved", "Verbindungsabschnitt gesperrt. Lieferungen suchen einen Umweg oder warten."); return;
+                Report(command, true, "RoadRemoved", "Straßenabschnitt zurückgebaut."); return;
             }
             if (command.Kind == CommandKind.PlaceRoad)
             {
@@ -506,7 +531,7 @@ namespace PlanetOne.Core
             if (command.Kind != CommandKind.PlaceBuilding) { Report(command, false, "InvalidCommand", "Unbekannter Befehl."); return; }
             error = ValidatePlacement(command.PlanetId, command.Building, command.X, command.Y, command.IssuerId,command.Site);
             if (error != null) { Report(command, false, PlacementCode(error), error); return; }
-            var building=TowerWall(p,command.Building,command.X,command.Y,command.IssuerId,command.Site);
+            var building=ReplaceableWall(p,command.Building,command.X,command.Y,command.IssuerId,command.Site);
             if(building==null)
             {
                 building=new BuildingState {Id=State.NextEntityId++, PlanetId=p.Id, X=command.X,Y=command.Y,
@@ -517,13 +542,14 @@ namespace PlanetOne.Core
             {
                 // Keep deliveries and ownership addressed to this location throughout the rebuild.
                 building.Built=false;building.ConstructionStarted=false;building.BuildProgress=0;
-                building.Operational=false;building.Status="Turm im Bau";
-                if(command.Site!=null)
+                building.Operational=false;building.Status="Umbau der Mauer";
+                if(command.Site!=null && command.Building!=BuildingKind.Gate)
                 {
                     if(building.Site==null)building.Site=new SurfaceSite();
                     building.Site.Yaw=command.Site.Yaw;
                 }
             }
+            ChangeTrailField(p,SurfaceSite.Position(building.X,building.Y,building.Site),State.Tick,true);
             building.Kind=command.Building;building.Health=Definitions.BuildingHealth(command.Building);
             building.Priority=command.Building==BuildingKind.Farm?2:1;
             if(building.Kind==BuildingKind.Spaceport && PlanetEnvironment.Airborne(p))

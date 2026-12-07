@@ -45,7 +45,7 @@ namespace PlanetOne.Runtime
             IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-waterOnly")>=0 ? RunWaterChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-performanceOnly")>=0 ? RunPerformanceChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-balanceOnly")>=0 ? RunBalanceChecks() :
-                Array.IndexOf(Environment.GetCommandLineArgs(),"-flightOnly")>=0?RunFlightVisibilityChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-campaignOnly")>=0?RunCampaignChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-cargoRocketOnly")>=0?RunCargoRocketChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-flightOnly")>=0?RunFlightVisibilityChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-campaignOnly")>=0?RunCampaignChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-cargoRocketOnly")>=0?RunCargoRocketChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-tankGateOnly")>=0?RunSavedTankGateChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
             while (true)
             {
                 bool hasNext = false;
@@ -669,6 +669,10 @@ namespace PlanetOne.Runtime
             Vector2 groundTarget=controller.SurfaceScreenPoint(8,2);int pendingGround=controller.Simulation.State.PendingCommands.Count;
             Require(controller.BeginSurfacePan(groundTarget) && controller.Simulation.State.PendingCommands.Count==pendingGround,"Short right click waits until release on the surface");
             Require(controller.EndSpacePan(groundTarget) && !controller.IsCommandMenuOpen && controller.Simulation.State.PendingCommands.Count==pendingGround+1,"Plain right click queues exactly one ground movement without a menu");
+            var moveOrder=controller.Simulation.State.PendingCommands[pendingGround];
+            Require(moveOrder.ActorId==tank.Id && moveOrder.GroundField.HasValue && moveOrder.X==8 && moveOrder.Y==2,
+                "The vehicle order identifies the visible destination in the northern approach");
+            var reservedField=GeodesicGrid.ForPlacement(battlefield).Center(moveOrder.GroundField.Value);
             Vector3 tankBefore=controller.UnitView(tank.Id).position;
             AdvanceSeconds(1);yield return new WaitForSecondsRealtime(.7f);
             var tankView=controller.UnitView(tank.Id);Vector3 tankDelta=tankView.position-tankBefore;tankDelta.y=0;
@@ -680,7 +684,10 @@ namespace PlanetOne.Runtime
             Require(Quaternion.Angle(stoppedHeading,tankView.rotation)<0.01f,"Camera rotation does not rotate the vehicle model");
             yield return Capture("military-orbit.png");Require(captureFailure==null,captureFailure??"Rotated vehicle frame captured");controller.SetOrbitCamera(0,50);
             AdvanceSeconds(11);
-            Require(Math.Abs(tank.X - 8) < 0.01 && Math.Abs(tank.Y - 2) < 0.01, "Mobile reserve reaches the northern approach around existing buildings");
+            var actualPosition=GameSimulation.GroundUnitPosition(tank);
+            var actualDirection=PlanetGeography.Direction(battlefield,actualPosition.X,actualPosition.Y/HexGrid.RowHeight);
+            Require(tank.Order==UnitOrder.Hold && PlanetGrid.SurfaceRadius(battlefield)*Math.Sqrt(actualDirection.SquaredDistance(reservedField))<.001,
+                "Mobile reserve reaches the centre of its reserved northern field around existing buildings");
             MilitaryFixture.OrderAttack(controller.Simulation, true);
             MilitaryFixture.OrderAttack(controller.Simulation, false);
             AdvanceSeconds(10);

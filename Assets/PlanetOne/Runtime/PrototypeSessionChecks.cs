@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Globalization;
 using System.IO;
 using PlanetOne.Core;
 using PlanetOne.Platform;
@@ -221,7 +222,9 @@ namespace PlanetOne.Runtime
             controller.SetSimulationPaused(true);reference=SaveCodec.ToJson(controller.Simulation.State);
             for(int page=0;page<4;page++)
             {controller.OpenGuideDestination(page);Require(SaveCodec.ToJson(controller.Simulation.State)==reference,"Guide navigation issues no simulation commands: "+page);controller.ShowSessionPage(SessionPage.Guide);}
-            Require(controller.SaveGame() && controller.ActiveSlotId=="slot-1","First F5 saves to an empty slot");
+            Require(controller.SaveGame() && controller.SessionIoPending,"F5 starts an asynchronous write");
+            while(controller.SessionIoPending)yield return null;
+            Require(controller.ActiveSlotId=="slot-1","First F5 saves to an empty slot");
             Require(SaveCodec.ToJson(slots.Load("slot-1"))==reference,"Quick save stores the complete current state");
             controller.SetSimulationPaused(false);controller.Simulation.Step(20);controller.SetSimulationPaused(true);string second=SaveCodec.ToJson(controller.Simulation.State);
             Require(second!=reference,"Overwrite fixture contains actual simulation progress");
@@ -230,19 +233,29 @@ namespace PlanetOne.Runtime
             controller.ResolveSessionConfirmation(false);
             Require(SaveCodec.ToJson(slots.Load("slot-1"))==reference,"Cancelled overwrite preserves the saved game");
             controller.RequestSaveSessionSlot("slot-1");controller.ResolveSessionConfirmation(true);
+            while(controller.SessionIoPending)yield return null;
             Require(SaveCodec.ToJson(slots.Load("slot-1"))==second && SaveCodec.ToJson(slots.Load("slot-1",true))==reference,"Confirmed overwrite creates the correct independent backup");
             controller.ShowSessionPage(SessionPage.Load);var running=controller.Simulation;
             controller.RequestLoadSessionSlot("slot-1",true);controller.ResolveSessionConfirmation(false);
             Require(ReferenceEquals(running,controller.Simulation) && SaveCodec.ToJson(running.State)==second,"Cancelled backup load keeps the running game");
             File.WriteAllText(slots.PathFor("slot-1"),"{damaged");
-            Require(!controller.LoadSessionSlot("slot-1") && ReferenceEquals(running,controller.Simulation) && controller.ActiveSlotId=="slot-1","Damaged load keeps state and active slot binding");
+            controller.RequestLoadSessionSlot("slot-1");controller.ResolveSessionConfirmation(true);
+            while(controller.SessionIoPending)yield return null;
+            Require(controller.SessionError!=null && ReferenceEquals(running,controller.Simulation) && controller.ActiveSlotId=="slot-1","Damaged load keeps state and active slot binding");
             controller.ShowSessionPage(SessionPage.Load);yield return Capture("sessions-damaged.png");Require(captureFailure==null,captureFailure??"Corrupt slot and explicit backup captured");
-            Require(controller.LoadSessionSlot("slot-1",true) && SaveCodec.ToJson(controller.Simulation.State)==reference,"Explicit backup restores exactly the previous state");
-            Require(controller.SaveGame() && SaveCodec.ToJson(slots.Load("slot-1",true))==reference,"Saving recovery retains the good backup");
+            controller.RequestLoadSessionSlot("slot-1",true);controller.ResolveSessionConfirmation(true);
+            Require(controller.SessionIoPending,"Restoring the backup starts asynchronously");
+            while(controller.SessionIoPending)yield return null;
+            Require(SaveCodec.ToJson(controller.Simulation.State)==reference,"Explicit backup restores exactly the previous state");
+            Require(controller.SaveGame(),"Started recovery save");
+            while(controller.SessionIoPending)yield return null;
+            Require(SaveCodec.ToJson(slots.Load("slot-1",true))==reference,"Saving recovery retains the good backup");
             Require(controller.SaveSessionSlot("slot-2") && controller.ActiveSlotId=="slot-2","Saving a second slot changes only that session's destination");
             string legacy=slots.PathFor("prototype-save");SnapshotStore.Save(legacy,GameSimulation.CreateDefault(19).State);string legacyBytes=File.ReadAllText(legacy);
             Require(controller.LoadSessionSlot("prototype-save") && controller.ActiveSlotId==null,"Old saves load without becoming an overwrite destination");
-            Require(controller.SaveGame() && controller.ActiveSlotId=="slot-3" && File.ReadAllText(legacy)==legacyBytes,"F5 after legacy load chooses a free slot and preserves the old file");
+            Require(controller.SaveGame(),"Started legacy save");
+            while(controller.SessionIoPending)yield return null;
+            Require(controller.ActiveSlotId=="slot-3" && File.ReadAllText(legacy)==legacyBytes,"F5 after legacy load chooses a free slot and preserves the old file");
             controller.StartSpaceFixture();controller.SetSimulationPaused(true);
             Require(controller.ActiveSlotId==null,"Test fixture does not inherit the previous game's save destination");
             Require(controller.RestorePreviousSession() && controller.ActiveSlotId=="slot-3","Returning from a fixture restores the previous save destination");
@@ -254,16 +267,40 @@ namespace PlanetOne.Runtime
             controller.RequestNewSession(0,"8027");controller.ResolveSessionConfirmation(true);
             Require(!controller.SaveGame() && controller.CurrentSessionPage==SessionPage.Save && controller.ActiveSlotId==null,"Full slots open a choice instead of overwriting another game");
             Require(File.ReadAllText(legacy)==legacyBytes && SaveCodec.ToJson(slots.Load("slot-2"))==reference,"Full catalog and new session preserve prior games");
+            var savedTextScale=controller.TextScale;
+            controller.SetTextScale(1.4f,false);
+            controller.ShowSessionPage(SessionPage.Load);
+            controller.SelectSlotPage(1);
+            while(!controller.VisibleSlotTitlesReady)yield return null;
+            yield return Capture("sessions-archive.png");
+            Require(controller.MenuContentFits,"Older saves on the second load page fit at maximum text size");
+            controller.SelectSlotPage(0);
+            while(!controller.VisibleSlotTitlesReady)yield return null;
+            yield return Capture("sessions-full-catalogue.png");
+            Require(controller.MenuContentFits,"All eight slots, backup action and archive navigation fit together");
+            for(int page=0;page<3;page++)
+            {
+                controller.ShowSettingsPage(page);yield return null;yield return new WaitForEndOfFrame();
+                Require(controller.MenuContentFits,"Settings page fits at maximum text size: "+page);
+            }
+            controller.ShowCampaignCatalogue();yield return null;yield return new WaitForEndOfFrame();
+            Require(controller.MenuContentFits,"Campaign catalogue fits at maximum text size");
+            controller.ShowFreeGames();
             foreach(InterfaceLayout layout in Enum.GetValues(typeof(InterfaceLayout)))
             {
                 controller.SetInterfaceLayout(layout);
-                foreach(SessionPage page in new[]{SessionPage.Home,SessionPage.NewGame,SessionPage.Save,SessionPage.Guide})
+                foreach(SessionPage page in new[]{SessionPage.Home,SessionPage.NewGame,SessionPage.Save,SessionPage.Load,SessionPage.Guide,SessionPage.Fixtures})
                 {
                     controller.ShowSessionPage(page);tick=controller.Simulation.State.Tick;yield return null;
+                    if(page==SessionPage.Load || page==SessionPage.Save)
+                        while(!controller.VisibleSlotTitlesReady)yield return null;
+                    yield return new WaitForEndOfFrame();
+                    Require(controller.MenuContentFits,"Page fits without scrolling: "+layout+"/"+page);
                     Require(!controller.IsWorldPoint(controller.WorldViewport.center) && controller.Simulation.State.Tick==tick,"Session page blocks input and freezes time: "+layout+"/"+page);
                     yield return Capture("sessions-"+layout+"-"+page+".png");Require(captureFailure==null,captureFailure??("Session page captured: "+layout+"/"+page));
                 }
             }
+            controller.SetTextScale(savedTextScale,false);
             controller.ShowSessionPage(SessionPage.Home);tick=controller.Simulation.State.Tick;
             controller.HandleShortcut(KeyCode.Escape);
             yield return new WaitForSecondsRealtime(RealTimeForSimulation(1.5*Definitions.TickSeconds));
@@ -316,6 +353,29 @@ namespace PlanetOne.Runtime
             Require(controller.ActiveSlotId=="slot-8" && controller.RenderedShipCount==1 &&
                 controller.Simulation.State.Ships[0].Cargo[(int)ResourceKind.Metal]==12,"Arrival is visible with its original cargo and active slot");
             yield return Capture("m12-arrival.png");Require(captureFailure==null,"Arrival panel rendered");
+            var args=Environment.GetCommandLineArgs();int arg=Array.IndexOf(args,"-referenceSave");
+            if(arg>=0 && arg+1<args.Length && Array.IndexOf(args,"-sessionUiOnly")>=0)
+            {
+                string copy=Path.Combine(outputDirectory,"large-session");
+                var sample=new SaveSlots(copy);string path=sample.PathFor("slot-3");
+                Directory.CreateDirectory(Path.GetDirectoryName(path));File.Copy(args[arg+1],path);
+                controller.ConfigureSessionTestPath(copy);
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                controller.ShowSessionPage(SessionPage.Load);
+                double menuMs=timer.Elapsed.TotalMilliseconds;
+                controller.RequestLoadSessionSlot("slot-3");controller.ResolveSessionConfirmation(true);
+                int loadFrames=0;
+                while(controller.SessionIoPending){loadFrames++;yield return null;}
+                Require(controller.ActiveSlotId=="slot-3" && loadFrames>=2,"Player renders frames while reading the reference slot");
+                controller.SetSimulationPaused(true);long savedTick=controller.Simulation.State.Tick;
+                Require(controller.SaveGame(),"F5 writes back to the isolated reference copy");
+                int writeFrames=0;
+                while(controller.SessionIoPending){writeFrames++;yield return null;}
+                Require(writeFrames>=2 && controller.Simulation.State.Tick==savedTick && sample.Load("slot-3").Tick==savedTick &&
+                    File.Exists(path+".bak"),"Reference slot saves at a stable tick while the player renders");
+                Debug.Log("Reference slot menu "+menuMs.ToString("F1",CultureInfo.InvariantCulture)+
+                    " ms, load "+loadFrames+" frames, save "+writeFrames+" frames.");
+            }
             controller.ConfigureSmokeSavePath(Path.Combine(outputDirectory,"smoke-save.json"));
         }
     }

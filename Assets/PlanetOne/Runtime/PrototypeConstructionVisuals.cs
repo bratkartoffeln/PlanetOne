@@ -49,7 +49,12 @@ namespace PlanetOne.Runtime
                 if(planet.Terrain[index]!=0 || BuildingAt(planet,x,y)!=null || planet.Roads[index])
                     placementReason="Straße benötigt freies Gelände ohne Gebäude, Fels oder Erzvorkommen.";
             }
-            else if(removingRoad&&!planet.Roads[y*planet.Width+x])placementReason="Eine vorhandene Straße zum Entfernen auswählen.";
+            else if(removingRoad && !GameSimulation.RoadAtField(planet,x,y,hoverSite,simulation.State.Tick))placementReason="Eine vorhandene Straße zum Entfernen auswählen.";
+            if(placement==BuildingKind.Gate && placementReason==null)
+            {
+                var existing=GameSimulation.ReplaceableWall(planet,BuildingKind.Gate,x,y,PlayerFactionId,hoverSite);
+                if(existing?.Site!=null && hoverSite!=null)hoverSite.Yaw=existing.Site.Yaw;
+            }
             return placementReason==null;
         }
         private void UpdatePlacementPreview(int x,int y,bool inside,bool valid)
@@ -57,7 +62,13 @@ namespace PlanetOne.Runtime
             if(ghost==null)return;
             ghost.gameObject.SetActive(inside);
             if(!inside){if(placementModel!=null)placementModel.gameObject.SetActive(false);return;}
-            ConformMarker(ghost,x,y,placement.HasValue?hoverSite:null);
+            ConformMarker(ghost,x,y,placement.HasValue || removingRoad?hoverSite:null);
+            if(removingRoad)
+            {
+                ghost.GetComponent<LineRenderer>().sharedMaterial=MaterialFor(valid?Amber:Danger);
+                if(placementModel!=null)placementModel.gameObject.SetActive(false);
+                return;
+            }
             Color tint=valid?new Color(.333f,.937f,.569f):new Color(.945f,.271f,.271f);
             ghost.GetComponent<LineRenderer>().sharedMaterial=MaterialFor(tint);
             int kind=placement.HasValue?(int)placement.Value:removingRoad?-2:-1;
@@ -65,7 +76,7 @@ namespace PlanetOne.Runtime
             if(kind<0)for(int i=0;i<6;i++)
             {var cell=HexGrid.Neighbor(x,y,i);if(cell.X>=0&&cell.Y>=0&&cell.X<planet.Width&&cell.Y<planet.Height&&planet.Roads[cell.Y*planet.Width+cell.X])shape|=1<<i;}
             bool wall=kind>=0&&HasWallLinks((BuildingKind)kind);
-            if(wall)shape=WallShape(planet,x,y,PlayerFactionId,!Definitions.IsTower((BuildingKind)kind),hoverSite);
+            if(wall)shape=WallShape(planet,x,y,PlayerFactionId,(BuildingKind)kind,hoverSite);
             bool moved=placementModelX!=x || placementModelY!=y ||
                 (drawnSite?.OffsetX??0)!=(hoverSite?.OffsetX??0) || (drawnSite?.OffsetZ??0)!=(hoverSite?.OffsetZ??0) ||
                 (drawnSite?.Yaw??0)!=(hoverSite?.Yaw??0);
@@ -126,6 +137,15 @@ namespace PlanetOne.Runtime
             Part(pallet,"Abladepalette",Vector3.zero,new Vector3(.26f,.035f,.14f),Steel);
             for(int i=-1;i<=1;i++)
                 Part(pallet,"Palettenbohle",new Vector3(i*.09f,.026f,0),new Vector3(.068f,.022f,.16f),Industrial);
+            var perimeter=ColonyGroup(construction,"Baufeldmarkierung",Vector3.zero);
+            for(int i=0;i<6;i++)
+            {
+                var foot=HexCorner(i,.83f);
+                Part(perimeter,"Warnpfosten",foot+Vector3.up*.085f,new Vector3(.035f,.15f,.035f),Industrial);
+                Part(perimeter,"Reflektor",foot+Vector3.up*.14f,new Vector3(.039f,.028f,.039f),Amber);
+                var next=HexCorner((i+1)%6,.83f);
+                Rod(perimeter,"Absperrband",foot+Vector3.up*.105f,next+Vector3.up*.105f,.014f,Amber);
+            }
             var frame=ColonyGroup(construction,"Montagerahmen",Vector3.zero);
             for(int i=0;i<6;i++)
             {

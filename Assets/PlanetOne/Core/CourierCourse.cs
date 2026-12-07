@@ -8,6 +8,7 @@ namespace PlanetOne.Core
     internal sealed class CourierCourse
     {
         [DataMember] public SimPoint[] Points;
+        [DataMember(EmitDefaultValue=false)] public bool EdgeBerths;
         [IgnoreDataMember] private double[] cumulative;
         [IgnoreDataMember] private SurfaceLeg[] legs;
         [DataMember(EmitDefaultValue=false)] public long? CheckedTopology;
@@ -33,8 +34,9 @@ namespace PlanetOne.Core
         {
             var points=(SimPoint[])Points.Clone();
             Array.Reverse(points);
-            return new CourierCourse{Points=points,CheckedTopology=CheckedTopology};
+            return new CourierCourse{Points=points,CheckedTopology=CheckedTopology,EdgeBerths=EdgeBerths};
         }
+        internal double VertexFraction(PlanetState p,int i){double length=Length(p);return cumulative[i]/Math.Max(1e-10,length);}
         internal int NextVertex(PlanetState p,double fraction)
         {
             double at=Length(p)*fraction;
@@ -58,91 +60,278 @@ namespace PlanetOne.Core
         private static bool CourierLegClear(PlanetState p,CargoRoutes map,SimPoint from,SimPoint to,
             BuildingState origin,BuildingState destination)
         {
-            var leg=new SurfaceLeg(p,from,to,true);
-            if(leg.Ambiguous)return false;
-            var a=CourierCourse.Normal(p,from);var b=CourierCourse.Normal(p,to);
+            return CourierLegClear(p,map,CourierCourse.Normal(p,from),CourierCourse.Normal(p,to),origin,destination);
+        }
+
+        private static bool CourierLegClear(PlanetState p,CargoRoutes map,GlobeDirection a,GlobeDirection b,
+            BuildingState origin,BuildingState destination,double clearance=CourierHullRadius,Predicate<BuildingState> gateAccess=null,
+            Predicate<GridCell> cellAccess=null)
+        {
+            foreach(var gate in map.Gates)
+                if(!(gateAccess?.Invoke(gate.building)??(BuildingOwner(p,gate.building)==p.OwnerId)) && gate.shape.Blocks(a,b,clearance))return false;
+            double angle=2*Math.Asin(Math.Min(1,Math.Sqrt(a.SquaredDistance(b))*.5));
+            if(angle>Math.PI-.00001)return false;
             foreach(var obstacle in map.Obstacles)
                 if(obstacle.building!=origin && obstacle.building!=destination &&
-                    obstacle.shape.Blocks(a,b,GroundCourierRadius(null)))return false;
-            int samples=Math.Max(1,(int)Math.Ceiling(leg.Length*6));
+                    obstacle.shape.Blocks(a,b,clearance))return false;
+            int samples=Math.Max(1,(int)Math.Ceiling(PlanetGrid.SurfaceRadius(p)*angle*6));
             var previous=SurfaceSite.Cell(p,a);
             for(int i=1;i<=samples;i++)
             {
-                var cell=SurfaceSite.Cell(p,CourierCourse.Normal(p,leg.Point(i/(double)samples)));
+                var point=b;
+                if(i<samples)
+                {
+                    double t=i/(double)samples,u=Math.Sin((1-t)*angle),v=Math.Sin(t*angle);
+                    point=GeodesicGrid.Unit(a.X*u+b.X*v,a.Y*u+b.Y*v,a.Z*u+b.Z*v);
+                }
+                var cell=SurfaceSite.Cell(p,point);
+                bool entered=previous.X!=cell.X || previous.Y!=cell.Y;
+                if(i>1 && !entered)continue;
                 int index=cell.Y*p.Width+cell.X;
+                if(cellAccess!=null && !cellAccess(cell))return false;
                 if(PlanetEnvironment.BlocksGround(p.Terrain[index]) && !(Waterways.IsWater(p.Terrain[index]) && map.Passage[index]!=0))return false;
-                if(!previous.Equals(cell) && (map.Passage[index]!=0 || map.Passage[previous.Y*p.Width+previous.X]!=0) &&
+                if(entered && (map.Passage[index]!=0 || map.Passage[previous.Y*p.Width+previous.X]!=0) &&
                     !GateEdgeOpen(p,previous,cell))return false;
                 previous=cell;
             }
             return true;
         }
 
-        // Try the door-to-door line first. Only obstructed routes need a visibility
-        // graph of real building corners and bypasses around impassable terrain.
+        private readonly struct CourseNode
+        {
+            public readonly SimPoint Point;
+            public readonly GlobeDirection Normal;
+            public readonly int Index;
+            public CourseNode(PlanetState p,SimPoint point,int index=-1)
+            {Point=point;Normal=CourierCourse.Normal(p,point);Index=index;}
+
+            public double ArcTo(CourseNode other) =>
+                2*Math.Asin(Math.Min(1,Math.Sqrt(Normal.SquaredDistance(other.Normal))*.5));
+        }
+
+        private readonly struct CourseBerth
+        {
+            public readonly SimPoint Dock;
+            public readonly CourseNode Outside;
+            public readonly double Approach;
+            public CourseBerth(PlanetState p,SimPoint dock,CourseNode outside)
+            {Dock=dock;Outside=outside;Approach=CourierCourse.Distance(p,dock,outside.Point);}
+        }
+
+        // Only permanent waypoints have an index. Hover positions and live vehicle
+        // positions never accumulate in the inter-waypoint visibility cache.
+        private static bool Visible(PlanetState p,CargoRoutes map,CourseNode a,CourseNode b)
+        {
+            if(a.Index<0 || b.Index<0)return CourierLegClear(p,map,a.Normal,b.Normal,null,null);
+            var pair=(Math.Min(a.Index,b.Index),Math.Max(a.Index,b.Index));
+            if(!map.Visibility.TryGetValue(pair,out bool clear))
+                map.Visibility[pair]=clear=CourierLegClear(p,map,a.Normal,b.Normal,null,null);
+            return clear;
+        }
+
+        private static List<CourseNode> CourseWaypoints(PlanetState p,CargoRoutes map)
+        {
+            if(map.Waypoints!=null)return map.Waypoints;
+            var nodes=new List<CourseNode>();
+            void Add(SimPoint q)
+            {
+                var node=new CourseNode(p,q,map.NextNode++);
+                if(CourierLegClear(p,map,node.Normal,node.Normal,null,null))nodes.Add(node);
+            }
+            nodes.AddRange(map.GateWaypoints);
+            foreach(var obstacle in map.Obstacles)
+                for(int i=0;i<4;i++)Add(PlanetGeography.SurfacePoint(p,obstacle.shape.ClearanceCorner(i,.39)));
+            return map.Waypoints=nodes;
+        }
+
+        // Open sites permit direct great-circle segments. Obstructed segments use actual
+        // hull corners and traversable terrain waypoints as a visibility graph.
         private static CourierCourse PlanCourierCourse(PlanetState p,List<GridCell> corridor,BuildingState source,
-            BuildingState target,bool sourceWork,bool targetWork,SimPoint? resume=null)
+            BuildingState target,bool sourceWork,bool targetWork,SimPoint? resume=null,bool reachabilityOnly=false)
         {
             if(target==null || corridor.Count<2)return null;
             var map=CargoTopology(p);
-            SimPoint Dock(BuildingState b,bool work) => PlanetGeography.SurfacePoint(p,
-                new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site).Dock(b.Kind,work));
-            SimPoint Outside(BuildingState b,bool work)
+            bool reusable=!resume.HasValue && source?.Id>0 && target.Id>0;
+            long pathHash=17;
+            if(reusable)unchecked{foreach(var cell in corridor)pathHash=pathHash*31+cell.Y*p.Width+cell.X;}
+            var key=(source?.Id??0,target.Id,sourceWork,targetWork,pathHash);
+            CourierCourse Copy(CourierCourse c)=>c==null?null:new CourierCourse{Points=c.Points,EdgeBerths=c.EdgeBerths,CheckedTopology=map.Topology};
+            if(reusable && map.Courses.TryGetValue(key,out var stored))return Copy(stored);
+            List<CourseBerth> Berths(BuildingState building,bool work,bool departing)
             {
-                var shape=new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,b.Site);
-                return PlanetGeography.SurfacePoint(p,work?shape.Offset(.30,-.76):shape.Entrance(b.Kind));
+                bool fixedBerth=building?.Id>0 && !(departing && resume.HasValue);
+                if(fixedBerth && map.Berths.TryGetValue((building.Id,work),out var saved))return saved;
+                var berths=new List<CourseBerth>();
+                if(building==null)
+                {
+                    var q=resume??HexGrid.ToWorld(corridor[0].X,corridor[0].Y);
+                    berths.Add(new CourseBerth(p,q,new CourseNode(p,q)));return berths;
+                }
+                var shape=new SurfaceSite.Footprint(p,building.Kind,building.X,building.Y,building.Site);
+                void Add(GlobeDirection edge,GlobeDirection outer)
+                {
+                    var dock=departing && resume.HasValue?resume.Value:PlanetGeography.SurfacePoint(p,edge);
+                    var outside=PlanetGeography.SurfacePoint(p,outer);
+                    if((dock.X==outside.X && dock.Y==outside.Y || CourierLegClear(p,map,dock,outside,building,null)) &&
+                        CourierLegClear(p,map,outside,outside,null,null))
+                        berths.Add(new CourseBerth(p,dock,new CourseNode(p,outside,fixedBerth?map.NextNode++:-1)));
+                }
+                var grid=GeodesicGrid.ForPlacement(p);int field=grid.Nearest(shape.Normal);
+                for(int side=0;side<grid.Degree(field);side++)
+                {
+                    var stop=shape.ClearEdge(SurfaceSite.EdgeBerth(grid,field,side,PlanetGrid.SurfaceRadius(p)));
+                    Add(stop,stop);
+                }
+                // A construction crew can also work alongside an incomplete wall
+                // where its neighbours already occupy the midpoint of a grid edge.
+                if(work || !building.Built || building.Kind==BuildingKind.Wall || building.Kind==BuildingKind.Gate)
+                    for(int side=1;side<=16;side++)Add(shape.ServiceSide(side,false),shape.ServiceSide(side,true));
+                if(fixedBerth)map.Berths[(building.Id,work)]=berths;
+                return berths;
             }
-            var start=resume??(source==null?HexGrid.ToWorld(corridor[0].X,corridor[0].Y):Dock(source,sourceWork));
-            var finish=Dock(target,targetWork);
-            var exit=resume.HasValue || source==null?start:Outside(source,sourceWork);
-            var entrance=Outside(target,targetWork);
-            bool Clear(SimPoint a,SimPoint b)=>CourierLegClear(p,map,a,b,null,null);
-            // The short service threshold is the only part allowed inside its own building.
-            if(!CourierLegClear(p,map,start,exit,source,null) || !CourierLegClear(p,map,entrance,finish,null,target))return null;
-            var points=new List<SimPoint>{start};
-            if(CourierCourse.Distance(p,start,exit)>.00001)points.Add(exit);
-            if(!Clear(exit,entrance))
+            var starts=Berths(source,sourceWork,true);var ends=Berths(target,targetWork,false);
+            var best=FindBerthCourse(p,map,corridor,starts,ends,reachabilityOnly?source?.Id??0:0);
+            if(reusable && !reachabilityOnly)map.Courses[key]=Copy(best);
+            return best;
+        }
+
+        // One A* search connects all legal departure and arrival berths via the
+        // same gate portals and hull corners. Dock approach distances count too.
+        private static CourierCourse FindBerthCourse(PlanetState p,CargoRoutes map,List<GridCell> corridor,
+            List<CourseBerth> starts,List<CourseBerth> ends,long accessSource)
+        {
+            if(starts.Count==0 || ends.Count==0)return null;
+            var nodes=new List<CourseNode>();
+            foreach(var start in starts)nodes.Add(start.Outside);
+            foreach(var end in ends)nodes.Add(end.Outside);
+            int endOffset=starts.Count,transitOffset=nodes.Count;
+            double radius=PlanetGrid.SurfaceRadius(p);
+            int first=0,last=0;
+            double lower=double.PositiveInfinity;
+            for(int a=0;a<starts.Count;a++)for(int b=0;b<ends.Count;b++)
             {
-                var nodes=new List<SimPoint>{exit,entrance};
-                double corridorLength=0;
+                double d=starts[a].Approach+radius*nodes[a].ArcTo(nodes[endOffset+b])+ends[b].Approach;
+                if(d<lower){first=a;last=b;lower=d;}
+            }
+            bool direct=Visible(p,map,nodes[first],nodes[endOffset+last]);
+            // Nearby buildings often share the approach through the same gate.
+            // Reuse a proven prefix and validate the final leg to the new site.
+            if(!direct && accessSource>0 && map.Approaches.TryGetValue(accessSource,out var approach))
+                for(int i=approach.via.Count-1;i>=0;i--)
+                {
+                    int end=ends.FindIndex(e=>Visible(p,map,approach.via[i],e.Outside));
+                    if(end<0)continue;
+                    var prefix=new List<SimPoint>(i+1);
+                    for(int j=0;j<=i;j++)prefix.Add(approach.via[j].Point);
+                    return FinishCourse(p,map,approach.start,ends[end],prefix);
+                }
+            if(!direct && accessSource>0)
+                for(int a=0;a<starts.Count && !direct;a++)
+                    for(int b=0;b<ends.Count;b++)
+                        if(Visible(p,map,nodes[a],nodes[endOffset+b]))
+                        {first=a;last=b;direct=true;break;}
+            var points=new List<SimPoint>();
+            if(!direct)
+            {
+                var from=nodes[first];var to=nodes[endOffset+last];
+                double corridorLength=0,slack=0;
                 for(int i=1;i<corridor.Count;i++)
                     corridorLength+=CourierCourse.Distance(p,HexGrid.ToWorld(corridor[i-1].X,corridor[i-1].Y),HexGrid.ToWorld(corridor[i].X,corridor[i].Y));
-                double limit=Math.Max(corridorLength,CourierCourse.Distance(p,exit,entrance))+5;
-                foreach(var obstacle in map.Obstacles)
+                foreach(var start in starts)slack=Math.Max(slack,radius*from.ArcTo(start.Outside));
+                double tail=0;
+                foreach(var end in ends)tail=Math.Max(tail,radius*to.ArcTo(end.Outside));
+                double limit=Math.Max(corridorLength,lower)+5;
+                foreach(var gate in map.GateWaypoints)
+                    limit=Math.Max(limit,radius*(from.ArcTo(gate)+to.ArcTo(gate))+2);
+                limit=(limit+2*(slack+tail))/radius;
+                foreach(var node in CourseWaypoints(p,map))
+                    if(from.ArcTo(node)+to.ArcTo(node)<=limit)nodes.Add(node);
+                for(int i=1;i<corridor.Count-1;i++)
+                    nodes.Add(new CourseNode(p,HexGrid.ToWorld(corridor[i].X,corridor[i].Y)));
+
+                if(accessSource>0)
+                    return ReachableBerth(p,map,nodes,starts,ends,to,accessSource);
+
+                var cost=new double[nodes.Count];var parent=new int[nodes.Count];var heuristic=new double[nodes.Count];
+                var pending=new SortedSet<(double estimate,int index)>();
+                for(int i=0;i<nodes.Count;i++)
                 {
-                    var q=PlanetGeography.SurfacePoint(p,obstacle.shape.Normal);
-                    if(CourierCourse.Distance(p,exit,q)+CourierCourse.Distance(p,q,entrance)>limit)continue;
-                    for(int i=0;i<4;i++)nodes.Add(PlanetGeography.SurfacePoint(p,obstacle.shape.ClearanceCorner(i,.39)));
+                    cost[i]=double.PositiveInfinity;
+                    if(i>=endOffset && i<transitOffset){heuristic[i]=ends[i-endOffset].Approach;continue;}
+                    double h=double.PositiveInfinity;
+                    for(int j=0;j<ends.Count;j++)
+                        h=Math.Min(h,radius*nodes[i].ArcTo(nodes[endOffset+j])+ends[j].Approach);
+                    heuristic[i]=h;
+                    if(i<endOffset){cost[i]=starts[i].Approach;pending.Add((cost[i]+h,i));}
                 }
-                // The fallback terrain corridor provides bypasses for lakes, cliffs and gate openings.
-                for(int i=1;i<corridor.Count-1;i++)nodes.Add(HexGrid.ToWorld(corridor[i].X,corridor[i].Y));
-                int count=nodes.Count;
-                var cost=new double[count];var prev=new int[count];var used=new bool[count];
-                for(int i=1;i<count;i++)cost[i]=double.PositiveInfinity;
                 while(true)
                 {
-                    int best=-1;double score=double.PositiveInfinity;
-                    for(int i=0;i<count;i++)if(!used[i] && !double.IsInfinity(cost[i]))
+                    if(pending.Count==0)return null;
+                    var head=pending.Min;pending.Remove(head);
+                    int at=head.index;
+                    if(at>=endOffset && at<transitOffset)
                     {
-                        double estimate=cost[i]+CourierCourse.Distance(p,nodes[i],entrance);
-                        if(estimate<score){best=i;score=estimate;}
+                        last=at-endOffset;
+                        for(at=parent[at];at>=transitOffset;at=parent[at])points.Add(nodes[at].Point);
+                        first=at;points.Reverse();break;
                     }
-                    if(best<0)return null;
-                    if(best==1)break;
-                    used[best]=true;
-                    for(int i=1;i<count;i++)
+                    for(int i=endOffset;i<nodes.Count;i++)
                     {
-                        if(used[i])continue;
-                        double candidate=cost[best]+CourierCourse.Distance(p,nodes[best],nodes[i]);
-                        if(candidate+1e-8>=cost[i] || !Clear(nodes[best],nodes[i]))continue;
-                        cost[i]=candidate;prev[i]=best;
+                        if(i==at)continue;
+                        double candidate=cost[at]+radius*nodes[at].ArcTo(nodes[i]);
+                        if(candidate+1e-8>=cost[i] || !Visible(p,map,nodes[at],nodes[i]))continue;
+                        if(!double.IsPositiveInfinity(cost[i]))pending.Remove((cost[i]+heuristic[i],i));
+                        parent[i]=at;cost[i]=candidate;pending.Add((candidate+heuristic[i],i));
                     }
                 }
-                var bypass=new List<SimPoint>();
-                for(int i=prev[1];i!=0;i=prev[i])bypass.Add(nodes[i]);
-                bypass.Reverse();points.AddRange(bypass);
             }
-            points.Add(entrance);points.Add(finish);
+            return FinishCourse(p,map,starts[first],ends[last],points);
+        }
+
+        // A reachability query only needs one path. Explore one visible neighbour at a
+        // time, with gate portals first; exhaust every reachable waypoint before rejecting.
+        private static CourierCourse ReachableBerth(PlanetState p,CargoRoutes map,List<CourseNode> nodes,
+            List<CourseBerth> starts,List<CourseBerth> ends,CourseNode target,long source)
+        {
+            int endOffset=starts.Count,transitOffset=endOffset+ends.Count;
+            var order=new List<int>();
+            for(int i=endOffset;i<nodes.Count;i++)order.Add(i);
+            int Priority(int i)=>i<transitOffset?0:map.GateWaypoints.Exists(g=>g.Index==nodes[i].Index)?1:2;
+            var priorities=new int[nodes.Count];var distances=new double[nodes.Count];
+            foreach(int i in order){priorities[i]=Priority(i);distances[i]=nodes[i].Normal.SquaredDistance(target.Normal);}
+            order.Sort((a,b)=>priorities[a]!=priorities[b]?priorities[a].CompareTo(priorities[b]):
+                distances[a]!=distances[b]?distances[a].CompareTo(distances[b]):a.CompareTo(b));
+            var parent=new int[nodes.Count];var visited=new bool[nodes.Count];var next=new int[nodes.Count];
+            for(int start=0;start<endOffset;start++)
+            {
+                int at=start;parent[at]=-1;
+                while(at>=0)
+                {
+                    if(next[at]==order.Count){at=parent[at];continue;}
+                    int candidate=order[next[at]++];
+                    if(visited[candidate] || !Visible(p,map,nodes[at],nodes[candidate]))continue;
+                    if(candidate<transitOffset)
+                    {
+                        var via=new List<CourseNode>();
+                        for(int i=at;i>=transitOffset;i=parent[i])via.Add(nodes[i]);
+                        via.Reverse();
+                        var bends=via.ConvertAll(n=>n.Point);
+                        via.Add(nodes[candidate]);map.Approaches[source]=(starts[start],via);
+                        return FinishCourse(p,map,starts[start],ends[candidate-endOffset],bends);
+                    }
+                    visited[candidate]=true;parent[candidate]=at;at=candidate;
+                }
+            }
+            return null;
+        }
+
+        private static CourierCourse FinishCourse(PlanetState p,CargoRoutes map,CourseBerth startBerth,CourseBerth endBerth,List<SimPoint> points)
+        {
+            points.Insert(0,startBerth.Dock);
+            if(startBerth.Approach>.00001)points.Insert(1,startBerth.Outside.Point);
+            points.Add(endBerth.Outside.Point);
+            var finish=endBerth.Dock;
+            if(endBerth.Approach>.00001)points.Add(finish);
             // Round each bend inside its clearance allowance. All interpolated points
             // stay on the same local surface, including across a periodic map seam.
             var rounded=new List<SimPoint>{points[0]};
@@ -158,7 +347,7 @@ namespace PlanetOne.Core
                 rounded.Add(end);
             }
             rounded.Add(finish);
-            return new CourierCourse{Points=rounded.ToArray(),CheckedTopology=map.Topology};
+            return new CourierCourse{Points=rounded.ToArray(),CheckedTopology=map.Topology,EdgeBerths=true};
         }
     }
 }

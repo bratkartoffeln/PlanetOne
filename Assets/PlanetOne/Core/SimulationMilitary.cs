@@ -64,10 +64,80 @@ namespace PlanetOne.Core
             if(Waterways.IsWater(terrain))return Waterways.OpenBridge(building);
             if (building == null) return true;
             if (building.Kind == BuildingKind.Gate && building.Built && !building.Deconstructing)
-                return faction == BuildingOwner(p,building) || State.Evacuations.Exists(e=>e.Guest==faction&&e.PlanetId==p.Id&&e.UntilTick>State.Tick&&e.Units.Contains(unitId)) || (!AtWar(faction, BuildingOwner(p,building)) && (HasAccess(faction,BuildingOwner(p,building),p.Id,AccessRight.MilitaryTransit) || p.GatePermissions.Exists(g => g.GateId == building.Id && g.FactionId == faction)));
+                return MayUseGroundGate(p,building,faction,unitId);
             // Friendly infantry may occupy completed civilian buildings for cover.
             return kind == UnitKind.Infantry && faction == BuildingOwner(p,building) && building.Built && !building.Deconstructing &&
                 building.Kind < BuildingKind.Barracks;
+        }
+
+        private bool MayUseGroundGate(PlanetState p,BuildingState gate,int faction,long unitId)
+        {
+            int owner=BuildingOwner(p,gate);
+            return faction==owner || State.Evacuations.Exists(e=>e.Guest==faction && e.PlanetId==p.Id && e.UntilTick>State.Tick && e.Units.Contains(unitId)) ||
+                !AtWar(faction,owner) && (HasAccess(faction,owner,p.Id,AccessRight.MilitaryTransit) || p.GatePermissions.Exists(g=>g.GateId==gate.Id && g.FactionId==faction));
+        }
+
+        public List<SimCommand> PlanGroupMove(PlanetState p,int owner,IEnumerable<long> actors,int center)
+        {
+            var result=new List<SimCommand>();
+            var grid=GeodesicGrid.ForPlacement(p);
+            if(!grid.Contains(center))return result;
+            var ids=new HashSet<long>(actors);
+            var units=p.Units.FindAll(u=>ids.Contains(u.Id) && u.OwnerId==owner && !u.Destroyed && u.Layer==TargetLayer.Ground);
+            if(units.Count==0)return result;
+            var reserved=new HashSet<int>();
+            foreach(var u in p.Units)
+            {
+                if(ids.Contains(u.Id) || u.Destroyed || u.Layer!=TargetLayer.Ground ||
+                    u.OwnerId!=owner && !CanSeeEntity(p,owner,u.Id))continue;
+                reserved.Add(grid.Nearest(CourierCourse.Normal(p,GroundUnitPosition(u))));
+                if(u.OwnerId==owner && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) && u.GroundField.HasValue)reserved.Add(u.GroundField.Value);
+            }
+            foreach(var c in State.PendingCommands)
+                if(c.Kind==CommandKind.MoveUnit && c.PlanetId==p.Id && c.IssuerId==owner &&
+                    !ids.Contains(c.ActorId) && c.GroundField.HasValue)reserved.Add(c.GroundField.Value);
+            var fortifications=HasPlacedDefenses(p)?CargoTopology(p):null;
+            var origin=new Dictionary<long,GlobeDirection>();
+            foreach(var u in units)origin[u.Id]=CourierCourse.Normal(p,GroundUnitPosition(u));
+            units.Sort((a,b)=>a.Id.CompareTo(b.Id));
+            var layer=new List<int>{center};var seen=new HashSet<int>{center};
+            // Fill the innermost reachable ring first. At equal radius give the
+            // field to the closest unit, independent of selection enumeration.
+            int rings=3+(int)Math.Ceiling(Math.Sqrt(units.Count));
+            for(int ring=0;ring<=rings && units.Count>0;ring++)
+            {
+                var next=new List<int>();
+                foreach(int field in layer)
+                {
+                    for(int i=0;i<grid.Degree(field);i++){int n=grid.Neighbor(field,i);if(seen.Add(n))next.Add(n);}
+                    if(reserved.Contains(field) || units.Count==0)continue;
+                    var nrm=grid.Center(field);var cell=SurfaceSite.Cell(p,nrm);
+                    var point=PlanetGeography.SurfacePoint(p,nrm);
+                    UnitState best=null;double nearest=double.MaxValue;
+                    foreach(var u in units)
+                    {
+                        double cost=origin[u.Id].SquaredDistance(nrm);
+                        if(cost>=nearest)continue;
+                        if(fortifications!=null && FieldVehicle(u))
+                        {
+                            if(!VehicleLegClear(p,fortifications,u,nrm,nrm))continue;
+                        }
+                        else if(!CanTraverse(p,owner,u.Kind,cell.X,cell.Y,u.Id) || !GroundSegmentClear(p,u,GroundUnitPosition(u),point,false,true) &&
+                            GroundPath(p,u,cell.X,cell.Y,false,false,false)==null)continue;
+                        best=u;nearest=cost;
+                    }
+                    if(best==null)continue;
+                    units.Remove(best);result.Add(new SimCommand{Kind=CommandKind.MoveUnit,PlanetId=p.Id,IssuerId=owner,
+                        ActorId=best.Id,X=cell.X,Y=cell.Y,GroundField=field});
+                }
+                layer=next;
+            }
+            if(fortifications!=null && result.Count>1)
+            {
+                var batch=new FieldMoveBatch();
+                foreach(var command in result)command.FieldBatch=batch;
+            }
+            return result;
         }
 
         // Consecutive move orders to the same hex claim separate arrival cells.
@@ -119,7 +189,7 @@ namespace PlanetOne.Core
             if(firingPosition&&u.Order==UnitOrder.Attack&&
                 (!Target(p,u.TargetId,out targetX,out targetY,out targetOwner,out targetLayer)||!CanSeeEntity(p,u.OwnerId,u.TargetId)))return null;
             var weapon=Definitions.Get(u.Kind);
-            if(avoidTraffic&&!adjacent)foreach(var other in p.Units)
+            if(avoidTraffic&&!adjacent&&!u.GroundField.HasValue)foreach(var other in p.Units)
                 if((other.Kind==UnitKind.SurveyBoat)==(u.Kind==UnitKind.SurveyBoat) && other.Id!=u.Id&&!other.Destroyed&&other.Layer==TargetLayer.Ground&&other.Order==UnitOrder.Hold&&(other.OwnerId==u.OwnerId||CanSeeEntity(p,u.OwnerId,other.Id))&&HexGrid.Distance(other.X,other.Y,x,y)<GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind))
                     arrivalRadius=Math.Max(arrivalRadius,(int)Math.Ceiling(GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind)));
 
@@ -132,7 +202,7 @@ namespace PlanetOne.Core
                     if (agent.Id == u.Id || agent.Afloat!=(u.Kind==UnitKind.SurveyBoat)) continue;
                     var at = HexGrid.FromWorld(agent.Position.X,agent.Position.Y);
                     if (agent.Owner != u.OwnerId && !(agent.Unit != null ? CanSeeEntity(p,u.OwnerId,agent.Id) : IsCellVisible(p,u.OwnerId,at.X,at.Y))) continue;
-                    occupied.Add(at.Y*p.Width+at.X);
+                    if(!u.GroundField.HasValue || agent.Unit==null)occupied.Add(at.Y*p.Width+at.X);
                     traffic.Add(agent);
                 }
             var probe = UnitAgent(u);
@@ -301,12 +371,32 @@ namespace PlanetOne.Core
             { Report(c, false, "InvalidPosition", "Ziel liegt außerhalb der Oberfläche."); return; }
             if((order==UnitOrder.Move || order==UnitOrder.Retreat) && u.Kind==UnitKind.SurveyBoat && !Waterways.IsWater(p.Terrain[y*p.Width+x]))
             { Report(c,false,"WaterRequired","Das Aufklärungsboot benötigt ein Ziel auf dem Wasser."); return; }
+            int? requestedField=c.GroundField;
+            bool fieldOrder=order==UnitOrder.Move || order==UnitOrder.Retreat;
+            if(fieldOrder && !requestedField.HasValue && FieldVehicle(u) && HasPlacedDefenses(p))
+            {
+                var grid=GeodesicGrid.ForPlacement(p);
+                int clicked=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(x,y)));
+                var options=PlanGroupMove(p,u.OwnerId,new[]{u.Id},clicked);
+                if(options.Count==0){Report(c,false,"InvalidPosition","Am Ziel ist kein befahrbares Feld frei.");return;}
+                requestedField=options[0].GroundField;x=options[0].X;y=options[0].Y;
+            }
+            if(fieldOrder && requestedField.HasValue)
+            {
+                var grid=GeodesicGrid.ForPlacement(p);int field=requestedField.Value;
+                if(!grid.Contains(field) || !SurfaceSite.Cell(p,grid.Center(field)).Equals(new GridCell(x,y)) ||
+                    !(FieldVehicle(u) && HasPlacedDefenses(p)?VehicleLegClear(p,CargoTopology(p),u,grid.Center(field),grid.Center(field)):
+                        CanTraverse(p,u.OwnerId,u.Kind,x,y,u.Id)))
+                {Report(c,false,"InvalidPosition","Das gewählte Zielfeld ist nicht befahrbar.");return;}
+            }
+            u.GroundField=fieldOrder?requestedField:null;u.NextGroundField=null;u.FieldCourse=null;u.FieldRetryTick=0;
+            u.FieldGroupId=fieldOrder?c.FieldGroupId:0;u.Formation=null;
             if(u.Traffic!=null&&u.Traffic.Yielding){u.Traffic.Yielding=false;u.Traffic.YieldForId=0;u.Traffic.Progress=0;}
             bool holdStand=order==UnitOrder.Hold && u.InfantrySlot>0;
             if(!holdStand)u.InfantrySlot=0;
             ResetRepair(u); u.Path.Clear(); u.PathDistance = 0; u.Order = order; u.TargetId = c.TargetId;
-            var currentCell=HexGrid.CellAt(u.X,u.Y);u.RecenterToCell=HexGrid.Distance(u.X,u.Y,currentCell.X,currentCell.Y)>.000001;
-            if (order == UnitOrder.Move) { var slot = InfantryDestination(p,u,x,y) ?? FormationDestination(p,u,x,y); x = slot.X; y = slot.Y; }
+            var currentCell=HexGrid.CellAt(u.X,u.Y);u.RecenterToCell=!u.GroundField.HasValue && HexGrid.Distance(u.X,u.Y,currentCell.X,currentCell.Y)>.000001;
+            if (order == UnitOrder.Move && !u.GroundField.HasValue) { var slot = InfantryDestination(p,u,x,y) ?? FormationDestination(p,u,x,y); x = slot.X; y = slot.Y; }
             if(holdStand){x=currentCell.X;y=currentCell.Y;u.RecenterToCell=false;}
             if(u.InfantrySlot>0 && currentCell.X==x && currentCell.Y==y)u.RecenterToCell=false;
             u.GoalX = x; u.GoalY = y; u.Status = "Befehl übernommen";
@@ -327,6 +417,7 @@ namespace PlanetOne.Core
 
         private void TickMilitary(PlanetState p)
         {
+            AdvanceFieldSearches(p);
             foreach (var b in p.Buildings)
             {
                 if (b.Destroyed || b.Deconstructing || BuildingOwner(p,b)==0) continue;
@@ -518,6 +609,7 @@ namespace PlanetOne.Core
                 if (u.Cooldown > 0 || u.Ammunition <= 0) { u.Status = u.Ammunition <= 0 ? "Munition fehlt" : "Lädt nach"; return; }
                 u.Ammunition--; u.Cooldown = d.Interval; u.Status = "Beschießt bekannte Position";
                 RecordCombatShot(UnitShotKind(u.Kind), p.Id, u.Id, u.X, u.Y, p.Id, 0, u.GoalX, u.GoalY, u.OwnerId == State.PlayerFactionId);
+                ChangeTrailField(p,HexGrid.ToWorld(u.GoalX,u.GoalY),State.Tick,true);
                 // Deliberate area fire does not track hidden targets or reveal hit information.
                 foreach (var other in p.Units)
                     if (!other.Destroyed && other.Layer == TargetLayer.Ground && !ProtectedGuest(p,u.OwnerId,other.Id) && AtWar(u.OwnerId, other.OwnerId) &&
@@ -567,8 +659,13 @@ namespace PlanetOne.Core
 
         private void MoveGround(PlanetState p, UnitState u, bool adjacent)
         {
+            if(!adjacent && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) && u.GroundField.HasValue)
+            {
+                if(FieldVehicle(u) && HasPlacedDefenses(p)){MoveThroughDefenses(p,u);return;}
+                if(ApproachGroupField(p,u))return;
+            }
             if(!adjacent && u.InfantrySlot>0 && ApproachInfantrySlot(p,u))return;
-            if(!adjacent && u.InfantrySlot==0 && (u.Order==UnitOrder.Move||u.Order==UnitOrder.Retreat))
+            if(!adjacent && !u.GroundField.HasValue && u.InfantrySlot==0 && (u.Order==UnitOrder.Move||u.Order==UnitOrder.Retreat))
                 foreach(var other in p.Units)
                     if(other.Id!=u.Id&&!other.Destroyed&&other.Layer==TargetLayer.Ground&&other.Order==UnitOrder.Hold&&
                         (other.Traffic==null || !other.Traffic.Yielding) &&

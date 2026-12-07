@@ -24,6 +24,8 @@ namespace PlanetOne.Runtime
         private Transform surfaceRoot;
         private Transform ghost;
         private Transform selectedMarker;
+        private readonly Dictionary<long,LineRenderer> accessOutlines=new Dictionary<long,LineRenderer>();
+        private Material accessOutlineMaterial;
         private readonly Dictionary<int, Transform> planetViews = new Dictionary<int, Transform>();
         private readonly Dictionary<int, LineRenderer> orbitViews = new Dictionary<int, LineRenderer>();
         private readonly Dictionary<long, Transform> buildingViews = new Dictionary<long, Transform>();
@@ -58,6 +60,8 @@ namespace PlanetOne.Runtime
         private GUIStyle bodyStyle;
         private GUIStyle mutedStyle;
         private GUIStyle smallStyle;
+        private GUIStyle accessLabelStyle;
+        private static readonly GUIContent BlockedAccessLabel = new GUIContent("Unzugänglich");
         private GUIStyle buttonStyle;
         private GUIStyle selectedButtonStyle;
         private Vector2 sidebarScroll;
@@ -75,7 +79,7 @@ namespace PlanetOne.Runtime
         public int OpenPlanetId { get { return openPlanetId; } }
         public long SelectedBuildingId { get { return selectedBuildingId; } }
         public int RenderedBuildingCount { get { return buildingViews.Count; } }
-        internal Transform ShipmentModel(long id){return shipmentViews[id];}
+        internal Transform ShipmentModel(long id)=>shipmentViews.TryGetValue(id,out var model)?model:null;
         public int RenderedShipmentCount { get { int count=0;foreach(var view in shipmentViews.Values)if(view.gameObject.activeInHierarchy)count++;return count; } }
         public int PlayerFactionId { get { return simulation.State.PlayerFactionId; } }
         public static string SavePath { get { return Path.Combine(Application.persistentDataPath, "prototype-save.json"); } }
@@ -129,7 +133,10 @@ namespace PlanetOne.Runtime
         private void Update()
         {
             if (simulation == null) return;
+            if(SessionIoPending){UpdateSessionIo();return;}
+            UpdateSlotInspection();
             HandleKeyboard();
+            if(SessionIoPending)return;
             if(hasSession && !menuOpen && !settingsOpen)simulation.Advance(Time.unscaledDeltaTime,ViewSpeedLimit);
             Shader.SetGlobalFloat("_PlanetOneSeconds",(float)simulation.CurrentCelestialSeconds);
             UpdateMission();
@@ -182,6 +189,7 @@ namespace PlanetOne.Runtime
             if(surveyDistance!=null){surveyDistance.Release();Destroy(surveyDistance);}
             if(nightGlass!=null)Destroy(nightGlass);
             if(trailMaterial!=null)Destroy(trailMaterial);
+            if(accessOutlineMaterial!=null)Destroy(accessOutlineMaterial);
             if(smokeMaterial!=null)Destroy(smokeMaterial);
             if(particleMaterial!=null)Destroy(particleMaterial);
             if(reliefMesh!=null)Destroy(reliefMesh);
@@ -266,7 +274,7 @@ namespace PlanetOne.Runtime
                 return;
             }
 
-            var hoverCell = placement.HasValue?PickBuildSite(Input.mousePosition):SurfaceCellAtScreen(Input.mousePosition);
+            var hoverCell = placement.HasValue || removingRoad?PickBuildSite(Input.mousePosition):SurfaceCellAtScreen(Input.mousePosition);
             hoverX = hoverCell.X; hoverY = hoverCell.Y;
             PlanetState planetState = simulation.FindPlanet(openPlanetId);
             bool inside = hoverX >= 0 && hoverY >= 0 && hoverX < planetState.Width && hoverY < planetState.Height;
@@ -279,7 +287,7 @@ namespace PlanetOne.Runtime
                 if (Input.GetMouseButtonDown(0))
                 {
                     if (!valid) { Notify(placementReason); return; }
-                    if (placingRoad || removingRoad) RequestRoadChange(openPlanetId, hoverX, hoverY, removingRoad);
+                    if (placingRoad || removingRoad) RequestRoadChange(openPlanetId, hoverX, hoverY, removingRoad,removingRoad?hoverSite:null);
                     else RequestConstruction(openPlanetId, placement.Value, hoverX, hoverY,hoverSite);
                     if (simulation.State.Paused) Notify("Bauauftrag vorgemerkt – mit Leertaste fortsetzen.");
                 }
@@ -409,6 +417,7 @@ namespace PlanetOne.Runtime
             else surfaceRoot.gameObject.SetActive(true);
             ghost = null;previewField=-1;selectedField=-1;
             selectedMarker = null;
+            accessOutlines.Clear();
             buildingViews.Clear();
             shipmentViews.Clear();
             unitViews.Clear(); selectedUnits.Clear(); militaryTargetMode = null;
@@ -514,6 +523,11 @@ namespace PlanetOne.Runtime
         {
             PlanetState planet = simulation.FindPlanet(openPlanetId);
             RefreshSurfaceSight(planet);
+            if(accessOutlineMaterial!=null)
+            {
+                float pulse=.5f+.5f*Mathf.Cos(Time.unscaledTime*2*Mathf.PI/2.8f);
+                accessOutlineMaterial.color=new Color(.97f,.11f,.10f,Mathf.Lerp(.16f,.92f,pulse));
+            }
             int layout=WallLayout(planet);bool wallsChanged=previousWallLayout!=layout;previousWallLayout=layout;
             obsoleteBuildings.Clear();
             foreach (long id in buildingViews.Keys) obsoleteBuildings.Add(id);
@@ -523,7 +537,7 @@ namespace PlanetOne.Runtime
                 Transform view;
                 if(wallsChanged && HasWallLinks(building.Kind)&&buildingViews.TryGetValue(building.Id,out view))
                 {
-                    int shape=WallShape(planet,building.X,building.Y,GameSimulation.BuildingOwner(planet,building),!Definitions.IsTower(building.Kind),building.Site),old;
+                    int shape=WallShape(planet,building.X,building.Y,GameSimulation.BuildingOwner(planet,building),building.Kind,building.Site),old;
                     if(!wallShapes.TryGetValue(building.Id,out old)||old!=shape)
                     {
                         view.gameObject.SetActive(false);Destroy(view.gameObject);buildingViews.Remove(building.Id);
@@ -533,15 +547,17 @@ namespace PlanetOne.Runtime
                 {
                     view = BuildBuilding(building);
                     buildingViews[building.Id] = view;
-                    if(HasWallLinks(building.Kind))wallShapes[building.Id]=WallShape(planet,building.X,building.Y,GameSimulation.BuildingOwner(planet,building),!Definitions.IsTower(building.Kind),building.Site);
+                    if(HasWallLinks(building.Kind))wallShapes[building.Id]=WallShape(planet,building.X,building.Y,GameSimulation.BuildingOwner(planet,building),building.Kind,building.Site);
                 }
                 UpdateConstructionVisual(view,building);
                 bool visible=BuildingInSight(planet,building);
+                UpdateAccessOutline(planet,building);
                 view.gameObject.SetActive(visible);
                 if(!visible && selectedBuildingId==building.Id)selectedBuildingId=0;
             }
             foreach (long id in obsoleteBuildings)
             {
+                RemoveAccessOutline(id);
                 Transform removed = buildingViews[id];
                 Destroy(removed.gameObject);
                 buildingViews.Remove(id);
@@ -560,6 +576,15 @@ namespace PlanetOne.Runtime
                     BuildGroundLogisticsModel(view,shipment);
                     BindColonyModel(view,true,true);
                     FitHeadlight(view,false);
+                    var size=view.GetComponent<VehicleModelSize>();size.VehicleId=shipment.CourierId;
+                    foreach(long old in obsoleteShipments)
+                    {
+                        var former=shipmentViews[old].GetComponent<VehicleModelSize>();
+                        if(size.VehicleId==0 || former.VehicleId!=size.VehicleId || !former.CourierPoseValid)continue;
+                        size.CourierPoseValid=true;size.CourierCenter=former.CourierCenter;size.CourierPoseTime=former.CourierPoseTime;
+                        size.DisplayYaw=former.DisplayYaw;size.RouteHeading=former.RouteHeading;
+                        size.PendingTurns=former.PendingTurns;former.ArrivalGarage=0;break;
+                    }
                     shipmentViews[shipment.Id] = view;
                 }
                 obsoleteShipments.Remove(shipment.Id);
@@ -577,8 +602,9 @@ namespace PlanetOne.Runtime
             if(!AtmosphereSurface)foreach(var courier in visibleCouriers)StampTracks(shipmentViews[courier.Id]);
             foreach (long id in obsoleteShipments)
             {
-                Destroy(shipmentViews[id].gameObject);
-                shipmentViews.Remove(id);
+                var retired=shipmentViews[id];
+                if(retired.gameObject.activeSelf && FinishGarageApproach(retired))continue;
+                Destroy(retired.gameObject);shipmentViews.Remove(id);
             }
             BuildingState selected = FindSelected(planet);
             selectedMarker.gameObject.SetActive(selected != null);
@@ -618,7 +644,7 @@ namespace PlanetOne.Runtime
             activity.Flag=root.GetComponentInChildren<ColonyFlag>();
             activity.FreightDoor=Array.Find(activity.Doors,d=>d.name=="Motorgitter") ??
                 Array.Find(activity.Doors,d=>d.name=="Hallentor");
-            var lantern=building.Kind!=BuildingKind.Wall && building.Kind!=BuildingKind.Bridge?BuildCourtyardLamp(root):null;
+            var lantern=building.Kind!=BuildingKind.Wall && building.Kind!=BuildingKind.Gate && building.Kind!=BuildingKind.Bridge?BuildCourtyardLamp(root,building.Kind):null;
             BuildNightWindows(root,building.Kind);
             AttachConstructionVisual(root,building,activity.FreightDoor);
             BindColonyModel(root);
@@ -664,6 +690,17 @@ namespace PlanetOne.Runtime
         private void OnGUI()
         {
             if (simulation == null) return;
+            if(SessionIoPending)
+            {
+                var area=new Rect((Screen.width-300)*.5f,(Screen.height-54)*.5f,300,54);
+                GUI.Box(area,sessionIoCaption+" …");
+                var color=GUI.color;
+                GUI.color=Cyan;
+                float position=Mathf.PingPong(Time.realtimeSinceStartup*.8f,1);
+                GUI.DrawTexture(new Rect(area.x+16+position*208,area.yMax-12,60,3),Texture2D.whiteTexture);
+                GUI.color=color;
+                return;
+            }
             if(!settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount) { HandleSelectionEvents(); HandleSpaceEvents(Event.current); }
             EnsureStyles();
             float scale = UiScale;
@@ -710,6 +747,8 @@ namespace PlanetOne.Runtime
             bodyStyle.normal.textColor = Ink;
             mutedStyle = new GUIStyle(bodyStyle); mutedStyle.normal.textColor = Muted;
             smallStyle = new GUIStyle(bodyStyle) { fontSize = 11 }; smallStyle.normal.textColor = Muted;
+            accessLabelStyle = new GUIStyle(smallStyle) { alignment = TextAnchor.MiddleCenter, wordWrap = false };
+            accessLabelStyle.normal.textColor = Danger;
             buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 12, wordWrap = true, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(12, 10, 4, 4) };
             buttonStyle.normal.textColor = Ink;
             selectedButtonStyle = new GUIStyle(buttonStyle); selectedButtonStyle.normal.textColor = Cyan;
@@ -997,7 +1036,8 @@ namespace PlanetOne.Runtime
                 return;
             }
             GUILayout.Space(7);
-            if (removingRoad) GUILayout.Label("Eine Verbindungslinie anklicken. Lieferungen nutzen einen Umweg oder warten mit ihrer Fracht.", smallStyle);
+            DrawRoadRemoval();
+            if (removingRoad) GUILayout.Label("Straßenfeld zum Rückbau anklicken.", smallStyle);
             else if (placingRoad) GUILayout.Label("Freie Felder verbinden. Versorgungsverbindungen sind vorläufig kostenfrei. Rechtsklick beendet die Planung.", smallStyle);
             else if (placement.HasValue) GUILayout.Label("Baufeld wählen. R und T drehen das Gebäude um 60°. Fahrzeuge finden ihren Weg selbst.", smallStyle);
         }
@@ -1043,11 +1083,20 @@ namespace PlanetOne.Runtime
             PlanetState planet = simulation.FindPlanet(openPlanetId);
             foreach (BuildingState building in planet.Buildings)
             {
-                if ((building.Built && !building.Deconstructing) || building.Id == selectedBuildingId) continue;
-                if(!simulation.CanSeeEntity(planet,PlayerFactionId,building.Id))continue;
-                Vector3 screen = WorldScreen(BuildingPosition(building,1));
-                if (screen.z<=0 || !sceneCamera.pixelRect.Contains(screen)) continue;
-                GUI.Label(new Rect(screen.x / scale - 60, (Screen.height - screen.y) / scale - 23, 140, 24), building.Deconstructing ? "RÜCKBAU" : "IM BAU", smallStyle);
+                if (building.Destroyed) continue;
+                bool showWork = (!building.Built || building.Deconstructing) && building.Id != selectedBuildingId;
+                bool showAccess = building.AccessBlocked && GameSimulation.BuildingOwner(planet, building) == PlayerFactionId;
+                if ((!showWork && !showAccess) || !simulation.CanSeeEntity(planet, PlayerFactionId, building.Id)) continue;
+                Vector3 screen = WorldScreen(BuildingPosition(building, 1));
+                if (screen.z <= 0 || !sceneCamera.pixelRect.Contains(screen)) continue;
+                float x = screen.x / scale, y = (Screen.height - screen.y) / scale - 23;
+                if (showWork)
+                    GUI.Label(new Rect(x - 60, y, 140, 24), building.Deconstructing ? "RÜCKBAU" : "IM BAU", smallStyle);
+                if (showAccess)
+                {
+                    Vector2 size = accessLabelStyle.CalcSize(BlockedAccessLabel);
+                    GUI.Label(new Rect(x - size.x / 2, showWork ? y - size.y : y, size.x, size.y), BlockedAccessLabel, accessLabelStyle);
+                }
             }
         }
 
@@ -1138,9 +1187,9 @@ namespace PlanetOne.Runtime
             return SubmitIntent(new SimCommand { Kind = CommandKind.PlaceBuilding, PlanetId = planetId, Building = kind, X = x, Y = y, Site=site });
         }
 
-        public bool RequestRoadChange(int planetId, int x, int y, bool remove)
+        public bool RequestRoadChange(int planetId, int x, int y, bool remove,SurfaceSite site=null)
         {
-            return SubmitIntent(new SimCommand { Kind = remove ? CommandKind.RemoveRoad : CommandKind.PlaceRoad, PlanetId = planetId, X = x, Y = y });
+            return SubmitIntent(new SimCommand { Kind = remove ? CommandKind.RemoveRoad : CommandKind.PlaceRoad, PlanetId = planetId, X = x, Y = y, Site=site });
         }
 
         public bool RequestBuildingOperation(int planetId, long buildingId, CommandKind operation, int intValue = 0, bool boolValue = false)

@@ -158,7 +158,11 @@ namespace PlanetOne.Runtime
             float plane=Vector3.Dot(normal,model.MultiplyPoint3x4(Vector3.zero));
             var inverse=model.inverse;
             for(int i=0;i<corners.Length;i++)
-                corners[i]=inverse.MultiplyPoint3x4(corners[i]*(plane/Vector3.Dot(normal,corners[i])));
+            {
+                float projection=Vector3.Dot(normal,corners[i]);
+                corners[i]=Mathf.Abs(projection)>.0001f && Mathf.Abs(model.determinant)>.0001f
+                    ?inverse.MultiplyPoint3x4(corners[i]*(plane/projection)):HexCorner(i,.92f);
+            }
             return corners;
         }
 
@@ -196,7 +200,7 @@ namespace PlanetOne.Runtime
             plate.GetComponent<MeshFilter>().sharedMesh=mesh;
         }
 
-        private void DrawFieldOutline(LineRenderer line,PlanetState p,int field)
+        private void DrawFieldOutline(LineRenderer line,PlanetState p,int field,float lift=.045f)
         {
             var corners=FieldCorners(p,field);int sides=corners.Length;
             line.positionCount=4*sides;
@@ -205,7 +209,7 @@ namespace PlanetOne.Runtime
                 var dir=Vector3.Lerp(corners[i/4],corners[(i/4+1)%sides],(i%4)*.25f).normalized;
                 var at=PlanetGeography.SurfacePoint(p,new GlobeDirection(dir.x,dir.y,dir.z));
                 var point=TerrainPoint(new Vector3((float)at.X,0,(float)at.Y));
-                line.SetPosition(i,point+dir*.045f);
+                line.SetPosition(i,point+dir*lift);
             }
             if(markerFrame==null)
             {
@@ -213,6 +217,28 @@ namespace PlanetOne.Runtime
                 markerFrame.SetMatrix("_ColonyModelFrame",Matrix4x4.identity);
             }
             line.SetPropertyBlock(markerFrame);
+        }
+
+        private void RemoveAccessOutline(long id)
+        {
+            if(!accessOutlines.TryGetValue(id,out var line))return;
+            line.enabled=false;Destroy(line.gameObject);accessOutlines.Remove(id);
+        }
+
+        private void UpdateAccessOutline(PlanetState p,BuildingState building)
+        {
+            if(!building.AccessBlocked || building.Destroyed || GameSimulation.BuildingOwner(p,building)!=PlayerFactionId)
+            {RemoveAccessOutline(building.Id);return;}
+            if(!accessOutlines.TryGetValue(building.Id,out var line))
+            {
+                if(accessOutlineMaterial==null)accessOutlineMaterial=new Material(Resources.Load<Shader>("PlacementPreview"));
+                line=MakeLine("Gesperrte Zufahrt "+building.Id,surfaceRoot,Danger,.04f,true);
+                line.sharedMaterial=accessOutlineMaterial;line.numCornerVertices=2;
+                var at=SurfaceSite.Position(building.X,building.Y,building.Site);
+                int field=GeodesicGrid.ForPlacement(p).Nearest(PlanetGeography.Direction(p,at.X,at.Y/HexGrid.RowHeight));
+                DrawFieldOutline(line,p,field,.105f);accessOutlines.Add(building.Id,line);
+            }
+            line.widthMultiplier=Mathf.Max(.035f,3.2f*sceneCamera.orthographicSize/Mathf.Max(1,sceneCamera.pixelHeight));
         }
 
         private void ConformMarker(Transform marker,double x,double y,SurfaceSite site=null)

@@ -342,9 +342,9 @@ namespace PlanetOne.Runtime
         }
         private void ColonyGate(Transform root)
         {
-            for(int side=-1;side<=1;side+=2)ColonyHall(root,new Vector3(side*.32f,.28f,0),new Vector3(.14f,.5f,.18f),Trim);
-            Part(root,"Torsturz",new Vector3(0,.56f,0),new Vector3(.78f,.09f,.18f),Hull);
-            var barrier=Part(root,"Torschranke",new Vector3(0,.285f,0),new Vector3(.52f,.46f,.06f),Steel);
+            for(int side=-1;side<=1;side+=2)ColonyHall(root,new Vector3(side*(float)GameSimulation.GatePostOffset,.28f,0),new Vector3(.14f,.5f,.18f),Trim);
+            Part(root,"Torsturz",new Vector3(0,.56f,0),new Vector3(.88f,.09f,.18f),Hull);
+            var barrier=Part(root,"Torschranke",new Vector3(0,.285f,0),new Vector3(.62f,.46f,.06f),Steel);
             barrier.gameObject.AddComponent<RollingDoor>().Initialize();
             Part(root,"Zugangsanzeige",new Vector3(0,.56f,.1f),new Vector3(.26f,.03f,.013f),Cyan);
         }

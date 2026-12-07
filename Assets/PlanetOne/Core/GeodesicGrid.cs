@@ -20,6 +20,15 @@ namespace PlanetOne.Core
         private readonly GlobeDirection[] edgesB=new GlobeDirection[20], edgesC=new GlobeDirection[20];
         public int Frequency {get;}
         public int Count => 10*Frequency*Frequency+2;
+        public bool Contains(int id)
+        {
+            if(id<0)return false;
+            if(centers!=null)return id<centers.Length;
+            // Placement IDs encode the face and its two lattice coordinates.
+            // Their numeric range is larger than the number of unique cells.
+            Unpack(id,out int face,out int i,out int j);
+            return face<20 && i+j<=Frequency && PlacementId(face,i,j)==id;
+        }
         public GlobeDirection Center(int id)
         {
             if(centers!=null)return centers[id];

@@ -81,6 +81,63 @@ namespace PlanetOne.Core
             }
             return result;
         }
+        private bool ApproachGroupField(PlanetState p,UnitState u)
+        {
+            var grid=GeodesicGrid.ForPlacement(p);int goal=u.GroundField.Value;
+            var from=GroundUnitPosition(u);var here=CourierCourse.Normal(p,from);
+            var target=PlanetGeography.SurfacePoint(p,grid.Center(goal));
+            var to=new SurfaceLeg(p,from,target);
+            if(to.Length>3 && !u.NextGroundField.HasValue)return false;
+            u.Path.Clear();u.PathDistance=0;
+            if(to.Length<.00001)
+            {
+                u.Order=UnitOrder.Hold;u.Path.Clear();u.PathDistance=0;u.NextGroundField=null;
+                u.Status="Zielfeld erreicht";return true;
+            }
+            // Stay in the field approach once it has begun; a necessary detour
+            // can temporarily take the vehicle outside the handover distance.
+            if(u.NextGroundField.HasValue && u.NextGroundField!=goal)
+            {
+                var via=PlanetGeography.SurfacePoint(p,grid.Center(u.NextGroundField.Value));
+                if(new SurfaceLeg(p,from,via).Length<.00001)u.NextGroundField=goal;
+                else to=new SurfaceLeg(p,from,via);
+            }
+            if(State.Tick<u.FieldRetryTick)return true;
+            if(!u.NextGroundField.HasValue)u.NextGroundField=goal;
+            if(u.NextGroundField==goal && !SurfaceLegClear(p,u,from,target))
+            {
+                // Refine the last approach on the visible fields. Several of these
+                // can share one terrain sample, including fields beside parked tanks.
+                int start=grid.Nearest(here);
+                u.NextGroundField=null;
+                var open=new Queue<int>();var first=new Dictionary<int,int>{{start,start}};open.Enqueue(start);
+                while(open.Count>0 && !u.NextGroundField.HasValue)
+                {
+                    int field=open.Dequeue();
+                    var point=field==start?from:PlanetGeography.SurfacePoint(p,grid.Center(field));
+                    for(int i=0;i<grid.Degree(field);i++)
+                    {
+                        int n=grid.Neighbor(field,i);
+                        if(first.ContainsKey(n))continue;
+                        var candidate=PlanetGeography.SurfacePoint(p,grid.Center(n));
+                        if(CourierCourse.Distance(p,from,candidate)>CourierCourse.Distance(p,from,target)+3 ||
+                            !SurfaceLegClear(p,u,point,candidate))continue;
+                        first[n]=field==start?n:first[field];
+                        if(n==goal || SurfaceLegClear(p,u,candidate,target)){u.NextGroundField=first[n];break;}
+                        open.Enqueue(n);
+                    }
+                }
+                if(u.NextGroundField.HasValue)to=new SurfaceLeg(p,from,PlanetGeography.SurfacePoint(p,grid.Center(u.NextGroundField.Value)));
+                else {u.NextGroundField=goal;u.FieldRetryTick=State.Tick+4;u.Status="Wartet auf freie Zufahrt zum Zielfeld";return true;}
+            }
+            var step=to.Point(Math.Min(1,Definitions.GroundSpeed(u)*Definitions.TickSeconds/Math.Max(.000001,to.Length)));
+            var agent=UnitAgent(u);
+            if(GroundMoveFree(p,agent,step,out _))
+            {RecordGroundMove(p,agent,step);SetGroundUnitPosition(u,step);u.Status="Unterwegs zum Zielfeld";}
+            else u.NextGroundField=goal;
+            return true;
+        }
+
         private bool CenterGroundUnit(PlanetState p,UnitState unit)
         {
             var cell=HexGrid.CellAt(unit.X,unit.Y);var to=HexGrid.ToWorld(cell.X,cell.Y);var from=GroundUnitPosition(unit);

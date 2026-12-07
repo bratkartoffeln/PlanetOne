@@ -219,13 +219,13 @@ namespace PlanetOne.Runtime
             }
             direction.y=0;if(direction.sqrMagnitude>.0000001f)heading=direction.normalized;
             transform.position=positionNow;
-            ApplyRotation(modelHeading,normal);
+            ApplyRotation(modelHeading,normal,surface!=null);
         }
-        private void ApplyRotation(float modelHeading,Vector3 normal)
+        private void ApplyRotation(float modelHeading,Vector3 normal,bool surfaceMotion)
         {
             Vector3 projected=Vector3.ProjectOnPlane(heading,normal);if(projected.sqrMagnitude<.00001f)projected=Vector3.forward;
             Quaternion rotation=Quaternion.LookRotation(projected,normal)*Quaternion.Euler(0,modelHeading,0);
-            headingRotation=Quaternion.Slerp(headingRotation,rotation,1-Mathf.Exp(-16*Time.unscaledDeltaTime));
+            headingRotation=surfaceMotion?rotation:Quaternion.Slerp(headingRotation,rotation,1-Mathf.Exp(-16*Time.unscaledDeltaTime));
             transform.rotation=headingRotation;
         }
     }

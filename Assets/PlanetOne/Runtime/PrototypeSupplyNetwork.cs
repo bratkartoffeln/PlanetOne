@@ -39,7 +39,13 @@ namespace PlanetOne.Runtime
         private void DrawSupplyControls()
         {
             if(GUILayout.Button(supplyOverlay?"Logistikansicht aus · L":"Logistikansicht · L",buttonStyle,GUILayout.MinHeight(UiRowHeight())))ToggleSupplyOverlay();
-
+            if(supplyOverlay)DrawRoadRemoval();
+        }
+        private void DrawRoadRemoval()
+        {
+            if(AtmosphereSurface || !GUILayout.Button(removingRoad?"Straßenrückbau beenden":"Straßenabschnitt abreißen",buttonStyle))return;
+            bool start=!removingRoad;CancelPlacement();removingRoad=start;
+            if(start)Notify("Straßenfeld anklicken · Esc zum Beenden");
         }
         private bool HandleSupplyPointer(int x,int y)
         {
@@ -146,18 +152,19 @@ namespace PlanetOne.Runtime
             {
                 var source=p.Buildings.Find(b=>b.Id==shipment.SourceId);var target=p.Buildings.Find(b=>b.Id==shipment.TargetId);
                 if(source==null||GameSimulation.BuildingOwner(p,source)!=PlayerFactionId)continue;
-                bool blocked=shipment.RouteBlocked||shipment.Traffic!=null&&shipment.Traffic.WaitTicks>8;
-                if(blocked)waiting++;else moving++;
+                bool trafficWait=shipment.Traffic!=null && shipment.Traffic.WaitTicks>8 && !shipment.RouteBlocked;
+                if(shipment.RouteBlocked || trafficWait)waiting++;else moving++;
                 bool relevant=supplyOverlay||shipment.SourceId==selectedBuildingId||shipment.TargetId==selectedBuildingId||shipment.HomeId==selectedBuildingId && selectedBuildingId!=0;
-                Color color=blocked?new Color(1,.55f,.2f,.85f):new Color(.3f,.9f,.8f,.65f);
+                Color color=trafficWait?new Color(1,.55f,.2f,.85f):new Color(.3f,.9f,.8f,.65f);
                 if(relevant)
                 {
                     SupplyLine(shipment.Path,color,scale,shipment);
-                    var at=ShipmentRoadPosition(shipment);
+                    var at=shipmentViews.TryGetValue(shipment.Id,out var model)?model.position:ShipmentRoadPosition(shipment);
                     string label=GameSimulation.IsConstructionVehicle(shipment)?"Baufahrzeug":shipment.ApproachingSource?"Leer zur Abholung":shipment.Phase==ShipmentPhase.Returning?"Rückfahrt zum Parkplatz":shipment.Amount>0?shipment.Amount+" "+Definitions.ResourceName(shipment.Resource):"Leerfahrt";
-                    if(showTerrainLabels)SupplyLabel(at,label+(blocked?" · wartet":""),color,scale);
+                    if(showTerrainLabels)SupplyLabel(at,label+(trafficWait?" · wartet":""),color,scale);
                 }
-                if(shipment.Phase==ShipmentPhase.Loading&&!shipment.ApproachingSource||shipment.Phase==ShipmentPhase.Unloading)
+                if(shipment.Phase==ShipmentPhase.Loading&&!shipment.ApproachingSource || shipment.Phase==ShipmentPhase.Unloading &&
+                    shipmentViews.TryGetValue(shipment.Id,out var unloadingModel) && AtRenderedBerth(shipment,unloadingModel))
                 {
                     var b=shipment.Phase==ShipmentPhase.Loading?source:target;
                     if(b!=null)
@@ -177,11 +184,6 @@ namespace PlanetOne.Runtime
                     pending++;
                     var path=DisplaySupplyPath(p,delivery.SourceId,delivery.TargetId);
                     SupplyLine(path,new Color(1,.65f,.25f,.4f),scale);
-                    if(path==null)
-                    {
-                        var destination=p.Buildings.Find(b=>b.Id==delivery.TargetId);
-                        if(destination!=null)SupplyLabel(BuildingPosition(destination,.6f),"Zufahrt versperrt",Amber,scale);
-                    }
                 }
             if(selectedBuildingId!=0&&!supplyOverlay)
             {

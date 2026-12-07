@@ -41,6 +41,13 @@ namespace PlanetOne.Runtime
                     if(gate)
                     {
                         if(GameSimulation.BuildingOwner(planet,b)!=planet.OwnerId)continue;
+                        if(b.Site!=null && !b.Site.AutomaticApproach && shipmentViews.TryGetValue(s.Id,out var moving))
+                        {
+                            float radius=(float)PlanetGrid.SurfaceRadius(planet);
+                            open=(CourierGlobePoint(moving.position,radius)-CourierGlobePoint(view.position,radius)).sqrMagnitude<1.10f*1.10f;
+                            if(open)break;
+                            continue;
+                        }
                         int edge=Mathf.Clamp((int)s.DistanceTravelled,0,s.Path.Count-1);
                         for(int i=Mathf.Max(0,edge-1);i<=Mathf.Min(s.Path.Count-1,edge+1);i++)
                             if(s.Path[i].X==b.X && s.Path[i].Y==b.Y && System.Math.Abs(i-s.DistanceTravelled)<1)open=true;

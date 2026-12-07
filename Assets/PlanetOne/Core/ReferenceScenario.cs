@@ -5,7 +5,7 @@ namespace PlanetOne.Core
         /// <summary>F05: finite, ordinary starting economy; no test grants or prepared fleets.</summary>
         public static GameSimulation CreateReferenceScenario(int seed=8026)
         {
-            var state=new GameState {Seed=seed,AiScenario=true,DiplomacyScenario=true};
+            var state=new GameState {Seed=seed,AiScenario=true,DiplomacyScenario=true,ScenarioTitle="Drei Kolonien"};
             state.Factions.Add(new FactionState {Id=1,Name="Koloniekonsortium",IsPlayer=true});
             state.Factions.Add(new FactionState {Id=2,Name="Freie Stationen"});
             state.Factions.Add(new FactionState {Id=3,Name="Helios-Verbund"});

@@ -7,7 +7,7 @@ namespace PlanetOne.Runtime
     {
         public float TextScale {get{return presentation.TextScale;}}
         public int BodyTextPixels {get{return Mathf.RoundToInt(FontUnitSize(18)*UiScale);}}
-        public bool ShowSettingsPage(int page){if(page<0||page>2)return false;SetSettingsVisible(true);settingsPage=page;settingsScroll=Vector2.zero;return true;}
+        public bool ShowSettingsPage(int page){if(page<0||page>2)return false;SetSettingsVisible(true);settingsPage=page;return true;}
         private int FontUnitSize(int pixels) {return Mathf.Max(10,Mathf.RoundToInt(pixels*TextScale/UiScale));}
         private float UiRowHeight(float baseline=36) {return Mathf.Max(baseline,FontUnitSize(18)+24);}
         private float TextLineHeight {get{return FontUnitSize(18)+5;}}
@@ -40,6 +40,7 @@ namespace PlanetOne.Runtime
         {
             titleStyle.fontSize=FontUnitSize(30);headingStyle.fontSize=FontUnitSize(20);
             bodyStyle.fontSize=FontUnitSize(18);mutedStyle.fontSize=FontUnitSize(18);smallStyle.fontSize=FontUnitSize(15);
+            accessLabelStyle.fontSize=smallStyle.fontSize;
             buttonStyle.fontSize=FontUnitSize(17);selectedButtonStyle.fontSize=buttonStyle.fontSize;
             if(buildStyle!=null){buildStyle.fontSize=FontUnitSize(16);selectedBuildStyle.fontSize=buildStyle.fontSize;buildStyle.fixedWidth=0;selectedBuildStyle.fixedWidth=0;}
             if(centerStyle!=null)centerStyle.fontSize=FontUnitSize(17);

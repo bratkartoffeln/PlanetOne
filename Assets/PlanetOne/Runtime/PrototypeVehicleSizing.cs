@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PlanetOne.Core;
 using UnityEngine;
 
@@ -16,7 +17,8 @@ namespace PlanetOne.Runtime
         private void BuildGroundLogisticsModel(Transform root,ShipmentState shipment)
         {
             BuildVehicleModel(root,UnitKind.Engineer,Amber,!GameSimulation.IsConstructionVehicle(shipment));
-            FitVehicleBody(root,(float)GameSimulation.GroundCourierRadius(shipment),AtmosphereSurface?.8f:.42f);
+            float radius=GameSimulation.IsConstructionVehicle(shipment)?.27f:(float)GameSimulation.GroundCourierRadius(shipment);
+            FitVehicleBody(root,radius,AtmosphereSurface?.8f:.46f);
         }
         private void FitVehicleBody(Transform root,float visualRadius,float preferredScale)
         {
@@ -65,8 +67,14 @@ namespace PlanetOne.Runtime
     internal sealed class VehicleModelSize:MonoBehaviour
     {
         internal bool CourierPoseValid;
+        internal IReadOnlyList<SimPoint> CoursePoints;
+        internal int PassedVertices;
+        internal List<Vector3> PendingTurns=new List<Vector3>();
         internal double CourierPoseTime;
-        internal Vector3 CourierCenter,CourierRoutePoint;
+        internal Vector3 CourierCenter,CourierRoutePoint,ArrivalBerth,RouteHeading;
+        internal long ArrivalGarage,VehicleId;
+        internal float DisplayYaw;
+        internal bool EnteringGarage;
         internal float PreferredScale,AppliedScale,VisualRadius,BeforeRadius,AfterRadius;
     }
 }

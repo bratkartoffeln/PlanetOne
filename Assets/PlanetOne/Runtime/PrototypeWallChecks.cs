@@ -23,7 +23,12 @@ namespace PlanetOne.Runtime
             {
                 var view=controller.ConstructionView(b.Id);int arms=0;
                 foreach(var child in view.GetComponentsInChildren<Transform>())if(child.name=="Verbundene Mauer")
-                {arms++;Require(child.Find("Mauerfeld").localScale.x<=.12f,"Connected fortification remains narrower than a building");}
+                {
+                    arms++;Require(child.Find("Mauerfeld").localScale.x<=.12f,"Connected fortification remains narrower than a building");
+                    var light=child.Find("Lichtleiste auf der Mauerkrone");
+                    Require(light!=null && light.localPosition.y>child.Find("Mauerabschluss").localPosition.y &&
+                        light.localScale.z>light.localScale.x,"A longitudinal lamp is centred above this wall span");
+                }
                 Require(arms==2&&view.Find("Fundament")==null && view.Find("Mauerpfeiler")==null,"Each ring segment connects both neighbours without a broad building foundation");
             }
             yield return Capture("connected-walls-gate.png");Require(captureFailure==null,"Closed wall ring and aligned gate captured");
@@ -109,6 +114,8 @@ namespace PlanetOne.Runtime
             var snappedView=controller.ConstructionView(snapped.Id);
             Require(snappedView.GetComponentsInChildren<ColonyWallSpan>().Length==2 && snappedView.Find("Mauerpfeiler")==null,
                 "The built rotated wall has both geodesic connections and no raised centre pillar");
+            Require(controller.PreviewConstructionAtCell(BuildingKind.Gate,centerCell.X,centerCell.Y,site),
+                "A gate preview accepts a finished neighbouring wall segment");
             Require(controller.PreviewConstructionAtCell(BuildingKind.GunTower,centerCell.X,centerCell.Y,site),
                 "A tower preview accepts the existing friendly wall: "+sim.ValidatePlacement(1,BuildingKind.GunTower,centerCell.X,centerCell.Y,1,site));
             controller.EndConstructionPreview();

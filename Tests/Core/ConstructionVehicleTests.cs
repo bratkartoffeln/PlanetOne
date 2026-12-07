@@ -148,10 +148,9 @@ internal static class ConstructionVehicleTests
         Check(builder != null && builder.Phase == ShipmentPhase.BuilderOutbound, "Missing outbound builder.");
         var terrain=LogisticsBarrier.Column(p,13);sim.Step();
         Check(builder.RouteBlocked && site.BuildProgress == 0, "Builder ignored missing road.");
-        var position = sim.GetShipmentPosition(builder); sim.Step(50);
-        var stopped = sim.GetShipmentPosition(builder);
-        Check(Math.Abs(position.X - stopped.X) < 1e-9 && Math.Abs(position.Y - stopped.Y) < 1e-9,
-            "Blocked builder teleported or moved off its actual road.");
+        for(int i=0;i<180 && p.Shipments.Contains(builder);i++)sim.Step();
+        Check(site.AccessBlocked && !p.Shipments.Contains(builder) && site.BuildProgress==0,
+            "The isolated site kept the construction vehicle away from the garage");
         var restored = new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(sim.State)));
         LogisticsBarrier.Restore(p,terrain);LogisticsBarrier.Restore(restored.FindPlanet(1),terrain);
         for(int i=0;i<700;i++)

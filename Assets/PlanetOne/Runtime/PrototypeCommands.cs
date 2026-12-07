@@ -13,7 +13,7 @@ namespace PlanetOne.Runtime
         {
             public GameSimulation Simulation;
             public CommandSubject Subject;
-            public int World, X, Y;
+            public int World, X, Y, GroundField=-1;
             public long Id;
             public string Title;
             public long[] Actors;
@@ -128,6 +128,7 @@ namespace PlanetOne.Runtime
                     else c=NewContext(CommandSubject.Ground,0,"Gelände · "+cell.X+" / "+cell.Y);
                 }
                 c.X=cell.X;c.Y=cell.Y;
+                if(c.Subject==CommandSubject.Ground)c.GroundField=GroundFieldAtScreen(point);
             }
             return ShowCommandMenu(c,point);
         }
@@ -260,7 +261,7 @@ namespace PlanetOne.Runtime
             if(c.Subject==CommandSubject.Space && actors.Length>0)AddAction(list,"move-here","Hierhin fliegen",HudIcon.Back,()=>{foreach(long id in actors)SubmitIntent(new SimCommand {Kind=CommandKind.MoveShipPosition,ActorId=id,PlanetId=1,X=c.X,Y=c.Y});},actors.Length+" Schiffe · Ziel "+c.X+" / "+c.Y);
             if(c.Subject==CommandSubject.Ground && actors.Length>0)
             {
-                AddAction(list,"move-here","Hierhin bewegen",HudIcon.Back,()=>{foreach(long id in actors)RequestUnitOrder(id,CommandKind.MoveUnit,c.X,c.Y);});
+                AddAction(list,"move-here","Hierhin bewegen",HudIcon.Back,()=>RequestGroupMove(actors,new GridCell(c.X,c.Y),c.GroundField));
                 AddAction(list,"retreat-here","Hierhin zurückziehen",HudIcon.Back,()=>{foreach(long id in actors)RequestUnitOrder(id,CommandKind.RetreatUnit,c.X,c.Y);});
                 AddAction(list,"hold","Position halten",HudIcon.Stop,()=>{foreach(long id in actors)RequestUnitOrder(id,CommandKind.HoldPosition);});return list;
             }

@@ -52,6 +52,18 @@ namespace PlanetOne.Core
                     Finite(u.DockProgress) && u.DockProgress >= 0 && u.DockProgress <= 1 &&
                     (u.ServiceBay != 0 || u.DockProgress == 0) && u.DepartureTick >= 0 && u.DepartureTick <= state.Tick,
                     "Ungültiger Reparatur- oder Ausfahrtfortschritt.");
+                if(u.GroundField.HasValue || u.NextGroundField.HasValue)
+                {
+                    var grid=GeodesicGrid.ForPlacement(p);
+                    Require(u.GroundField.HasValue && grid.Contains(u.GroundField.Value) && (!u.NextGroundField.HasValue ||
+                        grid.Contains(u.NextGroundField.Value)),"Ungültiges Formationsfeld.");
+                }
+                if(u.FieldCourse!=null)
+                {
+                    Require(u.GroundField.HasValue && u.FieldCourse.Count>0,"Fahrweg ohne Zielfeld.");
+                    foreach(var q in u.FieldCourse)Require(Finite(q.X) && Finite(q.Y) && q.X>=-1 && q.X<=p.Width+1 &&
+                        q.Y>=-1 && q.Y<=(p.Height+1)*HexGrid.RowHeight,"Ungültiger Punkt im Oberflächenfahrweg.");
+                }
                 Require(u.InfantrySlot>=0 && u.InfantrySlot<=3 && (u.InfantrySlot==0 || Definitions.Producer(u.Kind)==BuildingKind.Barracks),"Ungültiger Infanteriestandplatz.");
                 Require(Finite(u.X) && Finite(u.Y) && u.X >= -1 && u.Y >= -1 && u.X <= p.Width && u.Y <= p.Height &&
                     ValidGroundCell(p,HexGrid.CellAt(u.X,u.Y)) &&
@@ -98,8 +110,8 @@ namespace PlanetOne.Core
             }
             if(p.Id>0)
             {
-                var cargoIndices=new HashSet<int>();var positions=new List<SimPoint>();var radii=new List<double>();
-                foreach(var unit in p.Units)if(!unit.Destroyed&&unit.Layer==TargetLayer.Ground){positions.Add(GameSimulation.GroundUnitPosition(unit));radii.Add(GameSimulation.GroundUnitRadius(unit.Kind));}
+                var cargoIndices=new HashSet<int>();var fieldIndices=new HashSet<int>();var positions=new List<SimPoint>();var radii=new List<double>();
+                foreach(var unit in p.Units)if(!unit.Destroyed&&unit.Layer==TargetLayer.Ground){if(unit.GroundField.HasValue)fieldIndices.Add(positions.Count);positions.Add(GameSimulation.GroundUnitPosition(unit));radii.Add(GameSimulation.GroundUnitRadius(unit.Kind));}
                 foreach(var shipment in p.Shipments)
                 {
                     ValidateGroundTraffic(state,p,shipment.Traffic);
@@ -111,7 +123,7 @@ namespace PlanetOne.Core
                     else {cargoIndices.Add(positions.Count);positions.Add(GameSimulation.GroundCourierPosition(shipment));radii.Add(GameSimulation.GroundCourierRadius(shipment));}
                 }
                 for(int i=0;i<positions.Count;i++)for(int j=i+1;j<positions.Count;j++)
-                {if(cargoIndices.Contains(i)&&cargoIndices.Contains(j)) continue;double dx=positions[i].X-positions[j].X,dy=positions[i].Y-positions[j].Y;double radius=radii[i]+radii[j]-GameSimulation.GroundTrafficTolerance;Require(dx*dx+dy*dy>=radius*radius,"Bodeneinheiten oder Fahrzeuge überlagern sich.");}
+                {if(cargoIndices.Contains(i)&&cargoIndices.Contains(j)) continue;double dx=positions[i].X-positions[j].X,dy=positions[i].Y-positions[j].Y;double radius=radii[i]+radii[j]-GameSimulation.GroundTrafficTolerance;Require(fieldIndices.Contains(i)||fieldIndices.Contains(j)?CourierCourse.Distance(p,positions[i],positions[j])>=radius:dx*dx+dy*dy>=radius*radius,"Bodeneinheiten oder Fahrzeuge überlagern sich.");}
             }
             if(p.Surveys!=null)
             {
@@ -147,6 +159,15 @@ namespace PlanetOne.Core
         {
             var dock=SurfaceSite.DockPoint(p,building,work);
             if(CourierCourse.Distance(p,position,dock)<.00001)return true;
+            {
+                var shape=new SurfaceSite.Footprint(p,building.Kind,building.X,building.Y,building.Site);
+                var at=CourierCourse.Normal(p,position);
+                var grid=GeodesicGrid.ForPlacement(p);int field=grid.Nearest(shape.Normal);double radius=PlanetGrid.SurfaceRadius(p);
+                for(int side=0;side<grid.Degree(field);side++)
+                    if(at.SquaredDistance(shape.ClearEdge(SurfaceSite.EdgeBerth(grid,field,side,radius)))*radius*radius<1e-8)return true;
+                for(int side=1;side<=16;side++)
+                    if(at.SquaredDistance(shape.ServiceSide(side,false))*Math.Pow(PlanetGrid.SurfaceRadius(p),2)<1e-8)return true;
+            }
             var center=HexGrid.ToWorld(building.X,building.Y);
             double dx=center.X-position.X,dy=center.Y-position.Y;
             return dx*dx+dy*dy<=(GameSimulation.RoadLaneOffset+.000001)*(GameSimulation.RoadLaneOffset+.000001);
