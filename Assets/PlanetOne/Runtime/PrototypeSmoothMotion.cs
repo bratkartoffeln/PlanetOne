@@ -72,11 +72,16 @@ namespace PlanetOne.Runtime
 
         internal Vector3 ShipmentRoadPosition(ShipmentState shipment)
         {
-            var point=GameSimulation.CourierDisplayPosition(shipment);
+            return ShipmentRoadPosition(shipment,shipment.DistanceTravelled,GameSimulation.CourierDisplayPosition(shipment),
+                shipment.Traffic==null || !shipment.Traffic.Yielding);
+        }
+
+        private Vector3 ShipmentRoadPosition(ShipmentState shipment,double distance,SimPoint point,bool approachDock)
+        {
             int last=shipment.Path.Count-1;
-            if(last>=0 && surfacePlanet!=null && (shipment.Traffic==null || !shipment.Traffic.Yielding))
+            if(last>=0 && surfacePlanet!=null && approachDock)
             {
-                double d=shipment.DistanceTravelled;
+                double d=distance;
                 bool start=d<=last*.5;
                 float remaining=(float)Math.Max(0,start?d:last-d);
                 float approach=last==1?.5f:.85f;
@@ -90,14 +95,20 @@ namespace PlanetOne.Runtime
                         var dock=GameSimulation.IsConstructionVehicle(shipment) && b.Id==shipment.TargetId
                             ?rig.WorkPoint:rig.LoadingPoint;
                         var neighbor=shipment.Path[last==0?0:start?1:last-1];
-                        point=b.Site==null || b.Site.AutomaticApproach?ApproachServicePoint(cell,neighbor,point,dock,remaining/approach):
-                            PlanetGrid.SurfaceLerp(surfacePlanet,dock,point,Mathf.SmoothStep(0,1,remaining/approach));
+                        point=DrawnApproach(b,cell,neighbor,point,dock,remaining/approach);
                     }
                 }
             }
             var pos=new Vector3((float)point.X,0,(float)point.Y);
             pos.y=ReliefHeight(pos.x,pos.z)+(AtmosphereSurface?.55f:.055f);
             return pos;
+        }
+
+        private SimPoint DrawnApproach(BuildingState building,GridCell cell,GridCell neighbor,SimPoint route,SimPoint dock,float distance)
+        {
+            if(distance>=1)return route;
+            return building.Site==null || building.Site.AutomaticApproach?ApproachServicePoint(cell,neighbor,route,dock,distance):
+                PlanetGrid.SurfaceLerp(surfacePlanet,dock,route,Mathf.SmoothStep(0,1,distance));
         }
 
         private SimPoint ApproachServicePoint(GridCell cell,GridCell neighbor,SimPoint route,SimPoint dock,float distance)

@@ -128,7 +128,8 @@ internal static class ConstructionVehicleTests
                 TargetId = site.Id, Phase = ShipmentPhase.Returning,
                 DistanceTravelled=i*.65,
                 Path = new List<GridCell> { new GridCell(10,5), new GridCell(10,6), new GridCell(9,6), new GridCell(8,6) } });
-        sim.Step(5);
+        int ticksBeforeGarage=(int)Math.Floor((3-1.95)/(Definitions.CourierSpeed*Definitions.TickSeconds));
+        sim.Step(ticksBeforeGarage);
         Check(Builder(p, site.Id) == null && site.BuildProgress == 0 && site.Inventory[2] == 8,
             "A fifth phantom vehicle was spawned or construction advanced without one.");
         Wait(sim, () => Builder(p, site.Id) != null);

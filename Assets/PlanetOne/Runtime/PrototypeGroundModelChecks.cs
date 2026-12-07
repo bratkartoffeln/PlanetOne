@@ -143,8 +143,8 @@ namespace PlanetOne.Runtime
                 var kind=i==0?UnitKind.Infantry:UnitKind.MobileWorkshop;
                 site.RecruitKind=(int)kind;site.RecruitPaid=true;site.RecruitProgress=Definitions.Get(kind).Seconds;
             }
-            controller.SetSimulationSpeed(1);controller.SetSimulationPaused(false);
-            float deadline=Time.realtimeSinceStartup+7;
+            controller.SetSimulationSpeed(2);controller.SetSimulationPaused(false);
+            float deadline=Time.realtimeSinceStartup+RealTimeForSimulation(7);
             while(Time.realtimeSinceStartup<deadline)
             {
                 yield return null;
@@ -205,8 +205,8 @@ namespace PlanetOne.Runtime
             float closed=gateView.transform.localScale.y;
             var flag=infantry.parent.GetComponentInChildren<ColonyFlag>().GetComponent<MeshFilter>().sharedMesh;
             var flagStart=flag.vertices;
-            controller.SetSimulationPaused(false);
-            yield return new WaitForSecondsRealtime(.35f);
+            controller.SetSimulationSpeed(2);controller.SetSimulationPaused(false);
+            yield return new WaitForSecondsRealtime(RealTimeForSimulation(.35));
             Require(gateView.transform.localScale.y<closed*.15f,"Gate retracts for a permitted unit occupying its passage");
             var transverse=gateView.transform.parent.forward;
             controller.SetOrbitCamera(Mathf.Atan2(transverse.x,transverse.z)*Mathf.Rad2Deg-30,42);
@@ -216,7 +216,7 @@ namespace PlanetOne.Runtime
             Require(flagStart[0]==flagEnd[0] && (flagStart[flagStart.Length-1]-flagEnd[flagEnd.Length-1]).magnitude>.0001f,"Flag ripples at its free edge while its mast edge stays pinned");
             var rig=infantry.GetComponent<InfantryStride>();
             sim.Enqueue(new SimCommand{Id=sim.NextCommandId(),IssuerId=1,PlanetId=1,ActorId=foot.Id,Kind=CommandKind.MoveUnit,X=14,Y=6});
-            float until=Time.realtimeSinceStartup+4;bool gait=false;
+            float until=Time.realtimeSinceStartup+RealTimeForSimulation(4);bool gait=false;
             while(Time.realtimeSinceStartup<until)
             {
                 yield return null;
@@ -239,7 +239,7 @@ namespace PlanetOne.Runtime
             var leaving=Array.Find(doors,d=>Mathf.Abs(d.transform.position.x-16)<.36f && Mathf.Abs(d.transform.position.z-16*(float)HexGrid.RowHeight)<.5f);
             var arriving=Array.Find(doors,d=>Mathf.Abs(d.transform.position.x-20)<.36f && Mathf.Abs(d.transform.position.z-16*(float)HexGrid.RowHeight)<.5f);
             float shutter=leaving.transform.localScale.y;bool departed=false,arrived=false;
-            until=Time.realtimeSinceStartup+4;
+            until=Time.realtimeSinceStartup+RealTimeForSimulation(4);
             while(Time.realtimeSinceStartup<until)
             {
                 yield return null;

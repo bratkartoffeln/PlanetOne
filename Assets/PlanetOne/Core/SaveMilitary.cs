@@ -139,6 +139,7 @@ namespace PlanetOne.Core
         {
             if(traffic==null)return;
             Require(traffic.WaitTicks>=0&&Finite(traffic.Progress)&&traffic.Progress>=0&&traffic.Progress<=1&&Finite(traffic.StartX)&&Finite(traffic.StartY)&&Finite(traffic.RequestX)&&Finite(traffic.RequestY),"Ungültiger Bodenverkehrszustand.");
+            Require(Finite(traffic.YieldFraction) && traffic.YieldFraction>=0 && traffic.YieldFraction<=1,"Ungültige Ausweichstrecke.");
             Require(!traffic.Yielding || (!traffic.Docked||traffic.Progress==1)&&traffic.YieldForId>0&&traffic.YieldForId<state.NextEntityId&&traffic.YieldSinceTick>=0&&traffic.YieldSinceTick<=state.Tick&&traffic.GoalX>=0&&traffic.GoalY>=0&&traffic.GoalX<planet.Width&&traffic.GoalY<planet.Height,"Ungültiges Ausweichmanöver.");
             Require(!traffic.Yielding || traffic.StartX>=-1&&traffic.StartX<=planet.Width+1&&traffic.StartY>=-1&&traffic.StartY<=planet.Height&&ValidGroundCell(planet,HexGrid.FromWorld(traffic.StartX,traffic.StartY)),"Ausweichfahrt beginnt außerhalb der Karte.");
         }

@@ -71,7 +71,7 @@ internal static class PlanetGridTests
     {
         var sim=GameSimulation.CreateDefault();var p=sim.FindPlanet(1);
         Array.Clear(p.Terrain,0,p.Terrain.Length);
-        var site=SurfaceSite.Snap(p,PlanetGeography.Direction(p,10,6),60,out var cell);
+        var site=SurfaceSite.Snap(p,PlanetGeography.Direction(p,9,7),60,out var cell);
         string reason=sim.ValidatePlacement(1,BuildingKind.Warehouse,cell.X,cell.Y,1,site);
         Check(reason==null,"Clear free foundation rejected: "+reason);
         sim.Enqueue(new SimCommand{Id=sim.NextCommandId(),PlanetId=1,Kind=CommandKind.PlaceBuilding,
@@ -79,7 +79,7 @@ internal static class PlanetGridTests
         var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(sim.State))).FindPlanet(1);
         var building=restored.Buildings.Find(b=>b.Kind==BuildingKind.Warehouse);
         Check(building?.Site?.Yaw==60 && building.Site.OffsetX==site.OffsetX && building.Site.OnGrid(p,cell.X,cell.Y),"Placement moved on reload");
-        var other=SurfaceSite.Snap(p,PlanetGeography.Direction(p,10.01,6),300,out var again);
+        var other=SurfaceSite.Snap(p,PlanetGeography.Direction(p,9.01,7),300,out var again);
         Check(again.Equals(cell) && other.OffsetX==site.OffsetX && other.OffsetZ==site.OffsetZ,"Pointer jitter moved the snapped site");
         reason=sim.ValidatePlacement(1,BuildingKind.Farm,again.X,again.Y,1,other);
         Check(reason!=null && reason.Contains("überlappt"),"Adjacent foundations overlap: "+reason);

@@ -571,6 +571,8 @@ namespace PlanetOne.Core
             if(!adjacent && u.InfantrySlot==0 && (u.Order==UnitOrder.Move||u.Order==UnitOrder.Retreat))
                 foreach(var other in p.Units)
                     if(other.Id!=u.Id&&!other.Destroyed&&other.Layer==TargetLayer.Ground&&other.Order==UnitOrder.Hold&&
+                        (other.Traffic==null || !other.Traffic.Yielding) &&
+                        (other.OwnerId!=u.OwnerId || other.GoalX==u.GoalX && other.GoalY==u.GoalY) &&
                         (other.OwnerId==u.OwnerId||CanSeeEntity(p,u.OwnerId,other.Id))&&
                         HexGrid.Distance(other.X,other.Y,u.GoalX,u.GoalY)<GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind)&&
                         HexGrid.Distance(u.X,u.Y,u.GoalX,u.GoalY)<=Math.Ceiling(GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind)))

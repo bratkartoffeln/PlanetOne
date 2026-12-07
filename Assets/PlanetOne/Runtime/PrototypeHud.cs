@@ -138,7 +138,7 @@ namespace PlanetOne.Runtime
             if(HudButton(new Rect(right,top,pauseWidth,control),pauseCaption,simulation.State.Paused?HudIcon.Play:HudIcon.Pause,simulation.State.Paused))TogglePause();
             float speedX=right+pauseWidth+6;
             if(Button(new Rect(speedX,top,speedWidth,control),speedCaption,false))
-                SetSimulationSpeed(simulation.State.TimeScale<.5?.5:simulation.State.TimeScale<1?1:simulation.State.TimeScale<2?2:.25);
+                SetSimulationSpeed(Definitions.GameSpeeds[(Definitions.NearestGameSpeed(EffectiveGameSpeed)+1)%(Definitions.NearestGameSpeed(ViewSpeedLimit)+1)]);
             if(HudButton(new Rect(speedX+speedWidth+6,top,40,control),"",HudIcon.Settings))SetSettingsVisible(true);
             if(HudButton(new Rect(speedX+speedWidth+52,top,40,control),"",HudIcon.Menu))SetMenuVisible(true);
         }
@@ -214,7 +214,7 @@ namespace PlanetOne.Runtime
                     var host=p.ParentId<0?null:simulation.FindPlanet(p.ParentId);
                     string centre=host==null?StarName:simulation.IsPlanetKnown(PlayerFactionId,host.Id)?host.Name:"Mutterplanet";
                     string axis=host==null?(p.OrbitSemiMajorAxisKm/OrbitalMotion.AuKm).ToString("0.00")+" AE":p.OrbitSemiMajorAxisKm.ToString("N0")+" km";
-                    var period=TimeSpan.FromSeconds(p.OrbitPeriodSeconds);
+                    var period=TimeSpan.FromSeconds(p.OrbitPeriodSeconds/OrbitalMotion.CelestialRate);
                     GUILayout.Label("Bahn um "+centre+" · Halbachse "+axis+"\nUmlauf bei 1×: "+(int)period.TotalHours+" h "+period.Minutes+" min",smallStyle);
                     int owner=KnownPlanetOwner(p);GUILayout.Label(owner==PlayerFactionId?"Eigene Kolonie":owner==0?"Unbesiedelt":owner<0?"Besitz unbekannt":"Fremde Kolonie",bodyStyle);
                     if(owner==PlayerFactionId)GUILayout.Label(p.Population+" Bewohner · "+p.Buildings.Count+" Gebäude",smallStyle);

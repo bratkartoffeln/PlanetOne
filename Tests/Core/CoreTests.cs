@@ -95,7 +95,9 @@ internal static class CoreTests
         var a = GameSimulation.CreateDefault(7); var b = GameSimulation.CreateDefault(7);
         for (int i = 0; i < 600; i++) a.Advance(1.0 / 60);
         for (int i = 0; i < 100; i++) b.Advance(0.1);
-        Assert(a.State.Tick == 100 && b.State.Tick == 100, "Frame grouping changed half-speed ticks.");
+        long expected=(long)(10/Definitions.TickSeconds);
+        Assert(Math.Abs(a.CelestialSeconds(600)-SolarBody.Get(399).SpinPeriodSeconds)<1e-10,"Gameplay ticks accelerated the astronomical clock.");
+        Assert(a.State.Tick == expected && b.State.Tick == expected, "Frame grouping changed calibrated normal-speed ticks.");
         Assert(Math.Abs(a.GetOrbitPosition(1).X - b.GetOrbitPosition(1).X) < 1e-9, "Orbit differs.");
     }
 
@@ -360,18 +362,27 @@ internal static class CoreTests
     {
         var a = GameSimulation.CreateDefault(19); var b = GameSimulation.CreateDefault(19); var c = GameSimulation.CreateDefault(19);
         BuildChain(a); BuildChain(b); BuildChain(c);
-        Assert(a.State.TimeScale==.5,"New game did not start at half speed");
+        Assert(a.State.TimeScale==1,"New game did not start at normal speed");
+        foreach(double speed in Definitions.GameSpeeds)
+        {
+            Assert(c.Enqueue(new SimCommand{Id=c.NextCommandId(),Kind=CommandKind.SetTimeScale,Speed=speed}) &&
+                c.State.TimeScale==speed,"Rejected speed step "+speed);
+            if(speed==4 || speed==10)Assert(SaveCodec.FromJson(SaveCodec.ToJson(c.State)).TimeScale==speed,"Speed lost on load");
+        }
         b.Enqueue(new SimCommand{Id=b.NextCommandId(),Kind=CommandKind.SetTimeScale,Speed=.25});
-        Command(c,CommandKind.SetTimeScale,value:2);
-        Command(c,CommandKind.SetTimeScale,value:4);
-        Assert(c.State.TimeScale==2 && b.State.TimeScale==.25,"Session speed limits");
-        for (int i = 0; i < 1200; i++) a.Advance(0.05);
-        for (int i = 0; i < 2400; i++) b.Advance(0.05);
-        for (int i = 0; i < 300; i++) c.Advance(0.05);
+        Command(c,CommandKind.SetTimeScale,value:11);
+        Assert(c.State.TimeScale==10 && b.State.TimeScale==.25,"Session speed limits");
+        a.Advance(600); b.Advance(2400); c.Advance(60);
+        double elapsed=a.State.Tick*Definitions.TickSeconds+a.State.Accumulator;
+        Assert(Math.Abs(elapsed-600)<1e-7 && Math.Abs(a.CurrentCelestialSeconds/SolarBody.Get(399).SpinPeriodSeconds-1)<1e-9,"Earth must turn once in ten real minutes at 1x");
         Assert(a.State.Tick == b.State.Tick && b.State.Tick == c.State.Tick, "Game speed changed simulated duration.");
         for (int r = 0; r < Definitions.ResourceCount; r++)
             Assert(ActualAmount(a.FindPlanet(1), (ResourceKind)r) == ActualAmount(b.FindPlanet(1), (ResourceKind)r) &&
                 ActualAmount(a.FindPlanet(1), (ResourceKind)r) == ActualAmount(c.FindPlanet(1), (ResourceKind)r), "Game speed changed economy.");
+        long beforeCap=c.State.Tick;
+        c.Advance(300,Definitions.MaximumSurfaceGameSpeed);
+        Assert(c.State.Tick-beforeCap>=a.State.Tick && c.State.Tick-beforeCap<=a.State.Tick+1 && c.State.TimeScale==10,
+            "Terrain cap must advance 300 seconds at 2x and retain the saved 10x system setting");
         Command(a, CommandKind.SetPaused, flag: true);
         long pausedTick = a.State.Tick;
         Build(a, BuildingKind.Farm, 9, 7); a.Advance(50);

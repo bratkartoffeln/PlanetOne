@@ -49,8 +49,9 @@ namespace PlanetOne.Runtime
             // Resume the original trip for the existing engine and traffic checks.
             controller.RequestSpaceOrder(CommandKind.FlyShip,runner.Id,planet:1);
             var plume=movingScout.GetComponent<ShipExhaust>().Plume;
+            controller.SetSimulationSpeed(10);
             controller.SetSimulationPaused(false);
-            float deadline=Time.realtimeSinceStartup+2;
+            float deadline=Time.realtimeSinceStartup+RealTimeForSimulation(2);
             while(plume.particleCount<4 && Time.realtimeSinceStartup<deadline)yield return null;
             Require(plume.particleCount>=4,"Moving scout emits paired engine particles");
             controller.SetSimulationPaused(true);

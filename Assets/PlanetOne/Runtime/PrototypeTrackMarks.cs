@@ -15,9 +15,10 @@ namespace PlanetOne.Runtime
                 trackField=root.gameObject.AddComponent<TrackField>();trackField.Initialize();
             }
             if(!vehicle.TryGetComponent<FootprintSample>(out var sample))sample=vehicle.gameObject.AddComponent<FootprintSample>();
-            var at=vehicle.position;
+            var frame=vehicle.GetComponent<ColonyModelAnchor>().Frame;
+            var at=frame.MultiplyPoint3x4(vehicle.position);
             float scale=vehicle.lossyScale.x,step=Mathf.Max(.08f,scale*.16f);
-            var right=Vector3.ProjectOnPlane(vehicle.right,Vector3.up).normalized;
+            var right=frame.MultiplyVector(vehicle.right).normalized;
             var offset=right*(.26f*scale);
             bool reset=!sample.Ready || (at-sample.Last).sqrMagnitude>1 || AnimationDelta==0;
             StampTread(at-offset,ref sample.Left,ref sample.LeftTravel,reset,scale,step);
@@ -26,13 +27,14 @@ namespace PlanetOne.Runtime
         }
         private void StampTread(Vector3 contact,ref Vector3 previous,ref float travel,bool reset,float scale,float step)
         {
-            var delta=Vector3.ProjectOnPlane(contact-previous,Vector3.up);
+            var up=contact.normalized;
+            var delta=Vector3.ProjectOnPlane(contact-previous,up);
             float length=delta.magnitude;
             if(reset)travel=0;
             else if(length>.000001f)
             {
                 var forward=delta/length;
-                var w=Vector3.Cross(Vector3.up,forward)*(.067f*scale);
+                var w=Vector3.Cross(up,forward)*(.067f*scale);
                 var h=forward*(step*.39f);
                 for(float d=step-travel;d<=length;d+=step)
                 {
@@ -43,7 +45,12 @@ namespace PlanetOne.Runtime
             }
             previous=contact;
         }
-        private Vector3 TrackContact(Vector3 point){point.y=ReliefHeight(point.x,point.z)+.009f;return point;}
+        private Vector3 TrackContact(Vector3 point)
+        {
+            var radial=point.normalized;
+            var ray=new Ray(radial*(maximumSurfaceRadius+2),-radial);
+            return SurfaceHit(ray,out var hit)?hit.point+hit.normal*.009f:point;
+        }
     }
     internal sealed class FootprintSample:MonoBehaviour
     {
@@ -68,6 +75,10 @@ namespace PlanetOne.Runtime
             renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;
             material=new Material(Resources.Load<Shader>("ModelParticle"));material.SetFloat("_DstBlend",10);
             renderer.sharedMaterial=material;
+            var globeSpace=new MaterialPropertyBlock();
+            globeSpace.SetFloat("_ColonyRigid",1);
+            globeSpace.SetMatrix("_ColonyModelFrame",Matrix4x4.identity);
+            renderer.SetPropertyBlock(globeSpace);
         }
         internal void Add(Vector3 a,Vector3 b,Vector3 c,Vector3 d,float now)
         {

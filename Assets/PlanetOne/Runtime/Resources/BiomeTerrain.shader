@@ -5,8 +5,8 @@ Shader "PlanetOne/BiomeTerrain" {
  #pragma surface surf Standard fullforwardshadows addshadow vertex:TerrainInput
  #pragma target 3.0
  sampler2D _MainTex,_RockTex,_WorldMap;float _Solar,_Biome,_PlanetOneSeconds;
- struct Input {float3 worldPos;float3 worldNormal;float4 terrain;float woodland;};
- void TerrainInput(inout appdata_full v,out Input o){UNITY_INITIALIZE_OUTPUT(Input,o);o.terrain=v.texcoord;o.woodland=v.texcoord1.x;}
+ struct Input {float3 worldPos;float3 worldNormal;float4 terrain;float2 habitat;};
+ void TerrainInput(inout appdata_full v,out Input o){UNITY_INITIALIZE_OUTPUT(Input,o);o.terrain=v.texcoord;o.habitat=v.texcoord1.xy;}
  float2 tile(float2 uv){return .012+(1-abs(frac(uv*.5)*2-1))*.976;}
  float3 sampleBiome(float2 uv,float2 cell){return tex2D(_MainTex,(cell+tile(uv))*.5).rgb;}
  float3 sphereBiome(float3 p,float3 weights,float2 cell){
@@ -38,7 +38,13 @@ Shader "PlanetOne/BiomeTerrain" {
    }else if(_Biome<3.5){
      float3 meadow=lerp(float3(.105,.24,.085),float3(.40,.54,.19),saturate(.58*grain+.42*macro));
      col=lerp(meadow,fine*float3(.76,.87,.58),.24);
-     if(_Biome<2.5)col=lerp(col,col*float3(.60,.78,.62),smoothstep(.26,.65,i.woodland));
+     if(_Biome<2.5){
+        float arid=1-smoothstep(.23,.48,i.habitat.y);
+        float cold=smoothstep(.79,.98,abs(radial.y)+.018*height+.045*(patch-.5));
+        col=lerp(col,float3(.53,.43,.22)*(.76+.35*grain),arid);
+        col=lerp(col,col*float3(.58,.78,.63),smoothstep(.19,.62,i.habitat.x));
+        col=lerp(col,lerp(rock*.8,float3(.82,.87,.88),grain),cold);
+     }
      col=lerp(col,rock*.85,cliff*.58);
      if(_Biome>2.5)col=lerp(float3(.85,.76,.49)*(.86+.20*grain),col,smoothstep(.04,.57,height));
    }else if(_Biome<4.5){
@@ -50,6 +56,7 @@ Shader "PlanetOne/BiomeTerrain" {
      bool clouds=abs(_Biome-5)<.2 || abs(_Biome-12)<.2;
      float relief=clouds?(.92+.09*noise(uv*.12+_PlanetOneSeconds*.004)):(.80+.20*grain+.14*patch);
      float3 local=mapped*relief;
+     if(abs(_Biome-2)<.2)local=lerp(local,col,.17);
      if(!clouds)local=lerp(local,rock*max(.24,dot(mapped,float3(.3,.55,.15)))*1.5,cliff*.22);
      o.Albedo=SurveyAlbedo(normalize(i.worldPos),i.terrain.xy,local,mapped*.90);
      o.Smoothness=abs(_Biome-10)<.2?.24:.06;return;

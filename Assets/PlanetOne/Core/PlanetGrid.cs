@@ -57,14 +57,16 @@ namespace PlanetOne.Core
             return p.Width==old.X && p.Height==old.Y?3:1;
         }
 
-        public static double SurfaceRadius(PlanetState p)
+        public static double SurfaceRadius(PlanetState p)=>NavigationRadius(p)*Math.Sqrt(5);
+
+        internal static double NavigationRadius(PlanetState p)
         {
-            // Identify earlier atlases by their stored dimensions so saved colonies keep their radius.
+            // Expand physical terrain area while preserving the address of every saved terrain sample.
             var old=PreviousDimensions(p.Solar!=null?PlanetEnvironment.RadiusEarths(p):
                 p.ParentId>=0?.28:PlanetEnvironment.RadiusEarths(p.Kind));
             int area=p.Width*p.Height,previousArea=old.X*old.Y;
-            if(area==5*previousArea)return old.Y*Math.Sqrt(15)*.25;
-            return p.Width==old.X && p.Height==old.Y ? old.Y*Math.Sqrt(3)*.25 : p.Width*.25;
+            return area==5*previousArea?old.Y*Math.Sqrt(15)*.25:
+                p.Width==old.X && p.Height==old.Y?old.Y*Math.Sqrt(3)*.25:p.Width*.25;
         }
 
         public static GridCell Neighbor(int width, int height, int x, int y, int direction)
@@ -135,7 +137,7 @@ namespace PlanetOne.Core
             return CanonicalPoint(width,height,new SimPoint(x,z));
         }
 
-        internal static SimPoint CanonicalPoint(int width,int height,SimPoint point)
+        public static SimPoint CanonicalPoint(int width,int height,SimPoint point)
         {
             double x=point.X,row=point.Y/HexGrid.RowHeight;
             FoldSurfaceSample(width,height,ref x,ref row);
@@ -283,7 +285,7 @@ namespace PlanetOne.Core
                 return CanExpand(p.Width,p.Height,p.Buildings,p.OwnerId,faction,x,y);
             var point=SurfaceSite.Position(x,y,site);
             var normal=PlanetGeography.Direction(p,point.X,point.Y/HexGrid.RowHeight);
-            var grid=GeodesicGrid.For(p);
+            var grid=site!=null && !site.AutomaticApproach?GeodesicGrid.ForPlacement(p):GeodesicGrid.For(p);
             var anchors=new HashSet<int>();
             foreach(var b in p.Buildings)
             {

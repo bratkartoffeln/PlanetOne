@@ -9,6 +9,7 @@ namespace PlanetOne.Runtime
         private const int TrianglesPerTerrainCell=6;
         private const int VerticesPerTerrainCell=7;
         private MeshCollider seaCollider;
+        private int[] seaTriangleSource;
         private float maximumSurfaceRadius;
         private Vector3[] terrainVertices,seaVertices;
         private readonly Vector2[] cellOffsets=new Vector2[VerticesPerTerrainCell];
@@ -36,7 +37,11 @@ namespace PlanetOne.Runtime
                 float det=ab.x*ac.y-ab.y*ac.x;
                 float u=(d.x*ac.y-d.y*ac.x)/det,v=(ab.x*d.y-ab.y*d.x)/det;
                 if(u<-.00001f || v<-.00001f || u+v>1.00001f)continue;
+                int triangle=(start/VerticesPerTerrainCell)*6+i/3;
+                // The index buffer orders each fan as centre, next corner, current corner.
                 a+=start;b+=start;c+=start;weights=new Vector3(1-u-v,u,v);
+                if(riverVertexStart!=null && riverVertexStart[triangle]>=0)
+                    RiverTriangle(riverVertexStart[triangle],u,v,out a,out b,out c,out weights);
                 return true;
             }
             return false;
@@ -108,7 +113,7 @@ namespace PlanetOne.Runtime
                         var direction=PlanetGeography.Direction(p,qx*.25,qy/6.0);
                         positions[i]=new Vector3((float)direction.X,(float)direction.Y,(float)direction.Z);
                         heights[i]=(float)geography.Elevation(direction);
-                        if(woodland!=null)woodland[i].x=(float)geography.Woodland(direction);
+                        if(woodland!=null)woodland[i]=new Vector2((float)geography.Woodland(direction),(float)geography.Moisture(direction));
                     }
                     owners[i]=owner;
                     if(woodland!=null)woodland[i]=woodland[owner];
@@ -130,7 +135,7 @@ namespace PlanetOne.Runtime
                 }
                 if(cell%64==63){terrainPreparation=.25f+.45f*(cell+1)/cells;yield return null;}
             }
-            coastAdjustments=ocean?new float[positions.Length]:null;
+            var finishedHeights=new float[positions.Length];
             for(int i=positions.Length-1;i>=0;i--)
             {
                 // In reverse order the owner's unscaled direction and base height are
@@ -141,8 +146,9 @@ namespace PlanetOne.Runtime
                 if(ocean)
                 {
                     float correction=coastOffsets[owner]/coastCounts[owner];
-                    coastAdjustments[i]=correction;h+=correction;
+                    h+=correction;
                 }
+                finishedHeights[i]=h;
                 chart[i].z=h;
                 float radius=globeRadius+h*ReliefScale;
                 positions[i]=n*radius;
@@ -151,12 +157,22 @@ namespace PlanetOne.Runtime
                 {
                     float level=gas?-1.5f+.45f*Mathf.PerlinNoise(n.x*8+n.y*2,n.z*8+n.y*4):0;
                     layer[i]=n*(globeRadius+level*ReliefScale);
-                    layerChart[i]=new Vector4(chart[i].x,chart[i].y,level,ocean?Mathf.Max(0,-h):0);
+                    layerChart[i]=new Vector4(chart[i].x,chart[i].y,level,ocean?-h:0);
                 }
                 if(i%2048==0){terrainPreparation=.70f+.10f*(1-i/(float)positions.Length);yield return null;}
             }
-            terrainVertices=positions;seaVertices=ocean?layer:null;
+            surfaceBuildStage="Geländemesh";
             System.Array.Copy(triangles,cellIndices,cellIndices.Length);
+            if(ocean && System.Array.IndexOf(p.Terrain,Waterways.River)>=0)
+            {
+                var streams=new RiverMeshData { Ground=positions,Water=layer,Chart=chart,WaterChart=layerChart,
+                    Indices=triangles,Owners=owners,Height=finishedHeights,Woodland=woodland };
+                var refine=RefineRiverBanks(p,streams);
+                while(refine.MoveNext())yield return null;
+                positions=streams.Ground;layer=streams.Water;chart=streams.Chart;layerChart=streams.WaterChart;
+                triangles=streams.Indices;owners=streams.Owners;finishedHeights=streams.Height;woodland=streams.Woodland;
+            }
+            terrainVertices=positions;seaVertices=ocean?layer:null;surfaceHeights=finishedHeights;
             reliefMesh=new Mesh{name="Kugeliges Kolonierelief"};
             var groundMesh=FillTerrainMesh(reliefMesh,positions,chart,triangles,owners,true);
             while(groundMesh.MoveNext())yield return null;
@@ -165,8 +181,8 @@ namespace PlanetOne.Runtime
             // Configure before adding the MeshFilter so Unity never auto-cooks the globe
             // with the default fast midphase, which is limited to 2^21 triangles.
             reliefCollider=terrain.AddComponent<MeshCollider>();
-            reliefCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
-            reliefCollider.sharedMesh=reliefMesh;
+            var reliefBake=AttachTerrainCollider(reliefCollider,reliefMesh);
+            while(reliefBake.MoveNext())yield return null;
             terrain.AddComponent<MeshFilter>().sharedMesh=reliefMesh;
             var renderer=terrain.AddComponent<MeshRenderer>();renderer.sharedMaterial=BiomeMaterial(p);
             renderer.enabled=!gas;
@@ -175,13 +191,13 @@ namespace PlanetOne.Runtime
             {
                 var shell=new GameObject(gas?"Wolkendecke unter den Stationen":"Ozean");shell.transform.SetParent(surfaceRoot,false);
                 var mesh=new Mesh{name=shell.name};
-                var shellMesh=FillTerrainMesh(mesh,layer,layerChart,triangles,owners,false);
+                var shellMesh=ocean?FillWaterMesh(mesh,layer,layerChart,triangles):FillTerrainMesh(mesh,layer,layerChart,triangles,owners,false);
                 while(shellMesh.MoveNext())yield return null;
                 shell.AddComponent<OwnedSurfaceMesh>().Mesh=mesh;
                 var mat=gas?BiomeMaterial(p):new Material(Resources.Load<Shader>("OceanSurface"));
                 var surfaceCollider=shell.AddComponent<MeshCollider>();
-                surfaceCollider.cookingOptions=UnityEngine.MeshColliderCookingOptions.None;
-                surfaceCollider.sharedMesh=mesh;
+                var layerBake=AttachTerrainCollider(surfaceCollider,mesh);
+                while(layerBake.MoveNext())yield return null;
                 shell.AddComponent<MeshFilter>().sharedMesh=mesh;
                 if(ocean)
                 {
@@ -191,6 +207,63 @@ namespace PlanetOne.Runtime
                 else cloudCollider=surfaceCollider;
                 shell.AddComponent<MeshRenderer>().sharedMaterial=mat;
             }
+        }
+
+        // The ocean shell and its collider only need triangles that can reach open
+        // water. All three positive land heights put the entire face above sea level.
+        private IEnumerator FillWaterMesh(Mesh mesh,Vector3[] water,Vector4[] coords,int[] triangles)
+        {
+            var points=new System.Collections.Generic.List<Vector3>();
+            var normals=new System.Collections.Generic.List<Vector3>();
+            var uv=new System.Collections.Generic.List<Vector4>();
+            var indices=new System.Collections.Generic.List<int>();
+            var source=new System.Collections.Generic.List<int>();
+            var mapped=new int[water.Length];
+            for(int i=0;i<triangles.Length;i+=3)
+            {
+                if(i%24576==0)yield return null;
+                if(coords[triangles[i]].w<-.001f && coords[triangles[i+1]].w<-.001f && coords[triangles[i+2]].w<-.001f)continue;
+                source.Add(i/3);
+                for(int j=0;j<3;j++)
+                {
+                    int old=triangles[i+j];
+                    if(mapped[old]==0)
+                    {
+                        points.Add(water[old]);normals.Add(water[old].normalized);uv.Add(coords[old]);
+                        mapped[old]=points.Count;
+                    }
+                    indices.Add(mapped[old]-1);
+                }
+            }
+            seaTriangleSource=source.ToArray();
+            mesh.indexFormat=points.Count>65535?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16;
+            mesh.SetVertices(points);mesh.SetNormals(normals);mesh.SetUVs(0,uv);yield return null;
+            mesh.SetTriangles(indices,0);yield return null;
+        }
+
+        private System.Threading.Tasks.Task terrainColliderBake;
+
+        private IEnumerator AttachTerrainCollider(MeshCollider collider,Mesh mesh)
+        {
+            const MeshColliderCookingOptions options=MeshColliderCookingOptions.None;
+            collider.cookingOptions=options;
+            if(viewFlightActive)
+            {
+                var id=mesh.GetEntityId();
+                terrainColliderBake=System.Threading.Tasks.Task.Run(()=>Physics.BakeMesh(id,false,options));
+                while(!terrainColliderBake.IsCompleted)yield return null;
+                FinishTerrainColliderBake();
+            }
+            collider.sharedMesh=mesh;
+            yield return null;
+        }
+
+        // Join before releasing the mesh, including when a flight is cancelled.
+        private void FinishTerrainColliderBake()
+        {
+            if(terrainColliderBake==null)return;
+            terrainColliderBake.GetAwaiter().GetResult();
+            terrainColliderBake=null;
         }
 
         private IEnumerator FillTerrainMesh(Mesh mesh,Vector3[] points,Vector4[] coords,int[] triangles,int[] owners,bool terrain)

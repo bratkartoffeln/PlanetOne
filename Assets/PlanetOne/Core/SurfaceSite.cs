@@ -14,7 +14,7 @@ namespace PlanetOne.Core
 
         public static SurfaceSite Snap(PlanetState p,GlobeDirection direction,double yaw,out GridCell cell)
         {
-            var grid=GeodesicGrid.For(p);
+            var grid=GeodesicGrid.ForPlacement(p);
             var center=grid.Center(grid.Nearest(direction));
             var position=PlanetGeography.SurfacePoint(p,center);
             cell=Cell(p,center);
@@ -45,7 +45,7 @@ namespace PlanetOne.Core
                 double.IsNaN(OffsetX) || double.IsInfinity(OffsetX) || double.IsNaN(OffsetZ) || double.IsInfinity(OffsetZ))return false;
             var at=Position(x,y,this);
             var direction=PlanetGeography.Direction(p,at.X,at.Y/HexGrid.RowHeight);
-            var grid=GeodesicGrid.For(p);
+            var grid=GeodesicGrid.ForPlacement(p);
             return direction.SquaredDistance(grid.Center(grid.Nearest(direction)))<1e-14;
         }
 

@@ -4,7 +4,7 @@ namespace PlanetOne.Core
 {
     public sealed partial class GameSimulation
     {
-        public SimPoint GetAsteroidPosition(AsteroidState asteroid) {return AsteroidGeneration.Position(asteroid,State.Tick*Definitions.TickSeconds);}
+        public SimPoint GetAsteroidPosition(AsteroidState asteroid) {return AsteroidGeneration.Position(asteroid,CelestialSeconds(State.Tick*Definitions.TickSeconds));}
         public bool IsAsteroidVisible(int faction,AsteroidState asteroid) {return SpacePointVisible(faction,GetAsteroidPosition(asteroid));}
         private void ApplyMining(SimCommand command)
         {

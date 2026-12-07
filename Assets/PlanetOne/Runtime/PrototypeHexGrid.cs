@@ -49,7 +49,7 @@ namespace PlanetOne.Runtime
             }
         }
 
-        private void RenderWorldTo(RenderTexture target)
+        private void RenderWorldTo(RenderTexture target,float aspect=0)
         {
             var previous=RenderTexture.active;
             void Render(Camera camera)
@@ -58,7 +58,7 @@ namespace PlanetOne.Runtime
                 try
                 {
                     camera.targetTexture=target;camera.rect=new Rect(0,0,1,1);
-                    camera.aspect=target.width/(float)target.height;
+                    camera.aspect=aspect>0?aspect:target.width/(float)target.height;
                     camera.Render();
                 }
                 finally

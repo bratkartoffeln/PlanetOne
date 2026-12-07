@@ -169,7 +169,7 @@ namespace PlanetOne.Runtime
             {
                 // Both cameras share a viewport. Test the actual terrain at the position of the stellar disc.
                 var ray=sceneCamera.ViewportPointToRay(sunScreen);
-                bool hidden=SurfaceHit(ray,out _) || cloudCollider!=null && cloudCollider.Raycast(ray,out _,300);
+                bool hidden=SurfaceHit(ray,out _) || cloudCollider!=null && cloudCollider.Raycast(ray,out _,sceneCamera.farClipPlane);
                 float border=Mathf.Min(Mathf.Min(sunScreen.x,1-sunScreen.x),Mathf.Min(sunScreen.y,1-sunScreen.y));
                 if(!hidden)ColonyFlareVisibility=unobscuredSun*Mathf.SmoothStep(0,1,Mathf.Clamp01(border*12));
             }
@@ -239,7 +239,7 @@ namespace PlanetOne.Runtime
                 }
                 return Quaternion.Euler(0,-90-(float)(direction*Mathf.Rad2Deg),0);
             }
-            double spin=body.SpinDays*86400/PlanetOne.Core.OrbitalMotion.ClockRate;
+            double spin=body.SpinPeriodSeconds;
             return Quaternion.Euler(0,0,(float)body.Tilt)*Quaternion.Euler(0,-(float)(360*(seconds%spin)/spin),0);
         }
 

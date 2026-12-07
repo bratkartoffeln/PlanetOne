@@ -37,7 +37,7 @@ namespace PlanetOne.Runtime
                     var camera=Camera.main;
                     var start=camera.pixelRect.center+new Vector2(18,9);
                     var terrain=GameObject.Find("Durchgehendes Relief").GetComponent<MeshCollider>();
-                    Require(terrain.Raycast(camera.ScreenPointToRay(start),out var hit,300),"Grab touches real terrain at zoom "+zoom);
+                    Require(terrain.Raycast(camera.ScreenPointToRay(start),out var hit,Camera.main.farClipPlane),"Grab touches real terrain at zoom "+zoom);
                     var initial=camera.transform.rotation;
                     Require(controller.BeginSurfacePan(start),"Right button captures off-centre terrain");
                     float slip=0;
@@ -60,8 +60,8 @@ namespace PlanetOne.Runtime
             var centre=cameraFar.pixelRect.center;
             var inner=centre+Vector2.right*(cameraFar.pixelHeight*.30f);
             var outer=centre+new Vector2(cameraFar.pixelHeight*.55f,20);
-            Require(terrainFar.Raycast(cameraFar.ScreenPointToRay(inner),out var edge,300) &&
-                !terrainFar.Raycast(cameraFar.ScreenPointToRay(outer),out _,300) && controller.BeginSurfacePan(inner),
+            Require(terrainFar.Raycast(cameraFar.ScreenPointToRay(inner),out var edge,Camera.main.farClipPlane) &&
+                !terrainFar.Raycast(cameraFar.ScreenPointToRay(outer),out _,Camera.main.farClipPlane) && controller.BeginSurfacePan(inner),
                 "Long grab begins near the limb and ends outside the disc");
             var pose=cameraFar.transform.rotation;
             controller.ContinueSpacePan(outer);SettleGlobeGrab();
@@ -125,7 +125,7 @@ namespace PlanetOne.Runtime
                 {
                     Vector2 start=Camera.main.pixelRect.center+new Vector2(26,12),end=start+new Vector2(55,37);
                     var clouds=GameObject.Find("Wolkendecke unter den Stationen").GetComponent<MeshCollider>();
-                    Require(clouds.Raycast(Camera.main.ScreenPointToRay(start),out var contact,300) && controller.BeginSurfacePan(start),
+                    Require(clouds.Raycast(Camera.main.ScreenPointToRay(start),out var contact,Camera.main.farClipPlane) && controller.BeginSurfacePan(start),
                         "Grab lands on the visible clouds beneath the station");
                     controller.ContinueSpacePan(end);SettleGlobeGrab();
                     Require(Vector2.Distance(Camera.main.WorldToScreenPoint(contact.point),end)<.65f,"Cloud landmark follows the hand");
@@ -147,29 +147,32 @@ namespace PlanetOne.Runtime
             var attributes=new System.Collections.Generic.List<Vector4>();mesh.GetUVs(0,attributes);
             float maxGap=0,maxNormal=0,maxAttribute=0,low=float.MaxValue,high=float.MinValue;
             int edges=0;
-            // Match the physical endpoints independently of the vertex-owner table.
-            // Both folded edges can lead into the same neighbouring cell.
-            for(int y=0;y<p.Height;y++)for(int x=0;x<p.Width;x++)for(int d=0;d<6;d++)
+            // Identify actual referenced edge samples by their atlas coordinates.
+            // A river fan has more vertices than a dry fan and an ocean has no dry faces.
+            var seen=new System.Collections.Generic.Dictionary<(int,int),int>();
+            var used=new bool[points.Length];foreach(int index in mesh.triangles)used[index]=true;
+            const int quarter=16,sixth=24;
+            int period=quarter*p.Width;
+            for(int i=0;i<points.Length;i++)
             {
-                var raw=HexGrid.Neighbor(x,y,d);
-                if(raw.X>=0 && raw.X<p.Width && raw.Y>=0 && raw.Y<p.Height)continue;
-                var other=PlanetGrid.Neighbor(p,x,y,d);
-                int stride=points.Length/(p.Width*p.Height);
-                int start=(y*p.Width+x)*stride,neighbour=(other.Y*p.Width+other.X)*stride,k=(d+5)%6;
-                int a=start+1+k,b=start+1+(k+1)%6;
-                int otherA=0,otherB=0;float best=float.MaxValue;
-                for(int j=0;j<6;j++)
+                if(!used[i])continue;
+                int x=Mathf.RoundToInt(attributes[i].x*quarter),row=Mathf.RoundToInt(attributes[i].y*sixth/(float)HexGrid.RowHeight);
+                bool wrap=x<=quarter/2 || x>=period-quarter;
+                int end=row<0?0:p.Height-1,offset=((x-8*(end&1))%16+16)%16;
+                int rim=16-System.Math.Min(offset,16-offset);
+                bool fold=row==-rim || row==sixth*(p.Height-1)+rim;
+                if(!wrap && !fold)continue;
+                x=(x%period+period)%period;
+                if(fold)x=System.Math.Min(x,(quarter*(p.Width-1+(end&1))-x+period)%period);
+                if(seen.TryGetValue((x,row),out int previous))
                 {
-                    int c=neighbour+1+j,e=neighbour+1+(j+1)%6;
-                    float direct=Vector3.Distance(points[a],points[c])+Vector3.Distance(points[b],points[e]);
-                    float reverse=Vector3.Distance(points[a],points[e])+Vector3.Distance(points[b],points[c]);
-                    if(Mathf.Min(direct,reverse)>=best)continue;
-                    best=Mathf.Min(direct,reverse);otherA=direct<reverse?c:e;otherB=direct<reverse?e:c;
+                    if(Mathf.Abs(attributes[i].x-attributes[previous].x)<.1f)continue;
+                    Compare(i,previous);edges++;
+                    low=Mathf.Min(low,attributes[i].z);high=Mathf.Max(high,attributes[i].z);
                 }
-                Compare(a,otherA);Compare(b,otherB);edges++;
-                low=Mathf.Min(low,attributes[a].z);high=Mathf.Max(high,attributes[a].z);
+                else seen.Add((x,row),i);
             }
-            Require(edges>p.Width*4 && maxGap<.00002f && maxNormal<.00002f && maxAttribute<.00002f,
+            Require((!solid || edges>p.Width) && maxGap<.00002f && maxNormal<.00002f && maxAttribute<.00002f,
                 mesh.name+" on "+p.Name+": "+edges+" chart edge pairs, maximum position/normal/material gap "+
                 maxGap.ToString("G3")+"/"+maxNormal.ToString("G3")+"/"+maxAttribute.ToString("G3"));
             if(solid && !PlanetEnvironment.Airborne(p))

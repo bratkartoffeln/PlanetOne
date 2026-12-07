@@ -29,7 +29,10 @@ namespace PlanetOne.Runtime
         public InterfaceLayout CurrentLayout { get { return (InterfaceLayout)presentation.Layout; } }
         private float TopHeight { get { return Mathf.Max(56,FontUnitSize(18)+28); } }
         private float BottomHeight { get { return CurrentLayout==InterfaceLayout.OrbitalBridge?Mathf.Max(190,FontUnitSize(18)*5+88):CurrentLayout==InterfaceLayout.OpenSpace?Mathf.Max(112,FontUnitSize(17)+96):Mathf.Max(86,FontUnitSize(18)*2+40); } }
-        private float SideWidth { get { return CurrentLayout==InterfaceLayout.CommandCenter&&(!panelOpen||presentationSection==1&&!showingDetails)?Mathf.Clamp(Screen.width/UiScale*.23f,318,380)+Mathf.Max(0,TextScale-1)*100:Mathf.Clamp(Screen.width/UiScale*.36f,430,570); } }
+        private float SideWidth { get {
+            if(viewFlightActive && CurrentLayout==InterfaceLayout.CommandCenter)
+                return Mathf.Lerp(flightSideWidth,Mathf.Clamp(Screen.width/UiScale*.23f,318,380)+Mathf.Max(0,TextScale-1)*100,FlightEase(flightProgress));
+            return CurrentLayout==InterfaceLayout.CommandCenter&&(!panelOpen||presentationSection==1&&!showingDetails)?Mathf.Clamp(Screen.width/UiScale*.23f,318,380)+Mathf.Max(0,TextScale-1)*100:Mathf.Clamp(Screen.width/UiScale*.36f,430,570); } }
         private bool SidebarVisible { get { return CurrentLayout == InterfaceLayout.CommandCenter || panelOpen; } }
         private Rect SidebarRect(float width, float height)
         { return new Rect(width - SideWidth - (CurrentLayout == InterfaceLayout.OpenSpace ? 12 : 0), TopHeight + 8, SideWidth, height - TopHeight - BottomHeight - 16); }

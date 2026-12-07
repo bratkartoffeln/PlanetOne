@@ -64,7 +64,7 @@ namespace PlanetOne.Runtime
             var target=new PointerTarget();
             var planet=simulation.FindPlanet(openPlanetId);
             var ray=sceneCamera.ScreenPointToRay(point);
-            float depth=SurfaceHit(ray,out var ground)?ground.distance+.025f:300f;
+            float depth=SurfaceHit(ray,out var ground)?ground.distance+.025f:sceneCamera.farClipPlane;
             foreach(var u in planet.Units)
                 if(!u.Destroyed && unitViews.TryGetValue(u.Id,out var view) && view.gameObject.activeInHierarchy &&
                     PickModel(view,ray,ref depth))

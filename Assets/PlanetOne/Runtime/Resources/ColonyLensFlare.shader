@@ -13,10 +13,10 @@ Shader "PlanetOne/ColonyLensFlare" {
      float2 uv=(i.uv-.5)*aspect,source=(_ColonyFlare.xy-.5)*aspect;
      float inner=length(uv+source*.32),ring=length(uv+source*.68);
      float2 rays=abs(uv-source);
-     float streak=exp(-rays.x*42-rays.y*880);
-     float3 ghosts=float3(.12,.066,.028)*exp(-inner*inner*1900)
-        +float3(.033,.077,.089)*(1-smoothstep(.001,.010,abs(ring-.027)));
-     return fixed4(_ColonyFlare.z*(ghosts+float3(.31,.22,.12)*streak),0);
+     float streak=exp(-rays.x*24-rays.y*600);
+     float3 ghosts=float3(.18,.099,.042)*exp(-inner*inner*850)
+        +float3(.052,.109,.133)*(1-smoothstep(.002,.013,abs(ring-.040)));
+     return fixed4(_ColonyFlare.z*(ghosts+float3(.43,.30,.16)*streak),0);
    }
    ENDCG
  }}

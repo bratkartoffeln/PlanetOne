@@ -17,10 +17,13 @@ namespace PlanetOne.Runtime
         public const float OrbitLinePixels=1.25f;
         private static readonly Color OrbitColor=new Color(.13f,.27f,.36f);
         private Material knownOrbitMaterial,unknownOrbitMaterial;
+        private float lastOrbitWidth=-1;
         private void UpdateOrbitLineWidths()
         {
-            if(sceneCamera==null || sceneCamera.pixelHeight<=0)return;
+            if(sceneCamera==null || sceneCamera.pixelHeight<=0 || openPlanetId!=0 && !renderingFlightSystem)return;
             float width=OrbitLinePixels*2*sceneCamera.orthographicSize/sceneCamera.pixelHeight;
+            if(width==lastOrbitWidth)return;
+            lastOrbitWidth=width;
             foreach(var orbit in orbitViews.Values)
             {
                 if(orbit==null)continue;
@@ -67,6 +70,7 @@ namespace PlanetOne.Runtime
                 material=new Material(Resources.Load<Shader>("CelestialSurface"));material.SetTexture("_MainTex",celestialAtlas);
                 celestialMaterials[p.Id]=material;
             }
+            material.SetFloat("_WeatherSeed",p.Kind==PlanetKind.Temperate?1+((uint)(simulation.State.Seed^p.Id)%997)*.031f:0);
             bool legacy=p.Kind==PlanetKind.Rocky || p.Kind==PlanetKind.GasGiant;
             material.SetTexture("_MainTex",legacy?celestialAtlas:Resources.Load<Texture2D>("PlanetBiomeAtlas"));
             material.SetFloat("_Row",p.Kind==PlanetKind.Rocky?0:p.Kind==PlanetKind.GasGiant?1:p.Kind==PlanetKind.Desert?3:p.Kind==PlanetKind.Temperate?2:p.Kind==PlanetKind.Ocean?1:0);

@@ -25,7 +25,7 @@ namespace PlanetOne.Core
             a=PlanetGeography.Direction(p,from.X,from.Y/HexGrid.RowHeight);
             b=PlanetGeography.Direction(p,to.X,to.Y/HexGrid.RowHeight);
             angle=2*Math.Asin(Math.Min(1,Math.Sqrt(a.SquaredDistance(b))*.5));
-            Length=angle*PlanetGrid.SurfaceRadius(p);
+            Length=angle*PlanetGrid.NavigationRadius(p);
         }
 
         public bool Ambiguous => angle>Math.PI-.00001;

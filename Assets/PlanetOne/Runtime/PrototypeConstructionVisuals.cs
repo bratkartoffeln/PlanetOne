@@ -27,11 +27,11 @@ namespace PlanetOne.Runtime
         public string PlacementPreviewReason {get{return placementReason;}}
         internal Transform PlacementPreviewView {get{return placementModel;}}
         internal Transform ConstructionView(long id){Transform view;return buildingViews.TryGetValue(id,out view)?view:null;}
-        public bool PreviewConstructionAtCell(BuildingKind? kind,int x,int y)
+        public bool PreviewConstructionAtCell(BuildingKind? kind,int x,int y,SurfaceSite site=null)
         {
             var planet=simulation.FindPlanet(openPlanetId);
             if(planet==null || kind.HasValue&&!Enum.IsDefined(typeof(BuildingKind),kind.Value))return false;
-            hoverSite=null;placement=kind;placingRoad=!kind.HasValue;removingRoad=false;hoverX=x;hoverY=y;
+            hoverSite=site;placement=kind;placingRoad=!kind.HasValue;removingRoad=false;hoverX=x;hoverY=y;
             bool inside=x>=0&&y>=0&&x<planet.Width&&y<planet.Height;
             bool valid=ValidatePlacementTarget(planet,x,y,inside);
             UpdatePlacementPreview(x,y,inside,valid);return valid;
@@ -65,7 +65,7 @@ namespace PlanetOne.Runtime
             if(kind<0)for(int i=0;i<6;i++)
             {var cell=HexGrid.Neighbor(x,y,i);if(cell.X>=0&&cell.Y>=0&&cell.X<planet.Width&&cell.Y<planet.Height&&planet.Roads[cell.Y*planet.Width+cell.X])shape|=1<<i;}
             bool wall=kind>=0&&HasWallLinks((BuildingKind)kind);
-            if(wall)shape=WallShape(planet,x,y,PlayerFactionId,!Definitions.IsTower((BuildingKind)kind));
+            if(wall)shape=WallShape(planet,x,y,PlayerFactionId,!Definitions.IsTower((BuildingKind)kind),hoverSite);
             bool moved=placementModelX!=x || placementModelY!=y ||
                 (drawnSite?.OffsetX??0)!=(hoverSite?.OffsetX??0) || (drawnSite?.OffsetZ??0)!=(hoverSite?.OffsetZ??0) ||
                 (drawnSite?.Yaw??0)!=(hoverSite?.Yaw??0);
@@ -81,8 +81,9 @@ namespace PlanetOne.Runtime
                     if(!IsFortification((BuildingKind)kind))PopulateBuildingModel(placementModel,(BuildingKind)kind);
                     if(wall)
                     {
+                        SeatBuilding(placementModel,(BuildingKind)kind,x,y,false,hoverSite);
                         var mount=ColonyGroup(placementModel,"Maueranschluss",Vector3.zero);
-                        BuildConnectedWall(mount,(BuildingKind)kind,x,y,PlayerFactionId);
+                        BuildConnectedWall(mount,(BuildingKind)kind,x,y,PlayerFactionId,hoverSite,true);
                     }
                 }
                 else {placementModel=BuildPreviewRoadMesh(x,y);placementModel.SetParent(ghost,false);}
@@ -96,8 +97,8 @@ namespace PlanetOne.Runtime
             if(kind>=0 && (rebuild || moved))
             {
                 SeatBuilding(placementModel,(BuildingKind)kind,x,y,false,hoverSite);
+                FitFieldFoundation(placementModel);
                 if((BuildingKind)kind==BuildingKind.Bridge)FitBridgeBanks(placementModel,x,y,hoverSite);
-                if(wall)placementModel.Find("Maueranschluss").localPosition=Vector3.up*(SurfacePosition(x,0,y).y-placementModel.localPosition.y);
                 placementModelX=x;placementModelY=y;
             }
             if(validPlacementMaterial==null)

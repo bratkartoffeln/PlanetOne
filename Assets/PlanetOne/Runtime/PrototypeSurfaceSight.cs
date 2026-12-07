@@ -82,10 +82,27 @@ namespace PlanetOne.Runtime
                 changed|=state!=surveyCells[id];surveyCells[id]=state;
             }
             if(!changed)return;
+            var warm=PrepareFogRegions(p);
+            while(warm.MoveNext()){}
+            foreach(int i in activeFogPixels)
+            {
+                var t=fogTaps[i];
+                int third=255-t.WeightA-t.WeightB;
+                int live=(surveyCells[t.A]==2?t.WeightA:0)+(surveyCells[t.B]==2?t.WeightB:0)+(surveyCells[t.C]==2?third:0);
+                int known=(surveyCells[t.A]>0?t.WeightA:0)+(surveyCells[t.B]>0?t.WeightB:0)+(surveyCells[t.C]>0?third:0);
+                sightPixels[i]=new Color32((byte)live,(byte)known,0,(byte)(255-known+(known-live)/4));
+            }
+            surfaceSight.SetPixels32(sightPixels);surfaceSight.Apply(false);
+        }
+
+        private System.Collections.IEnumerator PrepareFogRegions(PlanetState p)
+        {
+            var survey=GameSimulation.SurveyFor(p,PlayerFactionId);
             var grid=GeodesicGrid.For(p);
             // Only a narrow neighbourhood of a discovered cell can contribute
             // to the fog texture. Most of a large new globe is still unknown.
             if(fogRegions==null || fogRegions.Length!=liveCells.Length)fogRegions=new bool[liveCells.Length];
+            int prepared=0;
             for(int i=0;i<liveCells.Length;i++)
             {
                 if(!liveCells[i] && (survey==null || !survey.Contains(i)))continue;
@@ -104,17 +121,9 @@ namespace PlanetOne.Runtime
                         fogTaps[index]=FogSample(p,grid,(px+.5f)/FogSamples-.5f,(py+.5f)/FogSamples-.5f);
                         activeFogPixels.Add(index);
                     }
+                    if(++prepared%16==0)yield return null;
                 }
             }
-            foreach(int i in activeFogPixels)
-            {
-                var t=fogTaps[i];
-                int third=255-t.WeightA-t.WeightB;
-                int live=(surveyCells[t.A]==2?t.WeightA:0)+(surveyCells[t.B]==2?t.WeightB:0)+(surveyCells[t.C]==2?third:0);
-                int known=(surveyCells[t.A]>0?t.WeightA:0)+(surveyCells[t.B]>0?t.WeightB:0)+(surveyCells[t.C]>0?third:0);
-                sightPixels[i]=new Color32((byte)live,(byte)known,0,(byte)(255-known+(known-live)/4));
-            }
-            surfaceSight.SetPixels32(sightPixels);surfaceSight.Apply(false);
         }
 
         private void ClearSurfaceSight()

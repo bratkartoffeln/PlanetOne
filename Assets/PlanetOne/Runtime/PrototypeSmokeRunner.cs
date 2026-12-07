@@ -1036,6 +1036,11 @@ namespace PlanetOne.Runtime
             if (!accepted) throw new InvalidOperationException("Smoke build command was rejected.");
         }
 
+        private float RealTimeForSimulation(double seconds)
+        {
+            return (float)(seconds/(controller.EffectiveGameSpeed));
+        }
+
         private void AdvanceSeconds(double seconds)
         {
             if (!controller.SetSimulationPaused(false)) throw new InvalidOperationException("Unpause command rejected.");
