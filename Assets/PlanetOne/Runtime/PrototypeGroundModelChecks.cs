@@ -175,6 +175,34 @@ namespace PlanetOne.Runtime
             GlobeDirection Position(UnitState u){var q=GameSimulation.GroundUnitPosition(u);return PlanetGeography.Direction(planet,q.X,q.Y/HexGrid.RowHeight);}
             void Step(){controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);}
             int ticks=0;
+            var travelling=planet.Units.FindAll(u=>u.OwnerId==tank.OwnerId && !u.Destroyed && u.Kind==UnitKind.Tank &&
+                u.Order==UnitOrder.Move && u.GroundField.HasValue);
+            if(travelling.Count>1)
+            {
+                var starts=new Dictionary<long,GlobeDirection>();var previousPositions=new Dictionary<long,GlobeDirection>();
+                var destinations=new Dictionary<long,int>();var started=new HashSet<long>();
+                var walls=GameSimulation.CourierFootprints(planet);
+                foreach(var u in travelling){starts[u.Id]=previousPositions[u.Id]=Position(u);destinations[u.Id]=u.GroundField.Value;}
+                for(ticks=1;ticks<=1500;ticks++)
+                {
+                    Step();
+                    foreach(var u in travelling)
+                    {
+                        var n=Position(u);
+                        if(!walls.Clear(previousPositions[u.Id],n,GameSimulation.GroundUnitRadius(u.Kind)-.001))
+                            throw new InvalidOperationException("Tank crossed a solid structure: "+u.Id);
+                        if(radius*Math.Sqrt(n.SquaredDistance(starts[u.Id]))>.00001 && started.Add(u.Id))
+                            Require(ticks<=10,"Tank "+u.Id+" started its saved long-distance order at tick "+ticks);
+                        previousPositions[u.Id]=n;
+                    }
+                    if(travelling.TrueForAll(u=>u.Order==UnitOrder.Hold))break;
+                    if(ticks%8==0)yield return null;
+                }
+                Require(started.Count==travelling.Count && travelling.TrueForAll(u=>u.Order==UnitOrder.Hold &&
+                    radius*Math.Sqrt(Position(u).SquaredDistance(grid.Center(destinations[u.Id])))<.001),
+                    "All tanks reached their saved destination fields by tick "+ticks);
+                yield break;
+            }
             while(ticks<300 && tank.Order==UnitOrder.Move){Step();ticks++;yield return null;}
             Require(tank.Order==UnitOrder.Hold && radius*Math.Sqrt(Position(tank).SquaredDistance(grid.Center(assigned)))<.001,
                 "Saved tank "+tank.Id+" reached its original field "+assigned+" in "+ticks+" ticks");

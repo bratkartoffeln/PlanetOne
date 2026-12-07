@@ -113,7 +113,8 @@ namespace PlanetOne.Core
         {
             if(!fieldQueues.TryGetValue(p.Id,out var queue) || queue.Count==0)return;
             var map=CargoTopology(p);
-            for(int budget=0;budget<16 && queue.Count>0;budget++)
+            int budgetLimit=queue.Peek().LongHaul?48:16;
+            for(int budget=0;budget<budgetLimit && queue.Count>0;budget++)
             {
                 var job=queue.Dequeue();var u=job.Unit;
                 if(!fieldRequests.TryGetValue(u.Id,out var active) || active!=job)continue;
@@ -221,6 +222,8 @@ namespace PlanetOne.Core
             private readonly List<SimPoint> parked=new List<SimPoint>();
             private readonly Frontier forward,backward;
             private bool reverse;
+            private int expansions;
+            internal readonly bool LongHaul;
             internal readonly int Goal;
             internal readonly UnitState Unit;
             internal SimPoint Start=>origin.Point;
@@ -236,6 +239,7 @@ namespace PlanetOne.Core
                 radius=GroundUnitRadius(u.Kind);
                 this.network=network;
                 origin=new CourseNode(p,start);
+                LongHaul=origin.ArcTo(Node(Goal))*PlanetGrid.SurfaceRadius(p)>32;
                 int field=grid.Nearest(origin.Normal);originLinks.Add(field);
                 for(int i=0;i<grid.Degree(field);i++)originLinks.Add(grid.Neighbor(field,i));
                 forward=new Frontier(Origin);backward=new Frontier(Goal);
@@ -370,6 +374,16 @@ namespace PlanetOne.Core
                 int end=reverse?Origin:Goal;
                 var best=here.Open.Min;here.Open.Remove(best);int at=best.id;
                 if(there.Parent.ContainsKey(at)){Finish(at);return true;}
+                // Link proven route prefixes across open terrain. Every fifth
+                // expansion alternates the probing side. A failed visibility
+                // test leaves both frontiers intact.
+                if(LongHaul && ++expansions%5==0)
+                {
+                    int join=there.Open.Min.id;
+                    if(!here.Parent.ContainsKey(join) && Node(at).ArcTo(Node(join))*PlanetGrid.SurfaceRadius(planet)<=160 &&
+                        (reverse?Clear(join,at):Clear(at,join)))
+                    {here.Parent[join]=at;Finish(join);return true;}
+                }
                 // Long sight tests across an entire planet are useful at departure.
                 // During expansion, use a local shortcut near the other endpoint.
                 if(Node(at).ArcTo(Node(end))*PlanetGrid.SurfaceRadius(planet)<=32 && (reverse?Clear(end,at):Clear(at,end)))
