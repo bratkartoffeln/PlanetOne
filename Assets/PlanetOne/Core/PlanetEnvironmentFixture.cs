@@ -7,6 +7,7 @@ namespace PlanetOne.Core
         public static GameSimulation Create()
         {
             var game=GameSimulation.CreateDefault(251126);game.State.SpaceTestFixture=true;
+            game.State.ScenarioTitle="Planetentypen und Luftfracht";
             foreach(var p in game.State.Planets)
             {
                 if(p.OwnerId==0) {

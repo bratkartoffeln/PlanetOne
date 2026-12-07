@@ -16,6 +16,7 @@ namespace PlanetOne.Runtime
         {
             if(!simulation.State.SpaceTestFixture)priorSession=simulation;
             simulation=SpaceFixture.Create(2);simulation.State.LastMessage="Prüfkarte: Asteroidengürtel mit regulär bezahltem Frachter und Bergbaudrohnen.";
+            simulation.State.ScenarioTitle="Asteroidenabbau";
             foodRates.Clear();shipGroups.Clear();BuildSpace();SetView(0);miningPanel=true;
             SelectShip(simulation.State.Ships.Find(s=>s.Kind==ShipKind.Freighter).Id);SelectAsteroid(simulation.State.Asteroids[0].Id);
         }

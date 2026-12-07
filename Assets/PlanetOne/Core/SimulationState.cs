@@ -116,6 +116,7 @@ namespace PlanetOne.Core
         [DataMember] public List<AsteroidState> Asteroids = new List<AsteroidState>();
         [DataMember] public int SpaceMinedOre;
         [DataMember] public bool DiplomacyScenario;
+        [DataMember(EmitDefaultValue=false)] public string ScenarioTitle;
         [DataMember] public List<TreatyState> Treaties=new List<TreatyState>();
         [DataMember] public List<EvacuationState> Evacuations=new List<EvacuationState>();
         [DataMember] public List<DiplomacyEvent> DiplomacyEvents=new List<DiplomacyEvent>();

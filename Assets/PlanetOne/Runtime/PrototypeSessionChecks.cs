@@ -267,16 +267,40 @@ namespace PlanetOne.Runtime
             controller.RequestNewSession(0,"8027");controller.ResolveSessionConfirmation(true);
             Require(!controller.SaveGame() && controller.CurrentSessionPage==SessionPage.Save && controller.ActiveSlotId==null,"Full slots open a choice instead of overwriting another game");
             Require(File.ReadAllText(legacy)==legacyBytes && SaveCodec.ToJson(slots.Load("slot-2"))==reference,"Full catalog and new session preserve prior games");
+            var savedTextScale=controller.TextScale;
+            controller.SetTextScale(1.4f,false);
+            controller.ShowSessionPage(SessionPage.Load);
+            controller.SelectSlotPage(1);
+            while(!controller.VisibleSlotTitlesReady)yield return null;
+            yield return Capture("sessions-archive.png");
+            Require(controller.MenuContentFits,"Older saves on the second load page fit at maximum text size");
+            controller.SelectSlotPage(0);
+            while(!controller.VisibleSlotTitlesReady)yield return null;
+            yield return Capture("sessions-full-catalogue.png");
+            Require(controller.MenuContentFits,"All eight slots, backup action and archive navigation fit together");
+            for(int page=0;page<3;page++)
+            {
+                controller.ShowSettingsPage(page);yield return null;yield return new WaitForEndOfFrame();
+                Require(controller.MenuContentFits,"Settings page fits at maximum text size: "+page);
+            }
+            controller.ShowCampaignCatalogue();yield return null;yield return new WaitForEndOfFrame();
+            Require(controller.MenuContentFits,"Campaign catalogue fits at maximum text size");
+            controller.ShowFreeGames();
             foreach(InterfaceLayout layout in Enum.GetValues(typeof(InterfaceLayout)))
             {
                 controller.SetInterfaceLayout(layout);
-                foreach(SessionPage page in new[]{SessionPage.Home,SessionPage.NewGame,SessionPage.Save,SessionPage.Guide})
+                foreach(SessionPage page in new[]{SessionPage.Home,SessionPage.NewGame,SessionPage.Save,SessionPage.Load,SessionPage.Guide,SessionPage.Fixtures})
                 {
                     controller.ShowSessionPage(page);tick=controller.Simulation.State.Tick;yield return null;
+                    if(page==SessionPage.Load || page==SessionPage.Save)
+                        while(!controller.VisibleSlotTitlesReady)yield return null;
+                    yield return new WaitForEndOfFrame();
+                    Require(controller.MenuContentFits,"Page fits without scrolling: "+layout+"/"+page);
                     Require(!controller.IsWorldPoint(controller.WorldViewport.center) && controller.Simulation.State.Tick==tick,"Session page blocks input and freezes time: "+layout+"/"+page);
                     yield return Capture("sessions-"+layout+"-"+page+".png");Require(captureFailure==null,captureFailure??("Session page captured: "+layout+"/"+page));
                 }
             }
+            controller.SetTextScale(savedTextScale,false);
             controller.ShowSessionPage(SessionPage.Home);tick=controller.Simulation.State.Tick;
             controller.HandleShortcut(KeyCode.Escape);
             yield return new WaitForSecondsRealtime(RealTimeForSimulation(1.5*Definitions.TickSeconds));

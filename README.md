@@ -76,9 +76,9 @@ Neu implementiert: **Rechtsklick bewegt ausgewählte Einheiten oder greift einen
 
 ## M9: Startmenü und Spielstände in 1.0.17
 
-**Neue Partie → Drei Kolonien** startet das vollständige Szenario. Zwei weitere reguläre Partien, ein optionaler Startwert und eine vierseitige **Starthilfe** stehen im Menü bereit. Prüfkarten sind separat erreichbar. Menü und Einstellungen halten die Spielzeit an; die Leertastenpause bleibt dabei erhalten.
+**Freies Spiel → Drei Kolonien** startet das Aufbauszenario. **Kampagne** öffnet die Missionsauswahl. Im laufenden Spiel führt **Esc** direkt zu Fortsetzen, Speichern, Laden und der Spielgeschwindigkeit. Starthilfe, Prüfkarten und Einstellungen sind von derselben Seite erreichbar.
 
-**Speichern … / Laden …** bietet acht getrennte Speicherplätze mit jeweils einer ausdrücklich ladbaren Sicherung. **F5** verwendet zunächst einen freien Platz und aktualisiert danach den aktiven Platz; **F9** fragt vor dem Laden nach. Alte Spielstände bleiben zusätzlich ladbar und werden beim weiteren Speichern in einen neuen Platz übernommen. Ein belegter manueller Speicherplatz oder Partiewechsel erfordert eine Bestätigung. [Bedienung und Prüfstand](docs/M9_NACHWEIS.md).
+**Speichern** zeigt alle acht Plätze auf einer Seite. **Laden** zeigt belegte Plätze. Jede Zeile nennt die Kampagnenmission oder Partie und das lokale Speicherdatum mit Uhrzeit. Weitere archivierte Spielstände sind mit **Nächste** erreichbar. Die vorherige Sicherung lässt sich gezielt laden. **F5** speichert zunächst auf einen freien Platz und aktualisiert danach den aktiven Platz. **F9** fragt vor dem Laden nach. [Bedienung und Prüfstand](docs/M9_NACHWEIS.md).
 
 ## Objektbefehle und Kontextmenüs in 1.0.16
 
