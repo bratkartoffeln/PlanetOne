@@ -10,6 +10,19 @@ namespace PlanetOne.Runtime
         {
             controller.StartMilitaryFixture();controller.SetSimulationPaused(true);controller.CloseContextPanel();
             var sim=controller.Simulation;var planet=sim.FindPlanet(1);
+            var from=controller.ProjectSurface(new Vector3(.1f,.3f,planet.Height*.32f));
+            var to=controller.ProjectSurface(new Vector3(planet.Width-.1f,.8f,planet.Height*.36f));
+            var plane=Vector3.Cross(from.normalized,to.normalized).normalized;
+            bool vertical=true;
+            for(int i=1;i<8;i++)
+            {
+                float t=i/8f;
+                var point=PrototypeController.GroundOrderArc(from,to,2,t);
+                vertical &= Mathf.Abs(Vector3.Dot(point,plane))<.002f &&
+                    Mathf.Abs(point.magnitude-Mathf.Lerp(from.magnitude,to.magnitude,t)-8*t*(1-t))<.002f &&
+                    Vector3.Angle(point,from)<=Vector3.Angle(to,from)+.01f;
+            }
+            Require(vertical,"Green movement arc crosses the chart seam in the vertical plane with parabolic height");
             var tank=planet.Units.Find(u=>u.OwnerId==1&&u.Kind==UnitKind.Tank);
             var enemy=planet.Units.Find(u=>u.OwnerId==2&&u.Kind==UnitKind.Tank);
             PlaceDirectOrderUnit(tank,12,15);PlaceDirectOrderUnit(enemy,30,25);

@@ -203,6 +203,8 @@ namespace PlanetOne.Runtime
                 foreach(var u in tanks)
                 {
                     var n=Position(u);
+                    if(ticks==0)Require(radius*Math.Sqrt(previous[u.Id].SquaredDistance(n))>.00001,
+                        "Tank "+u.Id+" starts on a cleared segment in the first tick");
                     if(!obstacles.Clear(previous[u.Id],n,GameSimulation.GroundUnitRadius(u.Kind)-.001))
                         throw new InvalidOperationException("Tank "+u.Id+" intersected a solid structure");
                     previous[u.Id]=n;

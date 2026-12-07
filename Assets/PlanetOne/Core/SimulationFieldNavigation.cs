@@ -67,11 +67,17 @@ namespace PlanetOne.Core
                 var job=queue.Dequeue();var u=job.Unit;
                 if(!fieldRequests.TryGetValue(u.Id,out var active) || active!=job)continue;
                 if(u.Destroyed || u.Layer!=TargetLayer.Ground || (u.Order!=UnitOrder.Move && u.Order!=UnitOrder.Retreat) || u.GroundField!=job.Goal ||
-                    !p.Units.Contains(u) || job.Topology!=map.Topology || !job.Start.Equals(GroundUnitPosition(u)))
+                    !p.Units.Contains(u) || job.Topology!=map.Topology ||
+                    !(u.FieldCourse!=null && u.FieldCourse[0].Equals(job.Start) || job.Start.Equals(GroundUnitPosition(u))))
                 {fieldRequests.Remove(u.Id);continue;}
                 if(!job.Expand()){queue.Enqueue(job);continue;}
-                fieldRequests.Remove(u.Id);u.FieldCourse=job.Route;
-                if(job.Route==null)
+                fieldRequests.Remove(u.Id);
+                if(job.Route!=null)
+                {
+                    if(u.FieldCourse!=null)job.Route.AddRange(u.FieldCourse);
+                    u.FieldCourse=job.Route;
+                }
+                else
                 {
                     if(job.OnlyStaticObstacles)
                     {
@@ -88,7 +94,7 @@ namespace PlanetOne.Core
         {
             u.Path.Clear();u.PathDistance=0;u.NextGroundField=null;
             var from=GroundUnitPosition(u);var map=CargoTopology(p);
-            if(State.Tick<u.FieldRetryTick || u.FieldCourse==null && fieldRequests.TryGetValue(u.Id,out var pending) && pending.Goal==u.GroundField)return;
+            if(u.FieldCourse==null && State.Tick<u.FieldRetryTick)return;
             int destination=u.GroundField.Value;
             if(map.Fields!=null && map.Fields.Sealed.Contains((from,destination,GroundUnitRadius(u.Kind))))
             {u.Status="Weg zum Zielfeld versperrt";return;}
@@ -99,16 +105,26 @@ namespace PlanetOne.Core
             {
                 u.Order=UnitOrder.Hold;u.FieldCourse=null;u.FieldRetryTick=0;u.Status="Zielfeld erreicht";return;
             }
-            if(u.FieldCourse==null)
+            bool pending=fieldRequests.TryGetValue(u.Id,out var existing) && existing.Goal==destination;
+            // A saved partial course ends at the starting node of the remaining search.
+            var searchStart=u.FieldCourse==null?from:u.FieldCourse[0];
+            if(!pending && !searchStart.Equals(goal) && State.Tick>=u.FieldRetryTick &&
+                !network.Sealed.Contains((searchStart,destination,GroundUnitRadius(u.Kind))))
             {
-                var job=new FieldSearch(this,p,map,u,grid,network);
-                if(job.Direct())u.FieldCourse=new List<SimPoint>{goal};
+                var job=new FieldSearch(this,p,map,u,grid,network,searchStart);
+                if(job.Direct())
+                {
+                    if(u.FieldCourse==null)u.FieldCourse=new List<SimPoint>();
+                    u.FieldCourse.Insert(0,goal);
+                }
                 else
                 {
+                    if(u.FieldCourse==null && job.TryApproach())u.FieldCourse=new List<SimPoint>{job.Start};
                     if(!fieldQueues.TryGetValue(p.Id,out var queue))fieldQueues.Add(p.Id,queue=new Queue<FieldSearch>());
-                    fieldRequests[u.Id]=job;queue.Enqueue(job);u.Status="Sucht Zufahrt zum Zielfeld";return;
+                    fieldRequests[u.Id]=job;queue.Enqueue(job);u.Status="Sucht Zufahrt zum Zielfeld";
                 }
             }
+            if(u.FieldCourse==null)return;
             var agent=UnitAgent(u);double budget=Definitions.GroundSpeed(u)*Definitions.TickSeconds;
             // Spend the remaining distance after short gate waypoints in the same tick.
             while(u.FieldCourse!=null && budget>1e-8)
@@ -118,10 +134,10 @@ namespace PlanetOne.Core
                 var step=leg.Point(Math.Min(1,budget/Math.Max(1e-9,leg.Length)));
                 agent.Position=from;
                 if(!VehicleLegClear(p,map,u,CourierCourse.Normal(p,from),CourierCourse.Normal(p,step)))
-                {u.FieldCourse=null;u.Status="Zufahrt hat sich geändert";return;}
+                {fieldRequests.Remove(u.Id);u.FieldCourse=null;u.Status="Zufahrt hat sich geändert";return;}
                 if(!GroundMoveFree(p,agent,step,out var blocker))
                 {
-                    u.FieldCourse=null;u.FieldRetryTick=State.Tick+3;u.Status="Wartet auf freie Durchfahrt";
+                    fieldRequests.Remove(u.Id);u.FieldCourse=null;u.FieldRetryTick=State.Tick+3;u.Status="Wartet auf freie Durchfahrt";
                     if(blocker!=null && blocker.Unit?.Order!=UnitOrder.Hold)GroundWait(p,agent,blocker);
                     return;
                 }
@@ -149,7 +165,7 @@ namespace PlanetOne.Core
             private readonly CargoRoutes map;
             private readonly GeodesicGrid grid;
             private readonly FieldNetwork network;
-            private readonly CourseNode origin;
+            private CourseNode origin;
             private readonly List<int> originLinks=new List<int>(7);
             private readonly double radius;
             private bool liveRestrictions;
@@ -158,20 +174,19 @@ namespace PlanetOne.Core
             private bool reverse;
             internal readonly int Goal;
             internal readonly UnitState Unit;
-            internal readonly SimPoint Start;
+            internal SimPoint Start=>origin.Point;
             internal long Topology {get;}
             internal List<SimPoint> Route {get;private set;}
 
             internal bool OnlyStaticObstacles {get;private set;}=true;
 
-            internal FieldSearch(GameSimulation game,PlanetState p,CargoRoutes map,UnitState u,GeodesicGrid grid,FieldNetwork network)
+            internal FieldSearch(GameSimulation game,PlanetState p,CargoRoutes map,UnitState u,GeodesicGrid grid,FieldNetwork network,SimPoint start)
             {
                 this.game=game;planet=p;this.map=map;this.grid=grid;Unit=u;Goal=u.GroundField.Value;
-                Topology=map.Topology;Start=GroundUnitPosition(u);origin=new CourseNode(p,Start);
+                Topology=map.Topology;
                 radius=GroundUnitRadius(u.Kind);
                 this.network=network;
-                int field=grid.Nearest(origin.Normal);originLinks.Add(field);
-                for(int i=0;i<grid.Degree(field);i++)originLinks.Add(grid.Neighbor(field,i));
+                SetStart(new CourseNode(p,start));
                 forward=new Frontier(Origin);backward=new Frontier(Goal);
                 foreach(var other in p.Units)
                     if(other!=u && !other.Destroyed && other.Layer==TargetLayer.Ground && other.Kind!=UnitKind.SurveyBoat &&
@@ -179,6 +194,47 @@ namespace PlanetOne.Core
                         parked.Add(GroundUnitPosition(other));
             }
             private CourseNode Node(int field)=>field==Origin?origin:network.Node(field);
+
+            private void SetStart(CourseNode start)
+            {
+                origin=start;
+                originLinks.Clear();
+                int field=grid.Nearest(start.Normal);originLinks.Add(field);
+                for(int i=0;i<grid.Degree(field);i++)originLinks.Add(grid.Neighbor(field,i));
+            }
+
+            // Commit one traversable local leg. Both frontiers plan the continuation
+            // from its endpoint, so movement never invalidates the search in progress.
+            internal bool TryApproach()
+            {
+                bool entrance=false;
+                for(int i=0;i<grid.Degree(Goal) && !entrance;i++)entrance=Clear(grid.Neighbor(Goal,i),Goal);
+                if(!entrance && network.GateLinks.TryGetValue(Goal,out var gates))entrance=gates.Exists(n=>Clear(n,Goal));
+                if(!entrance)return false;
+                var goal=Node(Goal);
+                double nearest=origin.Normal.SquaredDistance(goal.Normal);
+                var towardGoal=new SurfaceLeg(planet,Start,goal.Point,true);
+                if(!towardGoal.Ambiguous)
+                {
+                    for(double distance=Math.Min(3,towardGoal.Length*.5);distance>=.55;distance*=.5)
+                    {
+                        var point=towardGoal.Point(distance/towardGoal.Length);
+                        if(game.VehicleLegClear(planet,map,Unit,origin.Normal,CourierCourse.Normal(planet,point)) &&
+                            !parked.Exists(at=>EntersOccupiedField(planet,Start,point,at)))
+                        {SetStart(new CourseNode(planet,point));return true;}
+                    }
+                }
+                int best=Origin;
+                foreach(int field in originLinks)
+                {
+                    var node=Node(field);
+                    double distance=node.Normal.SquaredDistance(goal.Normal);
+                    if(distance>=nearest || node.Normal.SquaredDistance(origin.Normal)<1e-14 || !Clear(Origin,field))continue;
+                    best=field;nearest=distance;
+                }
+                if(best==Origin)return false;
+                SetStart(Node(best));return true;
+            }
 
             // Permissions and landing zones are live. Such searches bypass shared clearance.
             private void CheckRestrictions()

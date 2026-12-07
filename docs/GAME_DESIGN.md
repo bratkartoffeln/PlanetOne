@@ -373,7 +373,7 @@ Das Kontrollzentrum bestellt Nahrung für seinen Vorrat in Ladungen von bis zu a
 
 ### Bodenverteidigung und Instandsetzung
 
-Beim gemeinsamen Bewegungsbefehl erhält jede ausgewählte Bodeneinheit ein eigenes erreichbares Feld um den angeklickten Punkt. Die Zielpfeile enden in diesen Feldern. Ein abgestelltes Fahrzeug belegt sein sichtbares Feld. Die freie Nachbarzelle bleibt auch für eine diagonale Durchfahrt nutzbar. Bei einem Ziel innerhalb eines Mauerrings fahren Panzer durch eine zugängliche Toröffnung. Bei geschlossener Zufahrt behalten sie ihr Zielfeld und warten auf einen befahrbaren Weg.
+Beim gemeinsamen Bewegungsbefehl erhält jede ausgewählte Bodeneinheit ein eigenes erreichbares Feld um den angeklickten Punkt. Die grünen Zielpfeile enden in diesen Feldern. Ihre Bodenprojektion folgt der direkten Großkreisverbindung, ihre Höhe beschreibt einen Parabelbogen. Bei einer erforderlichen Umfahrung fährt das Fahrzeug auf einem geprüften ersten Abschnitt an. Gleichzeitig berechnet es ab dessen Ende den Anschlussweg. Ist der nächste Abschnitt belegt, wartet es auf freie Durchfahrt. Ein abgestelltes Fahrzeug belegt sein sichtbares Feld. Die freie Nachbarzelle bleibt auch für eine diagonale Durchfahrt nutzbar. Bei einem Ziel innerhalb eines Mauerrings fahren Panzer durch eine zugängliche Toröffnung. Bei geschlossener Zufahrt behalten sie ihr Zielfeld und warten auf einen befahrbaren Weg.
 
 Eine Toröffnung verbindet zwei gegenüberliegende Hexkanten. Benachbarte eigene Mauern, Tore und Türme bestimmen die Ausrichtung. Geschütztürme schließen an die Mauer an und behalten ihren unabhängigen Geschützaufsatz. Eigene Fußtruppen können beim Bewegen zu einer Wabe drei getrennte Standplätze belegen. Weitere Gruppenmitglieder suchen ein Nachbarfeld.
 
