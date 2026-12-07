@@ -89,11 +89,17 @@ jobs:
       - name: Install Inno Setup
         shell: powershell
         run: |
-          choco install innosetup --version=6.4.3 --yes --no-progress --allow-downgrade
-          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.4.3.exe'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-6_4_3/innosetup-6.4.3.exe' -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne 'f3c42116542c4cc57263c5ba6c4feabfc49fe771f2f98a79d2f7628b8762723b') {
+            throw 'Inno Setup checksum mismatch.'
+          }
+          $directory = Join-Path $env:RUNNER_TEMP 'InnoSetup-6.4.3'
+          $install = Start-Process $setup -ArgumentList @('/PORTABLE=1','/CURRENTUSER','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS',('/DIR="' + $directory + '"')) -WindowStyle Hidden -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Inno Setup installation failed: $($install.ExitCode)" }
       - name: Package tested player
         shell: powershell
-        run: ./tools/Package-Windows.ps1
+        run: ./tools/Package-Windows.ps1 -CompilerPath (Join-Path $env:RUNNER_TEMP 'InnoSetup-6.4.3\ISCC.exe')
       - name: Verify installation and uninstallation
         shell: powershell
         run: ./tools/Test-Installer.ps1
