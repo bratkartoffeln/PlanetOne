@@ -95,6 +95,19 @@ Die fünf Forschungsrichtungen sind Industrie, Logistik, Raumfahrt und Flotten, 
 
 Forschung benötigt einen Standort, Laborleistung, Energie, Arbeitskräfte und gegebenenfalls tatsächlich angeliefertes Versuchsmaterial. Laborverlust pausiert das Projekt, erhält aber den Fortschritt. Abgeschlossene Technologien bleiben bekannt. Eine Freischaltung liefert Baupläne; Einheiten und Gebäude müssen weiterhin produziert werden.
 
+| Richtung | Technologie und Wirkung | Vorher erforschen |
+| --- | --- | --- |
+| Logistik | Raumtransport ermöglicht Frachter und Orbitalwerft. | Grundtechnologie |
+| Logistik | Frachtumschlag beschleunigt das Be- und Entladen der Bodentransporter um 25 %. | Raumtransport |
+| Industrie | Kristallabbau erschließt endliche Kristallvorkommen. | Raumtransport |
+| Industrie | Elektronik ermöglicht den Bau der Elektronikfabrik. | Kristallabbau und Koloniemodule |
+| Raumfahrt und Flotten | Koloniemodule ermöglichen Kolonieschiffe. | Raumtransport |
+| Raumfahrt und Flotten | Fortgeschrittene Sensoren ermöglichen Sensorschiff und Sprungtor. | Elektronik |
+| Bodentruppen | Infanterieausbildung beschleunigt die Ausbildung in Kasernen um 25 %. | Grundtechnologie |
+| Bodentruppen | Feldinstandsetzung beschleunigt Reparaturen durch mobile Werkstätten um 25 %. | Infanterieausbildung und Elektronik |
+| Festungsbau | Verstärkte Befestigungen reduzieren den Trefferschaden an Mauern und Toren um 20 %. | Grundtechnologie |
+| Festungsbau | Turmladeautomatik beschleunigt das Nachladen der Bodengeschütze um 25 %. | Verstärkte Befestigungen und Elektronik |
+
 Eine mögliche Fortschrittskette lautet: Metall und Bauteile, Koloniemodule, Kristallwelt erschließen, Elektronik herstellen, fortgeschrittene Sensoren und spezialisierte Verteidigung entwickeln. Grundlegende Gegenwehr und Transportfähigkeit dürfen nicht hinter unerreichbaren Voraussetzungen liegen.
 
 Grundlage: RES-001 bis RES-007.
@@ -233,12 +246,12 @@ Kosten, Produktionsraten, Reichweiten, Schaden, Schildstärke, Vorräte, Sicheru
 
 ## 17 Entwicklungsstand und Reihenfolge
 
-### Konzeptabgleich mit Version 1.0.57
+### Konzeptabgleich mit Version 1.0.58
 
 | Bereich | Spielbarer Stand und Abnahmegrenze |
 |---|---|
 | Gemeinsame Welt, Sicht und Aufträge (§§ 1–3) | Sonnensystem und Kolonien teilen Zeit und Aufträge. Schiffe, Fahrzeuge und Fußtruppen können zwischen zwei Punkten patrouillieren. Der aktive Abschnitt bleibt beim Ansichtswechsel und beim Laden erhalten. [Flottenpatrouille](ACCEPTANCE_TESTS.md#test-072--flottenpatrouille) · [Bodenpatrouille](ACCEPTANCE_TESTS.md#test-073--bodenpatrouille-raummaßstab-und-kamera) |
-| Kolonie, Versorgung und Forschung (§§ 4–7) | Gebäude erhalten reale Waren. M16 prüft den gleichzeitigen Lieferverkehr und die Fahrt einer Panzergruppe durch ein Tor. Der Forschungsbaum enthält fünf Technologien. Der Ausbau zu den fünf größeren Forschungsrichtungen aus § 7 bleibt offen. [M4-Nachweis](M4_NACHWEIS.md) · [TEST-071](ACCEPTANCE_TESTS.md#test-071--wegfindung-und-kolonielogistik-unter-last) |
+| Kolonie, Versorgung und Forschung (§§ 4–7) | Gebäude erhalten reale Waren. M16 prüft den gleichzeitigen Lieferverkehr und die Fahrt einer Panzergruppe durch ein Tor. M19 umfasst zehn Technologien in fünf Richtungen. Die zusätzlichen Spezialisierungen gelten für die gesamte eigene Fraktion. [TEST-074](ACCEPTANCE_TESTS.md#test-074--forschungsrichtungen-und-spezialisierungen) [M4-Nachweis](M4_NACHWEIS.md) · [TEST-071](ACCEPTANCE_TESTS.md#test-071--wegfindung-und-kolonielogistik-unter-last) |
 | Flotten, Gefechte und Landung | Raumkampf und Bodeninvasion sind im Referenzszenario spielbar. Spätere Pakete ergänzen atmosphärische Förderung, Systemwechsel und die Bergung realer Wrackladung. [M5-Nachweis](M5_NACHWEIS.md) · [Roadmap M11–M13](IMPLEMENTATION_PLAN.md#roadmap-ab-m10) |
 | KI, Diplomatie und Sieg | KI-Fraktionen führen reguläre Befehle mit eigenem Wissen aus. Verträge, Koalitionen und Sprungtorsieg sind implementiert. Die regulären Siegpfade wurden im Windows-Spieler geprüft. [M6](M6_NACHWEIS.md) · [M7](M7_NACHWEIS.md) · [M15](M15_NACHWEIS.md) |
 | Kampagne und Plattformen | Kampagne, Sonderszenario und Windows-Installer sind vorhanden. Für weitere Zielplattformen steht die Abnahme auf den jeweiligen Geräten aus. [M15-Nachweis](M15_NACHWEIS.md) |

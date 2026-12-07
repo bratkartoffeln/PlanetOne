@@ -7,7 +7,9 @@ namespace PlanetOne.Core
     public enum ShipKind { Freighter, ColonyShip, SurveyShip, OrbitalYard, Scout, Corvette, EscortFrigate, TorpedoShip, LandingTransport, Salvager }
     public enum ShipOrder { Hold, Fly, Guard, Escort, Freight, MovePosition, Attack, Retreat, Repair, Bombard, Mine, Patrol }
     public enum FreightPhase { Collect, Loading, Deliver, Unloading }
-    public enum Technology { Transport, Colonization, CrystalMining, Electronics, Sensors }
+    public enum Technology { Transport, Colonization, CrystalMining, Electronics, Sensors,
+        CargoHandling, InfantryTraining, FieldMaintenance, ReinforcedWalls, TowerFeed }
+    public enum ResearchBranch { Logistics, Industry, Fleet, Ground, Fortifications }
 
     [DataContract, Serializable]
     public sealed partial class ShipState
@@ -100,18 +102,22 @@ namespace PlanetOne.Core
     public sealed class TechnologyDefinition
     {
         public readonly Technology Id;
-        public readonly string Name;
+        public readonly string Name, Benefit;
+        public readonly ResearchBranch Branch;
         public readonly Technology[] Prerequisites;
         public readonly int[] Cost;
         public readonly double Seconds;
-        public TechnologyDefinition(Technology id, string name, double seconds, int[] cost, params Technology[] prerequisites)
-        { Id = id; Name = name; Seconds = seconds; Cost = cost; Prerequisites = prerequisites; }
+        public TechnologyDefinition(Technology id, ResearchBranch branch, string name, string benefit, double seconds, int[] cost, params Technology[] prerequisites)
+        { Id = id; Branch = branch; Name = name; Benefit = benefit; Seconds = seconds; Cost = cost; Prerequisites = prerequisites; }
     }
     public static partial class Definitions
     {
         public const double SpaceTransferSeconds = 0.5; // per item, one berth per port
         public const double SpaceUnitScale = 0.1;
         public const double DockDistance = 0.25;
+        public const double SpecializedWorkRate = 1.25;
+        public const double ReinforcedDamageFactor = 0.8;
+        public static readonly string[] ResearchBranchNames = { "Logistik", "Industrie", "Raumfahrt und Flotten", "Bodentruppen", "Festungsbau" };
         public static readonly ShipDefinition[] Ships = {
             new ShipDefinition("Frachter", new[] { 4,0,16,6,0,0, 0 }, 2, 40, 12, 6, 5, Technology.Transport),
             new ShipDefinition("Kolonieschiff", new[] { 44,0,100,32,0,0, 0 }, 12, 140, 20, 5, 6, Technology.Colonization, new[] {40,0,80,20,0,0,0}),
@@ -125,11 +131,16 @@ namespace PlanetOne.Core
             new ShipDefinition("Bergungsschiff", new[] {4,0,20,8,0,0,0}, 2, 24, 16, 6, 8, Technology.Transport)
         };
         public static readonly TechnologyDefinition[] Technologies = {
-            new TechnologyDefinition(Technology.Transport, "Raumtransport", 12, new[] {0,0,4,2,0,0,0}),
-            new TechnologyDefinition(Technology.Colonization, "Koloniemodule", 16, new[] {0,0,6,3,0,0,0}, Technology.Transport),
-            new TechnologyDefinition(Technology.CrystalMining, "Kristallabbau", 14, new[] {0,0,4,2,0,0,0}, Technology.Transport),
-            new TechnologyDefinition(Technology.Electronics, "Elektronik", 20, new[] {0,0,4,2,4,0,0}, Technology.CrystalMining, Technology.Colonization),
-            new TechnologyDefinition(Technology.Sensors, "Fortgeschrittene Sensoren", 20, new[] {0,0,0,4,0,4,0}, Technology.Electronics)
+            new TechnologyDefinition(Technology.Transport, ResearchBranch.Logistics, "Raumtransport", "Erlaubt den Bau von Frachtern und Orbitalwerften am Raumhafen.", 12, new[] {0,0,4,2,0,0,0}),
+            new TechnologyDefinition(Technology.Colonization, ResearchBranch.Fleet, "Koloniemodule", "Schaltet das Kolonieschiff zur Gründung neuer Kolonien frei.", 16, new[] {0,0,6,3,0,0,0}, Technology.Transport),
+            new TechnologyDefinition(Technology.CrystalMining, ResearchBranch.Industry, "Kristallabbau", "Schaltet die Kristallmine für erschlossene Kristallvorkommen frei.", 14, new[] {0,0,4,2,0,0,0}, Technology.Transport),
+            new TechnologyDefinition(Technology.Electronics, ResearchBranch.Industry, "Elektronik", "Schaltet die Elektronikfabrik zur Verarbeitung von Kristallen frei.", 20, new[] {0,0,4,2,4,0,0}, Technology.CrystalMining, Technology.Colonization),
+            new TechnologyDefinition(Technology.Sensors, ResearchBranch.Fleet, "Fortgeschrittene Sensoren", "Schaltet Sensorschiff und Sprungtor frei.", 20, new[] {0,0,0,4,0,4,0}, Technology.Electronics),
+            new TechnologyDefinition(Technology.CargoHandling, ResearchBranch.Logistics, "Frachtumschlag", "Bodentransporter be- und entladen 25 % schneller.", 16, new[] {0,0,4,4,0,0,0}, Technology.Transport),
+            new TechnologyDefinition(Technology.InfantryTraining, ResearchBranch.Ground, "Infanterieausbildung", "Kasernen bilden alle Fußtruppen 25 % schneller aus.", 14, new[] {4,0,2,3,0,0,0}),
+            new TechnologyDefinition(Technology.FieldMaintenance, ResearchBranch.Ground, "Feldinstandsetzung", "Mobile Werkstätten reparieren Einheiten und Gebäude 25 % schneller.", 20, new[] {0,0,4,4,0,2,0}, Technology.InfantryTraining, Technology.Electronics),
+            new TechnologyDefinition(Technology.ReinforcedWalls, ResearchBranch.Fortifications, "Verstärkte Befestigungen", "Mauern und Tore erleiden 20 % weniger Trefferschaden.", 16, new[] {0,0,8,2,0,0,0}),
+            new TechnologyDefinition(Technology.TowerFeed, ResearchBranch.Fortifications, "Turmladeautomatik", "Bodengeschütze laden 25 % schneller nach.", 22, new[] {0,0,6,4,0,2,0}, Technology.ReinforcedWalls, Technology.Electronics)
         };
         public static void ValidateTechnologies(TechnologyDefinition[] definitions)
         {

@@ -289,7 +289,7 @@ namespace PlanetOne.Core
                 switch (shipment.Phase)
                 {
                     case ShipmentPhase.Loading:
-                        shipment.PhaseProgress += Definitions.TickSeconds;
+                        shipment.PhaseProgress += Definitions.TickSeconds * ResearchWorkRate(BuildingOwner(p,source),Technology.CargoHandling);
                         if (shipment.PhaseProgress + 0.000000001 < Definitions.TransferSeconds) break;
                         source.Inventory[resource] -= shipment.Amount;
                         source.ReservedOutgoing[resource] -= shipment.Amount;
@@ -301,7 +301,7 @@ namespace PlanetOne.Core
                         if (AtRouteEnd(shipment)) { shipment.Phase = ShipmentPhase.Unloading; shipment.PhaseProgress = 0; shipment.Traffic.Docked=true; }
                         break;
                     case ShipmentPhase.Unloading:
-                        shipment.PhaseProgress += Definitions.TickSeconds;
+                        shipment.PhaseProgress += Definitions.TickSeconds * ResearchWorkRate(BuildingOwner(p,target),Technology.CargoHandling);
                         if (shipment.PhaseProgress + 0.000000001 < Definitions.TransferSeconds) break;
                         target.Inventory[resource] += shipment.Amount;
                         target.ReservedIncoming[resource] -= shipment.Amount;
@@ -326,7 +326,7 @@ namespace PlanetOne.Core
                         MoveShipment(p,shipment);
                         if(AtRouteEnd(shipment)){if(shipment.Traffic==null)shipment.Traffic=new GroundTrafficState();shipment.Traffic.Docked=true;}
                         if (!AtRouteEnd(shipment) || !shipment.RecoveryReserved) break;
-                        shipment.PhaseProgress += Definitions.TickSeconds;
+                        shipment.PhaseProgress += Definitions.TickSeconds * ResearchWorkRate(BuildingOwner(p,source),Technology.CargoHandling);
                         if (shipment.PhaseProgress + 0.000000001 < Definitions.TransferSeconds) break;
                         source.Inventory[resource] += shipment.Amount;
                         source.ReservedIncoming[resource] -= shipment.Amount;

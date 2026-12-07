@@ -17,6 +17,7 @@ Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzep
 | M16 · P29 Wegfindung und Kolonielogistik unter Last | M10, M15 | Fünf Panzer fahren bei laufender Materialversorgung durch dasselbe Tor hinein und hinaus. Die Abnahme prüft Anfahrzeit, reservierte Felder, Fahrzeughüllen, Entladungen, Rückkehr zur Garage und Bildzeiten. [TEST-071](ACCEPTANCE_TESTS.md#test-071--wegfindung-und-kolonielogistik-unter-last) |
 | M17 · P30 Flottenpatrouille | M4, M5 | Einzelne oder gemeinsam ausgewählte Schiffe pendeln wiederholt zwischen Start und Wendepunkt. Die Abnahme umfasst Befehlsmenüs, Flugprognose, Abstände, Ansichtswechsel, Speichern auf dem Rückweg und Auftragswechsel. [TEST-072](ACCEPTANCE_TESTS.md#test-072--flottenpatrouille) |
 | M18 · P31 Bodenpatrouille | M16, M17 | Fußtruppen und Fahrzeuge patrouillieren mit der regulären Bodenwegfindung. Die Abnahme prüft wiederholte Umkehr, Ansichtswechsel, Save/Load, Zielpfeil und Abbruch. [TEST-073](ACCEPTANCE_TESTS.md#test-073--bodenpatrouille-raummaßstab-und-kamera) |
+| M19 · P32 Forschungsbaum | M4, M18 | Zehn Technologien in fünf Richtungen, Materialbedarf im Labor und wirksame Spezialisierungen für Logistik, Bodentruppen und Befestigungen. [TEST-074](ACCEPTANCE_TESTS.md#test-074--forschungsrichtungen-und-spezialisierungen) |
 
 **P29 in 1.0.55.** Eine Panzergruppe nutzt zunächst den gemeinsamen Weg zum Tor. Steckt ein Fahrzeug wiederholt im Verkehr fest, sucht es einen eigenen Weg anhand der aktuell sichtbaren Fahrzeugpositionen. Für ein Ausweichmanöver bleiben bereits zugewiesene Zielfelder anderer eigener Einheiten frei. Ein Transporter kann einen abgestellten Panzer über freie Nachbarfelder umfahren. Nach dem Ausweichen beginnt seine weitere Fahrt an seiner tatsächlichen Position. Bei Gegenverkehr berücksichtigt die Kollisionsprüfung auch die seitliche Bewegung des Fahrzeugs.
 
@@ -133,6 +134,7 @@ Fachliche Grundlage sind insbesondere SURFACE-003 bis SURFACE-008, ECO-001 bis E
 | M16 | Wegfindung und Kolonielogistik unter Last | P29 | M10, M15 |
 | M17 | Flottenpatrouille | P30 | M4, M5 |
 | M18 | Bodenpatrouille | P31 | M16, M17 |
+| M19 | Forschungsbaum mit fünf Richtungen | P32 | M4, M18 |
 
 M3 und M4 können nach M2 parallel bearbeitet werden, sofern die Schnittstellen und Dateizuständigkeiten vorher geklärt sind. Die vorgezogene reine Raumansicht benötigt nur die gemeinsame Simulation; die übrigen Abhängigkeiten von P08 bleiben erhalten. Parallele Agenten bearbeiten getrennte Dateien beziehungsweise ausdrücklich zugewiesene Module.
 

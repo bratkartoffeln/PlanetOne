@@ -8,7 +8,13 @@ namespace PlanetOne.Core
         public BuildingState FindBuilding(long id)
         { foreach (var p in State.Planets) { var b = p.Buildings.Find(v => v.Id == id); if (b != null) return b; } return null; }
         public bool HasTechnology(int faction, Technology technology)
-        { var f = State.Factions.Find(v => v.Id == faction); return f != null && f.Research.Completed.Contains(technology); }
+        {
+            foreach (var owner in State.Factions)
+                if (owner.Id == faction) return owner.Research.Completed.Contains(technology);
+            return false;
+        }
+        private double ResearchWorkRate(int faction, Technology technology)
+        { return HasTechnology(faction,technology) ? Definitions.SpecializedWorkRate : 1; }
         public string BuildingTechnologyError(BuildingKind kind, int faction)
         {
             if(kind==BuildingKind.JumpGate && !HasTechnology(faction,Technology.Sensors)) return "Sprungtor benötigt fortgeschrittene Sensoren.";
@@ -35,7 +41,7 @@ namespace PlanetOne.Core
             {
                 var research = State.Factions.Find(f => f.Id == c.IssuerId).Research;
                 error = ResearchError(c.IssuerId, (Technology)c.IntValue);
-                if (b == null || b.Kind != BuildingKind.Laboratory || !b.Built || b.Deconstructing || BuildingOwner(FindPlanet(b.PlanetId),b) != c.IssuerId) error = "Eigenes fertiges Labor benötigt.";
+                if (b == null || b.Kind != BuildingKind.Laboratory || !b.Built || b.Destroyed || b.Deconstructing || BuildingOwner(FindPlanet(b.PlanetId),b) != c.IssuerId) error = "Eigenes fertiges Labor benötigt.";
                 else if (research.Active >= 0 && research.Active != c.IntValue) error = "Laufende Forschung zuerst abschließen.";
                 if (error == null) { research.Active = c.IntValue; research.LaboratoryId = b.Id; research.Status = "Material wird angeliefert"; }
             }
