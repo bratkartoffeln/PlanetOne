@@ -37,9 +37,12 @@ internal static class CargoRocketTests
             port.Inventory[2]==20 && yard.Cargo[2]==0,"Launch manifest not tied to real demand and stock");
         Wait(game,()=>rocket.Loaded);
         Check(rocket==yard.Rocket && port.Inventory[2]==0 && port.ReservedReturnSpace==24 && yard.Cargo[2]==0,"Cargo exists at two ends or teleported");
+        Wait(game,()=>rocket.OrbitalSubtick==1);
         var reload=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
-        int ticks=rocket.Duration-rocket.Ticks;
-        game.Step(ticks);reload.Step(ticks);
+        int ticks=rocket.Ticks;
+        game.Step(8);reload.Step(8);
+        Check(rocket.Ticks==ticks && rocket.OrbitalSubtick==9,"Orbital cargo exceeded ten percent flight speed");
+        for(int i=0;i<2000 && yard.Rocket==rocket;i++){game.Step();reload.Step();}
         Check(yard.Cargo[2]==20 && port.ReservedReturnSpace==0 && SaveCodec.ToJson(game.State)==SaveCodec.ToJson(reload.State),"Arrival depends on reload");
     }
     private static void Recall()

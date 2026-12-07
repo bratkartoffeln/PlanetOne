@@ -1,6 +1,6 @@
 # PlanetOne Gesamtes Spielkonzept
 
-Stand vom 7. Dezember 2026, Produktversion 1.0.56. PlanetOne verbindet planetaren Aufbau, physische Warenlogistik, Raumstrategie, steuerbare Bodeninvasionen, Tower Defense und Diplomatie in einer gemeinsamen Echtzeitsimulation.
+Stand vom 7. Dezember 2026, Produktversion 1.0.57. PlanetOne verbindet planetaren Aufbau, physische Warenlogistik, Raumstrategie, steuerbare Bodeninvasionen, Tower Defense und Diplomatie in einer gemeinsamen Echtzeitsimulation.
 
 Diese Übersicht rekonstruiert den im Projekt erhaltenen Konzeptstand; sie ist kein wörtliches Transkript des früheren Chats. Verbindliche Detailregeln und stabile Anforderungs-IDs stehen in [GAME_DESIGN](GAME_DESIGN.md), [AI_DIPLOMACY](AI_DIPLOMACY.md) und [TECHNICAL_ARCHITECTURE](TECHNICAL_ARCHITECTURE.md). Vorgaben und Arbeitsannahmen unterscheidet [DECISIONS](DECISIONS.md). Die Übersicht ändert diese Regeln nicht. Das hier beschriebene Gesamtspiel ist das Entwicklungsziel; der bereits umgesetzte Stand ist am Ende separat aufgeführt.
 
@@ -233,11 +233,11 @@ Kosten, Produktionsraten, Reichweiten, Schaden, Schildstärke, Vorräte, Sicheru
 
 ## 17 Entwicklungsstand und Reihenfolge
 
-### Konzeptabgleich mit Version 1.0.56
+### Konzeptabgleich mit Version 1.0.57
 
 | Bereich | Spielbarer Stand und Abnahmegrenze |
 |---|---|
-| Gemeinsame Welt, Sicht und Aufträge (§§ 1–3) | Sonnensystem und Kolonien teilen Zeit und Aufträge. M17 ergänzt den wiederkehrenden Patrouillenflug für Schiffe. Die Patrouille für Bodentruppen bleibt offen. [TEST-072](ACCEPTANCE_TESTS.md#test-072--flottenpatrouille) |
+| Gemeinsame Welt, Sicht und Aufträge (§§ 1–3) | Sonnensystem und Kolonien teilen Zeit und Aufträge. Schiffe, Fahrzeuge und Fußtruppen können zwischen zwei Punkten patrouillieren. Der aktive Abschnitt bleibt beim Ansichtswechsel und beim Laden erhalten. [Flottenpatrouille](ACCEPTANCE_TESTS.md#test-072--flottenpatrouille) · [Bodenpatrouille](ACCEPTANCE_TESTS.md#test-073--bodenpatrouille-raummaßstab-und-kamera) |
 | Kolonie, Versorgung und Forschung (§§ 4–7) | Gebäude erhalten reale Waren. M16 prüft den gleichzeitigen Lieferverkehr und die Fahrt einer Panzergruppe durch ein Tor. Der Forschungsbaum enthält fünf Technologien. Der Ausbau zu den fünf größeren Forschungsrichtungen aus § 7 bleibt offen. [M4-Nachweis](M4_NACHWEIS.md) · [TEST-071](ACCEPTANCE_TESTS.md#test-071--wegfindung-und-kolonielogistik-unter-last) |
 | Flotten, Gefechte und Landung | Raumkampf und Bodeninvasion sind im Referenzszenario spielbar. Spätere Pakete ergänzen atmosphärische Förderung, Systemwechsel und die Bergung realer Wrackladung. [M5-Nachweis](M5_NACHWEIS.md) · [Roadmap M11–M13](IMPLEMENTATION_PLAN.md#roadmap-ab-m10) |
 | KI, Diplomatie und Sieg | KI-Fraktionen führen reguläre Befehle mit eigenem Wissen aus. Verträge, Koalitionen und Sprungtorsieg sind implementiert. Die regulären Siegpfade wurden im Windows-Spieler geprüft. [M6](M6_NACHWEIS.md) · [M7](M7_NACHWEIS.md) · [M15](M15_NACHWEIS.md) |

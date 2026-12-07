@@ -265,8 +265,8 @@ namespace PlanetOne.Runtime
             float wheel = Input.mouseScrollDelta.y;
             if (Math.Abs(wheel) > 0.001f)
             {
-                if (openPlanetId == 0) ZoomSystem(wheel);
-                else ZoomColonyWheel(wheel);
+                if (openPlanetId == 0) ZoomSystem(wheel,Input.mousePosition);
+                else ZoomColonyWheel(wheel,Input.mousePosition);
             }
             if (openPlanetId == 0)
             {

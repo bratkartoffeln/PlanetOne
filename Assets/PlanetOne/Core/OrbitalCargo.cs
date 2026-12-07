@@ -19,7 +19,18 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public FreightJob LandingReceipt;
         public bool Descending => Mission == RocketMission.Import || Mission == RocketMission.ReturnToPad;
         public bool Returning => Mission == RocketMission.ReturnToPad || Mission == RocketMission.ReturnToShip;
-        public double Progress => (double)Ticks / Duration;
+        // The pad and the ground launch retain their own service time. Only the orbital
+        // flight advances at the fleet's cruise rate (ten simulation ticks per interval).
+        [DataMember(EmitDefaultValue=false)] public int OrbitalSubtick;
+        private int IntervalAt(int tick)
+        {
+            double phase=(tick+.5)/Duration;
+            if(Descending)phase=1-phase;
+            return phase>=.38 && phase<.8 ? (int)Math.Round(1/Definitions.SpaceUnitScale) : 1;
+        }
+        internal int IntervalTicks => IntervalAt(Ticks);
+        public double Progress => (Ticks+(double)OrbitalSubtick/IntervalTicks)/Duration;
+        public double RenderProgress(double interpolation) => Math.Max(0,Progress-(1-interpolation)/(IntervalAt(OrbitalSubtick==0?Ticks-1:Ticks)*Duration));
     }
 
     public sealed partial class ShipState
@@ -101,6 +112,8 @@ namespace PlanetOne.Core
                     if(ahead){ship.Status="Fracht reserviert · wartet auf freie Startrampe"; continue;}
                     flight.QueueOrder=0;
                 }
+                if(++flight.OrbitalSubtick<flight.IntervalTicks)continue;
+                flight.OrbitalSubtick=0;
                 flight.Ticks++;
                 if (!flight.Loaded && flight.Ticks*5 >= flight.Duration)
                 {
@@ -180,7 +193,12 @@ namespace PlanetOne.Core
             else
             {
                 flight.Mission=flight.Descending ? RocketMission.ReturnToShip : RocketMission.ReturnToPad;
-                flight.Ticks=flight.Duration-flight.Ticks;
+                if(flight.OrbitalSubtick>0)
+                {
+                    flight.Ticks=flight.Duration-flight.Ticks-1;
+                    flight.OrbitalSubtick=flight.IntervalTicks-flight.OrbitalSubtick;
+                }
+                else flight.Ticks=flight.Duration-flight.Ticks;
             }
         }
     }
@@ -206,6 +224,7 @@ namespace PlanetOne.Core
                     state.Factions.Exists(f=>f.Id==rocket.PortOwner),"Ungültige Startrampe oder Doppelbelegung.");
                 Require(amount>0 && amount<=Definitions.Ships[(int)ship.Kind].Capacity && rocket.Ticks>=0 && rocket.Ticks<rocket.Duration &&
                     rocket.Duration==(int)Math.Ceiling(Math.Max(4.5,amount*Definitions.SpaceTransferSeconds)/Definitions.TickSeconds) &&
+                    rocket.OrbitalSubtick>=0 && rocket.OrbitalSubtick<rocket.IntervalTicks &&
                     (rocket.Returning ? rocket.Loaded : rocket.Loaded==(rocket.Ticks*5>=rocket.Duration)) &&
                     (rocket.Returning || !ship.Destroyed && !ship.Consumed),"Ungültige Raketenladung oder Flugphase.");
                 if(rocket.Mission==RocketMission.Export || rocket.Mission==RocketMission.Import)

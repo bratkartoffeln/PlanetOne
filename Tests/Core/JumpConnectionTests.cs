@@ -41,8 +41,7 @@ internal static class JumpConnectionTests
         var jump=Order(home,ship.Id,12);
         home.Enqueue(jump); home.Step();
         Check(ship.Rocket!=null && ship.Cargo[metal]==0 && home.State.JumpFlights.Count==0,"Jump skipped the loading rocket");
-        int transferTicks=ship.Rocket.Duration;
-        home.Step(transferTicks-1);
+        for(int i=0;i<2000 && ship.Rocket!=null;i++)home.Step();
         home.Step(36);
         Check(home.State.Ships.Count==0 && away.State.Ships.Count==0 && home.State.JumpFlights.Count==1 &&
             ship.Cargo[metal]==12 && Port(home).Inventory[metal]==stock-12 &&
@@ -56,7 +55,7 @@ internal static class JumpConnectionTests
             away.IsShipVisible(1,ship) && !home.IsShipVisible(1,ship) && ship.OwnerId==1 && ship.Crew==2 &&
             ship.Cargo[metal]==12 && ship.Id==resumed.OtherSystem.State.Ships[0].Id &&
             SaveCodec.ToJson(home.State)==SaveCodec.ToJson(resumed.State),"Arrival depends on snapshot or view");
-        away.Step(220);
+        for(int i=0;i<2000 && Port(away).Inventory[metal]<target+12;i++)away.Step();
         foreach(var sector in new[]{home,away})
         {
             var gate=sector.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.JumpGate);
@@ -80,7 +79,7 @@ internal static class JumpConnectionTests
         g.Enqueue(Order(g,ship.Id,1000));g.Step();Check(port.Inventory[metal]==stock && g.State.Ships.Count==1,"Invalid load changed state");
         var order=Order(g,ship.Id,5);g.Enqueue(order);g.Enqueue(Order(g,ship.Id,5));g.Step();
         Check(!g.Enqueue(order) && ship.Rocket!=null && port.ReservedOutgoing[metal]==5 && g.State.JumpFlights.Count==0,"Duplicate rocket reservation");
-        g.Step(ship.Rocket.Duration-1);
+        for(int i=0;i<2000 && ship.Rocket!=null;i++)g.Step();
         Check(port.Inventory[metal]==stock-5 && g.State.JumpFlights.Count==1,"Duplicate departure");
         g.OtherSystem.State.Ships.Add(ship);
         try { SaveCodec.Validate(g.State); } catch(InvalidDataException) { return; }

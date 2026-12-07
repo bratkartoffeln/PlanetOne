@@ -218,6 +218,7 @@ namespace PlanetOne.Runtime
                 AddAction(list,"hold","Position halten",HudIcon.Stop,()=>{foreach(long id in actors)RequestUnitOrder(id,CommandKind.HoldPosition);},"H · aktuelle Bewegung beenden",noActors);
                 AddAction(list,"attack","Angreifen",HudIcon.Units,()=>TargetUnits(CommandKind.AttackTarget,actors),"Feindliche Einheit oder Gebäude wählen",noActors);
                 AddAction(list,"retreat","Zurückziehen",HudIcon.Back,()=>TargetUnits(CommandKind.RetreatUnit,actors),"Sicheren Zielort wählen",noActors);
+                AddAction(list,"patrol","Patrouillenziel wählen",HudIcon.Units,()=>TargetUnits(CommandKind.PatrolUnit,actors),"Zwischen Standort und Wendepunkt patrouillieren",noActors);
                 var p=simulation.FindPlanet(c.World);
                 if(Array.Exists(actors,id=>p.Units.Exists(u=>u.Id==id && u.Kind==UnitKind.Artillery)))AddAction(list,"bombard","Artilleriefeuer",HudIcon.Units,()=>TargetUnits(CommandKind.AttackPosition,Array.FindAll(actors,id=>p.Units.Exists(u=>u.Id==id && u.Kind==UnitKind.Artillery))),"Position wählen");
                 if(Array.Exists(actors,id=>p.Units.Exists(u=>u.Id==id && Definitions.CanRepair(u.Kind))))AddAction(list,"repair","Reparieren",HudIcon.Build,()=>TargetUnits(CommandKind.RepairTarget,Array.FindAll(actors,id=>p.Units.Exists(u=>u.Id==id && Definitions.CanRepair(u.Kind)))),"Eigenes beschädigtes Ziel wählen");
@@ -269,6 +270,7 @@ namespace PlanetOne.Runtime
             if(c.Subject==CommandSubject.Ground && actors.Length>0)
             {
                 AddAction(list,"move-here","Hierhin bewegen",HudIcon.Back,()=>RequestGroupMove(actors,new GridCell(c.X,c.Y),c.GroundField));
+                AddAction(list,"patrol-here","Bis hier patrouillieren",HudIcon.Units,()=>RequestGroupMove(actors,new GridCell(c.X,c.Y),c.GroundField,CommandKind.PatrolUnit));
                 AddAction(list,"retreat-here","Hierhin zurückziehen",HudIcon.Back,()=>{foreach(long id in actors)RequestUnitOrder(id,CommandKind.RetreatUnit,c.X,c.Y);});
                 AddAction(list,"hold","Position halten",HudIcon.Stop,()=>{foreach(long id in actors)RequestUnitOrder(id,CommandKind.HoldPosition);});return list;
             }

@@ -27,7 +27,7 @@ namespace PlanetOne.Runtime
         {
             if(arrowSimulation!=simulation){orderArrows.Clear();arrowSimulation=simulation;}
             bool space=command.Kind==CommandKind.MoveShipPosition||command.Kind==CommandKind.AttackShip || command.Kind==CommandKind.FlyShip || command.Kind==CommandKind.GuardPlanet || command.Kind==CommandKind.PatrolShip;
-            bool ground=command.Kind==CommandKind.MoveUnit||command.Kind==CommandKind.AttackTarget||command.Kind==CommandKind.AttackPosition;
+            bool ground=command.Kind==CommandKind.MoveUnit||command.Kind==CommandKind.PatrolUnit||command.Kind==CommandKind.AttackTarget||command.Kind==CommandKind.AttackPosition;
             if(command.ActorId==0)return;
             orderArrows.Remove(command.ActorId);
             if(!space&&!ground)return;
@@ -60,6 +60,13 @@ namespace PlanetOne.Runtime
                 }
                 AdvanceForecasts();
             }
+            if(openPlanetId!=0 && Event.current.type==EventType.Repaint)
+                foreach(long id in selectedUnits)
+                {
+                    if(orderArrows.ContainsKey(id))continue;
+                    var unit=surfacePlanet.Units.Find(u=>u.Id==id && !u.Destroyed && u.Patrol!=null);
+                    if(unit!=null)TrackOrderArrow(new SimCommand{Kind=CommandKind.PatrolUnit,PlanetId=openPlanetId,ActorId=id,X=unit.GoalX,Y=unit.GoalY,GroundField=unit.GroundField});
+                }
             expiredOrderArrows.Clear();
             foreach(var entry in orderArrows)
             {
@@ -90,9 +97,15 @@ namespace PlanetOne.Runtime
                     if(unit==null){expiredOrderArrows.Add(entry.Key);continue;}
                     active=arrow.Attack?(unit.Order==UnitOrder.Attack&&unit.TargetId==command.TargetId||unit.Order==UnitOrder.Bombard):unit.Order==UnitOrder.Move;
                     start=SurfacePosition(unit.X,.3f,unit.Y);end=SurfacePosition(command.X,.3f,command.Y);
-                    if(command.GroundField.HasValue)
+                    int? goalField=command.GroundField;
+                    if(command.Kind==CommandKind.PatrolUnit && result?.Success!=false && !simulation.State.PendingCommands.Exists(c=>c.Id==command.Id))
                     {
-                        var field=GeodesicGrid.ForPlacement(planet).Center(command.GroundField.Value);
+                        active=unit.Patrol!=null;
+                        end=SurfacePosition(unit.GoalX,.3f,unit.GoalY);goalField=unit.GroundField;
+                    }
+                    if(goalField.HasValue)
+                    {
+                        var field=GeodesicGrid.ForPlacement(planet).Center(goalField.Value);
                         var point=PlanetGeography.SurfacePoint(planet,field);
                         end=new Vector3((float)point.X,.3f+ReliefHeight((float)point.X,(float)point.Y),(float)point.Y);
                     }

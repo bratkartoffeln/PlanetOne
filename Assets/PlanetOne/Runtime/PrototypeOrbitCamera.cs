@@ -43,16 +43,25 @@ namespace PlanetOne.Runtime
         public void SetSurfaceFocus(Vector3 focus)
         {
             var p=simulation.FindPlanet(openPlanetId);if(p==null)return;
-            globeMoving=false;carriedBasis=null;
+            globeMoving=false;carriedBasis=null;surfaceWheelTarget=null;wheelFraming=Vector2.zero;
             float x=Mathf.Repeat(focus.x,p.Width),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
             followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceFocus=new Vector3(x,ReliefHeight(x,z),z);UpdateCamera();
         }
-        internal void ZoomSystem(float steps)
+        internal void ZoomSystem(float steps,Vector2? pointer=null)
         {
-            CancelPlanetFocus();
-            spaceZoom=Mathf.Clamp(spaceZoom*Mathf.Pow(.85f,steps),.25f,Mathf.Max(200f,spaceExtent*1.1f));
-            UpdateCamera();
+            float previous=spaceZoom;
+            spaceZoom=Mathf.Clamp(previous*Mathf.Pow(.85f,steps),.25f,Mathf.Max(200f,spaceExtent*1.1f));
+            if(previous==spaceZoom)return;
+            Vector3 focus=spaceFocus;
+            if(pointer.HasValue)
+            {
+                var plane=new Plane(Vector3.up,focus);
+                var ray=sceneCamera.ScreenPointToRay(pointer.Value);
+                if(plane.Raycast(ray,out float distance))
+                    focus+=(ray.GetPoint(distance)-focus)*(1-spaceZoom/previous);
+            }
+            SetSpaceFocus(focus);
         }
 
         public void SetSpaceFocus(Vector3 focus)

@@ -74,7 +74,7 @@ namespace PlanetOne.Runtime
                     shipViews[ship.Id]=view;
                 }
                 view.gameObject.SetActive(true); UpdateMotionPose(view,SpacePosition(ship.X,ship.Y,ShipDisplayHeight),0);
-                view.localScale=Vector3.one*.75f;
+                view.localScale=Vector3.one*(.75f*(float)Definitions.SpaceUnitScale);
                 view.GetComponent<ShipExhaust>().Advance(view.position,openPlanetId==0?AnimationDelta:0);
             }
             foreach(var entry in shipViews)

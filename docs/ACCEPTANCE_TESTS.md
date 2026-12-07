@@ -705,3 +705,12 @@ Die Spielerkontrolle benötigt die angegebene Spielstandkopie. Der automatisiert
 3. Im gebauten Windows-Spieler am Wendepunkt mit Strg + Rechtsklick die Patrouille starten, die Kolonie besuchen und nach der Umkehr speichern und laden. Das Schiff erneut auswählen und den grünen Prognosepfeil kontrollieren. Die Patrouille im Schiffsmenü beenden und von dort einen neuen Wendepunkt wählen.
 
 Ausführung im Projektverzeichnis mit `tools/Test-Core.ps1`, `tools/Unity.ps1 -Action Build` und `tools/Test-Presentation.ps1 -PatrolOnly`. Der Spielertest verwendet einen separaten Desktop und ein eigenes Speicherverzeichnis.
+
+## TEST-073 · Bodenpatrouille, Raummaßstab und Kamera
+
+1. Einen Panzer und einen Fußtrupp patrouillieren lassen. Beide müssen ihren eigenen Wendepunkt und Ausgangspunkt zweimal erreichen. Auf dem Rückweg speichern, laden und die Fortsetzung vergleichen. Einen Halte- und einen neuen Fahrbefehl erteilen. Im Spieler den Auftrag per Geländemenü starten, das Sonnensystem besuchen und nach der Umkehr den grünen Pfeil prüfen.
+2. Für jede Schiffsklasse die Reisegeschwindigkeit mit einem Zehntel des früheren Werts vergleichen. Einen Spielstand mit früherem Flugimpuls laden. Gegenverkehr, Überholabstand, gesperrte Formationen, Frachtrampen, Beladung bei Stromausfall, Flottenpatrouille und Transporte in beide Richtungen prüfen.
+3. Einen Hintergrundstern beim diagonalen Verschieben über einen Pixel an neun Zwischenpositionen rendern. Die kleinste integrierte Helligkeit muss mindestens 94 % der größten betragen. Mond und Sonne am Terrainhimmel mit ihrem physischen Durchmesser vergleichen. Mondphasen und das Größenverhältnis zwischen Mond und Mutterplanet bei identischer Projektion prüfen.
+4. Bei gedrehter Systemkamera abseits der Bildmitte auf denselben Punkt ein- und auszoomen. Auf einer geneigten Kolonieansicht ein Geländemerkmal durch den Übergang zur Globusansicht und zurück verfolgen. Zulässige Bildschirmabweichung im System 0,1 Pixel, im Terrain 0,25 Pixel.
+
+Lokale Befehle nach dem Windows-Build sind `tools/Test-Core.ps1` sowie `tools/Test-Presentation.ps1` mit jeweils `-PatrolOnly`, `-CargoRocketOnly` und `-SkyOnly`. `tools/Package-Windows.ps1` erzeugt den lokalen Installer. `tools/Test-Installer.ps1` vergleicht den installierten Inhalt mit der ZIP-Datei und prüft die Deinstallation.

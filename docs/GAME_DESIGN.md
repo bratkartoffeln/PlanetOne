@@ -65,6 +65,8 @@ Die normale Aufbaukarte besitzt zwei eigene Kolonien und einen neutralen Mond. B
 
 **CORE-012** Dauerbefehle umfassen mindestens Patrouille, Eskorte, Stellung halten, Ziel schützen und geordneten Rückzug. Automatische Zielwahl und vorab festgelegte Garnisonsaufträge müssen ohne geöffnete Oberflächenansicht funktionieren.
 
+Bodenpatrouillen verbinden den Startplatz einer Einheit mit ihrem zugewiesenen Wendepunkt. Für beide Richtungen gelten Gelände, Tore, Verkehrsrechte und die normalen Formationsplätze. Bewaffnete Patrouillen beachten Sicht und Kriegszustand. Ein regulärer Folgeauftrag oder „Position halten“ beendet die Patrouille. Beim Laden wird der aktive Abschnitt fortgesetzt. [TEST-073](ACCEPTANCE_TESTS.md#test-073--bodenpatrouille-raummaßstab-und-kamera)
+
 Bei einer Flottenpatrouille pendelt jedes beauftragte Schiff zwischen seiner Position bei Auftragsannahme und einem festen Wendepunkt im selben System. Bei Mehrfachauswahl behält jedes Schiff seinen eigenen Ausgangspunkt. Für beide Richtungen gelten die reguläre Flugsteuerung, Abstands- und Durchflugregeln. Der Auftrag läuft während eines Koloniebesuchs weiter. Die taktische Pause hält ihn an. Speichern erhält Flugzustand und Richtung. Ein neuer gültiger Flugauftrag ersetzt die Patrouille. „Patrouille beenden“ versetzt das Schiff in den Halteauftrag. [TEST-072](ACCEPTANCE_TESTS.md#test-072--flottenpatrouille)
 
 ## 3 Sonnensystem und Aufklärung

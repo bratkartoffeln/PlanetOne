@@ -41,6 +41,8 @@ Eine Debug-Prüfkarte darf Ausgangsbestände setzen; sie ist klar als Testfixtur
 
 ## Definition der Fertigstellung
 
+Bei einer neuen spielbaren Windows-Version nach dem Build auch lokal paketieren und den aktuellen Installer unter `Builds/Distribution/setup.exe` bereitstellen. Aufruf und Installationsprüfung stehen in [CI_RELEASE](docs/CI_RELEASE.md).
+
 Für den beauftragten Abschluss eines Entwicklungs-Goals den projektspezifischen [Commit-/PR-Skill](.agents/skills/commit-pr/SKILL.md) verwenden. `main` bleibt nach ausdrücklicher Nutzerauswahl der Haupt- und PR-Zielbranch; kein `master` anlegen. Produktversion aus `VERSION` beziehen, standardmäßig die Patchnummer erhöhen und den Arbeitsbranch genau nach dieser Zielversion benennen. Engine-, Paket- und Savegame-Schemaversionen werden unabhängig verwaltet. Ein Goal mit beauftragter Git-Integration ist erst nach verifiziertem PR-Merge und lokal aktualisiertem `main` vollständig abgeschlossen.
 
 Ein Paket gilt erst als fertig, wenn sein beobachtbares Verhalten funktioniert, relevante Prüfungen bestanden sind, der Start reproduzierbar dokumentiert ist und keine Kernfunktion durch einen Platzhalter nur vorgetäuscht wird. Nicht ausgeführte Plattformtests oder fehlende Werkzeuge ausdrücklich benennen. Konzept, implementierter Stand und geprüfter Stand bleiben unterscheidbar.

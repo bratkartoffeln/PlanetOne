@@ -92,7 +92,10 @@ internal static class SpaceTests
             Check(!(ship.Freight.Progress>first && other.Freight.Progress>second),"Port processed two physical berth transfers in one tick");
         }
         Check(ship.Cargo[2]==0 && other.Cargo[2]==0 && ship.Freight.Progress+other.Freight.Progress>0,"Instant load or no physical loading");
-        a.Enabled=false;s.Step(140);
+        a.Enabled=false;
+        // A launched rocket may finish its flight before it needs power for the handover.
+        s.Step();var flight=ship.Rocket??other.Rocket;
+        for(int i=0;i<2000 && flight!=null && flight.Loaded && flight.Progress<.8;i++)s.Step();
         Check(ship.Cargo[2]==0 && other.Cargo[2]==0,"Disabled port completed a handover");
         double progress=ship.Freight.Progress,otherProgress=other.Freight.Progress;s.Step(20);
         Check(ship.Freight.Progress==progress && other.Freight.Progress==otherProgress,"Unpowered port continued handling");a.Enabled=true;
@@ -195,7 +198,7 @@ internal static class SpaceTests
         Check(!s.IsPlanetKnown(1,2) && !Cmd(s,CommandKind.FlyShip,ship.Id,planet:2),"Unknown target was exposed");
         var point=s.GetOrbitPosition(2);
         s.Enqueue(new SimCommand {Id=s.NextCommandId(),Kind=CommandKind.MoveShipPosition,ActorId=ship.Id,PlanetId=1,X=(int)Math.Round(point.X),Y=(int)Math.Round(point.Y)});
-        s.Step(200); Check(s.IsPlanetKnown(1,2),"Physical sensor failed to discover world");
+        for(int i=0;i<2400 && !s.IsPlanetKnown(1,2);i++)s.Step(); Check(s.IsPlanetKnown(1,2),"Physical sensor failed to discover world");
         var saved=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State))); s.Step(30); saved.Step(30);
         Check(SaveCodec.ToJson(s.State)==SaveCodec.ToJson(saved.State),"Free flight did not persist");
     }

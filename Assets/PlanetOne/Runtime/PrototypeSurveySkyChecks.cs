@@ -100,6 +100,77 @@ namespace PlanetOne.Runtime
             controller.CaptureWorld(Path.Combine(outputDirectory,"survey-globe.png"));
         }
 
+        private IEnumerator RunSkyChecks()
+        {
+            controller.SetMenuVisible(false);controller.StartPlanetEnvironmentFixture();controller.SetSimulationPaused(true);
+            controller.SetView(0);controller.SetOrbitCamera(47,64);controller.SetSpaceFocus(Vector3.zero);
+            yield return null;
+            var camera=Camera.main;
+            Vector2 cursor=camera.ViewportToScreenPoint(new Vector3(.72f,.66f,0));
+            var ray=camera.ScreenPointToRay(cursor);
+            var plane=new Plane(Vector3.up,controller.SpaceFocus);
+            Require(plane.Raycast(ray,out float distance),"Off-centre cursor reaches the orbital plane");
+            var anchor=ray.GetPoint(distance);float oldZoom=camera.orthographicSize;
+            controller.ZoomSystem(3,cursor);
+            Require(camera.orthographicSize<oldZoom && Vector2.Distance(cursor,camera.WorldToScreenPoint(anchor))<.1f,"Scroll-in preserves the off-centre cursor anchor");
+            controller.ZoomSystem(-3,cursor);
+            Require(Mathf.Abs(camera.orthographicSize-oldZoom)<.001f && Vector2.Distance(cursor,camera.WorldToScreenPoint(anchor))<.1f,"Scroll-out preserves the cursor at the rotated camera bearing");
+            CheckStarCoverage();
+            controller.SetView(1);controller.SetOrbitCamera(-72,43);controller.SetColonyZoom(6);
+            yield return null;
+            cursor=camera.ViewportToScreenPoint(new Vector3(.69f,.55f,0));
+            Require(controller.SurfaceNavigationHit(camera.ScreenPointToRay(cursor),out var terrain),"Terrain anchor found away from the screen centre");
+            anchor=terrain.point;float drift=0;
+            foreach(float steps in new[]{-14f,14f})
+            {
+                var previousSize=camera.orthographicSize;
+                controller.ZoomColonyWheel(steps,cursor);
+                float until=Time.realtimeSinceStartup+1.1f;
+                do
+                {
+                    yield return null;
+                    drift=Mathf.Max(drift,Vector2.Distance(cursor,camera.WorldToScreenPoint(anchor)));
+                }while(Time.realtimeSinceStartup<until);
+                Require(steps<0 ? camera.orthographicSize>previousSize : camera.orthographicSize<previousSize,"Terrain zoom reaches the requested direction");
+            }
+            Require(drift<.25f,"Terrain anchor stays at the cursor through globe and tactical zoom, max "+drift.ToString("F3")+" px");
+            var phases=CheckSkyPhases();while(phases.MoveNext())yield return phases.Current;
+        }
+
+        private void CheckStarCoverage()
+        {
+            var view=new GameObject("Sternfilter-Prüfkamera").AddComponent<Camera>();
+            view.CopyFrom(controller.SpaceBackdropCamera);view.enabled=false;view.fieldOfView=12;
+            var sky=controller.SpaceBackdropCamera;
+            view.transform.position=sky.transform.position;
+            view.transform.LookAt(controller.BackgroundStarPositions[100]);
+            var rotation=view.transform.rotation;
+            var nebula=GameObject.Find("Sternennebel").GetComponent<Renderer>();
+            var rt=RenderTexture.GetTemporary(192,192,24,RenderTextureFormat.ARGBHalf,RenderTextureReadWrite.Linear);
+            var pixels=new Texture2D(12,12,TextureFormat.RGBAFloat,false,true);
+            var previous=RenderTexture.active;bool visible=nebula.enabled;
+            try
+            {
+                nebula.enabled=false;view.targetTexture=rt;view.rect=new Rect(0,0,1,1);view.aspect=1;
+                view.backgroundColor=Color.black;view.clearFlags=CameraClearFlags.SolidColor;
+                float minimum=float.MaxValue,maximum=0;
+                for(int i=0;i<=8;i++)
+                {
+                    float angle=Mathf.Atan(i/8f*2*Mathf.Tan(6*Mathf.Deg2Rad)/192)*Mathf.Rad2Deg;
+                    view.transform.rotation=rotation*Quaternion.Euler(angle,angle,0);view.Render();
+                    RenderTexture.active=rt;pixels.ReadPixels(new Rect(90,90,12,12),0,0,false);pixels.Apply(false);
+                    float flux=0;foreach(var pixel in pixels.GetPixels())flux+=pixel.grayscale;
+                    minimum=Mathf.Min(minimum,flux);maximum=Mathf.Max(maximum,flux);
+                }
+                Require(maximum>.01f && minimum/maximum>.94f,"Stellar light over nine subpixel camera positions, min/max = "+(minimum/maximum).ToString("F3"));
+            }
+            finally
+            {
+                RenderTexture.active=previous;view.targetTexture=null;nebula.enabled=visible;
+                RenderTexture.ReleaseTemporary(rt);Destroy(view.gameObject);Destroy(pixels);
+            }
+        }
+
         private IEnumerator CheckSkyPhases()
         {
             var game=controller.Simulation;
@@ -113,6 +184,11 @@ namespace PlanetOne.Runtime
             Require(!game.IsPlanetKnown(1,distant.Id) && GameObject.Find("Wandelsterne").transform.Find(distant.Name).GetComponent<Renderer>().enabled,
                 "An uncatalogued planet appears in the natural sky without granting strategic intelligence");
             var disc=GameObject.Find("Wandelsterne").transform.Find(moon.Name);
+            float kmToSky=500f/(float)OrbitalMotion.AuKm;
+            float physicalMoonRadius=(float)(PlanetEnvironment.RadiusEarths(moon)*OrbitalMotion.EarthRadiusKm);
+            Require(Mathf.Abs(disc.localScale.x/(2*physicalMoonRadius*kmToSky)-2)<.001f &&
+                Mathf.Abs(GameObject.Find("Sonnenscheibe").transform.localScale.x/(2*StellarReference.RadiusKm*kmToSky)-2)<.001f,
+                "Moon and central star are drawn at twice their physical diameters");
             var start=game.State.Tick;
             var moonPose=controller.CelestialView(moon.Id);
             var priorPosition=moonPose.position;

@@ -9,7 +9,7 @@ namespace PlanetOne.Core
     /// <summary>Portable JSON snapshot codec. File locations and atomic writes belong to the platform adapter.</summary>
     public static partial class SaveCodec
     {
-        public const int CurrentVersion = 22;
+        public const int CurrentVersion = 23;
         private const int MaximumJsonLength = 16 * 1024 * 1024;
 
         // Before 1.0.39, a working builder stopped .78 cells short and a folded
@@ -117,6 +117,8 @@ namespace PlanetOne.Core
                         state.Version=22;
                         if(state.LinkedSystem!=null && state.LinkedSystem.Version==21)state.LinkedSystem.Version=22;
                     }
+                    MigrateFlightSpeed(state);
+                    MigrateFlightSpeed(state?.LinkedSystem);
                     RestoreSurfaceStops(state);
                     RestoreSurfaceStops(state?.LinkedSystem);
                     if(state!=null&&state.Planets!=null)foreach(var planet in state.Planets)if(planet.Trails==null)planet.Trails=new List<GroundTrailState>();
@@ -128,6 +130,18 @@ namespace PlanetOne.Core
             catch (Exception error) when (error is System.Runtime.Serialization.SerializationException ||
                 error is System.Xml.XmlException || error is FormatException || error is ArgumentException || error is OverflowException)
             { throw new InvalidDataException("Der Spielstand ist beschädigt oder unlesbar.", error); }
+        }
+
+        private static void MigrateFlightSpeed(GameState state)
+        {
+            if(state==null || state.Version!=22)return;
+            foreach(var ship in state.ShipsIncludingTransit())
+            {
+                if(ship==null)continue;
+                ship.VelocityX*=Definitions.SpaceUnitScale;
+                ship.VelocityY*=Definitions.SpaceUnitScale;
+            }
+            state.Version=23;
         }
 
         public static void Validate(GameState state)

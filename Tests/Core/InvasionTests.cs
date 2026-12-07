@@ -36,7 +36,8 @@ internal static class InvasionTests
         Check(!Cmd(s,CommandKind.BuildShip,target:port.Id,value:(int)ShipKind.Corvette),"Port bypassed yard");
         Check(Cmd(s,CommandKind.BuildWarship,yard.Id,value:(int)ShipKind.Corvette),"Yard rejected");
         Check(s.State.Ships.Count==1 && !yard.ProductionPaid,"Instant free ship");
-        s.Step(1800);Check(s.State.Ships.Count==2,"Paid ship not produced");
+        for(int i=0;i<6500 && s.State.Ships.Count==1;i++)s.Step();
+        Check(s.State.Ships.Count==2,"Paid ship not produced");
         Check(p.ConsumedTotals[2]>=20 && p.ConsumedTotals[3]>=8 && yard.ProductionKind==-1,"Cost or completion wrong");SaveCodec.Validate(s.State);
     }
     private static void ShipQueues()
@@ -143,7 +144,7 @@ internal static class InvasionTests
     {
         var s=InvasionFixture.Create();s.State.Paused=false;var carrier=s.State.Ships.Find(v=>v.Kind==ShipKind.LandingTransport);
         foreach(var ship in s.State.Ships) if(ship.OwnerId==1 && ship.Kind!=ShipKind.OrbitalYard) Check(Cmd(s,CommandKind.FlyShip,ship.Id,planet:2),"Approach rejected: "+s.State.LastMessage);
-        s.Step(500);Check(s.State.Ships.Exists(v=>v.OwnerId==2 && v.Destroyed),"Corvette survives");
+        for(int i=0;i<5000 && (!s.AtPlanetDock(carrier,2) || !s.State.Ships.Exists(v=>v.OwnerId==2 && v.Destroyed));i++)s.Step();Check(s.State.Ships.Exists(v=>v.OwnerId==2 && v.Destroyed),"Corvette survives");
         Check(!carrier.Destroyed && Cmd(s,CommandKind.LandTransport,carrier.Id,planet:2,x:4,y:9),"Landing failed");s.Step(170);
         var ids=carrier.Troops.ConvertAll(u=>u.Id);foreach(var id in ids) Check(Cmd(s,CommandKind.UnloadTroop,carrier.Id,id,2),"Unload failed");
         var p=s.FindPlanet(2);var e=p.Units.Find(u=>u.OwnerId==1 && u.Kind==UnitKind.Engineer);

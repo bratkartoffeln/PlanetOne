@@ -44,7 +44,7 @@ namespace PlanetOne.Runtime
             var ray=sceneCamera.ScreenPointToRay(pointer);
             grabOrigin=ray.origin;
             // A gas colony's command plane is above the cloud deck that the player sees.
-            bool touched=cloudCollider!=null?cloudCollider.Raycast(ray,out var contact,sceneCamera.farClipPlane):SurfaceHit(ray,out contact);
+            bool touched=SurfaceNavigationHit(ray,out var contact);
             grabRadius=touched?contact.point.magnitude:globeRadius;
             // The crest of a mountain can still be visible just beyond the mathematical limb.
             grabSide=touched && Vector3.Dot(contact.point,ray.direction)>0?1:-1;
@@ -95,8 +95,15 @@ namespace PlanetOne.Runtime
             if((globeDrawn-globePointer).sqrMagnitude<.0004f && globeVelocity.sqrMagnitude<1)
             {globeDrawn=globePointer;globeVelocity=Vector2.zero;globeMoving=false;}
             Quaternion turn=Quaternion.FromToRotation(GrabDirection(globeDrawn-spacePanStart),grabDirection);
-            carriedBasis=turn*grabBasis;
-            var normal=carriedBasis.Value*Vector3.up;
+            SetCarriedBasis(turn*grabBasis);
+            followedLaunch=null;launchCameraOffset=Vector3.zero;
+            UpdateCamera();
+        }
+
+        private void SetCarriedBasis(Quaternion basis)
+        {
+            carriedBasis=basis;
+            var normal=basis*Vector3.up;
             // Recover continuous chart coordinates for the radar, keyboard and subsequent zoom.
             var ray=new Ray(normal*(maximumSurfaceRadius+12),-normal);
             if(SurfaceHit(ray,out var hit))
@@ -104,8 +111,6 @@ namespace PlanetOne.Runtime
                 var uv=hit.textureCoord;
                 surfaceFocus=new Vector3(uv.x,ReliefHeight(uv.x,uv.y),uv.y);
             }
-            followedLaunch=null;launchCameraOffset=Vector3.zero;
-            UpdateCamera();
         }
 
         internal Vector3 ProjectSurface(Vector3 chart)
@@ -227,6 +232,7 @@ namespace PlanetOne.Runtime
         private void ClearSurfaceGlobe()
         {
             FinishTerrainColliderBake();
+            wheelFraming=Vector2.zero;
             globeMoving=false;carriedBasis=null;surfaceWheelTarget=null;geography=null;surfaceHeights=null;riverTriangles=null;riverVertexStart=null;seaTriangleSource=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
             weatherMaterial=null;
             if(globeAir!=null)Destroy(globeAir);globeAir=null;
@@ -271,6 +277,7 @@ namespace PlanetOne.Runtime
             float level=seaVertices!=null?Mathf.Max(0,chart.y):chart.y;
             if(!carriedBasis.HasValue)focusRadius=globeRadius+level*ReliefScale;
             var target=cameraSurfaceBasis*Vector3.up*focusRadius;
+            target+=rotation*new Vector3(wheelFraming.x,wheelFraming.y,0);
             if(viewFlightActive)
             {
                 rotation=Quaternion.Inverse(planetViews[p.Id].rotation)*FlightBearing();
@@ -291,11 +298,25 @@ namespace PlanetOne.Runtime
                 globeAir.SetFloat("_SurfaceOpacity",.25f+.75f*orbit);
         }
 
-        internal void SetColonyZoom(float zoom){globeMoving=false;surfaceWheelTarget=null;surfaceZoom=Mathf.Clamp(zoom,3,24);UpdateCamera();}
+        private Vector3? wheelLandmark;
+        private Vector2 wheelPointer,wheelFraming;
+        private float wheelSide;
 
-        internal void ZoomColonyWheel(float steps)
+        internal void SetColonyZoom(float zoom){globeMoving=false;surfaceWheelTarget=null;wheelFraming=Vector2.zero;surfaceZoom=Mathf.Clamp(zoom,3,24);UpdateCamera();}
+
+        internal void ZoomColonyWheel(float steps,Vector2? pointer=null)
         {
             globeMoving=false;
+            wheelLandmark=null;
+            if(pointer.HasValue)
+            {
+                var ray=sceneCamera.ScreenPointToRay(pointer.Value);
+                if(SurfaceNavigationHit(ray,out var contact))
+                {
+                    wheelLandmark=contact.point;wheelPointer=pointer.Value;
+                    wheelSide=Vector3.Dot(contact.point,ray.direction)>0?1:-1;
+                }
+            }
             surfaceWheelTarget=Mathf.Clamp((surfaceWheelTarget??surfaceZoom)*Mathf.Pow(.88f,steps),3,24);
         }
 
@@ -306,7 +327,28 @@ namespace PlanetOne.Runtime
             float target=surfaceWheelTarget.Value;
             surfaceZoom=Mathf.Lerp(surfaceZoom,target,1-Mathf.Exp(-14*Time.unscaledDeltaTime));
             if(Mathf.Abs(target-surfaceZoom)<.002f){surfaceZoom=target;surfaceWheelTarget=null;}
+            if(wheelLandmark.HasValue)
+            {
+                wheelFraming=Vector2.zero;
+                AimSurfaceCamera(surfacePlanet);
+                var ray=sceneCamera.ScreenPointToRay(wheelPointer);
+                var foot=Vector3.ProjectOnPlane(ray.origin,ray.direction);
+                Vector3 anchor=wheelLandmark.Value;
+                float depth=Mathf.Sqrt(Mathf.Max(0,anchor.sqrMagnitude-foot.sqrMagnitude));
+                Vector3 underPointer=foot+wheelSide*depth*ray.direction;
+                SetCarriedBasis(Quaternion.FromToRotation(underPointer,anchor)*cameraSurfaceBasis);
+                AimSurfaceCamera(surfacePlanet);
+                // At the limb the smaller projected globe can no longer reach the pointer
+                // by rotation alone. Translate the framing by the residual screen distance.
+                Vector2 error=(Vector2)sceneCamera.WorldToScreenPoint(anchor)-wheelPointer;
+                wheelFraming=error*(2*sceneCamera.orthographicSize/sceneCamera.pixelHeight);
+            }
             UpdateCamera();
+        }
+
+        internal bool SurfaceNavigationHit(Ray ray,out RaycastHit hit)
+        {
+            return cloudCollider!=null ? cloudCollider.Raycast(ray,out hit,sceneCamera.farClipPlane) : SurfaceHit(ray,out hit);
         }
 
         private bool SurfaceHit(Ray ray,out RaycastHit hit)

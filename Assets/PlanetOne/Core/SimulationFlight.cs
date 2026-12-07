@@ -33,7 +33,8 @@ namespace PlanetOne.Core
             var force=new SimPoint();
             AddGravity(ref force,-at.X,-at.Y,65,2.8);
             foreach(var b in bodies)AddGravity(ref force,b.At.X-at.X,b.At.Y-at.Y,b.Strength,b.Softening);
-            return force;
+            // Navigation compensates stellar acceleration relative to the available cruise thrust.
+            return new SimPoint(force.X*Definitions.SpaceUnitScale,force.Y*Definitions.SpaceUnitScale);
         }
         private static void AddGravity(ref SimPoint force,double dx,double dy,double strength,double softening)
         {

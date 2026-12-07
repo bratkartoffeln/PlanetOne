@@ -48,6 +48,16 @@ namespace PlanetOne.Core
                     Enum.IsDefined(typeof(UnitKind), u.Kind) && Enum.IsDefined(typeof(UnitOrder), u.Order) &&
                     Enum.IsDefined(typeof(TargetLayer), u.Layer), "Ungültige Einheit.");
                 var d = Definitions.Get(u.Kind);
+                if(u.Patrol!=null)
+                {
+                    var route=u.Patrol;
+                    Require(u.Order==UnitOrder.Move && ValidGroundCell(p,route.OtherEnd) && route.OtherField.HasValue==u.GroundField.HasValue,"Ungültige Bodenpatrouille.");
+                    if(route.OtherField.HasValue)
+                    {
+                        var grid=GeodesicGrid.ForPlacement(p);
+                        Require(grid.Contains(route.OtherField.Value) && SurfaceSite.Cell(p,grid.Center(route.OtherField.Value)).Equals(route.OtherEnd),"Ungültiger Patrouillenpunkt.");
+                    }
+                }
                 Require(Finite(u.RepairProgress) && u.RepairProgress >= 0 && u.RepairProgress < Definitions.WorkshopRepairSeconds &&
                     Finite(u.DockProgress) && u.DockProgress >= 0 && u.DockProgress <= 1 &&
                     (u.ServiceBay != 0 || u.DockProgress == 0) && u.DepartureTick >= 0 && u.DepartureTick <= state.Tick,

@@ -463,7 +463,7 @@ namespace PlanetOne.Core
             if (OtherSystem != null && command.Kind == CommandKind.Surrender)
             { Report(command,false,"NoOpponent","Die Expedition hat keinen Kriegsgegner."); return; }
             if(command.Kind==CommandKind.ConnectSupply){ApplySupplyConnection(command);return;}
-            if(command.Kind==CommandKind.CancelRecruitUnit || command.Kind==CommandKind.WorkshopService)
+            if(command.Kind==CommandKind.CancelRecruitUnit || command.Kind==CommandKind.WorkshopService || command.Kind==CommandKind.PatrolUnit)
             {
                 if(p==null)Report(command,false,"UnknownPlanet","Unbekannter Planet.");
                 else ApplyMilitary(p,command);

@@ -40,7 +40,9 @@ powershell -ExecutionPolicy Bypass -File tools/Unity.ps1 -Action Build
 powershell -ExecutionPolicy Bypass -File tools/Package-Windows.ps1
 ```
 
-Optional `-CompilerPath <ISCC.exe>`. Ausgabe unter `Builds/Distribution`; vorhandene Pakete werden nicht überschrieben. Vor erneutem Paketieren die bisherigen Dateien einschließlich des Staging-Unterordners gezielt verschieben. Debug-/Backupordner und PDB-Dateien werden nicht ausgeliefert.
+Optional `-CompilerPath <ISCC.exe>`. Der lokale Paketlauf legt zusätzlich zum versionierten Installer die aktuelle Kopie unter `Builds/Distribution/setup.exe` ab. Beim Wechsel auf eine neue Version wird diese Datei atomar ersetzt. Vor erneutem Paketieren derselben Version die bisherigen versionierten Pakete und ihren Staging-Unterordner gezielt verschieben.
+
+Das Paket enthält die Player-Laufzeitdateien. Unity-Debugsymbole und Sicherungsordner bleiben im Buildverzeichnis.
 
 ## Nachweis und Grenzen
 

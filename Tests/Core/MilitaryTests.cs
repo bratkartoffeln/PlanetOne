@@ -20,6 +20,7 @@ internal static class MilitaryTests
         run("M3 peace and ownership prevent unauthorized attacks", Rights);
         run("M3 range and cover change actual damage", Combat);
         run("M3 two routes support reserve movement and retreat without teleport", Navigation);
+        run("Ground patrols revisit both endpoints, resume on load and stop on replacement", Patrol);
         run("M3 gates allow only explicit factions and destroyed walls reopen routes", Gates);
         run("M3 artillery needs knowledge and breaches a closed wall", Artillery);
         run("M3 tower ammunition and disconnected supply are finite", Supply);
@@ -55,6 +56,33 @@ internal static class MilitaryTests
     private static void Command(GameSimulation s, UnitState u, CommandKind kind, int x = 0, int y = 0, long target = 0)
     { s.Enqueue(new SimCommand { Id = s.NextCommandId(), IssuerId = u.OwnerId, PlanetId = 1, ActorId = u.Id, Kind = kind, X = x, Y = y, TargetId = target }); s.Step(); }
     private static string Result(GameSimulation s) { return s.State.CommandResults[s.State.CommandResults.Count - 1].Code; }
+    private static void Patrol()
+    {
+        var s=Empty();var p=s.FindPlanet(1);
+        var tank=Unit(s,UnitKind.Tank,1,3,6);var troop=Unit(s,UnitKind.Infantry,1,4,8);
+        var grid=GeodesicGrid.ForPlacement(p);
+        int field=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(8,6)));
+        var orders=s.PlanGroupMove(p,1,new[]{tank.Id},field);
+        Check(orders.Count==1,"Missing patrol field");orders[0].Kind=CommandKind.PatrolUnit;orders[0].Id=s.NextCommandId();s.Enqueue(orders[0]);
+        Command(s,troop,CommandKind.PatrolUnit,10,8);
+        Check(tank.Patrol!=null && troop.Patrol!=null,"Patrol rejected");
+        int turns=0,walks=0;var dest=tank.GroundField;int walkGoal=troop.GoalX;
+        for(int i=0;i<2000 && (turns<4 || walks<4);i++)
+        {
+            s.Step();
+            if(troop.GoalX!=walkGoal){walkGoal=troop.GoalX;walks++;}
+            if(tank.GroundField==dest)continue;
+            var end=PlanetGeography.SurfacePoint(p,grid.Center(dest.Value));
+            Check(CourierCourse.Distance(p,HexGrid.ToWorld(tank.X,tank.Y),end)<.02,"Turned before reaching field");
+            dest=tank.GroundField;turns++;
+            if(turns!=1)continue;
+            var copy=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+            copy.Step(4);s.Step(4);Check(SaveCodec.ToJson(s.State)==SaveCodec.ToJson(copy.State),"Return leg diverged after load");
+        }
+        Check(turns>=4 && walks>=4,"Ground patrol failed to repeat both legs");
+        Command(s,tank,CommandKind.HoldPosition);Command(s,troop,CommandKind.MoveUnit,6,9);
+        s.Step(250);Check(tank.Patrol==null && troop.Patrol==null && troop.Order==UnitOrder.Hold,"Replacement left patrol active");
+    }
     private static void Exploration()
     {
         var s=Empty();var p=s.FindPlanet(1);
