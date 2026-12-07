@@ -9,6 +9,7 @@ namespace PlanetOne.Runtime
         private const float SkyUnitsPerAu=(float)PlanetOne.Core.PlanetEnvironment.UnitsPerAu*SpaceDistanceScale;
         private const float SkyDistancePerAu=500;
         private const float SkyUnitsPerKm=SkyDistancePerAu/(float)OrbitalMotion.AuKm;
+        private const float ColonySkyRadiusScale=2;
         private Transform colonySun;
         private Material colonySunMaterial;
         private readonly System.Collections.Generic.Dictionary<int,Vector3> skyPositions=new System.Collections.Generic.Dictionary<int,Vector3>();
@@ -38,7 +39,7 @@ namespace PlanetOne.Runtime
             planetSkyPoints.Clear();
             if(colonySunMaterial==null)colonySunMaterial=new Material(Resources.Load<Shader>("ColonySun"));
             colonySun=MakePrimitive(PrimitiveType.Sphere,"Sonnenscheibe",planetPointRoot,Vector3.zero,
-                Vector3.one*(2*StellarReference.RadiusKm*SkyUnitsPerKm),Color.white);
+                Vector3.one*(2*StellarReference.RadiusKm*SkyUnitsPerKm*ColonySkyRadiusScale),Color.white);
             colonySun.gameObject.layer=29;
             colonySun.GetComponent<Renderer>().sharedMaterial=colonySunMaterial;
             nebulaView=MakePrimitive(PrimitiveType.Sphere,"Sternennebel",skyRoot,Vector3.zero,Vector3.one*44000,Color.white);
@@ -188,7 +189,7 @@ namespace PlanetOne.Runtime
                 var position=skyPositions[p.Id];
                 var offset=position-observer;
                 point.transform.SetPositionAndRotation(observer+offset*(SkyDistancePerAu/SkyUnitsPerAu),planetViews[p.Id].rotation);
-                float radius=(float)(PlanetEnvironment.RadiusEarths(p)*OrbitalMotion.EarthRadiusKm)*SkyUnitsPerKm;
+                float radius=(float)(PlanetEnvironment.RadiusEarths(p)*OrbitalMotion.EarthRadiusKm)*SkyUnitsPerKm*ColonySkyRadiusScale;
                 point.transform.localScale=Vector3.one*(2*radius);
                 if(offset.sqrMagnitude>=observerToStar.sqrMagnitude)continue;
                 float angularRadius=radius/Vector3.Distance(observer,point.transform.position);

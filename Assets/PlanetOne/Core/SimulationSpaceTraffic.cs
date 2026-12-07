@@ -7,11 +7,11 @@ namespace PlanetOne.Core
     {
         public static double ShipRadius(ShipKind kind)
         {
-            return kind==ShipKind.OrbitalYard?.46:
+            return SpaceUnitScale*(kind==ShipKind.OrbitalYard?.46:
                 kind==ShipKind.ColonyShip || kind==ShipKind.LandingTransport || kind==ShipKind.EscortFrigate?.34:
-                kind==ShipKind.TorpedoShip?.32:kind==ShipKind.Scout || kind==ShipKind.SurveyShip?.28:.30;
+                kind==ShipKind.TorpedoShip?.32:kind==ShipKind.Scout || kind==ShipKind.SurveyShip?.28:.30);
         }
-        public const double SpaceTrafficGap=.035;
+        public const double SpaceTrafficGap=.035*SpaceUnitScale;
     }
 
     public sealed partial class GameSimulation
@@ -92,8 +92,8 @@ namespace PlanetOne.Core
             // Stable rings of candidates; choose the nearest approach on the first available ring.
             for(int ring=1;ring<=Math.Ceiling(extent/.22);ring++)
             {
-                double radius=ring*.22,best=double.MaxValue;bool found=false;SimPoint chosen=anchor;
-                int samples=Math.Max(12,(int)Math.Ceiling(2*Math.PI*radius/.32));
+                double radius=ring*.22*Definitions.SpaceUnitScale,best=double.MaxValue;bool found=false;SimPoint chosen=anchor;
+                int samples=Math.Max(12,(int)Math.Ceiling(2*Math.PI*radius/(.32*Definitions.SpaceUnitScale)));
                 for(int i=0;i<samples;i++)
                 {
                     double a=i*Math.PI*2/samples;var candidate=new SimPoint(anchor.X+Math.Cos(a)*radius,anchor.Y+Math.Sin(a)*radius);
@@ -195,7 +195,7 @@ namespace PlanetOne.Core
             bool arrived=ArrivalStep(at,v,target,speed,dt);
             if(arrived)direct=target;
             ShipState blocker=null;
-            double look=Math.Min(distance,Math.Max(.35,Math.Sqrt(v.X*v.X+v.Y*v.Y)*.42));
+            double look=Math.Min(distance,Math.Max(.35*Definitions.SpaceUnitScale,Math.Sqrt(v.X*v.X+v.Y*v.Y)*.42));
             double dx=(course.X-at.X)/Math.Max(.000001,distance),dy=(course.Y-at.Y)/Math.Max(.000001,distance);
             var ahead=new SimPoint(at.X+dx*look,at.Y+dy*look);
             bool directAllowed=SpaceTransitAllowed(ship,ahead);
@@ -207,7 +207,8 @@ namespace PlanetOne.Core
             foreach(double angle in FlightAvoidanceAngles)
             {
                 double cos=Math.Cos(angle),sin=Math.Sin(angle),ax=dx*cos-dy*sin,ay=dx*sin+dy*cos;
-                var clearance=new SimPoint(at.X+ax*Math.Max(.8,look),at.Y+ay*Math.Max(.8,look));
+                double margin=Math.Max(.8*Definitions.SpaceUnitScale,look);
+                var clearance=new SimPoint(at.X+ax*margin,at.Y+ay*margin);
                 ShipState ignored;
                 if(!SpaceTransitAllowed(ship,clearance) || !SpaceSegmentFree(ship,clearance,out ignored))continue;
                 var steer=new SimPoint(at.X+ax*Math.Min(distance,2),at.Y+ay*Math.Min(distance,2));
@@ -232,7 +233,7 @@ namespace PlanetOne.Core
             if(length<.001){dx=1;dy=0;length=1;}dx/=length;dy/=length;
             for(int ring=0;ring<3;ring++)for(int i=0;i<12;i++)
             {
-                double angle=(i%2==0?1:-1)*(Math.PI*.5+(i/2)*Math.PI/6),r=1+ring*.55;
+                double angle=(i%2==0?1:-1)*(Math.PI*.5+(i/2)*Math.PI/6),r=(1+ring*.55)*Definitions.SpaceUnitScale;
                 var candidate=new SimPoint(blocker.X+(dx*Math.Cos(angle)-dy*Math.Sin(angle))*r,blocker.Y+(dx*Math.Sin(angle)+dy*Math.Cos(angle))*r);
                 if(!SpacePointFree(blocker,candidate,true,false) || !SpaceTransitAllowed(blocker,candidate))continue;
                 blocker.StationPlanetId=0;blocker.TrafficYieldX=candidate.X;blocker.TrafficYieldY=candidate.Y;blocker.TrafficYieldFor=requester.Id;blocker.TrafficYieldUntil=State.Tick+60;

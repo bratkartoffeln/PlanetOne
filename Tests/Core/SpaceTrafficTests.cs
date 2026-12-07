@@ -7,6 +7,7 @@ internal static class SpaceTrafficTests
     internal static void Register(Action<string,Action> run)
     {
         run("Ships retain momentum on retarget and preview their stellar detour",FlightCourse);
+        run("All space unit cruise speeds use the smaller scale and existing saves retain heading",FleetScale);
         run("A fleet patrol repeats both legs, preserves its return on load and accepts a replacement order",Patrol);
         run("Off-axis celestial gravity bends cruise outside the solar exclusion zone",GravityCruise);
         run("Attack preview ends at first firing range and respects hidden contacts",AttackForecast);
@@ -27,6 +28,17 @@ internal static class SpaceTrafficTests
         run("Space traffic overlapping saves are rejected without relocating bodies",LegacyOverlap);
     }
     private static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
+    private static void FleetScale()
+    {
+        double[] formerSpeeds={12,10,16,0,18,14,10,8,10,12};
+        for(int i=0;i<Definitions.Ships.Length;i++)
+            Check(Math.Abs(Definitions.Ships[i].Speed-formerSpeeds[i]/10)<1e-8,"Unexpected cruise speed for "+(ShipKind)i);
+        var s=World();var ship=Add(s,80,80,ShipKind.Scout);ship.VelocityX=.75;
+        var json=SaveCodec.ToJson(s.State).Replace("\"Version\":"+SaveCodec.CurrentVersion,"\"Version\":22")
+            .Replace("\"VelocityX\":0.75","\"VelocityX\":7.5");
+        var loaded=SaveCodec.FromJson(json).Ships.Find(v=>v.Id==ship.Id);
+        Check(Math.Abs(loaded.VelocityX-.75)<1e-9 && loaded.X==80,"Legacy flight speed changed position or direction");
+    }
     private static void Patrol()
     {
         var game=World();var first=Add(game,18.25,28,ShipKind.Scout);var second=Add(game,18,30,ShipKind.Corvette);
@@ -92,7 +104,7 @@ internal static class SpaceTrafficTests
         Check(sample==forecast.Count && lateral>2.65 && minRadius>=GameSimulation.CoronaRadius && Math.Abs(ship.X-14)<.05,
             "Forecast or corona bypass diverged: samples="+sample+"/"+forecast.Count+" radius="+minRadius+" x="+ship.X);
         Move(s,ship,40,0);s.Step(35);double before=ship.VelocityX;Move(s,ship,-20,4);s.Step();
-        Check(before>4 && ship.VelocityX>0 && ship.VelocityX<before,"Retarget reversed the ship instantaneously");
+        Check(before>.4 && ship.VelocityX>0 && ship.VelocityX<before,"Retarget reversed the ship instantaneously");
         var loaded=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));s.Step(45);loaded.Step(45);
         Check(SaveCodec.ToJson(s.State)==SaveCodec.ToJson(loaded.State),"Momentum changed on loading a turn");
     }
@@ -101,7 +113,7 @@ internal static class SpaceTrafficTests
     {
         var s=World();var ship=Add(s,-12,6,ShipKind.Freighter);
         Move(s,ship,12,6);double deviation=0;
-        for(int i=0;i<350;i++)
+        for(int i=0;i<1200;i++)
         {
             s.Step();deviation=Math.Max(deviation,Math.Abs(ship.Y-6));
             if(ship.Order==ShipOrder.Hold)break;
@@ -209,10 +221,10 @@ internal static class SpaceTrafficTests
     {
         var s=World();var a=Add(s,75,80);var b=Add(s,85,80,ShipKind.Scout);
         Move(s,a,85,80);Move(s,b,75,80);
-        for(int i=0;i<180;i++)CheckedStep(s);
+        for(int i=0;i<600;i++)CheckedStep(s);
         Check(a.Order==ShipOrder.Hold && b.Order==ShipOrder.Hold && a.X>84 && b.X<76,"Counterflow failed to finish");
         // Repeat with the same participants to expose fixed-priority starvation or alternating sides.
-        Move(s,a,75,80);Move(s,b,85,80);for(int i=0;i<180;i++)CheckedStep(s);
+        Move(s,a,75,80);Move(s,b,85,80);for(int i=0;i<600;i++)CheckedStep(s);
         Check(a.Order==ShipOrder.Hold && b.Order==ShipOrder.Hold && a.X<76 && b.X>84,"Repeated encounter starved a ship");
     }
     private static void Crossing()
@@ -226,7 +238,7 @@ internal static class SpaceTrafficTests
     private static void Enclosed()
     {
         var s=World();var mover=Add(s,80,80);var blockers=new List<ShipState>();
-        for(int i=0;i<6;i++){double angle=i*Math.PI/3;blockers.Add(Add(s,80+Math.Cos(angle)*.68,80+Math.Sin(angle)*.68));}
+        for(int i=0;i<6;i++){double angle=i*Math.PI/3;blockers.Add(Add(s,80+Math.Cos(angle)*.068,80+Math.Sin(angle)*.068));}
         Move(s,mover,85,80);bool yielded=false;
         for(int i=0;i<280;i++){CheckedStep(s);foreach(var blocker in blockers)yielded|=blocker.TrafficYieldUntil>s.State.Tick;}
         Check(yielded && mover.Order==ShipOrder.Hold && mover.X>84.8,"Enclosed own ship did not gain an exit");
@@ -235,7 +247,7 @@ internal static class SpaceTrafficTests
     private static void ForeignEnclosure()
     {
         var s=World();var mover=Add(s,80,80);var blockers=new List<ShipState>();
-        for(int i=0;i<6;i++){double angle=i*Math.PI/3;blockers.Add(Add(s,80+Math.Cos(angle)*.68,80+Math.Sin(angle)*.68,ShipKind.Freighter,2));}
+        for(int i=0;i<6;i++){double angle=i*Math.PI/3;blockers.Add(Add(s,80+Math.Cos(angle)*.068,80+Math.Sin(angle)*.068,ShipKind.Freighter,2));}
         Move(s,mover,85,80);for(int i=0;i<80;i++)CheckedStep(s);
         Check(mover.Order==ShipOrder.MovePosition && Math.Abs(mover.X-80)<.1 && Math.Abs(mover.Y-80)<.1,"Ship tunneled through a sealed foreign ring");
         foreach(var blocker in blockers)Check(blocker.TrafficYieldUntil==0 && blocker.Order==ShipOrder.Hold,"Foreign owner received an automatic command");
@@ -243,8 +255,8 @@ internal static class SpaceTrafficTests
     private static void BlockedDestination()
     {
         var s=World();var mover=Add(s,76,80);
-        for(int i=0;i<6;i++){double angle=i*Math.PI/3;Add(s,80+Math.Cos(angle)*.68,80+Math.Sin(angle)*.68,ShipKind.Freighter,2);}
-        Move(s,mover,80,80);for(int i=0;i<180;i++)CheckedStep(s);
+        for(int i=0;i<6;i++){double angle=i*Math.PI/3;Add(s,80+Math.Cos(angle)*.068,80+Math.Sin(angle)*.068,ShipKind.Freighter,2);}
+        Move(s,mover,80,80);for(int i=0;i<600;i++)CheckedStep(s);
         Check(mover.Order==ShipOrder.MovePosition,"Inaccessible reserved center reported arrival");
     }
     private static void SpawnAndReturn()
@@ -265,19 +277,19 @@ internal static class SpaceTrafficTests
         var s=World();var mover=Add(s,70,80);var other=Add(s,80,83,ShipKind.Freighter,2);
         Move(s,mover,80,80);CheckedStep(s);
         Check(mover.TrafficGoalSet && Math.Abs(mover.TrafficOffsetX)+Math.Abs(mover.TrafficOffsetY)<1e-8,"Fixture failed to reserve initially free center");
-        Move(s,other,80,80);for(int i=0;i<160;i++)CheckedStep(s);
+        Move(s,other,80,80);for(int i=0;i<650;i++)CheckedStep(s);
         Check(other.Order==ShipOrder.Hold && mover.Order==ShipOrder.Hold && Dist(mover,other)<1.5,"Later occupied slot permanently blocked a free adjacent arrival");
         Check(other.TrafficYieldUntil==0,"Foreign arriving ship was commanded to yield");
     }
     private static void Persistence()
     {
-        var s=World();var mover=Add(s,80,80);var blocker=Add(s,80.68,80);
+        var s=World();var mover=Add(s,80,80);var blocker=Add(s,80.068,80);
         // A transport carries actual supplies while its unmodified mission temporarily yields.
         blocker.Kind=ShipKind.LandingTransport;blocker.Crew=Definitions.Ships[(int)blocker.Kind].Crew;
-        blocker.Health=Definitions.SpaceWeapons[(int)blocker.Kind].Health;blocker.Cargo[2]=7;blocker.X=80.72;
+        blocker.Health=Definitions.SpaceWeapons[(int)blocker.Kind].Health;blocker.Cargo[2]=7;blocker.X=80.072;
         // An enclosing formation genuinely requires cooperation; an isolated ship must
         // now stay parked while the mover flies around it.
-        for(int i=1;i<6;i++){double a=i*Math.PI/3;Add(s,80+Math.Cos(a)*.72,80+Math.Sin(a)*.72);}
+        for(int i=1;i<6;i++){double a=i*Math.PI/3;Add(s,80+Math.Cos(a)*.072,80+Math.Sin(a)*.072);}
         Move(s,mover,85,80);
         for(int i=0;i<100&&blocker.TrafficYieldUntil<=s.State.Tick;i++)CheckedStep(s);
         Check(blocker.TrafficYieldUntil>s.State.Tick,"Persistence fixture never entered yielding");
@@ -293,11 +305,11 @@ internal static class SpaceTrafficTests
         var yard=Add(s,center.X,center.Y,ShipKind.OrbitalYard);yard.TargetPlanetId=1;
         var carrier=Add(s,center.X+4,center.Y,ShipKind.LandingTransport);
         s.Enqueue(new SimCommand{Id=s.NextCommandId(),IssuerId=1,Kind=CommandKind.FlyShip,ActorId=carrier.Id,PlanetId=1});
-        for(int i=0;i<100;i++)CheckedStep(s);
-        Check(s.AtPlanetDock(carrier,1) && Dist(carrier,yard)>.7,"Separated ship never became docked");
+        for(int i=0;i<300;i++)CheckedStep(s);
+        Check(s.AtPlanetDock(carrier,1) && Dist(carrier,yard)>=Definitions.ShipRadius(carrier.Kind)+Definitions.ShipRadius(yard.Kind),"Separated ship never became docked");
         long command=s.NextCommandId();s.Enqueue(new SimCommand{Id=command,IssuerId=1,Kind=CommandKind.LoadShipSupplies,ActorId=carrier.Id,TargetId=port.Id,PlanetId=1,IntValue=2,Amount=3});
         CheckedStep(s);Check(s.State.CommandResults.Find(r=>r.CommandId==command).Success && carrier.Rocket!=null,"Rampe nahm die Ladung nicht an");
-        for(int i=0;i<200 && carrier.Rocket!=null;i++)CheckedStep(s);
+        for(int i=0;i<1200 && carrier.Rocket!=null;i++)CheckedStep(s);
         Check(carrier.Cargo[2]==3,"Valid offset dock could not load real cargo");
         var view=new AiObservation{FactionId=1,Tick=40,Research=new ResearchState()};view.Research.Completed.Add(Technology.Transport);
         var neutral=new AiWorld{Id=3,OwnerId=0,Current=true,X=80,Y=80};view.Worlds.Add(neutral);
@@ -313,7 +325,7 @@ internal static class SpaceTrafficTests
         var port=InvasionFixture.AddBuilding(s,1,BuildingKind.Spaceport,9,5);
         var def=Definitions.Ships[0];port.ShipBuildKind=0;port.ShipBuildPaid=true;port.ShipBuildProgress=def.Seconds-.001;
         planet.Population-=def.Crew;for(int r=0;r<Definitions.ResourceCount;r++)planet.ConsumedTotals[r]+=def.Cost[r];
-        for(int x=-4;x<=4;x++)for(int y=-4;y<=4;y++)Add(s,center.X+x*.70,center.Y+y*.70);
+        for(int x=-4;x<=4;x++)for(int y=-4;y<=4;y++)Add(s,center.X+x*.070,center.Y+y*.070);
         int count=s.State.Ships.Count,population=planet.Population;CheckedStep(s);
         Check(s.State.Ships.Count==count && port.ShipBuildPaid && port.ShipBuildKind==0 && port.ShipBuildProgress==def.Seconds,"Occupied launch created overlapping ship or discarded paid production");
         SaveCodec.Validate(s.State);

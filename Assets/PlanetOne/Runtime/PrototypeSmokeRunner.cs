@@ -45,6 +45,7 @@ namespace PlanetOne.Runtime
             IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-waterOnly")>=0 ? RunWaterChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-colonyTrafficOnly")>=0 ? RunColonyTrafficChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-patrolOnly")>=0 ? RunPatrolChecks() :
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-skyOnly")>=0 ? RunSkyChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-performanceOnly")>=0 ? RunPerformanceChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-balanceOnly")>=0 ? RunBalanceChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-flightOnly")>=0?RunFlightVisibilityChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-campaignOnly")>=0?RunCampaignChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-cargoRocketOnly")>=0?RunCargoRocketChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-supplyNetworkOnly")>=0?RunSupplyNetworkChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-surfaceEdgeOnly")>=0?RunSurfaceEdgeChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-buildSidebarOnly")>=0?RunBuildSidebarChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-tankGateOnly")>=0?RunSavedTankGateChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-courierSpacingOnly")>=0?RunCourierSpacingChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-interactionOnly")>=0?RunInteractionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-polishOnly")>=0?RunPolishChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-sessionUiOnly")>=0?RunSessionChecks():Array.IndexOf(Environment.GetCommandLineArgs(),"-commandUiOnly")>=0?RunCommandChecks():RunChecks();
@@ -65,6 +66,11 @@ namespace PlanetOne.Runtime
         {
             controller.SetMenuVisible(false);controller.StartInvasionFixture();controller.SetSimulationPaused(false);
             var game=controller.Simulation;
+            void FlyTo(CargoRocket rocket,double phase)
+            {
+                for(int i=0;i<rocket.Duration*12 && rocket.Progress<phase;i++)game.Step();
+                Require(rocket.Progress>=phase,"Rocket reached flight progress "+phase);
+            }
             var port=game.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
             var yard=game.State.Ships.Find(s=>s.Kind==ShipKind.OrbitalYard);
             controller.RequestSpaceOrder(CommandKind.BuildWarship,yard.Id,planet:1,value:(int)ShipKind.Corvette);
@@ -76,28 +82,28 @@ namespace PlanetOne.Runtime
             var model=controller.CargoRocketModel(yard.Id);
             Require(model!=null && model.Find("Metall")!=null,"Metal containers at surface launchpad");
             yield return Capture("rocket-01-loading.png");
-            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.27)-flight.Ticks);controller.SetSimulationPaused(true);
+            controller.SetSimulationPaused(false);FlyTo(flight,.27);controller.SetSimulationPaused(true);
             yield return null;yield return null;
             var atmosphere=model.parent.Find("Startwolke und Kondensstreifen").GetComponent<ParticleSystem>();
             Require(atmosphere.particleCount>8,"Smoke spreads around the pad during ignition");
             yield return Capture("rocket-01-ignition.png");
-            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.40)-flight.Ticks);controller.SetSimulationPaused(true);
+            controller.SetSimulationPaused(false);FlyTo(flight,.40);controller.SetSimulationPaused(true);
             yield return null;yield return null;
             Require(model.position.y>controller.SurfaceElevation(port.X,port.Y)+.7f && flight.Loaded,"Loaded rocket lifts above terrain");
             yield return Capture("rocket-02-ascent.png");
             Require(atmosphere.particleCount>8,"Launch smoke and vapour remain visible in paused simulation time");
-            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.66)-flight.Ticks);controller.SetSimulationPaused(true);
+            controller.SetSimulationPaused(false);FlyTo(flight,.66);controller.SetSimulationPaused(true);
             yield return null;yield return null;
             Require(controller.CargoRocketModel(yard.Id)!=null && model.position.y>controller.SurfaceElevation(port.X,port.Y)+12 &&
                 atmosphere.particleCount>8 && controller.WorldScreen(model.position).y<Camera.main.pixelRect.yMax,"High ascent remains in view with a persistent atmospheric trail");
             yield return Capture("rocket-02-high-ascent.png");
             controller.SetView(0);controller.CloseContextPanel();controller.FocusRocket(flight);
-            controller.SetSimulationPaused(false);game.Step((int)(flight.Duration*.69)-flight.Ticks);controller.SetSimulationPaused(true);
+            controller.SetSimulationPaused(false);FlyTo(flight,.69);controller.SetSimulationPaused(true);
             yield return null;yield return null;
             Require(yard.Rocket==flight && controller.CargoRocketModel(yard.Id)!=null,"Same consignment approaching orbital dock");
             yield return Capture("rocket-03-orbit.png");
             controller.SetSimulationPaused(false);
-            for(int i=0;i<1000 && yard.Rocket!=null;i++)game.Step();
+            for(int i=0;i<4000 && yard.Rocket!=null;i++)game.Step();
             var receiver=InvasionFixture.AddShip(game,1,1,ShipKind.Freighter);
             receiver.Cargo[(int)ResourceKind.Crystals]=9; // isolated inbound cargo fixture
             for(int i=0;i<1200 && (receiver.Rocket==null || receiver.Rocket.Progress<.35);i++)game.Step();
@@ -106,11 +112,11 @@ namespace PlanetOne.Runtime
             controller.SetSimulationPaused(true);controller.FocusRocket(lander);
             yield return null;yield return Capture("rocket-04-descent.png");
             controller.SetView(1);controller.CloseContextPanel();controller.FocusRocket(lander);
-            controller.SetSimulationPaused(false);game.Step((int)(lander.Duration*.90)-lander.Ticks);controller.SetSimulationPaused(true);
+            controller.SetSimulationPaused(false);FlyTo(lander,.90);controller.SetSimulationPaused(true);
             yield return null;yield return null;
             Require(controller.CargoRocketModel(receiver.Id)!=null && port.Inventory[(int)ResourceKind.Crystals]==0,"Lander on the pad before ground receipt");
             yield return Capture("rocket-05-unloading.png");
-            controller.SetSimulationPaused(false);game.Step(lander.Duration-lander.Ticks);
+            controller.SetSimulationPaused(false);FlyTo(lander,1);
             Require(port.Inventory[(int)ResourceKind.Crystals]==9 && receiver.Rocket==null,"Nine crystals entered surface inventory exactly once");
         }
 

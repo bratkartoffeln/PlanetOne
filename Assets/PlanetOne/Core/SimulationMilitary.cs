@@ -94,7 +94,7 @@ namespace PlanetOne.Core
                 if(u.OwnerId==owner && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) && u.GroundField.HasValue)reserved.Add(u.GroundField.Value);
             }
             foreach(var c in State.PendingCommands)
-                if(c.Kind==CommandKind.MoveUnit && c.PlanetId==p.Id && c.IssuerId==owner &&
+                if((c.Kind==CommandKind.MoveUnit || c.Kind==CommandKind.PatrolUnit) && c.PlanetId==p.Id && c.IssuerId==owner &&
                     !ids.Contains(c.ActorId) && c.GroundField.HasValue)reserved.Add(c.GroundField.Value);
             var fortifications=HasPlacedDefenses(p)?CargoTopology(p):null;
             var origin=new Dictionary<long,GlobeDirection>();
@@ -318,7 +318,8 @@ namespace PlanetOne.Core
             UnitOrder order;
             switch (c.Kind)
             {
-                case CommandKind.MoveUnit: order = UnitOrder.Move; break;
+                case CommandKind.MoveUnit:
+                case CommandKind.PatrolUnit: order = UnitOrder.Move; break;
                 case CommandKind.RetreatUnit: order = UnitOrder.Retreat; break;
                 case CommandKind.HoldPosition: order = UnitOrder.Hold; break;
                 case CommandKind.AttackTarget: order = UnitOrder.Attack; break;
@@ -389,6 +390,23 @@ namespace PlanetOne.Core
                         CanTraverse(p,u.OwnerId,u.Kind,x,y,u.Id)))
                 {Report(c,false,"InvalidPosition","Das gewählte Zielfeld ist nicht befahrbar.");return;}
             }
+            GroundPatrol patrol=null;
+            if(c.Kind==CommandKind.PatrolUnit)
+            {
+                var start=HexGrid.CellAt(u.X,u.Y);
+                int? startField=null;
+                if(requestedField.HasValue)
+                {
+                    var grid=GeodesicGrid.ForPlacement(p);
+                    startField=grid.Nearest(CourierCourse.Normal(p,GroundUnitPosition(u)));
+                    start=SurfaceSite.Cell(p,grid.Center(startField.Value));
+                }
+                if((requestedField.HasValue ? startField==requestedField : start.Equals(new GridCell(x,y))) ||
+                    !requestedField.HasValue && !CanTraverse(p,u.OwnerId,u.Kind,x,y,u.Id))
+                {Report(c,false,"InvalidPosition","Ein anderes befahrbares Patrouillenziel wählen.");return;}
+                patrol=new GroundPatrol{OtherEnd=start,OtherField=startField};
+            }
+            u.Patrol=patrol;
             u.GroundField=fieldOrder?requestedField:null;u.NextGroundField=null;u.FieldCourse=null;u.FieldRetryTick=0;
             u.FieldGroupId=fieldOrder?c.FieldGroupId:0;u.Formation=null;
             if(u.Traffic!=null&&u.Traffic.Yielding){u.Traffic.Yielding=false;u.Traffic.YieldForId=0;u.Traffic.Progress=0;}
@@ -633,7 +651,26 @@ namespace PlanetOne.Core
             }
             if (u.Order == UnitOrder.Move || u.Order == UnitOrder.Retreat)
             {
+                var patrol=u.Patrol;
+                if(patrol!=null && u.Kind!=UnitKind.Tank && d.Damage>0 && u.Ammunition>0)
+                {
+                    long contact=FindWeaponTarget(p,u.OwnerId,u.X,u.Y,d.Range,d.Indirect,d.AntiAir);
+                    if(contact!=0 && Target(p,contact,out var tx,out var ty,out var owner,out var layer))
+                    { FireUnit(p,u,contact,tx,ty,layer);return; }
+                }
                 MoveGround(p, u, false);
+                if(patrol!=null && u.Order==UnitOrder.Hold)
+                {
+                    var reached=new GridCell(u.GoalX,u.GoalY);
+                    int? reachedField=u.GroundField;
+                    u.GoalX=patrol.OtherEnd.X;u.GoalY=patrol.OtherEnd.Y;u.GroundField=patrol.OtherField;
+                    patrol.OtherEnd=reached;patrol.OtherField=reachedField;
+                    u.Order=UnitOrder.Move;u.Patrol=patrol;u.FieldGroupId=0;u.Formation=null;
+                    u.Path.Clear();u.PathDistance=0;u.FieldCourse=null;u.NextGroundField=null;u.FieldRetryTick=0;
+                    u.InfantrySlot=0;
+                    if(!u.GroundField.HasValue && FootSoldier(u))AssignInfantryStand(p,u,new GridCell(u.GoalX,u.GoalY));
+                    u.Status="Patrouille wendet";
+                }
                 if (u.Kind != UnitKind.Tank || u.Cooldown > 0 || u.Ammunition <= 0) return;
             }
             if (u.Kind == UnitKind.MobileWorkshop)

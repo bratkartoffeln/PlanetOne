@@ -156,7 +156,7 @@ namespace PlanetOne.Runtime
                     rocketViews[ship.Id]=view=BuildRocket(parent,flight);
                 }
                 retiredRockets.Remove(ship.Id);
-                float t=Mathf.Clamp01((flight.Ticks-1+MovementInterpolation)/flight.Duration);
+                float t=Mathf.Clamp01((float)flight.RenderProgress(MovementInterpolation));
                 float height=RocketAltitude(t,flight.Descending);
                 bool visible=surface?height<.999f:height>.22f;
                 view.Body.gameObject.SetActive(visible);
@@ -191,13 +191,13 @@ namespace PlanetOne.Runtime
                     start=center+(dock-center).normalized*(PlanetDiameter(planet)*.5f);
                     Transform vessel;
                     end=(shipViews.TryGetValue(ship.Id,out vessel) && vessel!=null && vessel.gameObject.activeSelf ?
-                        vessel.position : SpacePosition(ship.X,ship.Y,ShipDisplayHeight))+Vector3.up*.23f;
+                        vessel.position : SpacePosition(ship.X,ship.Y,ShipDisplayHeight))+Vector3.up*(.23f*(float)Definitions.SpaceUnitScale);
                     float u=Mathf.InverseLerp(.22f,1,height);
                     control=2*dock-(start+end)*.5f;
                     body.position=OrbitalLaunchPoint(start,control,end,height);
                     var tangent=Vector3.Lerp(control-start,end-control,u);
                     body.rotation=tangent.sqrMagnitude>.0001f?Quaternion.FromToRotation(Vector3.up,tangent):Quaternion.identity;
-                    body.localScale=Vector3.one*.64f;
+                    body.localScale=Vector3.one*(.64f*(float)Definitions.SpaceUnitScale);
                 }
                 DrawLaunchAtmosphere(view,t,surface,pad,start,control,end);
                 if(!visible)continue;

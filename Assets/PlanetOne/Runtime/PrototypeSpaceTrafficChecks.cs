@@ -42,6 +42,25 @@ namespace PlanetOne.Runtime
             point=Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(32,30,2.3f));
             Require(controller.RequestShipMoveAtScreen(point),"Choose the patrol point in the system");
             Step();Require(ship.Order==ShipOrder.Patrol && ship.GoalX==32 && ship.GoalY==30,"Ship menu assigns the chosen patrol");
+            Require(Mathf.Abs(controller.ShipView(ship.Id).localScale.x-.075f)<.00001f,"In-world ship is ten percent of its former model scale");
+
+            controller.StartMilitaryFixture();controller.SetView(1);controller.SetSimulationPaused(true);
+            game=controller.Simulation;
+            var infantry=game.FindPlanet(1).Units.Find(u=>u.Kind==UnitKind.Infantry && u.OwnerId==1);
+            controller.SelectUnit(infantry.Id);controller.CloseContextPanel();yield return null;
+            controller.SetSurfaceFocus(controller.UnitView(infantry.Id).position);yield return null;
+            point=controller.SurfaceScreenPoint(8,2);
+            Require(controller.OpenContextMenuAtScreen(point) && controller.InvokeContextCommand("patrol-here"),"Ground menu assigns a patrol to a selected infantry unit");
+            Step();Require(infantry.Patrol!=null,"Ground patrol accepted through the menu");
+            int goal=infantry.GoalX;
+            controller.SetView(0);yield return null;
+            for(int i=0;i<600 && infantry.GoalX==goal;i++)Step();
+            Require(infantry.Patrol!=null && infantry.GoalX!=goal,"Ground patrol reverses during system view");
+            controller.SetView(1);controller.SelectUnit(infantry.Id);controller.CloseContextPanel();yield return null;yield return null;
+            Require(controller.VisibleOrderArrowCount==1,"Selected ground patrol shows its current destination");
+            yield return Capture("ground-patrol-return.png");
+            Require(controller.OpenSelectionCommandMenu(controller.WorldViewport.center) && controller.InvokeContextCommand("hold"),"Hold ends the ground patrol");
+            Step();Require(infantry.Patrol==null && infantry.Order==UnitOrder.Hold,"Infantry holds its position");
         }
 
         private IEnumerator RunSpaceTrafficVisualChecks()

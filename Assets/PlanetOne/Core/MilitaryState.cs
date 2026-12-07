@@ -29,7 +29,13 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public long ServiceBay;
         [DataMember(EmitDefaultValue=false)] public double DockProgress;
         [DataMember] public bool Destroyed;
-        [DataMember] public UnitOrder Order;
+        private UnitOrder order;
+        [DataMember] public UnitOrder Order
+        {
+            get => order;
+            set { order=value; if(value!=UnitOrder.Move)Patrol=null; }
+        }
+        [DataMember(EmitDefaultValue=false)] public GroundPatrol Patrol;
         [DataMember(EmitDefaultValue=false)] public int InfantrySlot;
         [DataMember(EmitDefaultValue=false)] public int? GroundField;
         [DataMember(EmitDefaultValue=false)] internal int? NextGroundField;
@@ -51,6 +57,14 @@ namespace PlanetOne.Core
         // P12 will supply real carriers. Only explicitly marked fixtures may create these targets now.
         [DataMember] public TargetLayer Layer;
         [DataMember] public GroundTrafficState Traffic;
+    }
+
+    [DataContract, Serializable]
+    public sealed class GroundPatrol
+    {
+        // The active endpoint already lives in GoalX/Y and GroundField.
+        [DataMember] public GridCell OtherEnd;
+        [DataMember(EmitDefaultValue=false)] public int? OtherField;
     }
 
     [DataContract, Serializable]

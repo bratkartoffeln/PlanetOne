@@ -20,7 +20,7 @@ internal static class TransitionTests
         var troopIds=carrier.Troops.ConvertAll(u=>u.Id);
         foreach(var ship in s.State.Ships)if(ship.OwnerId==1&&ship.Kind!=ShipKind.OrbitalYard)
             ReferenceTests.Command(s,new SimCommand {Kind=CommandKind.FlyShip,ActorId=ship.Id,PlanetId=2});
-        s.Step(500);
+        for(int i=0;i<5000 && (!s.AtPlanetDock(carrier,2) || !s.State.Ships.Exists(v=>v.OwnerId==2 && v.Destroyed));i++)s.Step();
         ReferenceTests.Command(s,new SimCommand {Kind=CommandKind.LandTransport,ActorId=carrier.Id,PlanetId=2,X=4,Y=9});s.Step(30);
         ReferenceTests.Check(carrier.TransportPhase==TransportPhase.Descending,"Missing partial descent");
         ReferenceTests.ContinueExactly(s,"troop-descent",170);

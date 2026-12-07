@@ -37,3 +37,13 @@ Copy-Item -LiteralPath (Join-Path $staging 'build-info.json') -Destination $outp
     $hash.Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($_)
 } | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding ASCII
 Write-Output "Pakete erstellt: $zip; $setup"
+if ($env:GITHUB_ACTIONS -ne 'true') {
+    $current = Join-Path $output 'setup.exe'
+    $pending = Join-Path $output ('setup-' + [Guid]::NewGuid().ToString('N') + '.tmp')
+    Copy-Item -LiteralPath $setup -Destination $pending
+    try {
+        if ([IO.File]::Exists($current)) { [IO.File]::Replace($pending,$current,[System.Management.Automation.Language.NullString]::Value) }
+        else { [IO.File]::Move($pending,$current) }
+    } finally { if ([IO.File]::Exists($pending)) { [IO.File]::Delete($pending) } }
+    Write-Output "Aktueller lokaler Installer: $current"
+}

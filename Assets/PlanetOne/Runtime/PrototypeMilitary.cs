@@ -50,17 +50,17 @@ namespace PlanetOne.Runtime
             var n=hit.point.normalized;
             return GeodesicGrid.ForPlacement(surfacePlanet).Nearest(new GlobeDirection(n.x,n.y,n.z));
         }
-        private bool RequestGroupMove(IList<long> actors,GridCell cell,int field)
+        private bool RequestGroupMove(IList<long> actors,GridCell cell,int field,CommandKind kind=CommandKind.MoveUnit)
         {
             if(actors.Count==1)
             {
                 var unit=surfacePlanet.Units.Find(u=>u.Id==actors[0]);
                 if(unit!=null && Definitions.Producer(unit.Kind)==BuildingKind.Barracks)
-                    return RequestUnitOrder(actors[0],CommandKind.MoveUnit,cell.X,cell.Y);
+                    return RequestUnitOrder(actors[0],kind,cell.X,cell.Y);
             }
             var orders=simulation.PlanGroupMove(surfacePlanet,PlayerFactionId,actors,field);
             bool moved=false;
-            foreach(var order in orders)moved=SubmitIntent(order)||moved;
+            foreach(var order in orders){order.Kind=kind;moved=SubmitIntent(order)||moved;}
             if(orders.Count==0)Notify("Am Ziel ist kein erreichbares Feld frei.");
             else if(orders.Count<actors.Count)Notify("Für einen Teil der Auswahl ist am Ziel kein erreichbares Feld frei.");
             return moved;
@@ -93,7 +93,7 @@ namespace PlanetOne.Runtime
             if (Input.GetMouseButtonDown(0) && militaryTargetMode.HasValue && selectedUnits.Count > 0)
             {
                 long target = PointerTargetAtScreen(Input.mousePosition).Id;
-                if(militaryTargetMode==CommandKind.MoveUnit)RequestGroupMove(selectedUnits,new GridCell(hoverX,hoverY),GroundFieldAtScreen(Input.mousePosition));
+                if(militaryTargetMode==CommandKind.MoveUnit || militaryTargetMode==CommandKind.PatrolUnit)RequestGroupMove(selectedUnits,new GridCell(hoverX,hoverY),GroundFieldAtScreen(Input.mousePosition),militaryTargetMode.Value);
                 else foreach (long id in selectedUnits) RequestUnitOrder(id, militaryTargetMode.Value, hoverX, hoverY, target);
                 militaryTargetMode = null; return true;
             }

@@ -111,10 +111,10 @@ internal static class CampaignTests
         var g=GameSimulation.CreateMission(MissionId.VesperConvoy,14002);
         var vessel=g.State.Ships[0];
         g.Enqueue(new SimCommand { Id=g.NextCommandId(), ActorId=vessel.Id, PlanetId=1, Kind=CommandKind.JumpSystem, IntValue=(int)ResourceKind.Crystals,Amount=12 });
-        g.Step(200);
+        for(int i=0;i<2000 && g.State.JumpFlights.Count==0;i++)g.Step();
         Check(g.State.JumpFlights.Count==1 && g.MissionProgress==0,"Departing freight counted early");
         g=Resume(g.OtherSystem);
-        g.OtherSystem.Step(160);
+        g.OtherSystem.Step(GameSimulation.JumpTravelTicks);
         Check(g.MissionProgress==0 && g.OtherSystem.State.Ships.Count==1,"Orbital arrival counted early");
         Finish(g);
         Check(g.OtherSystem.MissionProgress==12,"Wrong destination or replayed receipt");
