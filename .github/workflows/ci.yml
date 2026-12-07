@@ -63,6 +63,7 @@ jobs:
           UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
         with:
           unityVersion: auto
+          containerRegistryImageVersion: '4'
           targetPlatform: StandaloneWindows64
           buildMethod: PlanetOne.Editor.BuildTools.BuildWindows
           versioning: None
