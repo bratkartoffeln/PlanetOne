@@ -6,11 +6,13 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeController
     {
-        internal const float MarkerDiameter=24f;
+        internal const float MarkerDiameter=28.8f;
+        private readonly Dictionary<Color32,Texture2D> markerDiscs=new Dictionary<Color32,Texture2D>();
         private enum MarkerLayer { Logistics, Dock, Unit }
         private sealed class StrategicMarker
         {
             public Vector2 Pixel;
+            public Rect DrawBounds;
             public int Owner;
             public HudIcon Icon;
             public MarkerLayer Layer;
@@ -20,8 +22,29 @@ namespace PlanetOne.Runtime
         private int markerCount,strategicMarkerFrame=-1,markerPlanet;
         private GameSimulation markerSession;
         private GUIStyle markerNumber;
-        private bool StrategicZoom => !viewFlightActive && (openPlanetId==0
-            ? sceneCamera.orthographicSize>=sceneCamera.pixelHeight*.008f : surfaceZoom>=12f);
+        private bool StrategicZoom => !viewFlightActive && sceneCamera.orthographicSize>=.75f*(openPlanetId==0
+            ? sceneCamera.pixelHeight*.008f : surfacePlanet!=null?SurfaceOrthoSize(surfacePlanet,12f):float.PositiveInfinity);
+
+        private Texture2D MarkerDisc(Color32 team)
+        {
+            if(markerDiscs.TryGetValue(team,out var texture))return texture;
+            // Bake both edges together. Two separately rasterized rounded GUI
+            // rectangles can change the apparent ring thickness as they move.
+            const int size=96;
+            var pixels=new Color32[size*size];
+            var fill=new Color(.035f,.07f,.10f,.98f);
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+            {
+                var offset=new Vector2(x+.5f-size*.5f,y+.5f-size*.5f);
+                float depth=MarkerDiameter*(.5f-offset.magnitude/size);
+                var color=Color.Lerp(team,fill,Mathf.SmoothStep(0,1,depth-1.6f));
+                color.a*=Mathf.SmoothStep(0,1,depth);
+                pixels[y*size+x]=color;
+            }
+            texture=new Texture2D(size,size,TextureFormat.RGBA32,false){name="Einheitenmarker",filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Clamp};
+            texture.SetPixels32(pixels);texture.Apply(false,true);markerDiscs.Add(team,texture);
+            return texture;
+        }
 
         private void AddMarker(Transform view,long id,int owner,HudIcon icon,MarkerLayer layer)
         {
@@ -130,7 +153,7 @@ namespace PlanetOne.Runtime
             var previous=GUI.color;
             float radius=MarkerDiameter/(2*scale);
             if(markerNumber==null)markerNumber=new GUIStyle(GUI.skin.label){alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold,padding=new RectOffset()};
-            markerNumber.fontSize=Mathf.Max(8,Mathf.RoundToInt(11/scale));
+            markerNumber.fontSize=Mathf.Max(8,Mathf.RoundToInt(13.2f/scale));
             markerNumber.normal.textColor=Color.white;
             for(int i=0;i<markerCount;i++)
             {
@@ -139,16 +162,20 @@ namespace PlanetOne.Runtime
                 var rect=new Rect(center.x-radius,center.y-radius,radius*2,radius*2);
                 Color edge=DiplomaticColor(m.Owner);
                 GUI.color=Color.white;
-                GUI.DrawTexture(rect,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,edge,0,radius);
-                float inset=1.6f/scale;
-                GUI.DrawTexture(new Rect(rect.x+inset,rect.y+inset,rect.width-2*inset,rect.height-2*inset),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.035f,.07f,.10f,.98f),0,radius);
+                GUI.DrawTexture(rect,MarkerDisc(edge));
                 GUI.color=edge;
                 GUI.DrawTexture(new Rect(center.x-radius*.72f,center.y-radius*.72f,radius*1.44f,radius*1.44f),HudSymbol(m.Icon));
-                if(m.Members.Count<=1)continue;
+                var bounds=rect;
                 GUI.color=Color.white;
-                var badge=new Rect(rect.xMax-5/scale,rect.y-3/scale,Mathf.Max(14,7*m.Members.Count.ToString().Length+4)/scale,14/scale);
-                GUI.DrawTexture(badge,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.06f,.12f,.16f),0,4/scale);
-                GUI.Label(badge,m.Members.Count.ToString(),markerNumber);
+                if(m.Members.Count>1)
+                {
+                    string count=m.Members.Count.ToString();
+                    var badge=new Rect(rect.xMax-6/scale,rect.y-3.6f/scale,Mathf.Max(14,7*count.Length+4)*1.2f/scale,16.8f/scale);
+                    GUI.DrawTexture(badge,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.06f,.12f,.16f),0,4/scale);
+                    GUI.Label(badge,count,markerNumber);
+                    bounds.xMax=badge.xMax;bounds.yMin=badge.yMin;
+                }
+                m.DrawBounds=bounds;
             }
             GUI.color=previous;
         }

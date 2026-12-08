@@ -176,6 +176,7 @@ namespace PlanetOne.Runtime
             foreach(var mesh in modelMeshes.Values)Destroy(mesh);
             foreach(var material in celestialMaterials.Values)Destroy(material);
             foreach(var icon in hudIcons.Values)Destroy(icon);
+            foreach(var disc in markerDiscs.Values)Destroy(disc);
             foreach(var portrait in objectPortraits.Values)Destroy(portrait);
             if(unknownOrbitMaterial!=null)Destroy(unknownOrbitMaterial);
             if(colonyFlare!=null)Destroy(colonyFlare);
