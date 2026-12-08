@@ -248,6 +248,17 @@ namespace PlanetOne.Core
             private readonly (BuildingState building,SurfaceSite.Footprint shape)[] shapes;
             internal CourierObstacles((BuildingState,SurfaceSite.Footprint)[] shapes){this.shapes=shapes;}
             public bool Empty=>shapes.Length==0;
+            internal bool ClearsDepartureMargin(GlobeDirection from,GlobeDirection to,double clearance,long departure,long berth)
+            {
+                foreach(var obstacle in shapes)
+                {
+                    var shape=obstacle.shape;
+                    double margin=obstacle.building.Id==berth?Math.Min(.165,clearance):clearance;
+                    if(!shape.Blocks(from,to,margin))continue;
+                    if(obstacle.building.Id!=departure || !shape.LeavesLoadingMargin(from,to,clearance))return false;
+                }
+                return true;
+            }
             public bool Clear(GlobeDirection from,GlobeDirection to,double clearance,long garage=0,long berth=0)
             {
                 foreach(var obstacle in shapes)

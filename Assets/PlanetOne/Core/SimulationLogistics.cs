@@ -395,6 +395,14 @@ namespace PlanetOne.Core
                 else GroundWait(planet,mover,blocker);
                 return;
             }
+            // The meeting planner has already allocated the shoulder for this tick.
+            // Keep rolling through that curve until the other hull has passed.
+            bool canPivot=shipment.YieldingToCourier==0 && shipment.PassingOffset<.00001 && lane<.00001;
+            if(drive && !GroundSteering.Face(ref shipment.Steering,planet,driveFrom,driveTo,State.Tick+1,canPivot))
+            {
+                shipment.PreviousDrivePoint=shipment.CurrentDrivePoint=driveFrom;shipment.DrivingSampleTick=State.Tick+1;
+                return;
+            }
             RecordGroundTrail(planet,shipment,next,StepLength(target));
             // Reserve only a short launch interval. Traffic already on the route cannot hold this exit.
             if(exit!=null && next>0)exit.NextCourierExitTick=State.Tick+Definitions.CourierExitIntervalTicks;

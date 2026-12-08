@@ -93,6 +93,7 @@ namespace PlanetOne.Runtime
                     if(!cargoDocks.TryGetValue(port.Id,out dock) || dock==null)
                     {
                         dock=ColonyGroup(spaceRoot,"Orbitaler Frachthafen",Vector3.zero);
+                        dock.localScale=Vector3.one*(float)Definitions.SpaceUnitScale;
                         HullPart(dock,Vector3.zero,new Vector3(.39f,.18f,.64f),Hull);
                         for(int side=-1;side<=1;side+=2)
                         {
@@ -124,7 +125,7 @@ namespace PlanetOne.Runtime
                 var dock=entry.Value;
                 if(dock==null || !dock.gameObject.activeInHierarchy)continue;
                 var p=WorldScreen(dock.position);
-                if(p.z<=0 || Vector2.Distance(point,p)>Mathf.Clamp(sceneCamera.pixelHeight*.22f/sceneCamera.orthographicSize,5,20))continue;
+                if(p.z<=0 || Vector2.Distance(point,p)>Mathf.Max(12f,sceneCamera.pixelHeight*.28f*(float)Definitions.SpaceUnitScale/sceneCamera.orthographicSize))continue;
                 var port=simulation.FindBuilding(entry.Key);
                 if(port==null || GameSimulation.BuildingOwner(simulation.FindPlanet(port.PlanetId),port)!=PlayerFactionId)continue;
                 chosenPort=port.Id;SetSpaceWorkspace(2);return true;

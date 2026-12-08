@@ -10,13 +10,14 @@ namespace PlanetOne.Runtime
             ResearchBranch.Industry,ResearchBranch.Ground,ResearchBranch.Fortifications};
         private static readonly Color[] TreeColors={new Color32(120,200,223,255),new Color32(168,159,224,255),
             new Color32(225,176,107,255),new Color32(131,190,162,255),new Color32(218,154,132,255)};
-        private static readonly string[] TreeColumns={"Grundlagen","Erschließung","Verarbeitung","Spezialisierung"};
+        private static readonly string[] TreeColumns={"Grundlagen","Erschließung","Verarbeitung","Spezialisierung","Entdeckung"};
         private static readonly Color TreeBackdrop=new Color32(14,28,37,255),TreeCard=new Color32(23,39,50,255),
             TreeOutline=new Color32(68,91,105,255),TreeDone=new Color32(121,207,177,255);
         private readonly Rect[] researchCards=new Rect[Definitions.Technologies.Length];
         private readonly int[] researchColumns=new int[Definitions.Technologies.Length];
         private Texture2D researchSymbols;
         private GUIStyle researchText;
+        private float researchWidth=1480;
         private float researchZoom=1,researchScroll,researchPressX,researchPressScroll;
         private bool researchFit=true,researchDragged;
         internal Rect ResearchViewport {get;private set;}
@@ -38,6 +39,9 @@ namespace PlanetOne.Runtime
             DrawPanel(window);
             Rect header=new Rect(window.x+16,top+9,window.width-32,76);
             var research=simulation.State.Factions.Find(f=>f.Id==PlayerFactionId).Research;
+            bool spectral=research.IsRevealed(Technology.SpectralAnalysis);
+            researchWidth=spectral?1809:1480;
+            if(!research.IsRevealed((Technology)selectedTechnology))selectedTechnology=(int)Technology.Transport;
             var lab=ResearchLaboratory(research);
             if(researchSymbols==null)
             {
@@ -45,15 +49,15 @@ namespace PlanetOne.Runtime
                 foreach(var tech in Definitions.Technologies)researchColumns[(int)tech.Id]=ResearchDepth(tech);
             }
             float symbol=46;
-            ResearchIcon(new Rect(header.x,header.y+10,symbol,symbol),10,Cyan);
+            ResearchIcon(new Rect(header.x,header.y+10,symbol,symbol),-1,Cyan);
             GUI.Label(new Rect(header.x+58,header.y,header.width-530,42),"Forschungsbaum",titleStyle);
             string site=lab==null?"Labor erforderlich":"Labor · "+simulation.FindPlanet(lab.PlanetId).Name;
-            GUI.Label(new Rect(header.x+58,header.y+42,header.width-430,30),site+"     ·     "+research.Completed.Count+" von "+Definitions.Technologies.Length+" erforscht",smallStyle);
+            GUI.Label(new Rect(header.x+58,header.y+42,header.width-430,30),site+"     ·     "+research.Completed.Count+" von "+(Definitions.Technologies.Length-(spectral?0:1))+" erforscht",smallStyle);
             Rect graph=new Rect(window.x+8,header.yMax+31,window.width-16,0);
             float footerHeight=Mathf.Max(158,FontUnitSize(16)*8+28);
             graph.height=window.yMax-footerHeight-24-graph.y;
             float controls=header.xMax-294;
-            float unit=researchFit?graph.width/1480:researchZoom;
+            float unit=researchFit?graph.width/researchWidth:researchZoom;
             if(Button(new Rect(controls,header.y+8,38,38),"−",false))SetResearchZoom(unit/1.2f);
             if(Button(new Rect(controls+42,header.y+8,38,38),"+",false))SetResearchZoom(unit*1.2f);
             if(Button(new Rect(controls+86,header.y+8,156,38),"Alles einpassen",researchFit))FitResearchTree();
@@ -62,10 +66,10 @@ namespace PlanetOne.Runtime
             TreeText(new Rect(header.x,header.yMax,header.width*.21f,30),"←  Voraussetzungen",smallStyle.fontSize,Cyan);
             TreeText(new Rect(header.x+header.width*.21f,header.yMax,header.width*.35f,30),"→  Aufbauende Technologien",smallStyle.fontSize,Amber);
             GUI.Label(new Rect(header.xMax-333,header.yMax,333,30),"Mausrad oder Ziehen zum Verschieben",smallStyle);
-            float span=1480*unit;
+            float span=researchWidth*unit;
             ResearchViewport=graph;
             researchScroll=Mathf.Clamp(researchScroll,0,Mathf.Max(0,span-graph.width));
-            LayoutResearchCards(unit,graph.height);
+            LayoutResearchCards(unit,graph.height,research);
             if(GUI.enabled)HandleResearchPointer(Event.current,graph);
             GUI.BeginGroup(graph);
             if(Event.current.type==EventType.Repaint)PaintResearchGraph(unit,graph.height,research);
@@ -85,13 +89,14 @@ namespace PlanetOne.Runtime
         internal void SetResearchZoom(float value)
         {researchFit=false;researchZoom=Mathf.Clamp(value,.65f,2.4f);}
 
-        private void LayoutResearchCards(float scale,float height)
+        private void LayoutResearchCards(float scale,float height,ResearchState research)
         {
             float rowHeight=(height-40)/5;
             float cardHeight=Mathf.Clamp(rowHeight-13,40,Mathf.Min(88,65*scale+8));
             foreach(var d in Definitions.Technologies)
             {
                 int id=(int)d.Id,row=Array.IndexOf(TreeRows,d.Branch);
+                if(!research.IsRevealed(d.Id)){researchCards[id]=Rect.zero;continue;}
                 researchCards[id]=new Rect((162+researchColumns[id]*329)*scale,
                     36+(row+.5f)*rowHeight-cardHeight/2,288*scale,cardHeight);
             }
@@ -128,7 +133,7 @@ namespace PlanetOne.Runtime
             if(researchDragged)ScrollResearchTo(researchPressScroll-delta);
         }
         internal void ScrollResearchTo(float x)
-        {researchScroll=researchFit?0:Mathf.Clamp(x,0,Mathf.Max(0,1480*researchZoom-ResearchViewport.width));}
+        {researchScroll=researchFit?0:Mathf.Clamp(x,0,Mathf.Max(0,researchWidth*researchZoom-ResearchViewport.width));}
         internal void EndResearchDrag(Vector2 position)
         {
             if(researchDragged || !ResearchViewport.Contains(position))return;
@@ -141,10 +146,10 @@ namespace PlanetOne.Runtime
 
         private void PaintResearchGraph(float scale,float height,ResearchState research)
         {
-            float total=1480*scale;
+            float total=researchWidth*scale;
             Fill(new Rect(-researchScroll,0,total,height),TreeBackdrop);
             int caption=Mathf.RoundToInt(Mathf.Min(FontUnitSize(15)*scale,20));
-            for(int i=0;i<TreeColumns.Length;i++)
+            for(int i=0;i<(research.IsRevealed(Technology.SpectralAnalysis)?5:4);i++)
                 TreeText(new Rect((162+329*i)*scale-researchScroll,0,280*scale,30),TreeColumns[i].ToUpperInvariant(),caption,Muted,true);
             float step=(height-40)/5;
             for(int row=0;row<TreeRows.Length;row++)
@@ -158,6 +163,7 @@ namespace PlanetOne.Runtime
                 foreach(var d in Definitions.Technologies)
                     for(int i=0;i<d.Prerequisites.Length;i++)
                     {
+                        if(!research.IsRevealed(d.Id))continue;
                         var from=d.Prerequisites[i];
                         bool outgoing=selectedTechnology==(int)from,incoming=selectedTechnology==(int)d.Id;
                         if((outgoing || incoming)!=(pass==1))continue;
@@ -165,6 +171,7 @@ namespace PlanetOne.Runtime
                     }
             foreach(var d in Definitions.Technologies)
             {
+                if(!research.IsRevealed(d.Id))continue;
                 Rect r=VisibleResearchCard(d.Id);var tint=TreeColors[Array.IndexOf(TreeRows,d.Branch)];
                 bool selected=selectedTechnology==(int)d.Id,active=research.Active==(int)d.Id,done=research.Completed.Contains(d.Id);
                 bool locked=!done && simulation.ResearchError(PlayerFactionId,d.Id)!=null;
@@ -216,7 +223,8 @@ namespace PlanetOne.Runtime
         {
             if(researchSymbols==null)return;
             Color old=GUI.color;GUI.color=tint;
-            GUI.DrawTextureWithTexCoords(rect,researchSymbols,new Rect(index/16f,0,1/16f,1));
+            if(index==(int)Technology.SpectralAnalysis)GUI.DrawTexture(rect,HudSymbol(HudIcon.Spectrum));
+            else GUI.DrawTextureWithTexCoords(rect,researchSymbols,new Rect((index<0?10:index)/16f,0,1/16f,1));
             GUI.color=old;
         }
         private void TreeText(Rect rect,string text,int font,Color tint,bool bold=false,bool fit=false)

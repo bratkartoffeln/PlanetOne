@@ -16,6 +16,37 @@ namespace PlanetOne.Core
         [DataMember] public int GoalX,GoalY;
     }
 
+    [DataContract,Serializable]
+    public sealed class GroundSteering
+    {
+        [DataMember] public double Bearing;
+        [DataMember] public bool Pivoting;
+        [DataMember] public double SampleX,SampleY;
+        [IgnoreDataMember] public double PreviousBearing;
+        [IgnoreDataMember] public long SampleTick=-1;
+
+        internal static bool Face(ref GroundSteering state,PlanetState p,SimPoint from,SimPoint to,long tick,bool canPivot=true)
+        {
+            var end=PlanetGrid.SurfaceImage(p.Width,p.Height,from,to,out _);
+            double dx=end.X-from.X,dy=end.Y-from.Y;
+            if(dx*dx+dy*dy<1e-12)return true;
+            double wanted=Math.Atan2(dx,dy)*180/Math.PI;
+            if(state==null)state=new GroundSteering{Bearing=wanted,SampleX=from.X,SampleY=from.Y};
+            PlanetGrid.SurfaceImage(p.Width,p.Height,new SimPoint(state.SampleX,state.SampleY),from,out bool reflected);
+            if(reflected)state.Bearing=(state.Bearing+360)%360-180;
+            double delta=(wanted-state.Bearing+540)%360-180;
+            if(state.SampleTick!=tick){state.PreviousBearing=state.Bearing;state.SampleTick=tick;}
+            state.SampleX=from.X;state.SampleY=from.Y;
+            // Tracked chassis follow ordinary curves while rolling. A tight reversal
+            // outside their turning radius uses differential steering in place.
+            const double degreesPerSecond=180;
+            double turn=degreesPerSecond*Definitions.TickSeconds;
+            state.Pivoting=canPivot && (state.Pivoting || Math.Abs(delta)>55) && Math.Abs(delta)>turn;
+            state.Bearing=state.Pivoting?(state.Bearing+Math.Sign(delta)*turn+540)%360-180:wanted;
+            return !state.Pivoting;
+        }
+    }
+
     public sealed partial class GameSimulation
     {
         public const double GroundTrafficTolerance=0.00001;
@@ -222,7 +253,16 @@ namespace PlanetOne.Core
             // Only its own short service approach may use that clearance.
             if(distance*metersPerUnit<.65)berth=CourierEndpoint(p,trip,true)?.Id??0;
             if((end-next)*metersPerUnit<.65)berth=CourierEndpoint(p,trip,false)?.Id??0;
-            bool Clear(GlobeDirection dest)=>obstacles.Clear(origin,dest,GroundCourierRadius(trip),berth:berth);
+            bool Clear(GlobeDirection dest)
+            {
+                double hull=GroundCourierRadius(trip);
+                if(obstacles.Clear(origin,dest,hull,berth:berth))return true;
+                // While passing another hull the vehicle can still touch its own
+                // loading margin after its centreline has cleared the departure.
+                if(trip.PassingOffset<=0 || distance*metersPerUnit>.65+PassingWidth)return false;
+                var departure=CourierEndpoint(p,trip,true);
+                return departure!=null && obstacles.ClearsDepartureMargin(origin,dest,hull,departure.Id,berth);
+            }
             lane=trip.PassingOffset+Math.Max(-budget*.65,Math.Min(budget*.65,desired-trip.PassingOffset));
             var center=CourierCenterPosition(trip,next);
             var normal=CourierCourse.Normal(p,center);
@@ -865,6 +905,11 @@ namespace PlanetOne.Core
             }
             return false;
         }
+        private bool VehicleFacing(PlanetState p,UnitState unit,SimPoint from,SimPoint to)
+        {
+            if(!FieldVehicle(unit) || PlanetEnvironment.Airborne(p) || GroundSteering.Face(ref unit.Steering,p,from,to,State.Tick+1))return true;
+            unit.Status="Richtet Fahrwerk aus";return false;
+        }
         private bool MoveGroundTraffic(PlanetState planet,UnitState unit,SimPoint destination)
         {
             var agent=UnitAgent(unit);GroundAgent blocker;
@@ -882,6 +927,7 @@ namespace PlanetOne.Core
                 }
                 GroundWait(planet,agent,blocker);unit.Status="Wartet auf freien Weg";return false;
             }
+            if(!VehicleFacing(planet,unit,agent.Position,destination))return false;
             RecordGroundMove(planet,agent,destination);return true;
         }
     }

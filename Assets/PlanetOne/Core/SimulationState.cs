@@ -10,7 +10,7 @@ namespace PlanetOne.Core
     public enum CommandKind { PlaceBuilding, PlaceRoad, RemoveRoad, CancelConstruction, DemolishBuilding,
         SetBuildingEnabled, SetBuildingPriority, SetPaused, SetTimeScale,
         RecruitUnit, MoveUnit, AttackTarget, HoldPosition, RetreatUnit, AttackPosition, ResupplyUnit, RepairTarget, BuildShip, FlyShip, GuardPlanet, EscortShip, Colonize, StartResearch, SetSupplyPolicy, AssignFreight, CancelFreight, SetAutoSupply, SetTradeRoute, MoveShipPosition,
-        AttackShip, RetreatShip, RepairShip, BuildWarship, LoadTroop, UnloadTroop, LandTransport, LaunchTransport, LoadShipSupplies, EstablishBeachhead, CaptureBuilding, OrbitalBombard, RestoreHeadquarters, ProposeTreaty, AcceptTreaty, RejectTreaty, WithdrawTreaty, TerminateTreaty, BreachTreaty, DeclareWar, DispatchTrade, PledgeShip, StartJointOperation, CancelJointOperation, ActivateGate, Surrender, MineAsteroid, ConnectSupply, CancelRecruitUnit, WorkshopService, JumpSystem, CancelShipBuild, SalvageCargo, PatrolShip, StopShipPatrol, PatrolUnit }
+        AttackShip, RetreatShip, RepairShip, BuildWarship, LoadTroop, UnloadTroop, LandTransport, LaunchTransport, LoadShipSupplies, EstablishBeachhead, CaptureBuilding, OrbitalBombard, RestoreHeadquarters, ProposeTreaty, AcceptTreaty, RejectTreaty, WithdrawTreaty, TerminateTreaty, BreachTreaty, DeclareWar, DispatchTrade, PledgeShip, StartJointOperation, CancelJointOperation, ActivateGate, Surrender, MineAsteroid, ConnectSupply, CancelRecruitUnit, WorkshopService, JumpSystem, CancelShipBuild, SalvageCargo, PatrolShip, StopShipPatrol, PatrolUnit, ScanSignal }
     public enum ShipmentPhase { Loading, InTransit, Unloading, Returning, Recovering,
         BuilderOutbound, Building, BuilderReturning }
     public enum RelationKind { Peace, War }
@@ -330,6 +330,7 @@ namespace PlanetOne.Core
         [DataMember] public GroundTrafficState Traffic;
         [DataMember] public bool Airborne;
         [DataMember] public bool BuilderTurnPending;
+        [DataMember(EmitDefaultValue=false)] public GroundSteering Steering;
         [DataMember] public bool RoadEntryCentered;
         [IgnoreDataMember] internal long DrivingSampleTick=-1;
         [IgnoreDataMember] internal SimPoint PreviousDrivePoint,CurrentDrivePoint;

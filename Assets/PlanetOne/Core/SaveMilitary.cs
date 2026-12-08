@@ -58,6 +58,7 @@ namespace PlanetOne.Core
                         Require(grid.Contains(route.OtherField.Value) && SurfaceSite.Cell(p,grid.Center(route.OtherField.Value)).Equals(route.OtherEnd),"Ungültiger Patrouillenpunkt.");
                     }
                 }
+                Require(ValidSteering(u.Steering),"Ungültige Fahrzeugausrichtung.");
                 Require(Finite(u.RepairProgress) && u.RepairProgress >= 0 && u.RepairProgress < Definitions.WorkshopRepairSeconds &&
                     Finite(u.DockProgress) && u.DockProgress >= 0 && u.DockProgress <= 1 &&
                     (u.ServiceBay != 0 || u.DockProgress == 0) && u.DepartureTick >= 0 && u.DepartureTick <= state.Tick,

@@ -10,6 +10,7 @@ internal static class AsteroidTests
     internal static void Register(Action<string,Action> run)
     {
         run("Asteroid belts are seeded optional sparse and clear of all planetary orbits",Generation);
+        run("Mineral discovery requires a local survey, paid research and a surveyor in measurement range",Discovery);
         run("Mining requires scouting own free freighters technology and a real return port",Permissions);
         run("Concurrent asteroid claims reserve only finite ore and actual port space",Reservations);
         run("Mining physically extracts loads returns and unloads without duplicating ore",Delivery);
@@ -53,6 +54,47 @@ internal static class AsteroidTests
             foreach(var asteroid in a.State.Asteroids)Check(asteroid.DiameterKm<10 && asteroid.RemainingOre>0,"Oversized or empty asteroid");
         }
         Check(present>10 && absent>5,"Every system has the same belt presence");
+    }
+    private static void Discovery()
+    {
+        var game=Fixture();
+        var research=game.State.Factions[0].Research;
+        var tech=Technology.SpectralAnalysis;
+        Check(!research.IsRevealed(tech) && game.LocatedSignal(1)==null,"Leaked hidden signal");
+        var lab=game.FindPlanet(1).Buildings.First(b=>b.Kind==BuildingKind.Laboratory);
+        var survey=InvasionFixture.AddShip(game,1,1,ShipKind.SurveyShip);
+        var signal=game.State.Asteroids[(int)((uint)game.State.Seed%game.State.Asteroids.Count)];
+        var at=game.GetAsteroidPosition(signal);
+        bool Submit(CommandKind kind,long actor,long target)
+        {
+            game.Enqueue(new SimCommand{Id=game.NextCommandId(),IssuerId=1,PlanetId=1,Kind=kind,ActorId=actor,TargetId=target,IntValue=(int)tech});
+            game.Step();
+            return game.State.CommandResults.Last().Success;
+        }
+        research.Completed.Add(Technology.Electronics);research.Completed.Add(Technology.Sensors);
+        Check(!Submit(CommandKind.StartResearch,0,lab.Id),"Hidden research accepted");
+        survey.X=at.X+3;survey.Y=at.Y;survey.StationPlanetId=0;survey.Order=ShipOrder.Hold;game.Step();
+        Check(game.LocatedSignal(1)==signal && game.LocatedSignal(2)==null,"Discovery ownership");
+        Check(!Submit(CommandKind.ScanSignal,Freighter(game).Id,signal.Id),"Wrong ship scanned");
+        Check(Submit(CommandKind.ScanSignal,survey.Id,signal.Id) && survey.ScanSeconds==0 && !research.IsRevealed(tech),"Remote scan completed");
+        Wait(game,()=>survey.ScanSeconds>0,2000);
+        long id=survey.Id;
+        game=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        research=game.State.Factions[0].Research;survey=game.State.Ships.First(s=>s.Id==id);signal=game.LocatedSignal(1);
+        Check(survey.Order==ShipOrder.ScanSignal && survey.ScanSeconds>0,"Scan lost on reload");
+        Wait(game,()=>research.SignatureAnalyzed);
+        Check(research.IsRevealed(tech) && !research.Completed.Contains(tech) && !game.State.Factions[1].Research.IsRevealed(tech),"Discovery awarded research or leaked");
+        lab=game.FindBuilding(lab.Id);
+        lab.Inventory[(int)ResourceKind.Parts]=4;lab.Inventory[(int)ResourceKind.Electronics]=4;
+        Check(Submit(CommandKind.StartResearch,0,lab.Id),"Paid project unavailable");
+        Wait(game,()=>research.Paid);
+        Check(lab.Inventory[(int)ResourceKind.Electronics]==0,"Laboratory kept the samples");
+        Wait(game,()=>game.HasTechnology(1,tech));
+        at=game.GetAsteroidPosition(signal);survey.X=at.X+20;survey.Y=at.Y;
+        Check(!game.IsAsteroidVisible(1,signal) && game.ObservedAsteroidOre(1,signal)==signal.RemainingOre,"Remote survey did not measure actual ore");
+        survey.X=at.X+31;
+        Check(!game.ObservedAsteroidOre(1,signal).HasValue,"Survey range ignored");
+        Check(SaveCodec.FromJson(SaveCodec.ToJson(game.State)).Factions[0].Research.Completed.Contains(tech),"Lost discovery project");
     }
     private static void Permissions()
     {

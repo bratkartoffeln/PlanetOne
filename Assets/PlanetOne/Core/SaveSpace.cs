@@ -62,13 +62,14 @@ namespace PlanetOne.Core
             {
                 var research = f.Research;
                 Require(research != null && research.Completed != null && research.Active >= -1 && research.Active < Definitions.Technologies.Length && Finite(research.Progress) && research.Progress >= 0, "Ungültige Forschung.");
+                Require(!research.SignatureAnalyzed || research.SignalLocated,"Mineralprobe ohne Fund.");
                 var completed = new HashSet<Technology>();
                 foreach (var t in research.Completed) Require(Enum.IsDefined(typeof(Technology), t) && completed.Add(t), "Ungültige Freischaltung.");
                 foreach (var t in completed) foreach (var prerequisite in Definitions.Technologies[(int)t].Prerequisites) Require(completed.Contains(prerequisite), "Freischaltung ohne Voraussetzung.");
                 if (research.Active < 0) Require(!research.Paid && research.Progress == 0, "Verwaister Forschungsfortschritt.");
                 else
                 {
-                    Require(!completed.Contains((Technology)research.Active) && research.Progress < Definitions.Technologies[research.Active].Seconds && (research.Progress == 0 || research.Paid), "Ungültiger Forschungsfortschritt.");
+                    Require(research.IsRevealed((Technology)research.Active) && !completed.Contains((Technology)research.Active) && research.Progress < Definitions.Technologies[research.Active].Seconds && (research.Progress == 0 || research.Paid), "Ungültiger Forschungsfortschritt.");
                     foreach (var prerequisite in Definitions.Technologies[research.Active].Prerequisites) Require(completed.Contains(prerequisite), "Forschung ohne Voraussetzung.");
                 }
             }
@@ -77,6 +78,8 @@ namespace PlanetOne.Core
             foreach (var ship in state.ShipsIncludingTransit())
             {
                 Require(ship != null && ship.Id > 0 && entities.Add(ship.Id) && factions.Contains(ship.OwnerId) && Enum.IsDefined(typeof(ShipKind), ship.Kind) && Enum.IsDefined(typeof(ShipOrder), ship.Order), "Ungültige Schiffskennung.");
+                Require(Finite(ship.ScanSeconds) && ship.ScanSeconds>=0 && ship.ScanSeconds<6,"Ungültige Scandauer.");
+                if(ship.Order==ShipOrder.ScanSignal)Require(ship.Kind==ShipKind.SurveyShip && state.Asteroids.Count>0 && state.Factions.Find(f=>f.Id==ship.OwnerId).Research.SignalLocated,"Scan ohne bekannten Fund.");
                 double speed=Definitions.Ships[(int)ship.Kind].Speed;
                 Require(Finite(ship.VelocityX) && Finite(ship.VelocityY) && ship.VelocityX*ship.VelocityX+ship.VelocityY*ship.VelocityY<=speed*speed+.00001 &&
                     Finite(ship.StationOffsetX) && Finite(ship.StationOffsetY) && (ship.StationPlanetId==0 || state.Planets.Exists(p=>p.Id==ship.StationPlanetId)),

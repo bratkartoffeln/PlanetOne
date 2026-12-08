@@ -93,6 +93,8 @@ Grundlage: LOG-001 bis LOG-013.
 
 Die fünf Forschungsrichtungen sind Industrie, Logistik, Raumfahrt und Flotten, Bodentruppen sowie Festungsbau. Ein gerichteter, zirkelfreier Technologiebaum kann Voraussetzungen zwischen diesen Richtungen verbinden. Sichtbare gesperrte Technologien erklären fehlende Voraussetzungen; Entdeckungen können weitere Technologien offenlegen.
 
+M20 führt die erste solche Entdeckung ein. In Systemen mit einem Asteroidengürtel trägt ein Brocken eine seltene Mineralsignatur. Eigene Sensorschiffe orten sie in ihrer normalen Sichtweite. Ein sechssekündiger Nahscan macht die Spektralanalyse im Industriezweig dieser Fraktion sichtbar. Das Labor benötigt fortgeschrittene Sensoren sowie vier Bauteile und vier Elektronik. Nach der Forschung messen eigene Sensorschiffe den verbleibenden Erzbestand einzelner Asteroiden in bis zu 30 Entfernungseinheiten. Der physische Abbau erfolgt weiterhin per Frachter.
+
 Forschung benötigt einen Standort, Laborleistung, Energie, Arbeitskräfte und gegebenenfalls tatsächlich angeliefertes Versuchsmaterial. Laborverlust pausiert das Projekt, erhält aber den Fortschritt. Abgeschlossene Technologien bleiben bekannt. Eine Freischaltung liefert Baupläne; Einheiten und Gebäude müssen weiterhin produziert werden.
 
 Die Forschungsübersicht überdeckt den Hauptbereich. Jeder Zweig belegt eine Zeile. Die Pfeile führen von links nach rechts von der Voraussetzung zur Freischaltung. Eine Auswahl hebt eingehende und ausgehende Verbindungen hervor. Beim horizontalen Scrollen bleiben Nutzen, Voraussetzungen, Probenbedarf und Forschungsauftrag sichtbar.

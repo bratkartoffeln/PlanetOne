@@ -30,6 +30,46 @@ namespace PlanetOne.Core
             }
             return cumulative[cumulative.Length-1];
         }
+        // Sample each turn in physical space. A rejected fillet shrinks to fit the
+        // available swept-hull clearance (e.g. at gateposts and loading berths).
+        internal static List<SimPoint> DrivingTurns(PlanetState p,List<SimPoint> route,Func<SimPoint,SimPoint,bool> clear)
+        {
+            for(int i=route.Count-2;i>0;i--)
+                if(route[i].Equals(route[i+1]) || route[i].Equals(route[i-1]))route.RemoveAt(i);
+            if(route.Count<3)return route;
+            var result=new List<SimPoint>{route[0]};
+            var samples=new SimPoint[7];
+            for(int i=1;i<route.Count-1;i++)
+            {
+                var corner=route[i];var incoming=new SurfaceLeg(p,corner,route[i-1],true);
+                var outgoing=new SurfaceLeg(p,corner,route[i+1],true);
+                if(incoming.Length<.00001 || outgoing.Length<.00001)continue;
+                double trim=Math.Min(.65,Math.Min(incoming.Length,outgoing.Length)*.42);
+                bool rounded=false;
+                for(int attempt=0;attempt<3 && trim>.015;attempt++,trim*=.5)
+                {
+                    var entry=incoming.Point(trim/incoming.Length);var exit=outgoing.Point(trim/outgoing.Length);
+                    var a=Normal(p,entry);var b=Normal(p,corner);var c=Normal(p,exit);
+                    // Preserve straight segments and an actual reversing point.
+                    double span=a.SquaredDistance(c)/Math.Max(1e-14,a.SquaredDistance(b));
+                    if(span>3.99 || span<.04)break;
+                    samples[0]=entry;samples[6]=exit;
+                    for(int j=1;j<6;j++)
+                    {
+                        double t=j/6.0,u=1-t;
+                        var n=GeodesicGrid.Unit(u*u*a.X+2*t*u*b.X+t*t*c.X,u*u*a.Y+2*t*u*b.Y+t*t*c.Y,u*u*a.Z+2*t*u*b.Z+t*t*c.Z);
+                        samples[j]=PlanetGeography.SurfacePoint(p,n);
+                    }
+                    rounded=true;
+                    for(int j=1;j<samples.Length;j++)
+                        if(!clear(samples[j-1],samples[j])){rounded=false;break;}
+                    if(rounded){result.AddRange(samples);break;}
+                }
+                if(!rounded)result.Add(corner);
+            }
+            result.Add(route[route.Count-1]);
+            return result;
+        }
         internal CourierCourse Reversed()
         {
             var points=(SimPoint[])Points.Clone();
@@ -356,19 +396,7 @@ namespace PlanetOne.Core
             if(endBerth.Approach>.00001)points.Add(finish);
             // Round each bend inside its clearance allowance. All interpolated points
             // stay on the same local surface, including across a periodic map seam.
-            var rounded=new List<SimPoint>{points[0]};
-            for(int i=1;i<points.Count-1;i++)
-            {
-                var a=points[i-1];var b=points[i];var c=points[i+1];
-                double l=CourierCourse.Distance(p,a,b),r=CourierCourse.Distance(p,b,c);
-                double trim=Math.Min(.10,Math.Min(l,r)*.35);
-                if(trim<=.00001)continue;
-                var begin=new SurfaceLeg(p,b,a,true).Point(trim/l);var end=new SurfaceLeg(p,b,c,true).Point(trim/r);
-                rounded.Add(begin);
-                rounded.Add(PlanetGrid.SurfaceLerp(p,PlanetGrid.SurfaceLerp(p,begin,b,.5),PlanetGrid.SurfaceLerp(p,b,end,.5),.5));
-                rounded.Add(end);
-            }
-            rounded.Add(finish);
+            var rounded=CourierCourse.DrivingTurns(p,points,(a,b)=>CourierLegClear(p,map,a,b,null,null));
             return new CourierCourse{Points=rounded.ToArray(),CheckedTopology=map.Topology,EdgeBerths=true};
         }
     }

@@ -125,7 +125,7 @@ namespace PlanetOne.Core
                 fieldRequests.Remove(u.Id);
                 if(job.Route!=null)
                 {
-                    u.FieldCourse=job.Route;
+                    u.FieldCourse=job.DrivingRoute();
                     u.FieldCourseTopology=map.Topology;
                     RememberGroupFieldCourse(u);
                 }
@@ -167,7 +167,7 @@ namespace PlanetOne.Core
                 var job=new FieldSearch(this,p,map,u,grid,network,from);
                 if(job.TryCorridor())
                 {
-                    u.FieldCourse=job.Route;u.FieldCourseTopology=map.Topology;
+                    u.FieldCourse=job.DrivingRoute();u.FieldCourseTopology=map.Topology;
                     RememberGroupFieldCourse(u);
                 }
                 else
@@ -192,6 +192,7 @@ namespace PlanetOne.Core
                     if(blocker!=null && blocker.Unit?.Order!=UnitOrder.Hold)GroundWait(p,agent,blocker);
                     return;
                 }
+                if(!VehicleFacing(p,u,from,step))return;
                 RecordGroundMove(p,agent,step);SetGroundUnitPosition(u,step);from=step;
                 if(leg.Length<=budget){u.FieldCourse.RemoveAt(last);if(last==0)u.FieldCourse=null;}
                 budget-=leg.Length;u.Status="Unterwegs zum Zielfeld";
@@ -232,6 +233,21 @@ namespace PlanetOne.Core
             internal long Topology {get;}
             internal List<SimPoint> Route {get;private set;}
 
+            internal List<SimPoint> DrivingRoute()
+            {
+                if(Route.Count<2)return Route;
+                var points=new List<SimPoint>(Route);points.Add(Start);points.Reverse();
+                bool ClearTurn(SimPoint a,SimPoint b)
+                {
+                    if(!game.VehicleLegClear(planet,map,Unit,CourierCourse.Normal(planet,a),CourierCourse.Normal(planet,b)))return false;
+                    foreach(var at in parked)if(EntersOccupiedField(planet,a,b,at))return false;
+                    foreach(var agent in traffic)
+                        if(PhysicalSweepGap(planet,a,b,agent.Position,agent.Position)<radius+agent.Radius-GroundTrafficTolerance)return false;
+                    return true;
+                }
+                var rounded=CourierCourse.DrivingTurns(planet,points,ClearTurn);
+                rounded.RemoveAt(0);rounded.Reverse();return rounded;
+            }
             internal bool OnlyStaticObstacles {get;private set;}=true;
 
             internal FieldSearch(GameSimulation game,PlanetState p,CargoRoutes map,UnitState u,GeodesicGrid grid,FieldNetwork network,SimPoint start)

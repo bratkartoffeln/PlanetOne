@@ -22,6 +22,7 @@ namespace PlanetOne.Core
         [DataMember] public int Parts;
         [DataMember] public double Cooldown;
         [DataMember] public double RationTime;
+        [DataMember(EmitDefaultValue=false)] public GroundSteering Steering;
         [DataMember(EmitDefaultValue=false)] public long ActiveRepairTarget;
         [DataMember(EmitDefaultValue=false)] public double RepairProgress;
         [DataMember(EmitDefaultValue=false)] public long DepartureBuilding;

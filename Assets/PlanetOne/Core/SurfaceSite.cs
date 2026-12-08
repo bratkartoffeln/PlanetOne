@@ -141,6 +141,15 @@ namespace PlanetOne.Core
                 return Clip(right,halfWidth+clearance) && Clip(forward,halfDepth+clearance);
             }
 
+            internal bool LeavesLoadingMargin(GlobeDirection from,GlobeDirection to,double clearance)
+            {
+                if(!Blocks(from,from,clearance) || Blocks(from,to,.165))return false;
+                double x=radius*GeodesicGrid.Dot(from,right),z=radius*GeodesicGrid.Dot(from,forward);
+                var axis=Math.Abs(x)-halfWidth>Math.Abs(z)-halfDepth?right:forward;
+                double before=GeodesicGrid.Dot(from,axis),after=GeodesicGrid.Dot(to,axis);
+                return (after-before)*Math.Sign(before)>0;
+            }
+
             public GlobeDirection LoadingEdge(GlobeDirection berth)
             {
                 double x=GeodesicGrid.Dot(berth,right),z=GeodesicGrid.Dot(berth,forward);

@@ -6,6 +6,75 @@ namespace PlanetOne.Core
     {
         public SimPoint GetAsteroidPosition(AsteroidState asteroid) {return AsteroidGeneration.Position(asteroid,CelestialSeconds(State.Tick*Definitions.TickSeconds));}
         public bool IsAsteroidVisible(int faction,AsteroidState asteroid) {return SpacePointVisible(faction,GetAsteroidPosition(asteroid));}
+        private AsteroidState MineralSignal => State.Asteroids.Count==0 ? null : State.Asteroids[(int)((uint)State.Seed % State.Asteroids.Count)];
+        public AsteroidState LocatedSignal(int faction)
+        {
+            var owner=State.Factions.Find(f=>f.Id==faction);
+            return owner!=null && owner.Research.SignalLocated ? MineralSignal : null;
+        }
+        private static bool ActiveSurveyor(ShipState ship)
+        {
+            return ship.Kind==ShipKind.SurveyShip && !ship.Destroyed && !ship.Consumed && ship.TransportPhase==TransportPhase.Space;
+        }
+        private void DetectMineralSignal()
+        {
+            var signal=MineralSignal;
+            if(signal==null)return;
+            foreach(var ship in State.Ships)
+            {
+                if(!ActiveSurveyor(ship))continue;
+                var research=State.Factions.Find(f=>f.Id==ship.OwnerId).Research;
+                if(research.SignalLocated || Distance(ship.X,ship.Y,GetAsteroidPosition(signal))>Definitions.Ships[(int)ship.Kind].Sight)continue;
+                research.SignalLocated=true;
+                AnnounceSurvey(ship,"MineralSignal","Mineralsignal bei Asteroid #"+signal.Id+" entdeckt. Unter Flotte → Abbau kann ein Sensorschiff den Fund untersuchen.");
+            }
+        }
+        private void AnnounceSurvey(ShipState ship,string kind,string message)
+        {
+            Emit(ship.OwnerId,0,ship.Id,kind,message);
+            if(ship.OwnerId==State.PlayerFactionId)State.LastMessage=message;
+        }
+        public int? ObservedAsteroidOre(int faction,AsteroidState asteroid)
+        {
+            if(IsAsteroidVisible(faction,asteroid))return asteroid.RemainingOre;
+            if(!HasTechnology(faction,Technology.SpectralAnalysis))return null;
+            var target=GetAsteroidPosition(asteroid);
+            foreach(var ship in State.Ships)
+                if(ship.OwnerId==faction && ActiveSurveyor(ship) && Distance(ship.X,ship.Y,target)<=30)return asteroid.RemainingOre;
+            return null;
+        }
+        private void ApplySignalScan(SimCommand command)
+        {
+            var ship=State.Ships.Find(s=>s.Id==command.ActorId && s.OwnerId==command.IssuerId && ActiveSurveyor(s));
+            var signal=LocatedSignal(command.IssuerId);
+            string error=null;
+            if(ship==null || ship.Rocket!=null || ShipPledged(ship.Id))error="Ein verfügbares eigenes Sensorschiff wird benötigt.";
+            else if(signal==null || signal.Id!=command.TargetId)error="Kein bekanntes Mineralsignal am Ziel.";
+            else if(State.Factions.Find(f=>f.Id==ship.OwnerId).Research.SignatureAnalyzed)error="Die Signatur wurde bereits untersucht.";
+            else if(ship.Order!=ShipOrder.ScanSignal)
+            {
+                ResetSpaceDestination(ship);
+                ship.Order=ShipOrder.ScanSignal;ship.ScanSeconds=0;ship.Status="Anflug zum Mineralsignal";
+            }
+            Report(command,error==null,error==null?"SurveyAccepted":"InvalidSurvey",error??"Anflug und Nahscan beauftragt.");
+        }
+        private void TickSignalScan(ShipState ship)
+        {
+            var research=State.Factions.Find(f=>f.Id==ship.OwnerId).Research;
+            var signal=LocatedSignal(ship.OwnerId);
+            if(signal!=null && !research.SignatureAnalyzed)
+            {
+                var point=GetAsteroidPosition(signal);
+                MoveShip(ship,point);
+                if(Distance(ship.X,ship.Y,point)>.8){ship.ScanSeconds=0;ship.Status="Anflug zum Mineralsignal";return;}
+                ship.ScanSeconds+=Definitions.TickSeconds;
+                ship.Status="Nahscan · "+Math.Min(100,(int)(ship.ScanSeconds*100/6))+" %";
+                if(ship.ScanSeconds+1e-8<6)return;
+                research.SignatureAnalyzed=true;
+                AnnounceSurvey(ship,"SignatureAnalyzed","Mineralsignatur identifiziert. Spektralanalyse ist jetzt im Forschungsbaum verfügbar.");
+            }
+            ship.ScanSeconds=0;ship.Order=ShipOrder.Hold;ship.Status="Nahscan abgeschlossen";
+        }
         private void ApplyMining(SimCommand command)
         {
             var ship=State.Ships.Find(s=>s.Id==command.ActorId && s.OwnerId==command.IssuerId && !s.Destroyed && !s.Consumed);

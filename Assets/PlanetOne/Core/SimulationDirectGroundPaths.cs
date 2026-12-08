@@ -133,7 +133,10 @@ namespace PlanetOne.Core
             var step=to.Point(Math.Min(1,Definitions.GroundSpeed(u)*Definitions.TickSeconds/Math.Max(.000001,to.Length)));
             var agent=UnitAgent(u);
             if(GroundMoveFree(p,agent,step,out _))
-            {RecordGroundMove(p,agent,step);SetGroundUnitPosition(u,step);u.Status="Unterwegs zum Zielfeld";}
+            {
+                if(!VehicleFacing(p,u,from,step))return true;
+                RecordGroundMove(p,agent,step);SetGroundUnitPosition(u,step);u.Status="Unterwegs zum Zielfeld";
+            }
             else u.NextGroundField=goal;
             return true;
         }
@@ -152,6 +155,7 @@ namespace PlanetOne.Core
             var agent=UnitAgent(unit);GroundAgent blocker;
             if(GroundMoveFree(p,agent,next,out blocker))
             {
+                if(!VehicleFacing(p,unit,from,next))return false;
                 RecordGroundMove(p,agent,next);
                 SetGroundUnitPosition(unit,next);unit.Status="Zentriert sich vor dem neuen Auftrag";
                 if(Distance(next.X,next.Y,to.X,to.Y)<.000001){unit.X=cell.X;unit.Y=cell.Y;unit.RecenterToCell=false;}

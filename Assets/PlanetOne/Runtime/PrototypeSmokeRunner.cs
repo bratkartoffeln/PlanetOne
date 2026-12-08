@@ -43,6 +43,7 @@ namespace PlanetOne.Runtime
             if (setupFailure != null) { Complete(false, setupFailure); yield break; }
 
             IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-waterOnly")>=0 ? RunWaterChecks() :
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-strategicOnly")>=0 ? RunStrategicChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-researchOnly")>=0 ? RunResearchChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-colonyTrafficOnly")>=0 ? RunColonyTrafficChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-patrolOnly")>=0 ? RunPatrolChecks() :
@@ -63,6 +64,52 @@ namespace PlanetOne.Runtime
             Complete(true, null);
         }
 
+        private IEnumerator RunStrategicChecks()
+        {
+            if(!controller.HasActiveSession)controller.RequestNewSession(0,"918");
+            controller.SetMenuVisible(false);controller.StartMilitaryFixture();controller.SetSimulationPaused(true);controller.CloseContextPanel();
+            var planet=controller.Simulation.FindPlanet(1);
+            var tank=planet.Units.Find(u=>u.OwnerId==1 && u.Kind==UnitKind.Tank);
+            yield return null;yield return null;
+            controller.SetSurfaceFocus(controller.UnitView(tank.Id).position);
+            foreach(float zoom in new[]{6f,12f,24f})
+            {
+                controller.SetColonyZoom(zoom);yield return null;yield return null;
+                var rect=controller.StrategicUnitRect(tank.Id);
+                Require(rect.width==(zoom<12?0:24),"Ground marker pixel width at zoom "+zoom);
+                if(zoom==24)
+                {
+                    yield return Capture("markers-ground.png");Require(captureFailure==null,"Ground markers captured");
+                    Require(controller.BeginSurfaceSelection(rect.center) && controller.EndSurfaceSelection(rect.center) && controller.SelectedUnitCount>1,"A ground cluster selects multiple own units");
+                }
+            }
+            var opposite=controller.UnitView(tank.Id).position;
+            opposite.x+=planet.Width*.5f;opposite.z=(planet.Height-1)*(float)HexGrid.RowHeight-opposite.z;
+            controller.SetSurfaceFocus(opposite);yield return null;yield return null;
+            Require(controller.StrategicUnitRect(tank.Id).width==0,"No marker through the back of the planet");
+            foreach(var pair in new[]{new Vector2(0,planet.Height*.5f),new Vector2(planet.Width*.25f,planet.Height*.5f),new Vector2(planet.Width*.5f,.2f)})
+            {
+                var left=PrototypeController.GlobeNormal(planet,pair.x-.4f,pair.y)*50;
+                var right=PrototypeController.GlobeNormal(planet,pair.x+.4f,pair.y)*50;
+                var mid=PrototypeController.SurfaceFlightPoint(left,right,.5f,1);
+                Require(Mathf.Abs(mid.magnitude-51)<.001f && Vector3.Angle(mid,left)<Vector3.Angle(right,left),
+                    "Projectile uses the short arc and local vertical at chart position "+pair);
+            }
+            controller.StartSpaceFixture();controller.SetSimulationPaused(true);controller.SetView(0);controller.CloseContextPanel();
+            var ship=controller.Simulation.State.Ships[0];yield return null;yield return null;
+            controller.SetSpaceFocus(controller.ShipView(ship.Id).position);
+            controller.ZoomSystem(50);yield return null;
+            Require(controller.StrategicUnitRect(ship.Id).width==0,"Close ship model has no strategic marker");
+            foreach(int steps in new[]{-32,-12})
+            {
+                controller.ZoomSystem(steps);yield return null;yield return null;
+                Require(controller.StrategicUnitRect(ship.Id).width==24,"Ship marker keeps its pixel width");
+            }
+            var dock=controller.transform.GetComponentsInChildren<Transform>();
+            Require(Array.Exists(dock,t=>t.name=="Orbitaler Frachthafen" && Mathf.Abs(t.localScale.x-.1f)<.0001f),"Orbital cargo dock uses fleet scale");
+            yield return Capture("markers-fleet.png");Require(captureFailure==null,"Fleet markers captured");
+            var combat=RunCombatVisualChecks();while(combat.MoveNext())yield return combat.Current;
+        }
         private IEnumerator RunResearchChecks()
         {
             controller.SetMenuVisible(false);controller.StartSpaceFixture();controller.SetSimulationPaused(true);
@@ -76,6 +123,7 @@ namespace PlanetOne.Runtime
                 Require(controller.ResearchTreeOpen && !controller.IsWorldPoint(controller.WorldViewport.center),"Research captures world input in "+layout);
                 foreach(var d in Definitions.Technologies)
                 {
+                    if(!game.State.Factions[0].Research.IsRevealed(d.Id)){Require(controller.VisibleResearchCard(d.Id).width==0,"Hidden discovery has no card");continue;}
                     var point=controller.ResearchViewport.position+controller.VisibleResearchCard(d.Id).center;
                     controller.BeginResearchDrag(point.x);controller.EndResearchDrag(point);
                     Require(controller.ResearchSelection==d.Id,"Fitted card reachable in "+layout+": "+d.Name);
@@ -87,7 +135,7 @@ namespace PlanetOne.Runtime
             var origin=controller.VisibleResearchCard(Technology.Transport);var start=controller.ResearchViewport.center;
             controller.BeginResearchDrag(start.x);controller.DragResearchTo(start.x-200);controller.EndResearchDrag(start-Vector2.right*200);
             Require(Mathf.Abs(controller.VisibleResearchCard(Technology.Transport).x-origin.x+200)<1 &&
-                controller.ResearchSelection==Definitions.Technologies[Definitions.Technologies.Length-1].Id,"Drag scrolls 200 units without selecting a crossed card");
+                controller.ResearchSelection==Technology.TowerFeed,"Drag scrolls 200 units without selecting a crossed card");
             controller.ScrollResearchTo(float.MaxValue);yield return null;
             var far=controller.ResearchViewport.position+controller.VisibleResearchCard(Technology.Sensors).center;
             controller.BeginResearchDrag(far.x);controller.EndResearchDrag(far);
@@ -106,6 +154,16 @@ namespace PlanetOne.Runtime
             Require(game.State.Factions[0].Research.Paid && game.State.Factions[0].Research.Progress>0,"Delivered materials start the project");
             controller.SetSimulationPaused(true);yield return null;yield return Capture("research-progress.png");
             Require(captureFailure==null,"Active research rendered");
+            // The core test obtains the sample by flight and scan. Exercise the resulting fifth column in the player.
+            var research=game.State.Factions[0].Research;
+            research.SignatureAnalyzed=research.SignalLocated=true;
+            controller.FitResearchTree();yield return null;yield return null;
+            var card=controller.VisibleResearchCard(Technology.SpectralAnalysis);
+            var pixel=controller.ResearchViewport.position+card.center;
+            Require(card.width>0 && controller.ResearchViewport.Contains(pixel),"Discovered technology fits inside the fifth column");
+            controller.BeginResearchDrag(pixel.x);controller.EndResearchDrag(pixel);
+            Require(controller.ResearchSelection==Technology.SpectralAnalysis,"Revealed spectral project can be selected");
+            yield return Capture("research-mineral-discovery.png");Require(captureFailure==null,"Discovered project captured");
         }
         private IEnumerator RunCargoRocketChecks()
         {
