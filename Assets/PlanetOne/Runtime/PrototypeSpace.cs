@@ -37,7 +37,12 @@ namespace PlanetOne.Runtime
             if(section==3)invasionTask=Mathf.Clamp(task,0,2);
         }
         public int RenderedShipCount { get { int n=0; foreach(var t in shipViews.Values) if(t.gameObject.activeSelf) n++; return n; } }
-        public void ShowSpacePanel(int tab) { CloseCommandMenu();contextOpen=true;panelOpen=true;showingDiplomacy=false;showingSpacePanel=true; spacePanelTab=Mathf.Clamp(tab,0,3);presentationSection=spacePanelTab==1?4:spacePanelTab==2?5:3; sidebarScroll=Vector2.zero; }
+        public void ShowSpacePanel(int tab)
+        {
+            if(tab==1){OpenPresentationSection(4);return;}
+            CloseCommandMenu();contextOpen=true;panelOpen=true;showingDiplomacy=false;showingSpacePanel=true;
+            spacePanelTab=Mathf.Clamp(tab,0,3);presentationSection=spacePanelTab==2?5:3;sidebarScroll=Vector2.zero;
+        }
         public void StartSpaceFixture()
         {
             if (!simulation.State.MilitaryTestFixture && !simulation.State.SpaceTestFixture) priorSession = simulation;
@@ -226,7 +231,7 @@ namespace PlanetOne.Runtime
         private void DrawSpacePanel()
         {
             int next=DrawWorkspaceTabs(spacePanelTab,new[]{"Flotte","Forschung","Versorgung","Raumkampf"});
-            if(next!=spacePanelTab)ShowSpacePanel(next);
+            if(next!=spacePanelTab){ShowSpacePanel(next);if(ResearchTreeOpen)GUIUtility.ExitGUI();}
             GUILayout.Space(14);
             bool fixture=simulation.State.SpaceTestFixture;
             if(fixture && spacePanelTab!=1)
@@ -234,11 +239,7 @@ namespace PlanetOne.Runtime
                 GUILayout.Label("PRÜFKARTE · separate Testsitzung",smallStyle);
                 if(priorSession!=null && GUILayout.Button("Zur laufenden Kolonie zurück",buttonStyle)) { RestorePreviousSession(); return; }
             }
-            if(spacePanelTab==0) DrawFleetPanel(); else if(spacePanelTab==1)
-            {
-                DrawResearchPanel();
-                if(fixture && priorSession!=null && GUILayout.Button("Prüfkarte verlassen",buttonStyle))RestorePreviousSession();
-            }
+            if(spacePanelTab==0) DrawFleetPanel();
             else if(spacePanelTab==2) DrawSupplyPanel(); else DrawInvasionPanel();
         }
         private bool WorkspaceButton(string label,bool selected=false)
@@ -492,9 +493,8 @@ namespace PlanetOne.Runtime
                 if((i-first+1)%columns==0 || i==end-1)GUILayout.EndHorizontal();
             }
         }
-        private void DrawResearchPanel()
+        private BuildingState ResearchLaboratory(ResearchState r)
         {
-            var r=simulation.State.Factions.Find(f=>f.Id==PlayerFactionId).Research;
             BuildingState lab=null;
             foreach(var p in simulation.State.Planets) if(p.OwnerId==PlayerFactionId) foreach(var b in p.Buildings)
                 if(b.Kind==BuildingKind.Laboratory && b.Built && !b.Destroyed && !b.Deconstructing && GameSimulation.BuildingOwner(p,b)==PlayerFactionId)
@@ -503,49 +503,9 @@ namespace PlanetOne.Runtime
                 }
             int LabPreference(BuildingState b)
             {
-                return (openPlanetId==b.PlanetId?4:0)+(b.Operational?2:0)+(r.Active>=0 && r.LaboratoryId==b.Id?1:0);
+                return (openPlanetId==b.PlanetId && selectedBuildingId==b.Id?8:0)+(openPlanetId==b.PlanetId?4:0)+(b.Operational?2:0)+(r.Active>=0 && r.LaboratoryId==b.Id?1:0);
             }
-            if(lab==null)GUILayout.Label("Ein Forschungslabor errichten. Bereits erzielter Fortschritt bleibt bei Laborverlust erhalten.",mutedStyle);
-            else GUILayout.Label("Forschungsstandort: "+simulation.FindPlanet(lab.PlanetId).Name,smallStyle);
-            if(r.Active>=0)
-            {
-                var project=Definitions.Technologies[r.Active];
-                GUILayout.Label(project.Name+" · "+Mathf.Clamp(Mathf.RoundToInt((float)(r.Progress/project.Seconds*100)),0,100)+" %",bodyStyle);
-                if(!r.Paid || r.Status.StartsWith("Forschung pausiert"))GUILayout.Label(r.Status,smallStyle);
-            }
-            var branch=Definitions.Technologies[selectedTechnology].Branch;
-            var next=(ResearchBranch)DrawWorkspaceTabs((int)branch,Definitions.ResearchBranchNames);
-            if(next!=branch)SelectResearch(Array.Find(Definitions.Technologies,d=>d.Branch==next).Id);
-            foreach(var d in Definitions.Technologies)
-            {
-                if(d.Branch!=next)continue;
-                string state=r.Completed.Contains(d.Id)?" · Erforscht":r.Active==(int)d.Id?" · In Arbeit":
-                    simulation.ResearchError(PlayerFactionId,d.Id)!=null?" · Gesperrt":" · Offen";
-                if(WorkspaceButton(d.Name+state,selectedTechnology==(int)d.Id))SelectResearch(d.Id);
-            }
-            var selected=Definitions.Technologies[selectedTechnology];
-            WorkspaceHeading(selected.Name,selected.Benefit);
-            var missing=new List<string>();
-            foreach(var prerequisite in selected.Prerequisites)
-                if(!r.Completed.Contains(prerequisite))missing.Add(Definitions.Technologies[(int)prerequisite].Name);
-            if(missing.Count>0)GUILayout.Label("Vorher erforschen: "+string.Join(", ",missing),bodyStyle);
-            if(r.Completed.Contains(selected.Id)){GUILayout.Label("Für die eigene Fraktion freigeschaltet.",smallStyle);return;}
-            GUILayout.Label("Versuchsmaterial: "+GoodsText(selected.Cost)+" · "+selected.Seconds+" s",bodyStyle);
-            bool active=r.Active==selectedTechnology;
-            if(active && r.Paid)GUILayout.Label("Versuchsmaterial bereits verbraucht.",smallStyle);
-            else if(lab!=null)
-            {
-                var shortage=new int[Definitions.ResourceCount];
-                for(int i=0;i<shortage.Length;i++)
-                    shortage[i]=Math.Max(0,selected.Cost[i]-lab.Inventory[i]+lab.ReservedOutgoing[i]);
-                GUILayout.Label(Array.Exists(shortage,n=>n>0)?"Fehlt im Labor: "+GoodsText(shortage):"Versuchsmaterial im Labor vorhanden.",smallStyle);
-            }
-            string error=simulation.ResearchError(PlayerFactionId,selected.Id);
-            if(r.Active>=0 && !active)GUILayout.Label("Zuerst das laufende Projekt abschließen.",smallStyle);
-            if(active && lab!=null && lab.Id==r.LaboratoryId)return;
-            bool wasEnabled=GUI.enabled;GUI.enabled=wasEnabled && lab!=null && error==null && (r.Active<0 || active);
-            if(WorkspaceButton(active?"An diesem Labor fortsetzen":"Forschung beauftragen",true))RequestSpaceOrder(CommandKind.StartResearch,target:lab.Id,planet:lab.PlanetId,value:(int)selected.Id);
-            GUI.enabled=wasEnabled;
+            return lab;
         }
         internal void SelectResearch(Technology technology) { selectedTechnology=(int)technology; }
         private void DrawSupplyPanel()
