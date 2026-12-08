@@ -95,6 +95,8 @@ Die fünf Forschungsrichtungen sind Industrie, Logistik, Raumfahrt und Flotten, 
 
 Forschung benötigt einen Standort, Laborleistung, Energie, Arbeitskräfte und gegebenenfalls tatsächlich angeliefertes Versuchsmaterial. Laborverlust pausiert das Projekt, erhält aber den Fortschritt. Abgeschlossene Technologien bleiben bekannt. Eine Freischaltung liefert Baupläne; Einheiten und Gebäude müssen weiterhin produziert werden.
 
+Die Forschungsübersicht überdeckt den Hauptbereich. Jeder Zweig belegt eine Zeile. Die Pfeile führen von links nach rechts von der Voraussetzung zur Freischaltung. Eine Auswahl hebt eingehende und ausgehende Verbindungen hervor. Beim horizontalen Scrollen bleiben Nutzen, Voraussetzungen, Probenbedarf und Forschungsauftrag sichtbar.
+
 | Richtung | Technologie und Wirkung | Vorher erforschen |
 | --- | --- | --- |
 | Logistik | Raumtransport ermöglicht Frachter und Orbitalwerft. | Grundtechnologie |

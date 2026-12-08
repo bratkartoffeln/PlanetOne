@@ -19,6 +19,8 @@ Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzep
 | M18 · P31 Bodenpatrouille | M16, M17 | Fußtruppen und Fahrzeuge patrouillieren mit der regulären Bodenwegfindung. Die Abnahme prüft wiederholte Umkehr, Ansichtswechsel, Save/Load, Zielpfeil und Abbruch. [TEST-073](ACCEPTANCE_TESTS.md#test-073--bodenpatrouille-raummaßstab-und-kamera) |
 | M19 · P32 Forschungsbaum | M4, M18 | Zehn Technologien in fünf Richtungen, Materialbedarf im Labor und wirksame Spezialisierungen für Logistik, Bodentruppen und Befestigungen. [TEST-074](ACCEPTANCE_TESTS.md#test-074--forschungsrichtungen-und-spezialisierungen) |
 
+**P32 in 1.0.59.** Das eigenständige Forschungsfenster stellt die Voraussetzungen aus den Technologiedefinitionen als horizontalen Graphen dar. Der Windows-Spielertest prüft Einpassen, Verschieben, Kartenwahl in allen drei Layouts und einen regulären Laborauftrag.
+
 **P29 in 1.0.55.** Eine Panzergruppe nutzt zunächst den gemeinsamen Weg zum Tor. Steckt ein Fahrzeug wiederholt im Verkehr fest, sucht es einen eigenen Weg anhand der aktuell sichtbaren Fahrzeugpositionen. Für ein Ausweichmanöver bleiben bereits zugewiesene Zielfelder anderer eigener Einheiten frei. Ein Transporter kann einen abgestellten Panzer über freie Nachbarfelder umfahren. Nach dem Ausweichen beginnt seine weitere Fahrt an seiner tatsächlichen Position. Bei Gegenverkehr berücksichtigt die Kollisionsprüfung auch die seitliche Bewegung des Fahrzeugs.
 
 **P04/P07/P23/P27 · Kolonieflächen in 1.0.50.** Freie Fundamente, geodätische Erkundung, dreifache Geländegröße, geglättete Lieferwege und der Listenanflug gehören zu [TEST-065](ACCEPTANCE_TESTS.md#test-065--kugelraster-bauplätze-und-listenanflug).

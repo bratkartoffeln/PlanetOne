@@ -48,7 +48,7 @@ namespace PlanetOne.Runtime
         }
         public bool IsWorldPoint(Vector2 screenPoint)
         {
-            if (viewFlightActive || settingsOpen || menuOpen || IsCommandMenuOpen || commandDismissFrame==Time.frameCount || !WorldViewport.Contains(screenPoint)) return false;
+            if (ResearchTreeOpen || viewFlightActive || settingsOpen || menuOpen || IsCommandMenuOpen || commandDismissFrame==Time.frameCount || !WorldViewport.Contains(screenPoint)) return false;
             var guiPoint = new Vector2(screenPoint.x/UiScale, (Screen.height-screenPoint.y)/UiScale);
             if(radarOuterRect.Contains(guiPoint))return false;
             if(SidebarVisible && SidebarRect(Screen.width/UiScale,Screen.height/UiScale).Contains(guiPoint))return false;
@@ -106,6 +106,7 @@ namespace PlanetOne.Runtime
             sidebarScroll=Vector2.zero;
             if(section==2) showingMilitary=true;
             if(section>=3 && section<=5) { showingSpacePanel=true; spacePanelTab=section==3?0:section==4?1:2; }
+            if(section==4){selectionStart=null;shipSelectionStart=null;CancelSpacePan();}
             if(section==6) showingDiplomacy=true;
             UpdateCamera();
         }

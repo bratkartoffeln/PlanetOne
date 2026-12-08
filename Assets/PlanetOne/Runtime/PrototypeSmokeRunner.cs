@@ -70,6 +70,29 @@ namespace PlanetOne.Runtime
             controller.SetSpaceWorkspace(1);
             var game=controller.Simulation;
             var state=SaveCodec.ToJson(game.State);
+            foreach(InterfaceLayout layout in Enum.GetValues(typeof(InterfaceLayout)))
+            {
+                controller.SetInterfaceLayout(layout,false);controller.OpenPresentationSection(4);yield return null;yield return null;
+                Require(controller.ResearchTreeOpen && !controller.IsWorldPoint(controller.WorldViewport.center),"Research captures world input in "+layout);
+                foreach(var d in Definitions.Technologies)
+                {
+                    var point=controller.ResearchViewport.position+controller.VisibleResearchCard(d.Id).center;
+                    controller.BeginResearchDrag(point.x);controller.EndResearchDrag(point);
+                    Require(controller.ResearchSelection==d.Id,"Fitted card reachable in "+layout+": "+d.Name);
+                }
+                Require(controller.HandleShortcut(KeyCode.Escape) && !controller.ResearchTreeOpen,"Escape returns to the game");
+            }
+            controller.SetInterfaceLayout(InterfaceLayout.CommandCenter,false);controller.SetSpaceWorkspace(1);
+            controller.SetResearchZoom(2);yield return null;yield return null;
+            var origin=controller.VisibleResearchCard(Technology.Transport);var start=controller.ResearchViewport.center;
+            controller.BeginResearchDrag(start.x);controller.DragResearchTo(start.x-200);controller.EndResearchDrag(start-Vector2.right*200);
+            Require(Mathf.Abs(controller.VisibleResearchCard(Technology.Transport).x-origin.x+200)<1 &&
+                controller.ResearchSelection==Definitions.Technologies[Definitions.Technologies.Length-1].Id,"Drag scrolls 200 units without selecting a crossed card");
+            controller.ScrollResearchTo(float.MaxValue);yield return null;
+            var far=controller.ResearchViewport.position+controller.VisibleResearchCard(Technology.Sensors).center;
+            controller.BeginResearchDrag(far.x);controller.EndResearchDrag(far);
+            Require(controller.ResearchSelection==Technology.Sensors,"Scrolled card uses the visible hit position");
+            controller.FitResearchTree();
             foreach(var id in new[]{Technology.CargoHandling,Technology.Electronics,Technology.Sensors,Technology.FieldMaintenance,Technology.ReinforcedWalls})
             {
                 controller.SelectResearch(id);yield return null;yield return null;
@@ -78,7 +101,7 @@ namespace PlanetOne.Runtime
             }
             var lab=game.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Laboratory);
             controller.SetSimulationPaused(false);
-            Require(controller.RequestSpaceOrder(CommandKind.StartResearch,target:lab.Id,planet:lab.PlanetId,value:(int)Technology.ReinforcedWalls),"Lab accepts selected fortification research");
+            Require(controller.SubmitResearch(lab),"Lab accepts selected fortification research");
             for(int i=0;i<2000 && !game.State.Factions[0].Research.Paid;i++)game.Step();
             Require(game.State.Factions[0].Research.Paid && game.State.Factions[0].Research.Progress>0,"Delivered materials start the project");
             controller.SetSimulationPaused(true);yield return null;yield return Capture("research-progress.png");

@@ -201,6 +201,12 @@ namespace PlanetOne.Runtime
         private bool showTerrainLabels,showShipNames;
         public bool HandleShortcut(KeyCode key)
         {
+            if(ResearchTreeOpen && !menuOpen && !settingsOpen)
+            {
+                if(key==KeyCode.Escape){CloseResearchTree();return true;}
+                if(key==KeyCode.Space){TogglePause();return true;}
+                return false;
+            }
             if(viewFlightActive){if(key==KeyCode.Escape){FinishViewFlight();return true;}return false;}
             if(IsCommandMenuOpen){if(key==KeyCode.Escape){CloseCommandMenu();return true;}return false;}
             if(placement.HasValue && !settingsOpen && !menuOpen && (key==KeyCode.R || key==KeyCode.T))
@@ -221,6 +227,8 @@ namespace PlanetOne.Runtime
         private void HandleKeyboard()
         {
             if(Input.GetKeyDown(KeyCode.Escape)){HandleShortcut(KeyCode.Escape);return;}
+            if(ResearchTreeOpen && !menuOpen && !settingsOpen)
+            {if(Input.GetKeyDown(KeyCode.Space))HandleShortcut(KeyCode.Space);return;}
             if(settingsOpen || menuOpen || IsCommandMenuOpen || viewFlightActive)return;
             HandleOrbitCamera();
             if(Input.GetKeyDown(KeyCode.Space))HandleShortcut(KeyCode.Space);
@@ -254,6 +262,7 @@ namespace PlanetOne.Runtime
 
         private void HandleWorldInput()
         {
+            if(ResearchTreeOpen)return;
             if(HandleCommandMenuPointer())return;
             if(HandleSpacePanInput())return;
             if (!IsWorldPoint(Input.mousePosition))
@@ -701,7 +710,7 @@ namespace PlanetOne.Runtime
                 GUI.color=color;
                 return;
             }
-            if(!settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount) { HandleSelectionEvents(); HandleSpaceEvents(Event.current); }
+            if(!ResearchTreeOpen && !settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount) { HandleSelectionEvents(); HandleSpaceEvents(Event.current); }
             EnsureStyles();
             float scale = UiScale;
             Matrix4x4 original = GUI.matrix;
@@ -713,6 +722,16 @@ namespace PlanetOne.Runtime
             productionPointerInContent=false;
             DrawFlightImage(scale);
             bool previousEnabled=GUI.enabled;
+            if(ResearchTreeOpen)
+            {
+                GUI.enabled=previousEnabled && !settingsOpen && !menuOpen;
+                DrawResearchTree(width,height);
+                GUI.enabled=previousEnabled;
+                DrawPresentationDialogs(width,height);
+                if(Application.isFocused && !PrototypeSmokeRunner.IsRequested)Cursor.visible=true;
+                GUI.matrix=original;
+                return;
+            }
             GUI.enabled=previousEnabled && !viewFlightActive && !settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount;
             if(hasSession && transferTarget==0)
             {

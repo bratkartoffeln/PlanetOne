@@ -717,7 +717,7 @@ Lokale Befehle nach dem Windows-Build sind `tools/Test-Core.ps1` sowie `tools/Te
 
 ## TEST-074 · Forschungsrichtungen und Spezialisierungen
 
-1. Im Forschungsmenü jede der fünf Richtungen öffnen. Je zwei Technologien müssen anwählbar sein. Bei Feldinstandsetzung die fehlenden Vorarbeiten und die im Labor noch benötigten Proben ablesen. Das Betrachten darf keine Bestellung auslösen.
+1. Die Forschungsübersicht in allen drei Oberflächenlayouts öffnen. In der eingepassten Ansicht müssen alle zehn Karten anklickbar sein. Den Baum vergrößern und horizontal verschieben. Ein Ziehen über eine Karte darf die Auswahl nicht ändern. Im verschobenen Zustand eine Spezialisierung anklicken. Escape schließt die Übersicht. Bei Feldinstandsetzung die fehlenden Vorarbeiten und die im Labor noch benötigten Proben ablesen. Das Betrachten darf keine Bestellung auslösen.
 2. Infanterieausbildung mit angelieferten Waren erforschen und speichern. Nach dem Laden den Fortschritt einer bezahlten Kasernenrekrutierung mit dem Ausgangswert vergleichen. Die andere Fraktion behält ihre eigene Forschung.
 3. Bodentransporter mit Frachtumschlag brauchen acht statt zehn Ticks zum Entladen. Die Ware muss bis zum letzten Tick beim Transporter bleiben. Die mobile Werkstatt muss ein Bauteil je Reparatur verbrauchen. Turmladeautomatik und verstärkte Mauern und Tore mit den gleichen Angriffen vor der Forschung vergleichen.
 4. Über Koloniegründung und Kristalltransport eine Elektronikfabrik und anschließend das Sensorschiff mit tatsächlichen Gütern finanzieren. Der bestehende M4-Wirtschaftsdurchlauf deckt diesen Zweig ab.
