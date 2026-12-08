@@ -64,8 +64,7 @@ namespace PlanetOne.Runtime
         {command.Id=simulation.NextCommandId();command.IssuerId=PlayerFactionId;return simulation.Enqueue(command);}
         public void StartDiplomacyFixture()
         {
-            if(!simulation.State.DiplomacyScenario||!simulation.State.SpaceTestFixture)priorSession=simulation;
-            simulation=GameSimulation.CreateDiplomacyFixture();foodRates.Clear();controlGroups.Clear();shipGroups.Clear();showingSpacePanel=false;showingMilitary=false;showingDiplomacy=true;BuildSpace();SetView(0);Notify(simulation.State.LastMessage);
+            EnterTestMap(GameSimulation.CreateDiplomacyFixture(),0);showingDiplomacy=true;Notify(simulation.State.LastMessage);
         }
         private void DiplomacyAction(string label,CommandKind kind,long target=0,long actor=0,int number=0,bool confirmed=false)
         {if(GUILayout.Button(label,buttonStyle,GUILayout.MinHeight(UiRowHeight(38))))RequestDiplomacy(new SimCommand{Kind=kind,TargetId=target,ActorId=actor,IntValue=number,BoolValue=confirmed});}

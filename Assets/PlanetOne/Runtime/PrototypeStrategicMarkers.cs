@@ -8,10 +8,11 @@ namespace PlanetOne.Runtime
     {
         internal const float MarkerDiameter=28.8f;
         private readonly Dictionary<Color32,Texture2D> markerDiscs=new Dictionary<Color32,Texture2D>();
-        private enum MarkerLayer { Logistics, Dock, Unit }
+        private enum MarkerLayer { Logistics, Dock, Unit, Headquarters }
         private sealed class StrategicMarker
         {
             public Vector2 Pixel;
+            public Vector2 Anchor;
             public Rect DrawBounds;
             public int Owner;
             public HudIcon Icon;
@@ -60,10 +61,25 @@ namespace PlanetOne.Runtime
                 pixel=SurfacePixel(point);
             }
             if(pixel.z<=0 || !sceneCamera.pixelRect.Contains(pixel))return;
+            Vector2 projected=pixel;
+            if(layer==MarkerLayer.Headquarters)
+            {
+                // Keep the command centre clickable when a fleet of parked units
+                // projects onto the same few pixels. A leader retains its location.
+                for(int attempt=0;attempt<16;attempt++)
+                {
+                    bool overlap=false;
+                    for(int i=0;i<markerCount;i++)
+                        if((strategicMarkers[i].Pixel-(Vector2)pixel).sqrMagnitude<MarkerDiameter*MarkerDiameter*1.6f){overlap=true;break;}
+                    if(!overlap && sceneCamera.pixelRect.Contains(pixel))break;
+                    float angle=attempt*Mathf.PI/4;
+                    pixel=(Vector3)(projected+new Vector2(Mathf.Sin(angle),Mathf.Cos(angle))*MarkerDiameter*(1.5f+attempt/8));
+                }
+            }
             for(int i=0;i<markerCount;i++)
             {
                 var group=strategicMarkers[i];
-                if(layer==MarkerLayer.Dock || group.Owner!=owner || group.Layer!=layer ||
+                if(layer==MarkerLayer.Dock || layer==MarkerLayer.Headquarters || group.Owner!=owner || group.Layer!=layer ||
                     (group.Pixel-(Vector2)pixel).sqrMagnitude>MarkerDiameter*MarkerDiameter)continue;
                 group.Members.Add(id);
                 if(group.Icon!=icon)group.Icon=layer==MarkerLayer.Logistics?HudIcon.Supply:openPlanetId==0?HudIcon.Fleet:HudIcon.Units;
@@ -71,7 +87,7 @@ namespace PlanetOne.Runtime
             }
             if(markerCount==strategicMarkers.Count)strategicMarkers.Add(new StrategicMarker());
             var marker=strategicMarkers[markerCount++];
-            marker.Members.Clear();marker.Members.Add(id);marker.Owner=owner;marker.Pixel=pixel;marker.Layer=layer;marker.Icon=icon;
+            marker.Members.Clear();marker.Members.Add(id);marker.Owner=owner;marker.Pixel=pixel;marker.Anchor=projected;marker.Layer=layer;marker.Icon=icon;
         }
 
         private void GatherStrategicMarkers()
@@ -110,16 +126,40 @@ namespace PlanetOne.Runtime
                     unit.Kind==UnitKind.SurveyBoat?HudIcon.Fleet:unit.Kind==UnitKind.Infantry || unit.Kind==UnitKind.AntiTank?HudIcon.Infantry:HudIcon.Tank;
                 AddMarker(model,unit.Id,unit.OwnerId,icon,MarkerLayer.Unit);
             }
+            foreach(var building in planet.Buildings)
+                if(building.Kind==BuildingKind.Headquarters && !building.Destroyed && GameSimulation.BuildingOwner(planet,building)==PlayerFactionId &&
+                    buildingViews.TryGetValue(building.Id,out var model))
+                    AddMarker(model,building.Id,PlayerFactionId,HudIcon.Headquarters,MarkerLayer.Headquarters);
         }
 
-        internal Rect StrategicUnitRect(long id)
+        private long lastHeadquartersClick;
+        private float headquartersClickTime;
+        private bool ClickHeadquartersMarker(Vector2 pixel)
+        {
+            if(!StrategicZoom)return false;
+            GatherStrategicMarkers();
+            for(int i=markerCount-1;i>=0;i--)
+            {
+                var marker=strategicMarkers[i];
+                if(marker.Layer!=MarkerLayer.Headquarters || (marker.Pixel-pixel).sqrMagnitude>MarkerDiameter*MarkerDiameter*.25f)continue;
+                long id=marker.Members[0];
+                bool twice=lastHeadquartersClick==id && Time.unscaledTime-headquartersClickTime<=ListDoubleClickSeconds;
+                lastHeadquartersClick=twice?0:id;headquartersClickTime=Time.unscaledTime;
+                SelectBuilding(id);
+                if(twice && buildingViews.TryGetValue(id,out var model))FlyToHeadquarters(model.position);
+                return true;
+            }
+            lastHeadquartersClick=0;return false;
+        }
+
+        internal Rect StrategicUnitRect(long id,bool headquarters=false)
         {
             if(!StrategicZoom)return Rect.zero;
             GatherStrategicMarkers();
             for(int i=0;i<markerCount;i++)
             {
                 var m=strategicMarkers[i];
-                if(m.Layer==MarkerLayer.Unit && m.Members.Contains(id))
+                if(m.Layer==(headquarters?MarkerLayer.Headquarters:MarkerLayer.Unit) && m.Members.Contains(id))
                     return new Rect(m.Pixel-Vector2.one*(MarkerDiameter*.5f),Vector2.one*MarkerDiameter);
             }
             return Rect.zero;
@@ -162,6 +202,8 @@ namespace PlanetOne.Runtime
                 var rect=new Rect(center.x-radius,center.y-radius,radius*2,radius*2);
                 Color edge=DiplomaticColor(m.Owner);
                 GUI.color=Color.white;
+                if(m.Layer==MarkerLayer.Headquarters && m.Anchor!=m.Pixel)
+                    DrawMapLine(new Vector2(m.Anchor.x,Screen.height-m.Anchor.y)/scale,center,edge,1/scale);
                 GUI.DrawTexture(rect,MarkerDisc(edge));
                 GUI.color=edge;
                 GUI.DrawTexture(new Rect(center.x-radius*.72f,center.y-radius*.72f,radius*1.44f,radius*1.44f),HudSymbol(m.Icon));

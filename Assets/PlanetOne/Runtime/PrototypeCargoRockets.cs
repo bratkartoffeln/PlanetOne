@@ -13,6 +13,7 @@ namespace PlanetOne.Runtime
             public ParticleSystem Atmosphere;
             public ParticleSystem.Particle[] Puffs;
             public ParticleSystem Exhaust;
+            public ColonyModelAnchor Anchor;
             public float Emission;
             public Transform[] Boxes;
             public Vector3[] Mounts;
@@ -62,11 +63,16 @@ namespace PlanetOne.Runtime
             }
             if(parent==surfaceRoot)BindColonyModel(body,false,true,true);
             var exhaust=ModelParticles(body,"Triebwerksabgas",32);
+            if(parent==surfaceRoot)
+            {
+                var nozzle=exhaust.main;nozzle.simulationSpace=ParticleSystemSimulationSpace.World;
+                nozzle.scalingMode=ParticleSystemScalingMode.Shape;
+            }
             var atmosphere=ModelParticles(group,"Startwolke und Kondensstreifen",160);
             var main=atmosphere.main;main.simulationSpace=ParticleSystemSimulationSpace.World;
             var size=atmosphere.sizeOverLifetime;size.enabled=false;
             atmosphere.GetComponent<ParticleSystemRenderer>().sharedMaterial=SmokeBlendMaterial();
-            return new RocketView{Flight=flight,Group=group,Body=body,Flame=flame,Exhaust=exhaust,Atmosphere=atmosphere,
+            return new RocketView{Flight=flight,Group=group,Body=body,Flame=flame,Exhaust=exhaust,Atmosphere=atmosphere,Anchor=body.GetComponent<ColonyModelAnchor>(),
                 Puffs=new ParticleSystem.Particle[160],Boxes=boxes.ToArray(),Mounts=mounts.ToArray()};
         }
 
@@ -214,6 +220,13 @@ namespace PlanetOne.Runtime
                         view.Emission--;
                         var jet=new ParticleSystem.EmitParams{position=Vector3.down*.04f,velocity=Vector3.down*1.6f,
                             startLifetime=.24f,startSize=.13f,startColor=new Color(.35f,.79f,1,.75f)};
+                        if(surface)
+                        {
+                            var frame=view.Anchor.Frame*body.localToWorldMatrix;
+                            jet.position=frame.MultiplyPoint3x4(jet.position);
+                            jet.velocity=frame.MultiplyVector(jet.velocity);
+                            jet.startSize*=body.lossyScale.x;
+                        }
                         view.Exhaust.Emit(jet,1);
                     }
                 }
@@ -251,7 +264,7 @@ namespace PlanetOne.Runtime
 
         // Sample recent exhaust positions in simulation time so pausing or opening the other view
         // shows the same plume, even if the player first sees a rocket halfway through its flight.
-        private static void DrawLaunchAtmosphere(RocketView view,float t,bool surface,Vector3 pad,Vector3 start,Vector3 control,Vector3 end)
+        private void DrawLaunchAtmosphere(RocketView view,float t,bool surface,Vector3 pad,Vector3 start,Vector3 control,Vector3 end)
         {
             float duration=view.Flight.Duration*(float)Definitions.TickSeconds;
             float now=t*duration;
@@ -259,6 +272,7 @@ namespace PlanetOne.Runtime
             int count=0;
             int last=Mathf.FloorToInt(now*rate);
             int first=Mathf.Max(0,Mathf.CeilToInt((now-2.2f)*rate));
+            var padFrame=surface?ColonyModelFrame(pad,Quaternion.identity,false,true):Matrix4x4.identity;
             for(int i=first;i<=last;i++)
             {
                 float born=(float)i/rate,phase=born/duration,age=now-born;
@@ -270,13 +284,14 @@ namespace PlanetOne.Runtime
                 {
                     float life=age/2.2f;
                     var point=pad+radial*(.11f+age*(.52f+.22f*Mathf.Sin(i)))+Vector3.up*(.04f+age*.16f);
-                    PutPuff(view,ref count,point,.28f+age*.57f,new Color(.63f,.60f,.56f,.76f*(1-life)*(1-life)));
+                    PutPuff(view,ref count,padFrame.MultiplyPoint3x4(point),.28f+age*.57f,new Color(.63f,.60f,.56f,.76f*(1-life)*(1-life)));
                 }
                 if(phase<.2f || phase>.8f || age>1.65f || (!surface && (h<.22f || h>.56f)))continue;
                 float fade=1-age/1.65f;
                 var position=surface?pad+SurfaceLaunchOffset(h):OrbitalLaunchPoint(start,control,end,h);
                 float scale=surface?1:.24f;
-                position+=(radial*(.025f+age*.055f)+Vector3.up*(age*.15f-.045f))*scale;
+                var drift=(radial*(.025f+age*.055f)+Vector3.up*(age*.15f-.045f))*scale;
+                position=surface?ProjectSurface(position)+padFrame.MultiplyVector(drift):position+drift;
                 float opacity=surface?.75f:.55f*(1-Mathf.InverseLerp(.33f,.56f,h));
                 PutPuff(view,ref count,position,(.15f+age*.40f)*scale,new Color(.86f,.91f,.96f,opacity*fade));
             }

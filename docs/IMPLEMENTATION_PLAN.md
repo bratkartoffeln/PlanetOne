@@ -20,6 +20,8 @@ Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzep
 | M19 · P32 Forschungsbaum | M4, M18 | Zehn Technologien in fünf Richtungen, Materialbedarf im Labor und wirksame Spezialisierungen für Logistik, Bodentruppen und Befestigungen. [TEST-074](ACCEPTANCE_TESTS.md#test-074--forschungsrichtungen-und-spezialisierungen) |
 | M20 · P33 Entdeckungsforschung | M19 | Ortung, Nahscan, bezahlte Laborforschung und Erz-Fernmessung. [TEST-075](ACCEPTANCE_TESTS.md#test-075--mineralsignal-fernmarker-und-gefechtseffekte) |
 
+**P29/P31 in 1.0.62.** Die Torwegfindung berücksichtigt Fußtrupps, ihre Standplätze und die freigehaltene Kasernentür. Der Windows-Spielertest prüft auch den Wechsel durch alle sieben Prüfkarten, die Gebäudeauswahl und den Raketenstart auf der Kugel. [TEST-076](ACCEPTANCE_TESTS.md#test-076--kontrollzentrum-waldwege-und-speicheranzeige)
+
 **P32 in 1.0.59.** Das eigenständige Forschungsfenster stellt die Voraussetzungen aus den Technologiedefinitionen als horizontalen Graphen dar. Der Windows-Spielertest prüft Einpassen, Verschieben, Kartenwahl in allen drei Layouts und einen regulären Laborauftrag.
 
 **P29 in 1.0.55.** Eine Panzergruppe nutzt zunächst den gemeinsamen Weg zum Tor. Steckt ein Fahrzeug wiederholt im Verkehr fest, sucht es einen eigenen Weg anhand der aktuell sichtbaren Fahrzeugpositionen. Für ein Ausweichmanöver bleiben bereits zugewiesene Zielfelder anderer eigener Einheiten frei. Ein Transporter kann einen abgestellten Panzer über freie Nachbarfelder umfahren. Nach dem Ausweichen beginnt seine weitere Fahrt an seiner tatsächlichen Position. Bei Gegenverkehr berücksichtigt die Kollisionsprüfung auch die seitliche Bewegung des Fahrzeugs.

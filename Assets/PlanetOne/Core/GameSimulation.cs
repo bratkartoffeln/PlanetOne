@@ -159,7 +159,7 @@ namespace PlanetOne.Core
             // Copy the intent. The presentation cannot change an already queued command afterwards.
             if(command.FieldBatch!=null && command.FieldBatch.Id==0)command.FieldBatch.Id=command.Id;
             State.PendingCommands.Add(new SimCommand { Id = command.Id, IssuerId = command.IssuerId,
-                Kind = command.Kind, PlanetId = command.PlanetId, X = command.X, Y = command.Y, GroundField=command.GroundField,
+                Kind = command.Kind, PlanetId = command.PlanetId, X = command.X, Y = command.Y, GroundField=command.GroundField,InfantrySlot=command.InfantrySlot,
                 FieldGroupId=command.FieldBatch?.Id??command.FieldGroupId,
                 Site=command.Site==null?null:new SurfaceSite{OffsetX=command.Site.OffsetX,OffsetZ=command.Site.OffsetZ,Yaw=command.Site.Yaw,AutomaticApproach=command.Site.AutomaticApproach},
                 Building = command.Building, TargetId = command.TargetId, ActorId = command.ActorId, DestinationId = command.DestinationId, IntValue = command.IntValue, BoolValue = command.BoolValue, Amount = command.Amount, Minimum = command.Minimum, Reserve = command.Reserve, Terms = command.Terms==null?null:CopyAiValue(command.Terms) });
@@ -371,7 +371,7 @@ namespace PlanetOne.Core
                         var sample=foundation.Sample(i);
                         var cell=SurfaceSite.Cell(p,sample);
                         int soil=p.Terrain[cell.Y*p.Width+cell.X];
-                        if(PlanetEnvironment.BlocksGround(soil))return "Die Grundfläche reicht in unbebaubares Gelände.";
+                        if(PlanetEnvironment.BlocksGround(soil) || soil==PlanetEnvironment.Woodland)return "Die Grundfläche reicht in unbebaubares Gelände.";
                         double h=terrain.Elevation(sample);low=Math.Min(low,h);high=Math.Max(high,h);
                     }
                     if((high-low)*(p.Solar==null?.64:.23)>.42)return "Das Gelände ist für dieses Fundament zu steil.";
@@ -434,7 +434,7 @@ namespace PlanetOne.Core
             if (p == null) return "Unbekannter Planet.";
             if (p.OwnerId == 0 || p.OwnerId != factionId) return "Keine eigene Kolonie an diesem Ort.";
             if (x < 0 || y < 0 || x >= p.Width || y >= p.Height) return "Außerhalb der Baufläche.";
-            if (p.Terrain[y * p.Width + x] == 1)
+            if (p.Terrain[y * p.Width + x] == 1 || p.Terrain[y*p.Width+x]==PlanetEnvironment.Woodland)
             {
                 if (p.Kind==PlanetKind.Desert) return "Fels und Schluchten sind nicht bebaubar.";
                 if (p.Kind==PlanetKind.Ice) return "Das Eisfeld ist unpassierbar.";

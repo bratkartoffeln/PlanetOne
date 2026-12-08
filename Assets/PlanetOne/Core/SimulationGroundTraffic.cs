@@ -671,7 +671,7 @@ namespace PlanetOne.Core
         {
             if(agent.Shipment?.Course?.EdgeBerths==true)
                 return CourierLegClear(planet,CargoTopology(planet),agent.Position,to,null,null);
-            if(agent.Unit!=null && FieldVehicle(agent.Unit) && HasPlacedDefenses(planet))
+            if(agent.Unit!=null && LandFieldUnit(agent.Unit) && HasPlacedDefenses(planet))
                 return VehicleLegClear(planet,CargoTopology(planet),agent.Unit,CourierCourse.Normal(planet,agent.Position),CourierCourse.Normal(planet,to));
             var local=PlanetGrid.SurfaceImage(planet.Width,planet.Height,agent.Position,to,out _);
             int samples=Math.Max(1,(int)Math.Ceiling(Distance(agent.Position.X,agent.Position.Y,local.X,local.Y)/.15));
@@ -697,7 +697,7 @@ namespace PlanetOne.Core
             }
             var center=HexGrid.FromWorld(blocker.Position.X,blocker.Position.Y);var candidates=new List<GridCell>();
             if(blocker.Shipment!=null&&planet.Buildings.Exists(b=>(b.Id==blocker.Shipment.SourceId||b.Id==blocker.Shipment.TargetId)&&b.Built&&b.X==center.X&&b.Y==center.Y)&&Distance(blocker.Position.X,blocker.Position.Y,HexGrid.ToWorld(center.X,center.Y).X,HexGrid.ToWorld(center.X,center.Y).Y)>GroundTrafficTolerance)candidates.Add(center);
-            bool fieldVehicle=blocker.Unit?.GroundField!=null && FieldVehicle(blocker.Unit) && HasPlacedDefenses(planet);
+            bool fieldVehicle=blocker.Unit?.GroundField!=null && LandFieldUnit(blocker.Unit) && HasPlacedDefenses(planet);
             for(int direction=0;direction<6;direction++)
             {
                 var next=PlanetGrid.Neighbor(planet,center.X,center.Y,direction);

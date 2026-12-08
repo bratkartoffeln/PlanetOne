@@ -116,6 +116,7 @@ namespace PlanetOne.Core
                     obstacle.shape.Blocks(a,b,clearance))return false;
             int samples=Math.Max(1,(int)Math.Ceiling(PlanetGrid.SurfaceRadius(p)*angle*6));
             var previous=SurfaceSite.Cell(p,a);
+            var previousPoint=a;
             for(int i=1;i<=samples;i++)
             {
                 var point=b;
@@ -126,6 +127,9 @@ namespace PlanetOne.Core
                 }
                 var cell=SurfaceSite.Cell(p,point);
                 bool entered=previous.X!=cell.X || previous.Y!=cell.Y;
+                if(!PlanetEnvironment.TreesClear(p,cell,previousPoint,point,clearance) ||
+                    entered && !PlanetEnvironment.TreesClear(p,previous,previousPoint,point,clearance))return false;
+                previousPoint=point;
                 if(i>1 && !entered)continue;
                 int index=cell.Y*p.Width+cell.X;
                 if(cellAccess!=null && !cellAccess(cell))return false;

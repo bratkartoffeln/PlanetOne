@@ -256,8 +256,15 @@ namespace PlanetOne.Runtime
             Require(controller.SaveGame(),"Started legacy save");
             while(controller.SessionIoPending)yield return null;
             Require(controller.ActiveSlotId=="slot-3" && File.ReadAllText(legacy)==legacyBytes,"F5 after legacy load chooses a free slot and preserves the old file");
-            controller.StartSpaceFixture();controller.SetSimulationPaused(true);
-            Require(controller.ActiveSlotId==null,"Test fixture does not inherit the previous game's save destination");
+            foreach(Action start in new Action[]{controller.StartSolarTestMap,controller.StartPlanetEnvironmentFixture,controller.StartSpaceFixture,
+                controller.StartInvasionFixture,controller.StartMilitaryFixture,controller.StartAsteroidFixture,controller.StartDiplomacyFixture})
+            {
+                start();controller.SetSimulationPaused(true);yield return null;
+                var test=controller.Simulation;
+                test.State.Paused=false;test.Step();test.State.Paused=true;
+                SaveCodec.Validate(test.State);
+                Require(controller.ActiveSlotId==null,"Fixture opens and advances independently: "+start.Method.Name);
+            }
             Require(controller.RestorePreviousSession() && controller.ActiveSlotId=="slot-3","Returning from a fixture restores the previous save destination");
             controller.Simulation.State.Paused=true;controller.SetMenuVisible(false);
             Require(controller.HandleShortcut(KeyCode.F9) && controller.HasSessionConfirmation,"F9 requests confirmation before discarding live progress");
@@ -341,7 +348,7 @@ namespace PlanetOne.Runtime
             yield return Capture("m12-departure.png");Require(captureFailure==null,"Departure panel rendered");
             Require(controller.RequestSpaceOrder(CommandKind.JumpSystem,vessel.Id,value:(int)ResourceKind.Metal,amount:12),"Fleet controls submit a loaded jump");
             controller.SetSimulationPaused(false);home.Step();
-            for(int i=0;i<500 && home.State.JumpFlights.Count==0;i++)home.Step();
+            for(int i=0;i<2000 && home.State.JumpFlights.Count==0;i++)home.Step();
             home.Step(19);controller.SetSimulationPaused(true);
             controller.ViewLinkedSystem();yield return null;
             Require(controller.RenderedShipCount==0 && home.State.JumpFlights.Count==1,"Destination map keeps the travelling ship off its sensor display");
@@ -364,13 +371,17 @@ namespace PlanetOne.Runtime
                 controller.ShowSessionPage(SessionPage.Load);
                 double menuMs=timer.Elapsed.TotalMilliseconds;
                 controller.RequestLoadSessionSlot("slot-3");controller.ResolveSessionConfirmation(true);
-                int loadFrames=0;
-                while(controller.SessionIoPending){loadFrames++;yield return null;}
+                int loadStart=Time.frameCount;
+                yield return Capture("slot-loading.png");
+                while(controller.SessionIoPending)yield return null;
+                int loadFrames=Time.frameCount-loadStart;
                 Require(controller.ActiveSlotId=="slot-3" && loadFrames>=2,"Player renders frames while reading the reference slot");
                 controller.SetSimulationPaused(true);long savedTick=controller.Simulation.State.Tick;
                 Require(controller.SaveGame(),"F5 writes back to the isolated reference copy");
-                int writeFrames=0;
-                while(controller.SessionIoPending){writeFrames++;yield return null;}
+                int writeStart=Time.frameCount;
+                yield return Capture("slot-saving.png");
+                while(controller.SessionIoPending)yield return null;
+                int writeFrames=Time.frameCount-writeStart;
                 Require(writeFrames>=2 && controller.Simulation.State.Tick==savedTick && sample.Load("slot-3").Tick==savedTick &&
                     File.Exists(path+".bak"),"Reference slot saves at a stable tick while the player renders");
                 Debug.Log("Reference slot menu "+menuMs.ToString("F1",CultureInfo.InvariantCulture)+

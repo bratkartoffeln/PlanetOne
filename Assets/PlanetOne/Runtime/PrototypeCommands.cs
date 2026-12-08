@@ -269,8 +269,8 @@ namespace PlanetOne.Runtime
             }
             if(c.Subject==CommandSubject.Ground && actors.Length>0)
             {
-                AddAction(list,"move-here","Hierhin bewegen",HudIcon.Back,()=>RequestGroupMove(actors,new GridCell(c.X,c.Y),c.GroundField));
-                AddAction(list,"patrol-here","Bis hier patrouillieren",HudIcon.Units,()=>RequestGroupMove(actors,new GridCell(c.X,c.Y),c.GroundField,CommandKind.PatrolUnit));
+                AddAction(list,"move-here","Hierhin bewegen",HudIcon.Back,()=>RequestGroupMove(actors,c.GroundField));
+                AddAction(list,"patrol-here","Bis hier patrouillieren",HudIcon.Units,()=>RequestGroupMove(actors,c.GroundField,CommandKind.PatrolUnit));
                 AddAction(list,"retreat-here","Hierhin zurückziehen",HudIcon.Back,()=>{foreach(long id in actors)RequestUnitOrder(id,CommandKind.RetreatUnit,c.X,c.Y);});
                 AddAction(list,"hold","Position halten",HudIcon.Stop,()=>{foreach(long id in actors)RequestUnitOrder(id,CommandKind.HoldPosition);});return list;
             }

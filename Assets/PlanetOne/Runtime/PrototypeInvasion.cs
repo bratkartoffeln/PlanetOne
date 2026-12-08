@@ -15,9 +15,7 @@ namespace PlanetOne.Runtime
         private readonly Dictionary<long,Transform> landingFootprints=new Dictionary<long,Transform>();
         public void StartInvasionFixture()
         {
-            if(!simulation.State.InvasionTestFixture && !simulation.State.MilitaryTestFixture && !simulation.State.SpaceTestFixture) priorSession=simulation;
-            simulation=InvasionFixture.Create();foodRates.Clear();selectedShips.Clear();shipGroups.Clear();
-            BuildSpace();SetView(0);showingSpacePanel=true;spacePanelTab=3;spaceTarget=2;Notify(simulation.State.LastMessage);
+            EnterTestMap(InvasionFixture.Create(),0);showingSpacePanel=true;spacePanelTab=3;spaceTarget=2;Notify(simulation.State.LastMessage);
         }
         public bool RequestInvasionOrder(CommandKind kind,long actor,long target=0,int planet=2,int x=0,int y=0,int value=0,int amount=0)
         { return SubmitIntent(new SimCommand {Kind=kind,ActorId=actor,TargetId=target,PlanetId=planet,X=x,Y=y,IntValue=value,Amount=amount}); }

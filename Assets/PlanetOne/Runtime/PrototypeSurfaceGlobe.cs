@@ -31,9 +31,37 @@ namespace PlanetOne.Runtime
         private bool globeMoving;
         private float stationarySeconds;
         private bool pointerChanged,heldPointerStill;
+        private bool flyingToHeadquarters;
+        private Quaternion hqStartBasis,hqEndBasis;
+        private Vector2 hqStartFraming;
+        private Vector3 hqFocus;
+        private float hqStartTime,hqStartZoom,hqStartRadius;
+        private void FlyToHeadquarters(Vector3 focus)
+        {
+            globeMoving=false;surfaceWheelTarget=null;wheelLandmark=null;
+            followedLaunch=null;launchCameraOffset=Vector3.zero;
+            hqFocus=focus;hqStartBasis=cameraSurfaceBasis;hqEndBasis=SurfaceBasis(surfacePlanet,focus);
+            hqStartFraming=wheelFraming;hqStartZoom=surfaceZoom;hqStartRadius=focusRadius;
+            hqStartTime=Time.unscaledTime;flyingToHeadquarters=true;
+        }
+        private void UpdateHeadquartersFlight()
+        {
+            if(!flyingToHeadquarters)return;
+            float t=Mathf.SmoothStep(0,1,(Time.unscaledTime-hqStartTime)/.8f);
+            carriedBasis=Quaternion.Slerp(hqStartBasis,hqEndBasis,t);
+            var n=carriedBasis.Value*Vector3.up;
+            var at=PlanetGeography.SurfacePoint(surfacePlanet,new GlobeDirection(n.x,n.y,n.z));
+            surfaceFocus=new Vector3((float)at.X,ReliefHeight((float)at.X,(float)at.Y),(float)at.Y);
+            surfaceZoom=Mathf.Lerp(hqStartZoom,DefaultColonyZoom,t);
+            wheelFraming=Vector2.Lerp(hqStartFraming,Vector2.zero,t);
+            focusRadius=Mathf.Lerp(hqStartRadius,globeRadius+ReliefHeight(hqFocus.x,hqFocus.z)*ReliefScale,t);
+            if(t>=1){SetSurfaceFocus(hqFocus);return;}
+            UpdateCamera();
+        }
 
         private void BeginGlobeGrab(Vector2 pointer)
         {
+            flyingToHeadquarters=false;
             surfaceWheelTarget=null;
             globeMoving=false;
             globeDrawn=globePointer=pointer;
@@ -306,6 +334,7 @@ namespace PlanetOne.Runtime
 
         internal void ZoomColonyWheel(float steps,Vector2? pointer=null)
         {
+            flyingToHeadquarters=false;
             globeMoving=false;
             wheelLandmark=null;
             if(pointer.HasValue)

@@ -31,10 +31,13 @@ namespace PlanetOne.Runtime
         public double LastFlightSurfaceBuildMilliseconds {get;private set;}
         public double LastFlightBuildSliceMilliseconds {get{return surfaceBuildSliceMilliseconds;}}
         public float ViewTransitionProgress {get{return viewFlightActive?flightProgress:1;}}
-        public bool BeginViewFlight(int destination)
+        private long flightBuilding;
+        public bool BeginViewFlight(int destination)=>BeginViewFlight(destination,0);
+        private bool BeginViewFlight(int destination,long building)
         {
             if(viewFlightActive || destination==openPlanetId)return false;
             if(destination!=0 && (simulation.FindPlanet(destination)==null || !simulation.IsPlanetKnown(PlayerFactionId,destination)))return false;
+            flightBuilding=building;
             if(openPlanetId!=0 && destination!=0)
             {
                 CancelPlanetFocus();
@@ -74,8 +77,7 @@ namespace PlanetOne.Runtime
             var arrival=surfaceFocus+launchCameraOffset;
             if(destination!=0)
             {
-                var hq=world.Buildings.Find(b=>b.Kind==PlanetOne.Core.BuildingKind.Headquarters);
-                var site=PlanetOne.Core.HexGrid.ToWorld(hq?.X??8,hq?.Y??6);
+                var site=LandingSite(world);
                 arrival=new Vector3((float)site.X,0,(float)site.Y);
             }
             var basis=destination==0 && carriedBasis.HasValue?carriedBasis.Value:SurfaceBasis(world,arrival);
@@ -244,7 +246,9 @@ namespace PlanetOne.Runtime
                     return;
                 }
                 if(flightDestination==0){spaceZoom=returnSpaceZoom;spaceFocus=returnSpaceFocus;}
+                long arrivalBuilding=flightBuilding;
                 EndViewFlight();
+                if(openPlanetId!=0 && arrivalBuilding!=0)SelectBuilding(arrivalBuilding);
                 UpdateCamera();
             }
         }
@@ -285,8 +289,15 @@ namespace PlanetOne.Runtime
             if(celestialMaterials.TryGetValue(flightPlanet,out var material))material.SetFloat("_FlightExposure",amount);
         }
 
+        private PlanetOne.Core.SimPoint LandingSite(PlanetOne.Core.PlanetState world)
+        {
+            var target=flightBuilding==0?null:world.Buildings.Find(b=>b.Id==flightBuilding && ListedBuilding(world,b));
+            if(target==null)target=world.Buildings.Find(b=>b.Kind==PlanetOne.Core.BuildingKind.Headquarters);
+            return target==null?PlanetOne.Core.HexGrid.ToWorld(8,6):PlanetOne.Core.SurfaceSite.Position(target.X,target.Y,target.Site);
+        }
         private void EndViewFlight()
         {
+            flightBuilding=0;
             if(viewFlightActive)SetFlightExposure(0);
             if(transferTarget!=0){returnSpaceFocus=savedSystemFocus;returnSpaceZoom=savedSystemZoom;}
             crossingBetweenWorlds=false;transferTarget=0;

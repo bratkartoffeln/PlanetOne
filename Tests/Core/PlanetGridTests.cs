@@ -10,6 +10,7 @@ internal static class PlanetGridTests
         run("Geodesic foundations snap to one field and retain their 60-degree rotation and dock",FreeSites);
         run("Tank and survey boat cross an open spherical seam on a single continuous leg",OpenSurfaceMovement);
         run("Vehicle bends follow safe surface arcs and a reversing tracked hull turns before travelling",DrivingTurns);
+        run("Tanks and infantry navigate a wooded corridor without crossing trunks",WoodlandPassage);
         run("Freight follows door geometry and only detours for intersecting footprints",FreightFootprints);
         run("A tower or gate replaces one finished friendly wall and pays its regular costs",TowerConversion);
         run("Five hex expansion matches actual neighbours at the equator and both poles",Topology);
@@ -20,6 +21,36 @@ internal static class PlanetGridTests
     }
 
     private static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+
+    private static void WoodlandPassage()
+    {
+        foreach(var kind in new[]{UnitKind.Tank,UnitKind.Infantry})
+        {
+            var sim=GameSimulation.CreateDefault();var p=sim.FindPlanet(1);
+            int y=p.Height/2,x=p.Width/3;
+            Array.Clear(p.Terrain,0,p.Terrain.Length);
+            for(int col=x;col<=x+3;col++)p.Terrain[y*p.Width+col]=PlanetEnvironment.Woodland;
+            var u=new UnitState{Id=sim.State.NextEntityId++,OwnerId=1,Kind=kind,X=x-1,Y=y,Health=Definitions.Get(kind).Health,Food=2};
+            p.Units.Add(u);
+            var grid=GeodesicGrid.ForPlacement(p);
+            int goal=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(x+2,y)));
+            var commands=sim.PlanGroupMove(p,1,new[]{u.Id},goal);
+            Check(commands.Count==1 && commands[0].GroundField==goal,"Forest destination rejected "+kind);
+            foreach(var c in commands){c.Id=sim.NextCommandId();sim.Enqueue(c);}
+            bool entered=false;
+            for(int tick=0;tick<600;tick++)
+            {
+                var previous=GameSimulation.GroundUnitPosition(u);sim.Step();
+                var next=GameSimulation.GroundUnitPosition(u);
+                var a=CourierCourse.Normal(p,previous);var b=CourierCourse.Normal(p,next);
+                for(int col=x;col<=x+3;col++)
+                    Check(PlanetEnvironment.TreesClear(p,new GridCell(col,y),a,b,GameSimulation.GroundUnitRadius(kind)),"Crossed a trunk "+kind);
+                entered|=p.Terrain[SurfaceSite.Cell(p,b).Y*p.Width+SurfaceSite.Cell(p,b).X]==PlanetEnvironment.Woodland;
+                if(u.Order==UnitOrder.Hold && entered)break;
+            }
+            Check(entered && u.Order==UnitOrder.Hold && grid.Nearest(CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(u)))==goal,"Forest route failed "+kind);
+        }
+    }
 
     private static void DrivingTurns()
     {

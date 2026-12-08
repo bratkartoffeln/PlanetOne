@@ -1,5 +1,9 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.62 · Kolonieansicht und Wege.** Ein Flaggengebäude markiert dein Kontrollzentrum beim Herauszoomen. Per Doppelklick auf den Marker fliegst du zum Gebäude. Panzer und Fußtruppen können zwischen Baumstämmen passieren. Bei einer blockierten Fahrzeugroute prüft die Wegfindung einen Umweg und kann eigene Einheiten um Platz bitten. Beim Laden und Speichern steht der Status mittig über dem Fortschrittsbalken.
+
+Linieninfanterie und Panzerabwehrtrupps gehen mit halbem Tempo und nutzen die Torpassagen der Fahrzeuge. Drei Trupps können nebeneinander auf einer Zielwabe stehen. In der Sonnensystemliste lässt sich unter jedem bebauten Himmelskörper die sichtbare Gebäudeliste aufklappen. Ein Klick auf einen Eintrag fliegt das Gebäude an. Raketenabgas, Kondensstreifen und Schadensrauch breiten sich im Raum über der Oberfläche aus.
+
 **1.0.61 · Einheitenmarker.** Die Marker auf der Oberfläche und im Sonnensystem sind 20 % größer und erscheinen schon bei 25 % kleinerem Kameraausschnitt. Der farbige Ring bleibt bei Bewegung ruhig. Wählst du mehrere Einheiten aus, erhält jeder betroffene Fernmarker einen Rahmen. Beim Heranzoomen siehst du die einzelnen Auswahlrahmen wieder.
 
 **1.0.60 · Mineralsignale und Fernansicht.** Erkundet ein eigenes Sensorschiff den Asteroidengürtel, kann es ein Mineralsignal entdecken. Unter **Flotte → Abbau** lässt sich der Nahscan beauftragen. Nach der Untersuchung erscheint **Spektralanalyse** im Forschungsbaum. In der Fernansicht zeigen 24 Pixel große Kreise Flotten und Bodeneinheiten. Ein Klick auf eine eigene Gruppe wählt ihre Einheiten aus. Bodenfahrzeuge fahren Kurven und wenden in engen Durchfahrten auf ihren Ketten. Geschosse, Leuchtspuren und Explosionen liegen räumlich auf dem Globus. [Prüfszenario](docs/ACCEPTANCE_TESTS.md#test-075--mineralsignal-fernmarker-und-gefechtseffekte)

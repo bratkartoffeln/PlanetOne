@@ -14,9 +14,7 @@ namespace PlanetOne.Runtime
         }
         private void OpenWorldFixture(GameSimulation fixture)
         {
-            if(!simulation.State.SpaceTestFixture && !simulation.State.MilitaryTestFixture && !simulation.State.InvasionTestFixture)priorSession=simulation;
-            simulation=fixture;foodRates.Clear();controlGroups.Clear();shipGroups.Clear();
-            showingSpacePanel=false;showingMilitary=false;BuildSpace();SetView(0);Notify(simulation.State.LastMessage);
+            EnterTestMap(fixture,0);Notify(simulation.State.LastMessage);
         }
         private readonly System.Collections.Generic.Dictionary<int,Material> biomeMaterials=new System.Collections.Generic.Dictionary<int,Material>();
         private bool AtmosphereSurface {get {var p=simulation.FindPlanet(openPlanetId);return p!=null && PlanetEnvironment.Airborne(p);}}
