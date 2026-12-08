@@ -72,17 +72,22 @@ namespace PlanetOne.Runtime
             var tank=planet.Units.Find(u=>u.OwnerId==1 && u.Kind==UnitKind.Tank);
             yield return null;yield return null;
             controller.SetSurfaceFocus(controller.UnitView(tank.Id).position);
-            foreach(float zoom in new[]{6f,12f,24f})
+            foreach(float zoom in new[]{3f,10f,12f,24f})
             {
                 controller.SetColonyZoom(zoom);yield return null;yield return null;
                 var rect=controller.StrategicUnitRect(tank.Id);
-                Require(rect.width==(zoom<12?0:24),"Ground marker pixel width at zoom "+zoom);
+                Require(Mathf.Abs(rect.width-(zoom==3?0:28.8f))<.001f,"Ground marker pixel width at zoom "+zoom);
                 if(zoom==24)
                 {
-                    yield return Capture("markers-ground.png");Require(captureFailure==null,"Ground markers captured");
                     Require(controller.BeginSurfaceSelection(rect.center) && controller.EndSurfaceSelection(rect.center) && controller.SelectedUnitCount>1,"A ground cluster selects multiple own units");
+                    yield return new WaitForEndOfFrame();
+                    Require(controller.DrawnUnitSelectionFrames==1,"Selected ground cluster has exactly one frame");
+                    yield return Capture("markers-ground.png");Require(captureFailure==null,"Selected ground markers captured");
                 }
             }
+            controller.SetColonyZoom(3);yield return null;yield return new WaitForEndOfFrame();
+            Require(controller.DrawnUnitSelectionFrames>1,"Close zoom restores individual unit frames");
+            controller.SetColonyZoom(24);
             var opposite=controller.UnitView(tank.Id).position;
             opposite.x+=planet.Width*.5f;opposite.z=(planet.Height-1)*(float)HexGrid.RowHeight-opposite.z;
             controller.SetSurfaceFocus(opposite);yield return null;yield return null;
@@ -100,11 +105,30 @@ namespace PlanetOne.Runtime
             controller.SetSpaceFocus(controller.ShipView(ship.Id).position);
             controller.ZoomSystem(50);yield return null;
             Require(controller.StrategicUnitRect(ship.Id).width==0,"Close ship model has no strategic marker");
-            foreach(int steps in new[]{-32,-12})
+            foreach(float relativeSize in new[]{.74f,.76f,2f,8f})
             {
+                var camera=Camera.main;
+                float steps=Mathf.Log(relativeSize*camera.pixelHeight*.008f/camera.orthographicSize)/Mathf.Log(.85f);
                 controller.ZoomSystem(steps);yield return null;yield return null;
-                Require(controller.StrategicUnitRect(ship.Id).width==24,"Ship marker keeps its pixel width");
+                float expected=relativeSize<.75f?0:28.8f;
+                Require(Mathf.Abs(controller.StrategicUnitRect(ship.Id).width-expected)<.001f,"Ship marker pixel width at relative camera span "+relativeSize);
             }
+            Require(controller.SelectShip(ship.Id),"Partial fleet selection");
+            yield return new WaitForEndOfFrame();
+            Require(controller.DrawnUnitSelectionFrames==1,"Selected ship has one frame around its fleet marker");
+            var before=controller.StrategicUnitRect(ship.Id);
+            var game=controller.Simulation;
+            Require(game.Enqueue(new SimCommand{Kind=CommandKind.MoveShipPosition,Id=game.NextCommandId(),IssuerId=1,
+                PlanetId=1,ActorId=ship.Id,X=(int)ship.X+25,Y=(int)ship.Y+12}),"Moving marker flight command accepted");
+            for(int i=0;i<4;i++)
+            {
+                AdvanceSeconds(.5);yield return null;yield return null;
+                var moving=controller.StrategicUnitRect(ship.Id);
+                var modelPixel=(Vector2)Camera.main.WorldToScreenPoint(controller.ShipView(ship.Id).position);
+                Require(moving.size==before.size && Vector2.Distance(moving.center,modelPixel)<.01f &&
+                    controller.DrawnUnitSelectionFrames==1,"Moving marker retains diameter, centre and single frame "+i);
+            }
+            Require(Vector2.Distance(before.center,controller.StrategicUnitRect(ship.Id).center)>.05f,"Ship marker followed actual movement");
             var dock=controller.transform.GetComponentsInChildren<Transform>();
             Require(Array.Exists(dock,t=>t.name=="Orbitaler Frachthafen" && Mathf.Abs(t.localScale.x-.1f)<.0001f),"Orbital cargo dock uses fleet scale");
             yield return Capture("markers-fleet.png");Require(captureFailure==null,"Fleet markers captured");

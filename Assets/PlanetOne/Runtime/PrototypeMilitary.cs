@@ -191,6 +191,7 @@ namespace PlanetOne.Runtime
             var p = simulation.FindPlanet(openPlanetId);
             DrawServiceMarks(p,scale);
             var labelRects=showTerrainLabels?new List<Rect>():null;
+            bool showHealthBars=!StrategicZoom;
             if (simulation.State.MilitaryTestFixture)
             {
                 string banner="M3 PRÜFKARTE · endliche Bestände · keine Fraktions-KI";
@@ -212,7 +213,7 @@ namespace PlanetOne.Runtime
                     labelRects.Add(labelRect);
                     GUI.Label(labelRect,label,smallStyle);
                 }
-                if(!StrategicZoom)
+                if(showHealthBars)
                 {
                     Fill(new Rect(x - 18, y - 3, 36, 4), Border);
                     Fill(new Rect(x - 18, y - 3, 36 * (float)(u.Health / Definitions.Get(u.Kind).Health), 4), DiplomaticColor(u.OwnerId));
