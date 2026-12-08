@@ -38,6 +38,7 @@ namespace PlanetOne.Core
         }
         [DataMember(EmitDefaultValue=false)] public GroundPatrol Patrol;
         [DataMember(EmitDefaultValue=false)] public int InfantrySlot;
+        [IgnoreDataMember] internal int? ApproachTargetField;
         [DataMember(EmitDefaultValue=false)] public int? GroundField;
         [DataMember(EmitDefaultValue=false)] internal int? NextGroundField;
         [DataMember(EmitDefaultValue=false)] internal List<SimPoint> FieldCourse;
@@ -66,6 +67,7 @@ namespace PlanetOne.Core
         // The active endpoint already lives in GoalX/Y and GroundField.
         [DataMember] public GridCell OtherEnd;
         [DataMember(EmitDefaultValue=false)] public int? OtherField;
+        [DataMember(EmitDefaultValue=false)] public int OtherInfantrySlot;
     }
 
     [DataContract, Serializable]
@@ -136,8 +138,8 @@ namespace PlanetOne.Core
         public static TowerDefinition GetTower(BuildingKind kind)
         { if (!IsTower(kind)) throw new ArgumentOutOfRangeException("kind"); return Towers[(int)kind - (int)BuildingKind.GunTower]; }
         private static readonly UnitDefinition[] Units = {
-            new UnitDefinition("Linieninfanterie", 4, 1, 2, 1, 4, 65, 2.1, 3.5, 6, 9, 16, 0.8),
-            new UnitDefinition("Panzerabwehrtrupp", 5, 2, 2, 1, 5, 60, 1.7, 4.5, 6, 22, 12, 1.6),
+            new UnitDefinition("Linieninfanterie", 4, 1, 2, 1, 4, 65, 1.05, 3.5, 6, 9, 16, 0.8),
+            new UnitDefinition("Panzerabwehrtrupp", 5, 2, 2, 1, 5, 60, .85, 4.5, 6, 22, 12, 1.6),
             new UnitDefinition("Kampfpanzer", 12, 4, 2, 2, 8, 180, 1.6, 4, 5, 20, 16, 1.2),
             new UnitDefinition("Mobile Artillerie", 10, 4, 2, 2, 9, 75, 1.1, 9, 3.5, 38, 8, 2.5, true),
             new UnitDefinition("Pionier und Versorgung", 6, 3, 2, 1, 6, 85, 1.8, 2, 5, 3, 8, 1.5),

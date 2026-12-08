@@ -14,10 +14,9 @@ namespace PlanetOne.Runtime
         public bool IsMiningPanelOpen {get{return miningPanel && panelOpen && showingSpacePanel && spacePanelTab==0 && fleetTask==3;}}
         public void StartAsteroidFixture()
         {
-            if(!simulation.State.SpaceTestFixture)priorSession=simulation;
-            simulation=SpaceFixture.Create(2);simulation.State.LastMessage="Prüfkarte: Asteroidengürtel mit regulär bezahltem Frachter und Bergbaudrohnen.";
-            simulation.State.ScenarioTitle="Asteroidenabbau";
-            foodRates.Clear();shipGroups.Clear();BuildSpace();SetView(0);miningPanel=true;
+            var fixture=SpaceFixture.Create(2);fixture.State.LastMessage="Prüfkarte: Asteroidengürtel mit regulär bezahltem Frachter und Bergbaudrohnen.";
+            fixture.State.ScenarioTitle="Asteroidenabbau";
+            EnterTestMap(fixture,0);miningPanel=true;
             SelectShip(simulation.State.Ships.Find(s=>s.Kind==ShipKind.Freighter).Id);SelectAsteroid(simulation.State.Asteroids[0].Id);
         }
         public static Vector3 SpacePosition(double x,double y,float height=0) {return new Vector3((float)x*SpaceDistanceScale,height,(float)y*SpaceDistanceScale);}

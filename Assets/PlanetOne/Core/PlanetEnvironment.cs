@@ -94,6 +94,43 @@ namespace PlanetOne.Core
         public static int InitialHydrogen(int seed,PlanetState planet)
         {return Airborne(planet)?1600+2*(int)(unchecked((uint)(seed+planet.Id*191))%401):0;}
         public static bool BlocksGround(int terrain) { return terrain==1 || Waterways.IsWater(terrain); }
+        public const int Woodland=6;
+        public const int TreesPerCell=3;
+        public static SimPoint TreePosition(PlanetState p,int x,int y,int tree)
+        {
+            uint hash=unchecked((uint)(p.TerrainSeed*31+p.Id*397+x*19349663+y*73856093));
+            double angle=((hash%2048)/2048.0+tree/(double)TreesPerCell)*Math.PI*2;
+            var center=HexGrid.ToWorld(x,y);
+            return new SimPoint(center.X+.30*Math.Cos(angle),center.Y+.30*Math.Sin(angle));
+        }
+
+        internal static bool TreesClear(PlanetState p,GridCell cell,GlobeDirection from,GlobeDirection to,double hull)
+        {
+            int index=cell.Y*p.Width+cell.X;
+            if(p.Terrain[index]!=Woodland)return true;
+            if(p.TreeNormals==null)p.TreeNormals=new Dictionary<int,GlobeDirection[]>();
+            if(!p.TreeNormals.TryGetValue(index,out var trees))
+            {
+                trees=new GlobeDirection[TreesPerCell];
+                for(int i=0;i<trees.Length;i++)trees[i]=CourierCourse.Normal(p,TreePosition(p,cell.X,cell.Y,i));
+                p.TreeNormals.Add(index,trees);
+            }
+            double radius=PlanetGrid.SurfaceRadius(p);
+            double gap=(hull+.065)/radius;
+            var delta=new GlobeDirection(to.X-from.X,to.Y-from.Y,to.Z-from.Z);
+            double length=GeodesicGrid.Dot(delta,delta);
+            foreach(var tree in trees)
+            {
+                var offset=new GlobeDirection(tree.X-from.X,tree.Y-from.Y,tree.Z-from.Z);
+                double dot=GeodesicGrid.Dot(offset,delta);
+                // A vehicle loaded beside a trunk may always leave its clearance.
+                if(length>0 && dot<0)continue;
+                double t=length>0?Math.Min(1,dot/length):0;
+                var closest=new GlobeDirection(from.X+t*delta.X,from.Y+t*delta.Y,from.Z+t*delta.Z);
+                if(closest.SquaredDistance(tree)<gap*gap)return false;
+            }
+            return true;
+        }
 
         // One hex per segment preserves the existing capacity, speed, return trip and recovery accounting.
         // Drones use air corridors above the platforms, so intermediate buildings do not obstruct freight.

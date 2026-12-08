@@ -262,7 +262,7 @@ namespace PlanetOne.Core
             if(earth && Elevation(n)<=0)return Waterways.Lake;
             if(basins!=null)return Math.Abs(BasinRelief(n))*Wilderness(n)>.53?1:0;
             if(kind==PlanetKind.FracturedIce)return Math.Abs(Belt(n))<.10*Wilderness(n)?1:0;
-            if(kind==PlanetKind.Temperate)return Woodland(n)>.59?1:0;
+            if(kind==PlanetKind.Temperate)return Woodland(n)>.59?PlanetEnvironment.Woodland:0;
             double wild=Wilderness(n);
             if(wild<=0)return 0;
             double belt=Belt(n);

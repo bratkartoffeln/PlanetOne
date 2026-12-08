@@ -25,6 +25,27 @@ namespace PlanetOne.Runtime
         private Task<GameSimulation> sessionIo;
         private Action<GameSimulation> finishSessionIo;
         private string sessionIoCaption;
+        private GUIStyle progressCaptionStyle;
+        private void DrawSessionProgress(string caption)
+        {
+            EnsureStyles();
+            float scale=UiScale;
+            var original=GUI.matrix;var tint=GUI.color;
+            GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+            GUI.color=Color.white;
+            if(progressCaptionStyle==null)
+                progressCaptionStyle=new GUIStyle(bodyStyle){alignment=TextAnchor.MiddleCenter,padding=new RectOffset(),fontStyle=FontStyle.Bold};
+            progressCaptionStyle.fontSize=FontUnitSize(18);
+            progressCaptionStyle.normal.textColor=Color.white;
+            float h=Mathf.Max(64,progressCaptionStyle.lineHeight+36);
+            var panel=new Rect((Screen.width/scale-300)*.5f,(Screen.height/scale-h)*.5f,300,h);
+            DrawPanel(panel);
+            GUI.Label(new Rect(panel.x+16,panel.y+10,panel.width-32,h-32),caption+" …",progressCaptionStyle);
+            float position=Mathf.PingPong(Time.realtimeSinceStartup*.8f,1);
+            Fill(new Rect(panel.x+20,panel.yMax-15,260,3),Border);
+            Fill(new Rect(panel.x+20+position*200,panel.yMax-15,60,3),Cyan);
+            GUI.color=tint;GUI.matrix=original;
+        }
         private bool writingSession;
         internal bool SessionIoPending=>startSessionIo!=null || sessionIo!=null;
         private SessionPage sessionPage;
@@ -279,6 +300,13 @@ namespace PlanetOne.Runtime
         {
             if(ActiveSlotId==null){ShowSessionPage(SessionPage.Load);return false;}
             ShowSessionPage(SessionPage.Load);RequestLoadSessionSlot(ActiveSlotId,backup);return true;
+        }
+        private void EnterTestMap(GameSimulation fixture,int view)
+        {
+            if(priorSession==null && hasSession && !simulation.State.MilitaryTestFixture &&
+                !simulation.State.InvasionTestFixture && !simulation.State.SpaceTestFixture)priorSession=simulation;
+            selectedShips.Clear();miningPanel=false;
+            ReplaceSession(fixture,view);
         }
         private void LaunchFixture(Action start)
         {

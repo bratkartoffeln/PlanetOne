@@ -55,7 +55,9 @@ namespace PlanetOne.Core
                     if(route.OtherField.HasValue)
                     {
                         var grid=GeodesicGrid.ForPlacement(p);
-                        Require(grid.Contains(route.OtherField.Value) && SurfaceSite.Cell(p,grid.Center(route.OtherField.Value)).Equals(route.OtherEnd),"Ungültiger Patrouillenpunkt.");
+                        Require(grid.Contains(route.OtherField.Value) && SurfaceSite.Cell(p,grid.Center(route.OtherField.Value)).Equals(route.OtherEnd) &&
+                            route.OtherInfantrySlot>=0 && route.OtherInfantrySlot<=3 &&
+                            (route.OtherInfantrySlot==0 || Definitions.Producer(u.Kind)==BuildingKind.Barracks),"Ungültiger Patrouillenpunkt.");
                     }
                 }
                 Require(ValidSteering(u.Steering),"Ungültige Fahrzeugausrichtung.");

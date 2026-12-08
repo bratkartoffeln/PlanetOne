@@ -25,9 +25,7 @@ namespace PlanetOne.Runtime
 
         public void StartMilitaryFixture()
         {
-            if (!simulation.State.MilitaryTestFixture && !simulation.State.SpaceTestFixture) priorSession = simulation;
-            simulation = MilitaryFixture.Create(); foodRates.Clear(); controlGroups.Clear();
-            BuildSpace(); SetView(1); showingMilitary = true;
+            EnterTestMap(MilitaryFixture.Create(),1);showingMilitary=true;
             Notify(simulation.State.LastMessage);
         }
 
@@ -50,14 +48,8 @@ namespace PlanetOne.Runtime
             var n=hit.point.normalized;
             return GeodesicGrid.ForPlacement(surfacePlanet).Nearest(new GlobeDirection(n.x,n.y,n.z));
         }
-        private bool RequestGroupMove(IList<long> actors,GridCell cell,int field,CommandKind kind=CommandKind.MoveUnit)
+        private bool RequestGroupMove(IList<long> actors,int field,CommandKind kind=CommandKind.MoveUnit)
         {
-            if(actors.Count==1)
-            {
-                var unit=surfacePlanet.Units.Find(u=>u.Id==actors[0]);
-                if(unit!=null && Definitions.Producer(unit.Kind)==BuildingKind.Barracks)
-                    return RequestUnitOrder(actors[0],kind,cell.X,cell.Y);
-            }
             var orders=simulation.PlanGroupMove(surfacePlanet,PlayerFactionId,actors,field);
             bool moved=false;
             foreach(var order in orders){order.Kind=kind;moved=SubmitIntent(order)||moved;}
@@ -93,7 +85,7 @@ namespace PlanetOne.Runtime
             if (Input.GetMouseButtonDown(0) && militaryTargetMode.HasValue && selectedUnits.Count > 0)
             {
                 long target = PointerTargetAtScreen(Input.mousePosition).Id;
-                if(militaryTargetMode==CommandKind.MoveUnit || militaryTargetMode==CommandKind.PatrolUnit)RequestGroupMove(selectedUnits,new GridCell(hoverX,hoverY),GroundFieldAtScreen(Input.mousePosition),militaryTargetMode.Value);
+                if(militaryTargetMode==CommandKind.MoveUnit || militaryTargetMode==CommandKind.PatrolUnit)RequestGroupMove(selectedUnits,GroundFieldAtScreen(Input.mousePosition),militaryTargetMode.Value);
                 else foreach (long id in selectedUnits) RequestUnitOrder(id, militaryTargetMode.Value, hoverX, hoverY, target);
                 militaryTargetMode = null; return true;
             }
@@ -126,6 +118,7 @@ namespace PlanetOne.Runtime
             if(!additive)selectedUnits.Clear();
             if(!drag)
             {
+                if(!additive && ClickHeadquartersMarker(point))return true;
                 if(SelectStrategicGroup(point,additive))return true;
                 var hit=PointerTargetAtScreen(point);
                 if(hit.Id!=0 && !hit.Building && hit.Owner==PlayerFactionId)return SelectUnit(hit.Id,additive);

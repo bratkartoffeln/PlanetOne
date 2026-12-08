@@ -153,6 +153,7 @@ namespace PlanetOne.Runtime
             HandleWorldInput();
             AdvanceGlobeGrab(Time.unscaledDeltaTime);
             UpdateSurfaceWheel();
+            UpdateHeadquartersFlight();
             UpdateViewFlight();
             UpdatePlanetFocus();
             UpdateCargoRockets();
@@ -399,6 +400,7 @@ namespace PlanetOne.Runtime
 
         public void SetView(int planetId)
         {
+            flyingToHeadquarters=false;lastHeadquartersClick=0;
             if (planetId != 0 && simulation.FindPlanet(planetId) == null) return;
             if (planetId != 0 && !simulation.IsPlanetKnown(PlayerFactionId, planetId)) { Notify("Oberfläche ist noch unbekannt."); return; }
             if(planetId!=0 && openPlanetId==0 && !switchingFlight){returnSpaceFocus=spaceFocus;returnSpaceZoom=spaceZoom;}
@@ -435,8 +437,8 @@ namespace PlanetOne.Runtime
             if (planetId != 0)
             {
                 PlanetState planet = simulation.FindPlanet(planetId);
-                var headquarters=planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
-                surfaceFocus = SurfacePosition(headquarters==null?8:headquarters.X,0,headquarters==null?6:headquarters.Y);
+                var landing=LandingSite(planet);
+                surfaceFocus = new Vector3((float)landing.X,ReliefHeight((float)landing.X,(float)landing.Y),(float)landing.Y);
                 surfaceZoom = DefaultColonyZoom;
                 if(terrainPrepared)
                 {
@@ -702,13 +704,7 @@ namespace PlanetOne.Runtime
             if (simulation == null) return;
             if(SessionIoPending)
             {
-                var area=new Rect((Screen.width-300)*.5f,(Screen.height-54)*.5f,300,54);
-                GUI.Box(area,sessionIoCaption+" …");
-                var color=GUI.color;
-                GUI.color=Cyan;
-                float position=Mathf.PingPong(Time.realtimeSinceStartup*.8f,1);
-                GUI.DrawTexture(new Rect(area.x+16+position*208,area.yMax-12,60,3),Texture2D.whiteTexture);
-                GUI.color=color;
+                DrawSessionProgress(sessionIoCaption);
                 return;
             }
             if(!ResearchTreeOpen && !settingsOpen && !menuOpen && !IsCommandMenuOpen && commandDismissFrame!=Time.frameCount) { HandleSelectionEvents(); HandleSpaceEvents(Event.current); }

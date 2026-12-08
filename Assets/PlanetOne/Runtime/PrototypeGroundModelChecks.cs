@@ -167,7 +167,25 @@ namespace PlanetOne.Runtime
             var args=Environment.GetCommandLineArgs();
             int arg=Array.IndexOf(args,"-referenceSave");
             Require(arg>=0 && arg+1<args.Length,"Reference save supplied for mixed colony traffic");
-            PlanetOne.Platform.SnapshotStore.Save(controller.ActiveSavePath,PlanetOne.Platform.SnapshotStore.Load(args[arg+1]));
+            var fixture=PlanetOne.Platform.SnapshotStore.Load(args[arg+1]);
+            var colony=fixture.Planets.Find(p=>p.Id==1);
+            var barracks=colony.Buildings.Find(b=>b.Kind==BuildingKind.Barracks && b.Built && !b.Destroyed);
+            // This load test needs two deployments. Its original barracks faced
+            // the perimeter and could only deploy by jumping the wall.
+            if(barracks?.Site!=null)
+            {
+                var middle=SurfaceSite.Position(barracks.X,barracks.Y,barracks.Site);
+                var centerNormal=PlanetGeography.Direction(colony,middle.X,middle.Y/HexGrid.RowHeight);
+                var barriers=GameSimulation.CourierFootprints(colony);
+                var gatePoint=GameSimulation.BarracksExitDirection(colony,barracks,1);
+                if(!barriers.Clear(centerNormal,gatePoint,GameSimulation.GroundUnitRadius(UnitKind.Infantry),garage:barracks.Id))
+                {
+                    barracks.Site.Yaw=(barracks.Site.Yaw+180)%360;
+                    Require(barriers.Clear(centerNormal,GameSimulation.BarracksExitDirection(colony,barracks,1),
+                        GameSimulation.GroundUnitRadius(UnitKind.Infantry),garage:barracks.Id),"Fixture barracks opens into the free courtyard");
+                }
+            }
+            PlanetOne.Platform.SnapshotStore.Save(controller.ActiveSavePath,fixture);
             Require(controller.LoadGame(),"Loaded isolated colony");
             controller.SetSimulationPaused(true);controller.SetView(1);controller.CloseContextPanel();
             var game=controller.Simulation;var planet=game.FindPlanet(1);
@@ -347,7 +365,16 @@ namespace PlanetOne.Runtime
             var crossed=new HashSet<long>();var previous=new Dictionary<long,GlobeDirection>();var departed=new HashSet<long>();
             foreach(var u in tanks)previous[u.Id]=Position(u);
             var obstacles=GameSimulation.CourierFootprints(planet);
-            for(ticks=0;ticks<600;ticks++)
+            // A personal save may begin much farther from the gate than the original
+            // short fixture. Include the actual approach at the tank's driving speed.
+            int inwardLimit=600;
+            foreach(var u in tanks)
+            {
+                double Arc(GlobeDirection a,GlobeDirection b)=>2*radius*Math.Asin(Math.Min(1,Math.Sqrt(a.SquaredDistance(b))*.5));
+                double distance=Arc(Position(u),entrance)+Arc(entrance,grid.Center(field));
+                inwardLimit=Math.Max(inwardLimit,300+(int)Math.Ceiling(distance/(Definitions.GroundSpeed(u)*Definitions.TickSeconds)));
+            }
+            for(ticks=0;ticks<inwardLimit;ticks++)
             {
                 Step();yield return null;
                 foreach(var u in tanks)
@@ -360,7 +387,7 @@ namespace PlanetOne.Runtime
                     previous[u.Id]=n;
                     if(radius*Math.Sqrt(n.SquaredDistance(entrance))<.42)crossed.Add(u.Id);
                 }
-                if(tanks.TrueForAll(u=>u.Order==UnitOrder.Hold))break;
+                if(tanks.TrueForAll(u=>u.Order==UnitOrder.Hold && u.Traffic?.Yielding!=true))break;
             }
             Require(crossed.Count==tanks.Count && tanks.TrueForAll(u=>u.GroundField.HasValue && u.Order==UnitOrder.Hold &&
                 radius*Math.Sqrt(Position(u).SquaredDistance(grid.Center(u.GroundField.Value)))<.001),
@@ -404,7 +431,7 @@ namespace PlanetOne.Runtime
                     if(radius*Math.Sqrt(now.SquaredDistance(entrance))<.42)crossed.Add(u.Id);
                     previous[u.Id]=now;
                 }
-                if(tanks.TrueForAll(u=>u.Order==UnitOrder.Hold))break;
+                if(tanks.TrueForAll(u=>u.Order==UnitOrder.Hold && u.Traffic?.Yielding!=true))break;
             }
             Require(crossed.Count==tanks.Count && departed.Count==tanks.Count && ticks<=600 && tanks.TrueForAll(u=>
                 u.GroundField==slots[u.Id] && radius*Math.Sqrt(Position(u).SquaredDistance(grid.Center(slots[u.Id])))<.001),

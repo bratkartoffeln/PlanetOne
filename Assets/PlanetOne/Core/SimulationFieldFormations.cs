@@ -51,16 +51,20 @@ namespace PlanetOne.Core
             // The common corridor survives arrival, loss or reassignment of the
             // guide. Joining and leaving it must be legal for this particular unit.
             if(group.Guide==u || fieldRequests.ContainsKey(u.Id))return false;
-            var goal=network.Node(u.GroundField.Value).Point;
+            var goal=PlanetGeography.SurfacePoint(p,FieldStand(p,GeodesicGrid.ForPlacement(p),u.GroundField.Value,u.InfantrySlot));
             bool Clear(SimPoint a,SimPoint b)
             {
                 if(!VehicleLegClear(p,map,u,CourierCourse.Normal(p,a),CourierCourse.Normal(p,b)))return false;
                 foreach(var other in p.Units)
                 {
                     if(other==u || other.Destroyed || other.Layer!=TargetLayer.Ground || other.Kind==UnitKind.SurveyBoat ||
-                        FootSoldier(other) || other.Order!=UnitOrder.Hold)continue;
-                    if((other.OwnerId==u.OwnerId || CanSeeEntity(p,u.OwnerId,other.Id)) &&
-                        EntersOccupiedField(p,a,b,GroundUnitPosition(other)))return false;
+                        other.Order!=UnitOrder.Hold || other.OwnerId!=u.OwnerId && !CanSeeEntity(p,u.OwnerId,other.Id))continue;
+                    var parked=GroundUnitPosition(other);
+                    if(FootSoldier(other))
+                    {
+                        if(FootSoldier(u) && PhysicalSweepGap(p,a,b,parked,parked)<GroundUnitRadius(u.Kind)+GroundUnitRadius(other.Kind)-GroundTrafficTolerance)return false;
+                    }
+                    else if(EntersOccupiedField(p,a,b,parked))return false;
                 }
                 return true;
             }

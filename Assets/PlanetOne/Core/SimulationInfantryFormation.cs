@@ -7,10 +7,105 @@ namespace PlanetOne.Core
     {
         private static bool FootSoldier(UnitState u)
         { return u!=null && Definitions.Producer(u.Kind)==BuildingKind.Barracks; }
+        private static GlobeDirection FieldStand(PlanetState p,GeodesicGrid grid,int field,int slot)
+        {
+            var n=grid.Center(field);
+            if(slot<1 || slot>3)return n;
+            var neighbor=grid.Center(grid.Neighbor(field,0));
+            double dot=GeodesicGrid.Dot(n,neighbor);
+            var x=GeodesicGrid.Unit(neighbor.X-dot*n.X,neighbor.Y-dot*n.Y,neighbor.Z-dot*n.Z);
+            var y=new GlobeDirection(n.Y*x.Z-n.Z*x.Y,n.Z*x.X-n.X*x.Z,n.X*x.Y-n.Y*x.X);
+            double angle=(slot-1)*Math.PI*2/3,offset=.30/PlanetGrid.SurfaceRadius(p);
+            double a=offset*Math.Cos(angle),b=offset*Math.Sin(angle);
+            return GeodesicGrid.Unit(n.X+a*x.X+b*y.X,n.Y+a*x.Y+b*y.Y,n.Z+a*x.Z+b*y.Z);
+        }
         private static SimPoint InfantryStand(int x,int y,int slot)
         {
             var center=HexGrid.ToWorld(x,y);double angle=(slot-1)*Math.PI*2/3;
             return new SimPoint(center.X+.34*Math.Cos(angle),center.Y+.34*Math.Sin(angle));
+        }
+        private int ClosestFieldStand(PlanetState p,GeodesicGrid grid,int field,UnitState unit,int used,CargoRoutes map)
+        {
+            double best=double.MaxValue;int choice=0;
+            var from=CourierCourse.Normal(p,GroundUnitPosition(unit));
+            for(int i=1;i<=3;i++)
+            {
+                if((used&(1<<i))!=0)continue;
+                var at=FieldStand(p,grid,field,i);
+                double cost=at.SquaredDistance(from);
+                if(cost>=best || grid.Nearest(at)!=field || !VehicleLegClear(p,map,unit,at,at))continue;
+                best=cost;choice=i;
+            }
+            return choice;
+        }
+
+        private void SeatUnassignedInfantry(PlanetState p,GeodesicGrid grid,int field,UnitState arriving,int slot)
+        {
+            int used=1<<slot;
+            foreach(var peer in p.Units)
+                if(peer!=arriving && !peer.Destroyed && peer.GroundField==field && peer.InfantrySlot>0)used|=1<<peer.InfantrySlot;
+            foreach(var peer in p.Units)
+            {
+                if(peer==arriving || peer.Destroyed || peer.OwnerId!=arriving.OwnerId || !FootSoldier(peer) ||
+                    peer.Order!=UnitOrder.Hold || peer.InfantrySlot>0 && peer.GroundField.HasValue || peer.Layer!=TargetLayer.Ground ||
+                    grid.Nearest(CourierCourse.Normal(p,GroundUnitPosition(peer)))!=field)continue;
+                int stand=ClosestFieldStand(p,grid,field,peer,used,CargoTopology(p));
+                if(stand==0)continue;
+                used|=1<<stand;
+                var cell=SurfaceSite.Cell(p,grid.Center(field));peer.GoalX=cell.X;peer.GoalY=cell.Y;
+                peer.GroundField=field;peer.InfantrySlot=stand;peer.RecenterToCell=false;peer.Path.Clear();peer.PathDistance=0;
+                peer.FieldCourse=null;peer.FieldRetryTick=0;peer.Order=UnitOrder.Move;
+            }
+        }
+        // The hall model opens to local +X. Use the same physical corridor for
+        // reserving the exit and for drawing the recruit's first steps.
+        public static GlobeDirection BarracksExitDirection(PlanetState p,BuildingState hall,double distance)
+        {
+            var foundation=new SurfaceSite.Footprint(p,hall.Kind,hall.X,hall.Y,hall.Site);
+            return foundation.Offset(hall.X==p.Width-1?-distance:distance,0);
+        }
+        private static SimPoint BarracksDoor(PlanetState p,BuildingState hall)=>
+            PlanetGeography.SurfacePoint(p,BarracksExitDirection(p,hall,.48));
+
+        public static SimPoint BarracksDeparturePosition(PlanetState p,BuildingState hall,SimPoint end,double progress)
+        {
+            var start=SurfaceSite.Position(hall.X,hall.Y,hall.Site);var door=BarracksDoor(p,hall);
+            var first=new SurfaceLeg(p,start,door,true);var second=new SurfaceLeg(p,door,end,true);
+            double travelled=progress*(first.Length+second.Length);
+            return travelled<first.Length?first.Point(travelled/first.Length):
+                second.Point(Math.Min(1,(travelled-first.Length)/Math.Max(.000001,second.Length)));
+        }
+
+        private bool TryBarracksExit(PlanetState p,BuildingState hall,UnitState recruit)
+        {
+            var grid=GeodesicGrid.ForPlacement(p);var map=CargoTopology(p);
+            var origin=CourierCourse.Normal(p,SurfaceSite.Position(hall.X,hall.Y,hall.Site));
+            int field=grid.Nearest(origin);
+            var door=BarracksDoor(p,hall);var mouth=CourierCourse.Normal(p,door);
+            double hull=GroundUnitRadius(recruit.Kind);
+            bool Clear(GlobeDirection a,GlobeDirection b)=>CourierLegClear(p,map,a,b,hall,null,hull,
+                gate=>MayUseGroundGate(p,gate,recruit.OwnerId,recruit.Id),cell=>!LandingBlocksGround(p,cell.X,cell.Y));
+            if(!Clear(origin,mouth))return false;
+            var probe=UnitAgent(recruit);probe.Position=door;
+            double best=double.MaxValue;
+            for(int i=0;i<grid.Degree(field);i++)
+            {
+                int next=grid.Neighbor(field,i);
+                for(int slot=1;slot<=3;slot++)
+                {
+                    var stand=FieldStand(p,grid,next,slot);
+                    double distance=mouth.SquaredDistance(stand);
+                    if(distance>=best || distance+origin.SquaredDistance(mouth)>=origin.SquaredDistance(stand) ||
+                        !Clear(mouth,stand) || !VehicleLegClear(p,map,recruit,stand,stand))continue;
+                    var point=PlanetGeography.SurfacePoint(p,stand);
+                    recruit.GroundField=next;
+                    if(!GroundMoveFree(p,probe,point,out _))continue;
+                    best=distance;recruit.InfantrySlot=slot;SetGroundUnitPosition(recruit,point);
+                    var cell=SurfaceSite.Cell(p,grid.Center(next));recruit.GoalX=cell.X;recruit.GoalY=cell.Y;
+                }
+            }
+            if(best==double.MaxValue)return false;
+            recruit.GroundField=grid.Nearest(CourierCourse.Normal(p,GroundUnitPosition(recruit)));return true;
         }
         private GridCell? InfantryDestination(PlanetState p,UnitState u,int x,int y)
         {

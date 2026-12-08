@@ -24,8 +24,9 @@ namespace PlanetOne.Runtime
                     int i=y*p.Width+x,terrain=p.Terrain[i];
                     if(Waterways.IsWater(terrain) || terrain==2 || terrain==3)continue;
                     float roll=(float)random.NextDouble();
-                    bool dense=terrain==1;
-                    bool plants=p.Kind==PlanetKind.Temperate || p.Kind==PlanetKind.Ocean;
+                    bool woods=terrain==PlanetEnvironment.Woodland;
+                    bool dense=terrain==1 || woods;
+                    bool plants=woods || terrain!=1 && (p.Kind==PlanetKind.Temperate || p.Kind==PlanetKind.Ocean);
                     float scattered=p.Kind==PlanetKind.Ocean?.29f:.13f;
                     bool conifer=false;
                     if(plants)
@@ -40,12 +41,13 @@ namespace PlanetOne.Runtime
                     }
                     if(!dense && (roll>scattered || p.Roads[i] || BuildingAt(p,x,y)!=null))continue;
                     if(dense && p.Kind==PlanetKind.Desert && geography.Terrain(PlanetGeography.Direction(p,x+(y&1)*.5,y))==1)continue;
-                    int count=dense?(plants?3:4):1;
+                    int count=woods?PlanetEnvironment.TreesPerCell:dense?4:1;
                     for(int k=0;k<count;k++)
                     {
                         float angle=(float)random.NextDouble()*Mathf.PI*2;
                         float dist=dense?(float)random.NextDouble()*.38f:.37f;
                         float wx=x+(y&1)*.5f+Mathf.Cos(angle)*dist,wz=y*RowHeight+Mathf.Sin(angle)*dist;
+                        if(woods){var tree=PlanetEnvironment.TreePosition(p,x,y,k);wx=(float)tree.X;wz=(float)tree.Y;}
                         var at=new Vector3(wx,ReliefHeight(wx,wz),wz);
                         if(Waterways.WetWorld(p.Kind) && at.y<.10f)continue;
                         var frame=ColonyModelFrame(at,Quaternion.identity,false,false);

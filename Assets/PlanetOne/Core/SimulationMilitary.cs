@@ -26,7 +26,7 @@ namespace PlanetOne.Core
                 var sample = PlanetGrid.SightCell(p,a.X + (bWorld.X - a.X) * i / steps, a.Y + (bWorld.Y - a.Y) * i / steps,pole);
                 int x = sample.X, y = sample.Y;
                 if ((x == startX && y == startY) || (x == endX && y == endY)) continue;
-                if (!Inside(p, x, y) || p.Terrain[y * p.Width + x] == 1) return false;
+                if (!Inside(p, x, y) || p.Terrain[y * p.Width + x] == 1 || p.Terrain[y*p.Width+x]==PlanetEnvironment.Woodland) return false;
                 if (p.Buildings.Exists(b => !b.Destroyed && b.X == x && b.Y == y &&
                     (b.Kind == BuildingKind.Wall || b.Kind == BuildingKind.Gate))) return false;
             }
@@ -85,18 +85,35 @@ namespace PlanetOne.Core
             var ids=new HashSet<long>(actors);
             var units=p.Units.FindAll(u=>ids.Contains(u.Id) && u.OwnerId==owner && !u.Destroyed && u.Layer==TargetLayer.Ground);
             if(units.Count==0)return result;
-            var reserved=new HashSet<int>();
+            var reserved=new Dictionary<int,int>();
+            var unseated=new List<UnitState>();
+            var fortifications=HasPlacedDefenses(p)?CargoTopology(p):null;
+            var stands=units.Exists(FootSoldier)?fortifications??CargoTopology(p):null;
+            void Reserve(int field,int slot)
+            {
+                reserved.TryGetValue(field,out int mask);
+                reserved[field]=mask|(slot>=1 && slot<=3?1<<slot:14);
+            }
             foreach(var u in p.Units)
             {
                 if(ids.Contains(u.Id) || u.Destroyed || u.Layer!=TargetLayer.Ground ||
                     u.OwnerId!=owner && !CanSeeEntity(p,owner,u.Id))continue;
-                reserved.Add(grid.Nearest(CourierCourse.Normal(p,GroundUnitPosition(u))));
-                if(u.OwnerId==owner && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) && u.GroundField.HasValue)reserved.Add(u.GroundField.Value);
+                int occupied=grid.Nearest(CourierCourse.Normal(p,GroundUnitPosition(u)));
+                int slot=u.OwnerId==owner && FootSoldier(u)?u.InfantrySlot:0;
+                if(stands!=null && u.OwnerId==owner && FootSoldier(u) && u.Order==UnitOrder.Hold && (slot==0 || u.GroundField!=occupied))
+                    unseated.Add(u);
+                else Reserve(occupied,u.GroundField==occupied?slot:0);
+                if(u.OwnerId==owner && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) && u.GroundField.HasValue)Reserve(u.GroundField.Value,slot);
             }
             foreach(var c in State.PendingCommands)
                 if((c.Kind==CommandKind.MoveUnit || c.Kind==CommandKind.PatrolUnit) && c.PlanetId==p.Id && c.IssuerId==owner &&
-                    !ids.Contains(c.ActorId) && c.GroundField.HasValue)reserved.Add(c.GroundField.Value);
-            var fortifications=HasPlacedDefenses(p)?CargoTopology(p):null;
+                    !ids.Contains(c.ActorId) && c.GroundField.HasValue)Reserve(c.GroundField.Value,c.InfantrySlot);
+            foreach(var u in unseated)
+            {
+                int occupied=grid.Nearest(CourierCourse.Normal(p,GroundUnitPosition(u)));
+                reserved.TryGetValue(occupied,out int used);
+                Reserve(occupied,ClosestFieldStand(p,grid,occupied,u,used,stands));
+            }
             var origin=new Dictionary<long,GlobeDirection>();
             foreach(var u in units)origin[u.Id]=CourierCourse.Normal(p,GroundUnitPosition(u));
             units.Sort((a,b)=>a.Id.CompareTo(b.Id));
@@ -110,25 +127,43 @@ namespace PlanetOne.Core
                 foreach(int field in layer)
                 {
                     for(int i=0;i<grid.Degree(field);i++){int n=grid.Neighbor(field,i);if(seen.Add(n))next.Add(n);}
-                    if(reserved.Contains(field) || units.Count==0)continue;
+                    reserved.TryGetValue(field,out int mask);
+                    if(mask==14 || units.Count==0)continue;
                     var nrm=grid.Center(field);var cell=SurfaceSite.Cell(p,nrm);
                     var point=PlanetGeography.SurfacePoint(p,nrm);
-                    UnitState best=null;double nearest=double.MaxValue;
-                    foreach(var u in units)
+                    while(mask!=14 && units.Count>0)
                     {
-                        double cost=origin[u.Id].SquaredDistance(nrm);
-                        if(cost>=nearest)continue;
-                        if(fortifications!=null && FieldVehicle(u))
+                        UnitState best=null;double nearest=double.MaxValue;int bestSlot=0;
+                        foreach(var u in units)
                         {
-                            if(!VehicleLegClear(p,fortifications,u,nrm,nrm))continue;
+                            if(FootSoldier(u))
+                            {
+                                int slot=ClosestFieldStand(p,grid,field,u,mask,stands);
+                                if(slot!=0)
+                                {
+                                    var stand=FieldStand(p,grid,field,slot);
+                                    double walk=origin[u.Id].SquaredDistance(stand);
+                                    if(walk<nearest){best=u;nearest=walk;bestSlot=slot;}
+                                }
+                                continue;
+                            }
+                            if(mask!=0)continue;
+                            double cost=origin[u.Id].SquaredDistance(nrm);
+                            if(cost>=nearest)continue;
+                            if(!PlanetEnvironment.TreesClear(p,cell,nrm,nrm,GroundUnitRadius(u.Kind)))continue;
+                            if(fortifications!=null && FieldVehicle(u))
+                            {
+                                if(!VehicleLegClear(p,fortifications,u,nrm,nrm))continue;
+                            }
+                            else if(!CanTraverse(p,owner,u.Kind,cell.X,cell.Y,u.Id) || !GroundSegmentClear(p,u,GroundUnitPosition(u),point,false,true) &&
+                                GroundPath(p,u,cell.X,cell.Y,false,false,false)==null)continue;
+                            best=u;nearest=cost;bestSlot=0;
                         }
-                        else if(!CanTraverse(p,owner,u.Kind,cell.X,cell.Y,u.Id) || !GroundSegmentClear(p,u,GroundUnitPosition(u),point,false,true) &&
-                            GroundPath(p,u,cell.X,cell.Y,false,false,false)==null)continue;
-                        best=u;nearest=cost;
+                        if(best==null)break;
+                        units.Remove(best);result.Add(new SimCommand{Kind=CommandKind.MoveUnit,PlanetId=p.Id,IssuerId=owner,
+                            ActorId=best.Id,X=cell.X,Y=cell.Y,GroundField=field,InfantrySlot=bestSlot});
+                        mask|=bestSlot==0?14:1<<bestSlot;
                     }
-                    if(best==null)continue;
-                    units.Remove(best);result.Add(new SimCommand{Kind=CommandKind.MoveUnit,PlanetId=p.Id,IssuerId=owner,
-                        ActorId=best.Id,X=cell.X,Y=cell.Y,GroundField=field});
                 }
                 layer=next;
             }
@@ -373,20 +408,22 @@ namespace PlanetOne.Core
             if((order==UnitOrder.Move || order==UnitOrder.Retreat) && u.Kind==UnitKind.SurveyBoat && !Waterways.IsWater(p.Terrain[y*p.Width+x]))
             { Report(c,false,"WaterRequired","Das Aufklärungsboot benötigt ein Ziel auf dem Wasser."); return; }
             int? requestedField=c.GroundField;
+            int requestedSlot=FootSoldier(u)?c.InfantrySlot:0;
             bool fieldOrder=order==UnitOrder.Move || order==UnitOrder.Retreat;
-            if(fieldOrder && !requestedField.HasValue && FieldVehicle(u) && HasPlacedDefenses(p))
+            if(fieldOrder && !requestedField.HasValue && LandFieldUnit(u) && HasPlacedDefenses(p))
             {
                 var grid=GeodesicGrid.ForPlacement(p);
                 int clicked=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(x,y)));
                 var options=PlanGroupMove(p,u.OwnerId,new[]{u.Id},clicked);
                 if(options.Count==0){Report(c,false,"InvalidPosition","Am Ziel ist kein befahrbares Feld frei.");return;}
-                requestedField=options[0].GroundField;x=options[0].X;y=options[0].Y;
+                requestedField=options[0].GroundField;requestedSlot=options[0].InfantrySlot;x=options[0].X;y=options[0].Y;
             }
             if(fieldOrder && requestedField.HasValue)
             {
                 var grid=GeodesicGrid.ForPlacement(p);int field=requestedField.Value;
                 if(!grid.Contains(field) || !SurfaceSite.Cell(p,grid.Center(field)).Equals(new GridCell(x,y)) ||
-                    !(FieldVehicle(u) && HasPlacedDefenses(p)?VehicleLegClear(p,CargoTopology(p),u,grid.Center(field),grid.Center(field)):
+                    requestedSlot<0 || requestedSlot>3 ||
+                    !(FootSoldier(u) || FieldVehicle(u) && HasPlacedDefenses(p)?VehicleLegClear(p,CargoTopology(p),u,FieldStand(p,grid,field,requestedSlot),FieldStand(p,grid,field,requestedSlot)):
                         CanTraverse(p,u.OwnerId,u.Kind,x,y,u.Id)))
                 {Report(c,false,"InvalidPosition","Das gewählte Zielfeld ist nicht befahrbar.");return;}
             }
@@ -404,16 +441,29 @@ namespace PlanetOne.Core
                 if((requestedField.HasValue ? startField==requestedField : start.Equals(new GridCell(x,y))) ||
                     !requestedField.HasValue && !CanTraverse(p,u.OwnerId,u.Kind,x,y,u.Id))
                 {Report(c,false,"InvalidPosition","Ein anderes befahrbares Patrouillenziel wählen.");return;}
-                patrol=new GroundPatrol{OtherEnd=start,OtherField=startField};
+                patrol=new GroundPatrol{OtherEnd=start,OtherField=startField,
+                    OtherInfantrySlot=startField.HasValue && u.GroundField==startField?u.InfantrySlot:0};
             }
-            u.Patrol=patrol;
-            u.GroundField=fieldOrder?requestedField:null;u.NextGroundField=null;u.FieldCourse=null;u.FieldRetryTick=0;
+            bool fieldStop=order==UnitOrder.Hold && u.GroundField.HasValue;
+            if(fieldStop)
+            {
+                var grid=GeodesicGrid.ForPlacement(p);
+                var here=CourierCourse.Normal(p,GroundUnitPosition(u));
+                requestedField=grid.Nearest(here);
+                requestedSlot=FootSoldier(u) && u.GroundField==requestedField &&
+                    here.SquaredDistance(FieldStand(p,grid,requestedField.Value,u.InfantrySlot))<1e-14?u.InfantrySlot:0;
+                var at=SurfaceSite.Cell(p,grid.Center(requestedField.Value));x=at.X;y=at.Y;
+            }
+            fieldRequests.Remove(u.Id);u.Patrol=patrol;
+            u.GroundField=fieldOrder || fieldStop?requestedField:null;u.NextGroundField=null;u.FieldCourse=null;u.FieldRetryTick=0;
             u.FieldGroupId=fieldOrder?c.FieldGroupId:0;u.Formation=null;
             if(u.Traffic!=null&&u.Traffic.Yielding){u.Traffic.Yielding=false;u.Traffic.YieldForId=0;u.Traffic.Progress=0;}
-            bool holdStand=order==UnitOrder.Hold && u.InfantrySlot>0;
-            if(!holdStand)u.InfantrySlot=0;
+            bool holdStand=!fieldStop && order==UnitOrder.Hold && u.InfantrySlot>0;
+            if(!holdStand)u.InfantrySlot=(fieldOrder || fieldStop) && requestedField.HasValue?requestedSlot:0;
+            if(fieldOrder && u.InfantrySlot>0)SeatUnassignedInfantry(p,GeodesicGrid.ForPlacement(p),requestedField.Value,u,u.InfantrySlot);
             ResetRepair(u); u.Path.Clear(); u.PathDistance = 0; u.Order = order; u.TargetId = c.TargetId;
             var currentCell=HexGrid.CellAt(u.X,u.Y);u.RecenterToCell=!u.GroundField.HasValue && HexGrid.Distance(u.X,u.Y,currentCell.X,currentCell.Y)>.000001;
+            if(FootSoldier(u) && HasPlacedDefenses(p))u.RecenterToCell=false;
             if (order == UnitOrder.Move && !u.GroundField.HasValue) { var slot = InfantryDestination(p,u,x,y) ?? FormationDestination(p,u,x,y); x = slot.X; y = slot.Y; }
             if(holdStand){x=currentCell.X;y=currentCell.Y;u.RecenterToCell=false;}
             if(u.InfantrySlot>0 && currentCell.X==x && currentCell.Y==y)u.RecenterToCell=false;
@@ -492,16 +542,22 @@ namespace PlanetOne.Core
 
             // The east-facing gate serves the three cells in front of the apron.
             bool boat=kind==UnitKind.SurveyBoat;
+            bool fieldExit=b.Kind==BuildingKind.Barracks && (b.Site!=null && !b.Site.AutomaticApproach ||
+                p.Buildings.Exists(other=>!other.Destroyed && (other.Kind==BuildingKind.Wall || other.Kind==BuildingKind.Gate)));
             foreach (int direction in boat?LaunchDirections:DepartureDirections)
             {
                 if(boat && b.Site!=null && !b.Site.AutomaticApproach && direction!=Waterways.ShoreDirection(p,b.X,b.Y,b.Site))continue;
                 var neighbor = boat?PlanetGrid.Neighbor(p,b.X,b.Y,direction):HallApproach(p,b,direction); int x = neighbor.X, y = neighbor.Y;
-                if (!GroundCellAvailable(p,p.OwnerId,kind,x,y)) continue;
+                var recruit=new UnitState{Id=State.NextEntityId,OwnerId=p.OwnerId,Kind=kind,X=x,Y=y,Health=d.Health,
+                    DepartureBuilding=b.Id,DepartureTick=State.Tick,Ammunition=d.Ammo,Food=d.Food,GoalX=x,GoalY=y};
+                if(fieldExit)
+                {
+                    if(!TryBarracksExit(p,b,recruit))break;
+                }
+                else if (!GroundCellAvailable(p,p.OwnerId,kind,x,y)) continue;
                 int spareParts = kind == UnitKind.MobileWorkshop ? Definitions.WorkshopStarterParts : 0;
                 p.ConsumedTotals[(int)ResourceKind.Parts] -= spareParts;
-                p.Units.Add(new UnitState { Id = State.NextEntityId++, OwnerId = p.OwnerId, Kind = kind,
-                    DepartureBuilding = b.Id, DepartureTick = State.Tick,
-                    X = x, Y = y, Health = d.Health, Parts = spareParts, Ammunition = d.Ammo, Food = d.Food, GoalX = x, GoalY = y });
+                recruit.Parts=spareParts;p.Units.Add(recruit);State.NextEntityId++;
                 AdvanceRecruitment(b);
                 Emit(p.OwnerId, p.Id, b.Id, "UnitProduced", d.Name + " einsatzbereit."); return;
             }
@@ -668,7 +724,9 @@ namespace PlanetOne.Core
                     patrol.OtherEnd=reached;patrol.OtherField=reachedField;
                     u.Order=UnitOrder.Move;u.Patrol=patrol;u.FieldGroupId=0;u.Formation=null;
                     u.Path.Clear();u.PathDistance=0;u.FieldCourse=null;u.NextGroundField=null;u.FieldRetryTick=0;
-                    u.InfantrySlot=0;
+                    int reachedSlot=u.InfantrySlot;
+                    u.InfantrySlot=FootSoldier(u) && u.GroundField.HasValue?patrol.OtherInfantrySlot:0;
+                    patrol.OtherInfantrySlot=reachedSlot;
                     if(!u.GroundField.HasValue && FootSoldier(u))AssignInfantryStand(p,u,new GridCell(u.GoalX,u.GoalY));
                     u.Status="Patrouille wendet";
                 }
@@ -697,9 +755,27 @@ namespace PlanetOne.Core
 
         private void MoveGround(PlanetState p, UnitState u, bool adjacent)
         {
+            if(adjacent && FootSoldier(u) && HasPlacedDefenses(p))
+            {
+                // Combat and supply orders also use the legal gate corridor. The
+                // parent order checks range and target movement every tick.
+                var grid=GeodesicGrid.ForPlacement(p);
+                int target=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(u.GoalX,u.GoalY)));
+                if(u.ApproachTargetField!=target || !u.GroundField.HasValue)
+                {
+                    var approach=PlanGroupMove(p,u.OwnerId,new[]{u.Id},target);
+                    if(approach.Count==0){u.Status="Kein zugänglicher Stand am Ziel";return;}
+                    u.GroundField=approach[0].GroundField;u.InfantrySlot=approach[0].InfantrySlot;u.ApproachTargetField=target;
+                    u.FieldCourse=null;u.FieldRetryTick=0;fieldRequests.Remove(u.Id);
+                }
+                var assignment=u.Order;MoveThroughDefenses(p,u);u.Order=assignment;return;
+            }
             if(!adjacent && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) && u.GroundField.HasValue)
             {
-                if(FieldVehicle(u) && HasPlacedDefenses(p)){MoveThroughDefenses(p,u);return;}
+                var location=HexGrid.CellAt(u.X,u.Y);
+                bool woodland=u.Kind!=UnitKind.SurveyBoat && (p.Terrain[location.Y*p.Width+location.X]==PlanetEnvironment.Woodland ||
+                    p.Terrain[u.GoalY*p.Width+u.GoalX]==PlanetEnvironment.Woodland);
+                if(woodland || u.FieldCourse!=null || FootSoldier(u) || FieldVehicle(u) && HasPlacedDefenses(p)){MoveThroughDefenses(p,u);return;}
                 if(ApproachGroupField(p,u))return;
             }
             if(!adjacent && u.InfantrySlot>0 && ApproachInfantrySlot(p,u))return;
@@ -798,7 +874,7 @@ namespace PlanetOne.Core
             if (p.Buildings.Exists(b => !b.Destroyed && HexGrid.Steps(b.X, b.Y, x, y) <= 1)) return true;
 
             for (int i = 0; i < 6; i++)
-            { var n = HexGrid.Neighbor(x, y, i); if (Inside(p, n.X, n.Y) && p.Terrain[n.Y * p.Width + n.X] == 1) return true; }
+            { var n = HexGrid.Neighbor(x, y, i); if (Inside(p, n.X, n.Y) && (p.Terrain[n.Y*p.Width+n.X]==1 || p.Terrain[n.Y*p.Width+n.X]==PlanetEnvironment.Woodland)) return true; }
             return false;
         }
 

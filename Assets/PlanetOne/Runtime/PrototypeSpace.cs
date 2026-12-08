@@ -45,9 +45,7 @@ namespace PlanetOne.Runtime
         }
         public void StartSpaceFixture()
         {
-            if (!simulation.State.MilitaryTestFixture && !simulation.State.SpaceTestFixture) priorSession = simulation;
-            simulation=SpaceFixture.Create(); foodRates.Clear(); selectedShips.Clear(); shipGroups.Clear();
-            BuildSpace(); SetView(0); showingSpacePanel=true; spacePanelTab=0; chosenPort=0; Notify(simulation.State.LastMessage);
+            EnterTestMap(SpaceFixture.Create(),0);showingSpacePanel=true;spacePanelTab=0;chosenPort=0;Notify(simulation.State.LastMessage);
         }
         public bool SelectShip(long id, bool additive=false)
         {

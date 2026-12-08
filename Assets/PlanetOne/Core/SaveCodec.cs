@@ -9,7 +9,7 @@ namespace PlanetOne.Core
     /// <summary>Portable JSON snapshot codec. File locations and atomic writes belong to the platform adapter.</summary>
     public static partial class SaveCodec
     {
-        public const int CurrentVersion = 23;
+        public const int CurrentVersion = 24;
         private const int MaximumJsonLength = 16 * 1024 * 1024;
 
         // Before 1.0.39, a working builder stopped .78 cells short and a folded
@@ -64,6 +64,7 @@ namespace PlanetOne.Core
                 using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(json)))
                 {
                     var state = (GameState)new DataContractJsonSerializer(typeof(GameState)).ReadObject(stream);
+                    bool geodesicWoodland=state!=null && state.Version>=19;
                     // The early circular-orbit renderer sampled the last complete tick.
                     bool tickOnlyOrbits=state!=null && state.Version<=8;
                     if (state != null && state.Version == 1) MigrateVersionOne(state);
@@ -119,6 +120,8 @@ namespace PlanetOne.Core
                     }
                     MigrateFlightSpeed(state);
                     MigrateFlightSpeed(state?.LinkedSystem);
+                    MigrateWoodland(state,geodesicWoodland);
+                    MigrateWoodland(state?.LinkedSystem,geodesicWoodland);
                     RestoreSurfaceStops(state);
                     RestoreSurfaceStops(state?.LinkedSystem);
                     if(state!=null&&state.Planets!=null)foreach(var planet in state.Planets)if(planet.Trails==null)planet.Trails=new List<GroundTrailState>();
@@ -130,6 +133,25 @@ namespace PlanetOne.Core
             catch (Exception error) when (error is System.Runtime.Serialization.SerializationException ||
                 error is System.Xml.XmlException || error is FormatException || error is ArgumentException || error is OverflowException)
             { throw new InvalidDataException("Der Spielstand ist beschädigt oder unlesbar.", error); }
+        }
+
+        private static void MigrateWoodland(GameState state,bool geodesicWoodland)
+        {
+            if(state==null || state.Version!=23)return;
+            state.Version=24;
+            // Before v19, terrain 1 was a hand-authored obstruction. Those maps
+            // predate the seeded woodlands and must retain their original walls.
+            if(!geodesicWoodland || state.Planets==null)return;
+            foreach(var p in state.Planets)
+            {
+                if(p==null || p.Kind!=PlanetKind.Temperate || p.Width<=0 || p.Height<=0 ||
+                    p.Width>PlanetGrid.MaximumDimension || p.Height>PlanetGrid.MaximumDimension || p.Terrain==null ||
+                    (long)p.Width*p.Height!=p.Terrain.Length || Array.IndexOf(p.Terrain,1)<0)continue;
+                var land=new PlanetGeography(p,state.Seed);var grid=GeodesicGrid.For(p);var map=grid.AtlasMap(p);
+                for(int i=0;i<p.Terrain.Length;i++)
+                    if(p.Terrain[i]==1 && land.Terrain(grid.Center(map[i]))==PlanetEnvironment.Woodland)
+                        p.Terrain[i]=PlanetEnvironment.Woodland;
+            }
         }
 
         private static void MigrateFlightSpeed(GameState state)
@@ -260,7 +282,7 @@ namespace PlanetOne.Core
                     p.Terrain.Length == p.Width * p.Height && p.OreRemaining.Length == p.Terrain.Length &&
                     p.Roads.Length == p.Terrain.Length, "Unvollständiges Gelände.");
                 for (int i = 0; i < p.Terrain.Length; i++)
-                    Require(p.Terrain[i] >= 0 && p.Terrain[i] <= Waterways.River && p.OreRemaining[i] >= 0 &&
+                    Require(p.Terrain[i] >= 0 && p.Terrain[i] <= PlanetEnvironment.Woodland && p.OreRemaining[i] >= 0 &&
                         (!PlanetEnvironment.Airborne(p) || (!p.Roads[i] && p.Terrain[i]==0 && p.OreRemaining[i]==0)), "Ungültiger Geländezustand.");
                 Require(p.Buildings != null && p.Deliveries != null && p.Shipments != null, "Koloniezustand fehlt.");
                 Require(p.Trails!=null&&p.Trails.Count<=p.Terrain.Length*3,"Ungültige Fahrspuren.");

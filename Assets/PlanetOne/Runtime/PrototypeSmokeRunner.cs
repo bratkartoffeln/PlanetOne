@@ -88,6 +88,18 @@ namespace PlanetOne.Runtime
             controller.SetColonyZoom(3);yield return null;yield return new WaitForEndOfFrame();
             Require(controller.DrawnUnitSelectionFrames>1,"Close zoom restores individual unit frames");
             controller.SetColonyZoom(24);
+            yield return null;
+            var hq=planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
+            var hqMarker=controller.StrategicUnitRect(hq.Id,true);
+            Require(hqMarker.width>0,"Headquarters marker visible");
+            for(int click=0;click<2;click++)
+                Require(controller.BeginSurfaceSelection(hqMarker.center) && controller.EndSurfaceSelection(hqMarker.center),"Headquarters marker click "+click);
+            yield return new WaitForSecondsRealtime(1);
+            var hqPoint=SurfaceSite.Position(hq.X,hq.Y,hq.Site);
+            var hqPixel=controller.WorldScreen(new Vector3((float)hqPoint.X,0,(float)hqPoint.Y));
+            Require(controller.StrategicUnitRect(hq.Id,true).width==0 && Vector2.Distance(hqPixel,Camera.main.pixelRect.center)<45,
+                "Double clicking the headquarters flies to its close surface view");
+            controller.SetColonyZoom(24);
             var opposite=controller.UnitView(tank.Id).position;
             opposite.x+=planet.Width*.5f;opposite.z=(planet.Height-1)*(float)HexGrid.RowHeight-opposite.z;
             controller.SetSurfaceFocus(opposite);yield return null;yield return null;
@@ -132,6 +144,17 @@ namespace PlanetOne.Runtime
             var dock=controller.transform.GetComponentsInChildren<Transform>();
             Require(Array.Exists(dock,t=>t.name=="Orbitaler Frachthafen" && Mathf.Abs(t.localScale.x-.1f)<.0001f),"Orbital cargo dock uses fleet scale");
             yield return Capture("markers-fleet.png");Require(captureFailure==null,"Fleet markers captured");
+            controller.SetInterfaceLayout(InterfaceLayout.OrbitalBridge,false);
+            var home=controller.Simulation.FindPlanet(1);
+            var port=home.Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+            Require(controller.ListedBuilding(home,port) && !controller.ListedBuilding(home,new BuildingState{Kind=BuildingKind.Wall}) &&
+                !controller.ListedBuilding(home,new BuildingState{Kind=BuildingKind.Gate}),"World building list includes the spaceport and excludes walls and gates");
+            Require(controller.ToggleWorldBuildings(home.Id),"Expand buildings beneath their own world");
+            yield return null;yield return Capture("system-buildings.png");
+            Require(captureFailure==null && controller.ToggleWorldBuildings(home.Id)==false,"Building list can be collapsed again");
+            Require(controller.OpenListedBuilding(home,port),"Select a listed surface building");
+            while(controller.IsViewTransitioning)yield return null;
+            Require(controller.OpenPlanetId==home.Id && controller.SelectedBuildingId==port.Id,"System building entry flies to its surface and selects the requested building");
             var combat=RunCombatVisualChecks();while(combat.MoveNext())yield return combat.Current;
         }
         private IEnumerator RunResearchChecks()
@@ -213,6 +236,13 @@ namespace PlanetOne.Runtime
             yield return null;yield return null;
             var atmosphere=model.parent.Find("Startwolke und Kondensstreifen").GetComponent<ParticleSystem>();
             Require(atmosphere.particleCount>8,"Smoke spreads around the pad during ignition");
+            var puffs=new ParticleSystem.Particle[atmosphere.main.maxParticles];
+            int puffCount=atmosphere.GetParticles(puffs);
+            var nozzle=model.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(model.position);
+            bool nearNozzle=false;
+            for(int i=0;i<puffCount;i++)nearNozzle|=Vector3.Distance(puffs[i].position,nozzle)<1;
+            Require(nearNozzle && atmosphere.main.simulationSpace==ParticleSystemSimulationSpace.World,
+                "Ignition smoke is emitted at the projected rocket in globe space");
             yield return Capture("rocket-01-ignition.png");
             controller.SetSimulationPaused(false);FlyTo(flight,.40);controller.SetSimulationPaused(true);
             yield return null;yield return null;

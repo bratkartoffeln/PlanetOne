@@ -6,6 +6,7 @@ namespace PlanetOne.Core
     public sealed partial class GameSimulation
     {
         private static bool FieldVehicle(UnitState unit)=>Definitions.Producer(unit.Kind)==BuildingKind.VehicleFactory;
+        private static bool LandFieldUnit(UnitState unit)=>FieldVehicle(unit) || FootSoldier(unit);
         private static bool HasPlacedDefenses(PlanetState p)=>p.Buildings.Exists(b=>!b.Destroyed && b.Site!=null && !b.Site.AutomaticApproach &&
             (b.Kind==BuildingKind.Wall || b.Kind==BuildingKind.Gate));
 
@@ -23,7 +24,7 @@ namespace PlanetOne.Core
             private readonly PlanetState planet;
             private readonly GeodesicGrid grid;
             private readonly Dictionary<int,CourseNode> nodes=new Dictionary<int,CourseNode>();
-            internal readonly HashSet<(SimPoint start,int goal,double radius)> Sealed=new HashSet<(SimPoint,int,double)>();
+            internal readonly HashSet<(SimPoint start,int goal,int slot,double radius)> Sealed=new HashSet<(SimPoint,int,int,double)>();
             internal readonly Dictionary<int,List<int>> GateLinks=new Dictionary<int,List<int>>();
             internal readonly Dictionary<(int from,int to,double radius),bool> Clearance=new Dictionary<(int,int,double),bool>();
             internal FieldNetwork(PlanetState p,CargoRoutes map,GeodesicGrid grid)
@@ -118,7 +119,7 @@ namespace PlanetOne.Core
             {
                 var job=queue.Dequeue();var u=job.Unit;
                 if(!fieldRequests.TryGetValue(u.Id,out var active) || active!=job)continue;
-                if(u.Destroyed || u.Layer!=TargetLayer.Ground || (u.Order!=UnitOrder.Move && u.Order!=UnitOrder.Retreat) || u.GroundField!=job.Goal ||
+                if(u.Destroyed || u.Layer!=TargetLayer.Ground || u.Order==UnitOrder.Hold || u.GroundField!=job.Goal ||
                     !p.Units.Contains(u) || job.Topology!=map.Topology || !job.Start.Equals(GroundUnitPosition(u)))
                 {fieldRequests.Remove(u.Id);continue;}
                 if(!job.Expand()){queue.Enqueue(job);continue;}
@@ -134,7 +135,15 @@ namespace PlanetOne.Core
                     if(job.OnlyStaticObstacles)
                     {
                         if(map.Fields.Sealed.Count>=1024)map.Fields.Sealed.Clear();
-                        map.Fields.Sealed.Add((job.Start,job.Goal,GroundUnitRadius(u.Kind)));
+                        map.Fields.Sealed.Add((job.Start,job.Goal,u.InfantrySlot,GroundUnitRadius(u.Kind)));
+                    }
+                    else if(job.SawParkedAlly && !job.AllowYield)
+                    {
+                        var grid=GeodesicGrid.ForPlacement(p);
+                        var retry=new FieldSearch(this,p,map,u,grid,map.Fields,job.Start,true);
+                        if(retry.TryCorridor()){u.FieldCourse=retry.DrivingRoute();u.FieldCourseTopology=map.Topology;}
+                        else {fieldRequests[u.Id]=retry;queue.Enqueue(retry);}
+                        continue;
                     }
                     else u.FieldRetryTick=State.Tick+40;
                     u.Status="Weg zum Zielfeld versperrt";
@@ -148,11 +157,11 @@ namespace PlanetOne.Core
             var from=GroundUnitPosition(u);var map=CargoTopology(p);
             if(u.FieldCourse==null && State.Tick<u.FieldRetryTick)return;
             int destination=u.GroundField.Value;
-            if(map.Fields!=null && map.Fields.Sealed.Contains((from,destination,GroundUnitRadius(u.Kind))))
+            if(map.Fields!=null && map.Fields.Sealed.Contains((from,destination,u.InfantrySlot,GroundUnitRadius(u.Kind))))
             {u.Status="Weg zum Zielfeld versperrt";return;}
             var grid=GeodesicGrid.ForPlacement(p);
             var network=map.Fields??(map.Fields=new FieldNetwork(p,map,grid));
-            var goal=network.Node(destination).Point;
+            var goal=PlanetGeography.SurfacePoint(p,FieldStand(p,grid,destination,u.InfantrySlot));
             if(CourierCourse.Distance(p,from,goal)<.00001)
             {
                 u.Order=UnitOrder.Hold;u.FieldCourse=null;u.FieldRetryTick=0;u.Status="Zielfeld erreicht";return;
@@ -189,7 +198,14 @@ namespace PlanetOne.Core
                 if(!GroundMoveFree(p,agent,step,out var blocker))
                 {
                     fieldRequests.Remove(u.Id);u.FieldCourse=null;u.FieldRetryTick=State.Tick+3;u.Status="Wartet auf freie Durchfahrt";
-                    if(blocker!=null && blocker.Unit?.Order!=UnitOrder.Hold)GroundWait(p,agent,blocker);
+                    if(FootSoldier(u) && FootSoldier(blocker?.Unit) && blocker.Owner==u.OwnerId &&
+                        (blocker.Unit.Order==UnitOrder.Move || blocker.Unit.InfantrySlot!=0))
+                    {
+                        if(agent.Traffic==null)agent.Traffic=new GroundTrafficState();
+                        agent.Traffic.WaitTicks=Math.Min(100,agent.Traffic.WaitTicks+1);
+                        if(agent.Traffic.WaitTicks>=12 && blocker.Unit.Order==UnitOrder.Move)GroundWait(p,agent,blocker);
+                    }
+                    else if(blocker!=null)GroundWait(p,agent,blocker);
                     return;
                 }
                 if(!VehicleFacing(p,u,from,step))return;
@@ -218,10 +234,11 @@ namespace PlanetOne.Core
             private readonly GeodesicGrid grid;
             private readonly FieldNetwork network;
             private readonly CourseNode origin;
+            private readonly CourseNode destination;
             private readonly List<int> originLinks=new List<int>(7);
             private readonly double radius;
             private bool liveRestrictions;
-            private readonly List<SimPoint> parked=new List<SimPoint>();
+            private readonly List<(SimPoint position,bool friendly)> parked=new List<(SimPoint,bool)>();
             private readonly List<GroundAgent> traffic=new List<GroundAgent>();
             private readonly Frontier forward,backward;
             private bool reverse;
@@ -240,7 +257,7 @@ namespace PlanetOne.Core
                 bool ClearTurn(SimPoint a,SimPoint b)
                 {
                     if(!game.VehicleLegClear(planet,map,Unit,CourierCourse.Normal(planet,a),CourierCourse.Normal(planet,b)))return false;
-                    foreach(var at in parked)if(EntersOccupiedField(planet,a,b,at))return false;
+                    foreach(var other in parked)if(EntersOccupiedField(planet,a,b,other.position))return false;
                     foreach(var agent in traffic)
                         if(PhysicalSweepGap(planet,a,b,agent.Position,agent.Position)<radius+agent.Radius-GroundTrafficTolerance)return false;
                     return true;
@@ -249,14 +266,18 @@ namespace PlanetOne.Core
                 rounded.RemoveAt(0);rounded.Reverse();return rounded;
             }
             internal bool OnlyStaticObstacles {get;private set;}=true;
+            internal bool AllowYield {get;}
+            internal bool SawParkedAlly {get;private set;}
 
-            internal FieldSearch(GameSimulation game,PlanetState p,CargoRoutes map,UnitState u,GeodesicGrid grid,FieldNetwork network,SimPoint start)
+            internal FieldSearch(GameSimulation game,PlanetState p,CargoRoutes map,UnitState u,GeodesicGrid grid,FieldNetwork network,SimPoint start,bool allowYield=false)
             {
+                AllowYield=allowYield;
                 this.game=game;planet=p;this.map=map;this.grid=grid;Unit=u;Goal=u.GroundField.Value;
                 Topology=map.Topology;
                 radius=GroundUnitRadius(u.Kind);
                 this.network=network;
                 origin=new CourseNode(p,start);
+                destination=new CourseNode(p,PlanetGeography.SurfacePoint(p,FieldStand(p,grid,Goal,u.InfantrySlot)));
                 LongHaul=origin.ArcTo(Node(Goal))*PlanetGrid.SurfaceRadius(p)>32;
                 int field=grid.Nearest(origin.Normal);originLinks.Add(field);
                 for(int i=0;i<grid.Degree(field);i++)originLinks.Add(grid.Neighbor(field,i));
@@ -264,11 +285,17 @@ namespace PlanetOne.Core
                 foreach(var other in p.Units)
                     if(other!=u && !other.Destroyed && other.Layer==TargetLayer.Ground && other.Kind!=UnitKind.SurveyBoat &&
                         !FootSoldier(other) && other.Order==UnitOrder.Hold && (other.OwnerId==u.OwnerId || game.CanSeeEntity(p,u.OwnerId,other.Id)))
-                        parked.Add(GroundUnitPosition(other));
-                if(u.Traffic!=null && u.Traffic.WaitTicks>=8)
+                    {
+                        bool friendly=other.OwnerId==u.OwnerId;
+                        if(allowYield && friendly)continue;
+                        parked.Add((GroundUnitPosition(other),friendly));
+                    }
+                if(FootSoldier(u) || u.Traffic!=null && u.Traffic.WaitTicks>=8)
                     foreach(var agent in game.GroundAgents(p))
                     {
                         if(agent.Unit==u || agent.Afloat)continue;
+                        if((u.Traffic==null || u.Traffic.WaitTicks<8) && (!FootSoldier(agent.Unit) || agent.Unit.Order!=UnitOrder.Hold))continue;
+                        if(allowYield && agent.Owner==u.OwnerId && agent.Unit?.Order==UnitOrder.Hold)continue;
                         if(agent.Owner!=u.OwnerId)
                         {
                             var cell=HexGrid.FromWorld(agent.Position.X,agent.Position.Y);
@@ -277,7 +304,7 @@ namespace PlanetOne.Core
                         traffic.Add(agent);
                     }
             }
-            private CourseNode Node(int field)=>field==Origin?origin:network.Node(field);
+            private CourseNode Node(int field)=>field==Origin?origin:field==Goal?destination:network.Node(field);
 
             // Permissions and landing zones are live. Such searches bypass shared clearance.
             private void CheckRestrictions()
@@ -291,7 +318,7 @@ namespace PlanetOne.Core
             {
                 var from=Node(a);var to=Node(b);
                 var key=(a,b,radius);
-                bool reusable=a!=Origin && b!=Origin && !liveRestrictions;
+                bool reusable=a!=Origin && b!=Origin && !liveRestrictions && (Unit.InfantrySlot==0 || a!=Goal && b!=Goal);
                 if(!reusable || !network.Clearance.TryGetValue(key,out bool clear))
                 {
                     clear=game.VehicleLegClear(planet,map,Unit,from.Normal,to.Normal);
@@ -306,8 +333,9 @@ namespace PlanetOne.Core
                     if(liveRestrictions)OnlyStaticObstacles=false;
                     return false;
                 }
-                foreach(var at in parked)
-                    if(EntersOccupiedField(planet,from.Point,to.Point,at)){OnlyStaticObstacles=false;return false;}
+                foreach(var other in parked)
+                    if(EntersOccupiedField(planet,from.Point,to.Point,other.position))
+                    {SawParkedAlly|=other.friendly;OnlyStaticObstacles=false;return false;}
                 foreach(var agent in traffic)
                     if(PhysicalSweepGap(planet,from.Point,to.Point,agent.Position,agent.Position)<radius+agent.Radius-GroundTrafficTolerance)
                     {OnlyStaticObstacles=false;return false;}

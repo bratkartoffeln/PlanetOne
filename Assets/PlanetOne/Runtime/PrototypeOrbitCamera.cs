@@ -42,6 +42,7 @@ namespace PlanetOne.Runtime
         {if(openPlanetId==0)spaceFocus=Vector3.zero;else SetSurfaceFocus(SurfacePosition(8,0,6));CancelSpacePan();SetOrbitCamera(openPlanetId==0?0:DefaultSurfaceYaw,50);}
         public void SetSurfaceFocus(Vector3 focus)
         {
+            flyingToHeadquarters=false;
             var p=simulation.FindPlanet(openPlanetId);if(p==null)return;
             globeMoving=false;carriedBasis=null;surfaceWheelTarget=null;wheelFraming=Vector2.zero;
             float x=Mathf.Repeat(focus.x,p.Width),z=Mathf.Clamp(focus.z,0,(p.Height-1)*.8660254f);
@@ -179,7 +180,16 @@ namespace PlanetOne.Runtime
                 if(service && entrance!=null)inside-=entrance.right*.07f;
                 var apron=inside+forward*.66f;
                 float t=Mathf.SmoothStep(0,1,travel);
-                if(t<.45f)destination=Vector3.Lerp(inside,Vector3.Lerp(inside,apron,.78f),t/.45f);
+                if(!service && (unit.Kind==UnitKind.Infantry || unit.Kind==UnitKind.AntiTank) && unit.GroundField.HasValue)
+                {
+                    var source=surfacePlanet.Buildings.Find(b=>b.Id==hall);
+                    if(source!=null)
+                    {
+                        var at=GameSimulation.BarracksDeparturePosition(surfacePlanet,source,point,t);
+                        destination=new Vector3((float)at.X,ReliefHeight((float)at.X,(float)at.Y)+.035f,(float)at.Y);
+                    }
+                }
+                else if(t<.45f)destination=Vector3.Lerp(inside,Vector3.Lerp(inside,apron,.78f),t/.45f);
                 else
                 {
                     float curve=(t-.45f)/.55f;

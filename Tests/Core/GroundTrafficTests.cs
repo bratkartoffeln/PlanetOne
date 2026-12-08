@@ -15,7 +15,8 @@ internal static class GroundTrafficTests
         run("A group reserves reachable visible fields before travelling and occupies those same fields",GroupFields);
         run("Movement orders and saves accept packed placement IDs on every icosahedral face",PackedFieldOrders);
         run("Tank orders traverse the real gate, wait behind a sealed wall and resume after opening",FortifiedField);
-        run("Outbound tanks approach the real exit and share the gate corridor after losing their guide",GateExit);
+        run("Tank formations and four infantry use the gate both ways and occupy their assigned stands",GateExit);
+        run("A sealed barracks retains its paid recruit until a wall opening clears the actual exit",BarracksExit);
         run("A free visible field remains drivable between two parked tanks along all three axes",FieldPassages);
         run("A delivery bypasses a parked tank and reaches a real building berth",()=>FreeCourseMeeting(0,true));
         run("Free-course freight passes with clear shoulders, a building and a one-lane wall opening",()=>{for(int sides=0;sides<=2;sides++)FreeCourseMeeting(sides);});
@@ -44,6 +45,42 @@ internal static class GroundTrafficTests
         run("Occupied transport exits retain the actual embarked troop until a legal place is free",Unloading);
     }
     private static void Check(bool value,string message){if(!value)throw new Exception(message);}
+    internal static void BarracksExit()
+    {
+        var sim=Fixture();var p=sim.FindPlanet(1);var grid=GeodesicGrid.ForPlacement(p);
+        int field=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(22,18)));
+        BuildingState Place(int id,BuildingKind kind)
+        {
+            var site=SurfaceSite.Snap(p,grid.Center(id),0,out var cell);
+            var b=new BuildingState{Id=sim.State.NextEntityId++,PlanetId=p.Id,OwnerId=1,X=cell.X,Y=cell.Y,Site=site,
+                Kind=kind,Built=true,Health=Definitions.BuildingHealth(kind)};
+            p.Buildings.Add(b);return b;
+        }
+        var hall=Place(field,BuildingKind.Barracks);var walls=new List<BuildingState>();
+        for(int i=0;i<grid.Degree(field);i++)walls.Add(Place(grid.Neighbor(field,i),BuildingKind.Wall));
+        hall.RecruitKind=(int)UnitKind.Infantry;hall.RecruitPaid=true;hall.RecruitProgress=Definitions.Get(UnitKind.Infantry).Seconds;
+        hall.Operational=true;
+        var tick=typeof(GameSimulation).GetMethod("TickRecruitment",BindingFlags.NonPublic|BindingFlags.Instance);
+        tick.Invoke(sim,new object[]{p,hall});
+        Check(p.Units.Count==0 && hall.RecruitPaid && hall.Status.Contains("blockiert"),"A recruit walked through a sealed wall");
+        var center=SurfaceSite.Position(hall.X,hall.Y,hall.Site);
+        var aim=new SurfaceSite.Footprint(p,hall.Kind,hall.X,hall.Y,hall.Site).Offset(.48,0);
+        walls.Sort((a,b)=>CourierCourse.Normal(p,SurfaceSite.Position(a.X,a.Y,a.Site)).SquaredDistance(aim)
+            .CompareTo(CourierCourse.Normal(p,SurfaceSite.Position(b.X,b.Y,b.Site)).SquaredDistance(aim)));
+        walls[0].Destroyed=true;walls[0].Health=0;
+        tick.Invoke(sim,new object[]{p,hall});
+        Check(p.Units.Count==1 && p.Units[0].DepartureBuilding==hall.Id && !hall.RecruitPaid,"Opening the exit did not release the paid recruit");
+        var foot=p.Units[0];var end=GameSimulation.GroundUnitPosition(foot);
+        p.Buildings.Remove(hall);var obstacles=GameSimulation.CourierFootprints(p);
+        var previous=CourierCourse.Normal(p,center);
+        for(int i=0;i<=24;i++)
+        {
+            var point=GameSimulation.BarracksDeparturePosition(p,hall,end,i/24.0);
+            var n=CourierCourse.Normal(p,point);
+            Check(obstacles.Clear(previous,n,GameSimulation.GroundUnitRadius(foot.Kind)),"Departure animation intersects a wall");
+            previous=n;
+        }
+    }
     internal static void GroupFields()
     {
         var sim=Fixture();var p=sim.FindPlanet(1);
@@ -242,6 +279,37 @@ internal static class GroundTrafficTests
         Check(usedGate.Count==survivors.Count && survivors.TrueForAll(u=>u.Order==UnitOrder.Hold && u.GroundField==slots[u.Id] &&
             grid.Nearest(CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(u)))==slots[u.Id]),
             "Losing the guide stranded a follower or changed its destination");
+        p.Units.Clear();
+        var infantry=new List<UnitState>();
+        foreach(int field in new[]{center,grid.Neighbor(center,0),grid.Neighbor(center,2),grid.Neighbor(center,4)})
+        {
+            var n=grid.Center(field);var cell=SurfaceSite.Cell(p,n);
+            var foot=Add(sim,cell.X,cell.Y,1,infantry.Count%2==0?UnitKind.Infantry:UnitKind.AntiTank);
+            GameSimulation.SetGroundUnitPosition(foot,PlanetGeography.SurfacePoint(p,n));infantry.Add(foot);
+        }
+        foreach(int field in new[]{outside,center})
+        {
+            var moves=sim.PlanGroupMove(p,1,infantry.ConvertAll(u=>u.Id),field);
+            Check(moves.Count==4 && moves.FindAll(c=>c.GroundField==field).Count==3,"Infantry field capacity");
+            usedGate.Clear();
+            foreach(var c in moves){c.Id=sim.NextCommandId();sim.Enqueue(c);}
+            for(int t=0;t<1000;t++)
+            {
+                var previous=infantry.ConvertAll(u=>CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(u)));sim.Step();
+                for(int i=0;i<infantry.Count;i++)
+                {
+                    var member=infantry[i];var n=CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(member));
+                    Check(walls.Clear(previous[i],n,GameSimulation.GroundUnitRadius(member.Kind)-.0001),"Infantry crossed a wall");
+                    if(radius*Math.Sqrt(n.SquaredDistance(portal))<.42)usedGate.Add(member.Id);
+                }
+                if(infantry.TrueForAll(u=>u.Order==UnitOrder.Hold))break;
+            }
+            Check(usedGate.Count==4 && infantry.TrueForAll(u=>u.Order==UnitOrder.Hold &&
+                grid.Nearest(CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(u)))==u.GroundField),
+                "Infantry failed to clear the gate together / "+string.Join(", ",infantry.ConvertAll(u=>u.Id+" "+u.Status)));
+            foreach(var a in infantry)foreach(var b in infantry)if(a.Id<b.Id)
+                Check(CourierCourse.Distance(p,GameSimulation.GroundUnitPosition(a),GameSimulation.GroundUnitPosition(b))>.43,"Infantry stands overlap");
+        }
     }
 
     internal static void FieldPassages()

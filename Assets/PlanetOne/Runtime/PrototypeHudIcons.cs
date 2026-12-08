@@ -4,7 +4,7 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeController
     {
-        private enum HudIcon { Build,Fleet,Research,Diplomacy,Planet,Energy,Food,Metal,Parts,Crystal,Menu,Settings,Play,Pause,Back,Close,Units,Supply,Stop,Info,Ore,Electronics,Hydrogen,Spectrum,Infantry,Tank }
+        private enum HudIcon { Build,Fleet,Research,Diplomacy,Planet,Energy,Food,Metal,Parts,Crystal,Menu,Settings,Play,Pause,Back,Close,Units,Supply,Stop,Info,Ore,Electronics,Hydrogen,Spectrum,Infantry,Tank,Headquarters }
         private readonly Dictionary<HudIcon,Texture2D> hudIcons=new Dictionary<HudIcon,Texture2D>();
         private Texture2D HudSymbol(HudIcon kind)
         {
@@ -14,6 +14,7 @@ namespace PlanetOne.Runtime
             System.Action<float,float,float> circle=(x,y,r)=>{for(int i=0;i<32;i++){float a=i*Mathf.PI/16,b=(i+1)*Mathf.PI/16;line(x+Mathf.Cos(a)*r,y+Mathf.Sin(a)*r,x+Mathf.Cos(b)*r,y+Mathf.Sin(b)*r);}};
             switch(kind)
             {
+                case HudIcon.Headquarters:line(4,5,28,5);line(7,5,7,15);line(7,15,12,15);line(12,5,12,21);line(12,21,20,21);line(20,21,20,5);line(20,15,25,15);line(25,15,25,5);line(16,21,16,29);line(16,29,23,27);line(23,27,16,25);break;
                 case HudIcon.Spectrum:line(3,10,9,10);line(9,10,12,22);line(12,22,16,6);line(16,6,20,28);line(20,28,23,10);line(23,10,29,10);break;
                 case HudIcon.Infantry:circle(16,23,4);line(16,19,16,11);line(9,16,16,18);line(16,18,23,16);line(16,11,10,4);line(16,11,22,4);break;
                 case HudIcon.Tank:line(4,8,7,5);line(7,5,24,5);line(24,5,28,10);line(28,10,4,10);line(4,10,4,8);line(8,11,10,18);line(10,18,19,18);line(19,18,22,12);line(18,17,29,22);break;

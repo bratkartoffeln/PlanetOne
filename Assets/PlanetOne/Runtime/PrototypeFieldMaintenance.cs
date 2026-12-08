@@ -38,8 +38,10 @@ namespace PlanetOne.Runtime
                     wear.Patch.localRotation=Quaternion.Euler(7,5,-12);
                     var particles=ModelParticles(view,"Schadenspartikel",48);
                     var main=particles.main; main.simulationSpace=ParticleSystemSimulationSpace.World;
+                    main.scalingMode=ParticleSystemScalingMode.Shape;
                     particles.GetComponent<ParticleSystemRenderer>().sharedMaterial=SmokeBlendMaterial();
                     wear.Particles=particles;
+                    wear.Anchor=view.GetComponent<ColonyModelAnchor>();
                     wear.Vent=building?new Vector3(.16f,.36f,-.18f):new Vector3(.15f,.36f,-.19f);
                 }
                 if(view.TryGetComponent<ColonyModelAnchor>(out var anchor))anchor.RefreshParts();
@@ -82,6 +84,7 @@ namespace PlanetOne.Runtime
     {
         internal Transform Patch;
         internal ParticleSystem Particles;
+        internal ColonyModelAnchor Anchor;
         internal Vector3 Vent;
         private float accumulator;
         private int emitted;
@@ -104,6 +107,12 @@ namespace PlanetOne.Runtime
                     velocity=(Vector3.up*(spark?.65f:flame?.35f:.29f)+drift*(spark?.38f:.06f))*size,
                     startSize=(spark?.06f:flame?.19f:.25f)*size,startLifetime=spark?.34f:flame?.6f:1.45f,
                     startColor=spark?new Color(1,.83f,.32f):flame?new Color(1,.28f,.045f):new Color(.18f,.17f,.16f,.8f)};
+                if(Anchor!=null)
+                {
+                    var frame=Anchor.Frame;
+                    puff.position=frame.MultiplyPoint3x4(puff.position);
+                    puff.velocity=frame.MultiplyVector(puff.velocity);
+                }
                 Particles.Emit(puff,1);
             }
         }

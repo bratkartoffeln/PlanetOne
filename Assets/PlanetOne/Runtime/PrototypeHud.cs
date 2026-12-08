@@ -192,8 +192,7 @@ namespace PlanetOne.Runtime
                 if(openPlanetId==0 && selectedShips.Count==0 && !StarSelected)
                 {
                     GUILayout.Space(18);GUILayout.Label("BEKANNTE WELTEN",smallStyle);
-                    foreach(var world in simulation.State.Planets)
-                        if(simulation.IsPlanetKnown(PlayerFactionId,world.Id) && GUILayout.Button(world.Name,world.Id==selectedPlanetId?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(32))))ClickWorldListEntry(world.Id);
+                    DrawKnownWorldRows(32);
                 }
                 return;
             }
@@ -221,8 +220,7 @@ namespace PlanetOne.Runtime
                     GUILayout.Space(6);if(GUILayout.Button(PlanetEnvironment.Airborne(p)?"Atmosphäre öffnen  →":"Oberfläche öffnen  →",selectedButtonStyle,GUILayout.MinHeight(UiRowHeight(38))))OpenSelectedPlanet();
                 }
                 GUILayout.Space(18);GUILayout.Label("BEKANNTE WELTEN",smallStyle);
-                foreach(var world in simulation.State.Planets)
-                    if(simulation.IsPlanetKnown(PlayerFactionId,world.Id) && GUILayout.Button(world.Name,world.Id==selectedPlanetId?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(31))))ClickWorldListEntry(world.Id);
+                DrawKnownWorldRows(31);
                 return;
             }
             var planet=simulation.FindPlanet(openPlanetId);
@@ -245,6 +243,59 @@ namespace PlanetOne.Runtime
             else {GUILayout.Label("Fremde Oberfläche",headingStyle);GUILayout.Label("Eigene Truppen können hier über ihre Auswahl befehligt werden.",bodyStyle);}
         }
 
+        private readonly HashSet<int> expandedBuildingLists=new HashSet<int>();
+        private GameSimulation buildingListSession;
+        private void DrawKnownWorldRows(int height)
+        {
+            foreach(var world in simulation.State.Planets)
+            {
+                if(!simulation.IsPlanetKnown(PlayerFactionId,world.Id))continue;
+                if(GUILayout.Button(world.Name,world.Id==selectedPlanetId?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(height))))
+                    ClickWorldListEntry(world.Id);
+                DrawWorldBuildings(world);
+            }
+        }
+        internal bool ListedBuilding(PlanetState world,BuildingState building) =>
+            !building.Destroyed && building.Kind!=BuildingKind.Wall && building.Kind!=BuildingKind.Gate &&
+            (GameSimulation.BuildingOwner(world,building)==PlayerFactionId || simulation.IsCellVisible(world,PlayerFactionId,building.X,building.Y));
+
+        internal bool ToggleWorldBuildings(int world)
+        {
+            if(buildingListSession!=simulation){expandedBuildingLists.Clear();buildingListSession=simulation;}
+            lastListWorld=delayedListWorld=0;
+            if(expandedBuildingLists.Remove(world))return false;
+            expandedBuildingLists.Add(world);return true;
+        }
+
+        internal bool OpenListedBuilding(PlanetState world,BuildingState building)
+        {
+            if(openPlanetId!=0 || !simulation.IsPlanetKnown(PlayerFactionId,world.Id) || !ListedBuilding(world,building))return false;
+            lastListWorld=delayedListWorld=0;
+            return BeginViewFlight(world.Id,building.Id);
+        }
+
+        private void DrawWorldBuildings(PlanetState world)
+        {
+            if(buildingListSession!=simulation){expandedBuildingLists.Clear();buildingListSession=simulation;}
+            int count=0;
+            foreach(var b in world.Buildings)if(ListedBuilding(world,b))count++;
+            if(count==0)return;
+            bool expanded=expandedBuildingLists.Contains(world.Id);
+            GUILayout.BeginHorizontal();GUILayout.Space(14);
+            bool toggle=GUILayout.Button((expanded?"▾ ":"▸ ")+"Gebäude ("+count+")",treeStyle,GUILayout.MinHeight(UiRowHeight(28)));
+            GUILayout.EndHorizontal();
+            if(toggle){ToggleWorldBuildings(world.Id);GUIUtility.ExitGUI();}
+            if(!expanded)return;
+            foreach(var b in world.Buildings)
+            {
+                if(!ListedBuilding(world,b))continue;
+                GUILayout.BeginHorizontal();GUILayout.Space(29);
+                bool clicked=GUILayout.Button(Definitions.Get(b.Kind).Name,treeStyle,GUILayout.MinHeight(UiRowHeight(26)));
+                GUILayout.EndHorizontal();
+                if(clicked && OpenListedBuilding(world,b))GUIUtility.ExitGUI();
+            }
+        }
+
         private void DrawPresentationNavigation(float width,float height)
         {
             if(CurrentLayout!=InterfaceLayout.OrbitalBridge)return;
@@ -259,6 +310,7 @@ namespace PlanetOne.Runtime
                 if(!simulation.IsPlanetKnown(PlayerFactionId,p.Id))continue;
                 if(GUILayout.Button(new GUIContent(p.Solar!=null && p.ParentId>0?"   › "+p.Name:p.Name,HudSymbol(HudIcon.Planet)),(openPlanetId==p.Id || openPlanetId==0 && selectedPlanetId==p.Id)?selectedButtonStyle:treeStyle,GUILayout.MinHeight(UiRowHeight(34))))
                 {ClickWorldListEntry(p.Id);}
+                if(openPlanetId==0){DrawWorldBuildings(p);continue;}
                 if(openPlanetId!=p.Id || p.OwnerId!=PlayerFactionId)continue;
                 foreach(var b in p.Buildings)
                 {if(GameSimulation.BuildingOwner(p,b)!=PlayerFactionId)continue;if(GUILayout.Button("    "+Definitions.Get(b.Kind).Name,treeStyle,GUILayout.MinHeight(UiRowHeight(25)))){SelectBuilding(b.Id);SetSurfaceFocus(BuildingPosition(b,0));}}

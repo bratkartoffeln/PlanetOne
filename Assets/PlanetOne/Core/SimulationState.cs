@@ -84,6 +84,7 @@ namespace PlanetOne.Core
         [DataMember] public long TargetId;
         [DataMember] public int IntValue;
         [DataMember(EmitDefaultValue=false)] public int? GroundField;
+        [DataMember(EmitDefaultValue=false)] public int InfantrySlot;
         [IgnoreDataMember] internal FieldMoveBatch FieldBatch;
         [DataMember(EmitDefaultValue=false)] internal long FieldGroupId;
         [DataMember(EmitDefaultValue=false)] public double? Speed;
@@ -157,6 +158,7 @@ namespace PlanetOne.Core
         [IgnoreDataMember] internal bool InsideTick;
         [IgnoreDataMember] internal long? RouteTerrainHash;
         [IgnoreDataMember] internal int TerrainSeed;
+        [IgnoreDataMember] internal Dictionary<int,GlobeDirection[]> TreeNormals;
         [DataMember] public int Id;
         [DataMember] public string Name;
         [DataMember] public int ParentId = -1;

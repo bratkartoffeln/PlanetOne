@@ -51,11 +51,12 @@ namespace PlanetOne.Runtime
             controller.SetSurfaceFocus(controller.UnitView(infantry.Id).position);yield return null;
             point=controller.SurfaceScreenPoint(8,2);
             Require(controller.OpenContextMenuAtScreen(point) && controller.InvokeContextCommand("patrol-here"),"Ground menu assigns a patrol to a selected infantry unit");
-            Step();Require(infantry.Patrol!=null,"Ground patrol accepted through the menu");
-            int goal=infantry.GoalX;
+            Step();Require(infantry.Patrol!=null && infantry.GroundField.HasValue && infantry.InfantrySlot>0,
+                "A single infantry patrol reserves a stand on the clicked placement field");
+            int? goal=infantry.GroundField;
             controller.SetView(0);yield return null;
-            for(int i=0;i<600 && infantry.GoalX==goal;i++)Step();
-            Require(infantry.Patrol!=null && infantry.GoalX!=goal,"Ground patrol reverses during system view");
+            for(int i=0;i<600 && infantry.GroundField==goal;i++)Step();
+            Require(infantry.Patrol!=null && infantry.GroundField!=goal,"Ground patrol reverses during system view");
             controller.SetView(1);controller.SelectUnit(infantry.Id);controller.CloseContextPanel();yield return null;yield return null;
             Require(controller.VisibleOrderArrowCount==1,"Selected ground patrol shows its current destination");
             yield return Capture("ground-patrol-return.png");

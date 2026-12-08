@@ -733,3 +733,18 @@ Lokale Prüfung mit `tools/Test-Core.ps1` und nach dem Windows-Build mit `tools/
 4. Transporter und Kettenfahrzeuge an freien und versperrten Kurven sowie bei der Richtungsumkehr prüfen. Sie müssen den Bogen mit dem Rumpf nachfahren und bei einer engen Wende am Standort drehen. Gegenverkehr und die Durchfahrt eines Tors müssen weiterhin funktionieren. Nach dem Ausweichen an einer Werkstatt muss der vorderste Transporter den Ladebereich verlassen können und den nachfolgenden Fahrzeugen die Ausfahrt freigeben.
 
 Prüfaufrufe sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -ResearchOnly`, `tools/Test-Presentation.ps1 -StrategicOnly` und `tools/Test-Presentation.ps1 -CargoRocketOnly`.
+
+## TEST-076 · Kontrollzentrum, Waldwege und Speicheranzeige
+
+1. Auf der eigenen Oberfläche herauszoomen. Das Kontrollzentrum trägt ein Gebäude mit Fahne als Symbol. Ein Klick wählt das Gebäude. Ein Doppelklick fliegt es mittig in der Nahansicht an.
+2. Einen Panzer zwischen parkenden Verbündeten auf ein freies Zielfeld schicken. Bei verfügbarem Umweg können die Nachbarn stehen bleiben. Ist der Durchgang blockiert, dürfen eigene Einheiten Platz machen. Mauern und gesperrte Tore bleiben undurchlässig.
+3. Panzer und Fußtruppe durch ein Waldstück schicken. Die Fahr- und Gehwege lassen Abstand zu den sichtbaren Stämmen. Beim Laden einer Erde aus Version 1.0.61 werden die natürlich erzeugten Waldflächen wiedererkannt.
+4. Eine isolierte Kopie eines Spielstands laden und erneut speichern. In beiden Fenstern steht die helle Beschriftung mit Innenabstand mittig über dem Fortschrittsbalken.
+5. In der Sonnensystemliste die Gebäude eines bekannten Planeten aufklappen und einen Raumhafen anklicken. Die Kamera landet am Gebäude. Mauern, Tore und verborgene Feindgebäude werden ausgelassen.
+6. Vier Fußtrupps durch das einzige Tor einer geschlossenen Mauer und zurück schicken. In beiden Richtungen müssen alle das Tor passieren. Drei stehen getrennt auf der Zielwabe, der vierte auf einer Nachbarwabe. Eine vollständig ummauerte Kaserne hält den bezahlten Rekruten zurück, bis der Ausgang frei ist.
+7. Aufstieg und Landung einer Frachtrakete verfolgen. Die Startwolke liegt an der Rampe und die Abgasspur an der Flugbahn. Einzelne Rauchpartikel behalten beim Schwenken ihre runde Form. Im pausierten Spiel bleibt die Wolke stehen.
+8. Alle sieben Prüfkarten nacheinander öffnen und jeweils einen Simulationsschritt ausführen. Die Rückkehr zur vorherigen Partie muss wieder deren Speicherplatz aktivieren.
+
+Für den gemischten Lasttest mit `-ColonyTrafficOnly` benötigt die Prüfkasernen-Tür einen freien Ausgang. In der alten M16-Referenz weist sie zur Außenmauer. Der Test richtet die Kaserne in seiner Arbeitskopie zum freien Innenhof aus und prüft dort die Durchgangsbreite. Der separate Tor-Test mit `-TankGateOnly` verwendet die tatsächliche Gebäudeanordnung aus dem übergebenen Spielstand.
+
+Prüfaufrufe sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -StrategicOnly`, `tools/Test-Presentation.ps1 -CargoRocketOnly`, `tools/Test-Presentation.ps1 -SessionUiOnly` und für die befestigte Kolonie `tools/Test-Presentation.ps1 -TankGateOnly -ReferenceSave <Kopie>`.
