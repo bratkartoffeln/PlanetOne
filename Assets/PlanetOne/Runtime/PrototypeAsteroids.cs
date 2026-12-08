@@ -119,9 +119,10 @@ namespace PlanetOne.Runtime
                 var pos=new Vector2(point.x/scale,(Screen.height-point.y)/scale);bool selected=a.Id==selectedAsteroidId;
                 float radius=Mathf.Max(4,AsteroidScreenRadius(a.Id)/scale+2);
                 if(selected || spaceZoom<50)DrawTargetBrackets(new Rect(pos.x-radius,pos.y-radius,radius*2,radius*2),selected?Amber:new Color(.42f,.36f,.24f,.6f));
-                if(selected)
+                if(selected || simulation.LocatedSignal(PlayerFactionId)==a)
                 {
-                    string label="Asteroid #"+a.Id+(simulation.IsAsteroidVisible(PlayerFactionId,a)?" · "+a.RemainingOre+" Erz":" · unerkundet");
+                    var ore=simulation.ObservedAsteroidOre(PlayerFactionId,a);
+                    string label=(simulation.LocatedSignal(PlayerFactionId)==a?"Mineralsignal #":"Asteroid #")+a.Id+(ore.HasValue?" · "+ore+" Erz":" · unerkundet");
                     Vector2 size=smallStyle.CalcSize(new GUIContent(label));
                     GUI.Label(new Rect(pos.x+radius+6,pos.y-size.y*.5f,size.x+6,size.y+4),label,smallStyle);
                 }
@@ -133,23 +134,40 @@ namespace PlanetOne.Runtime
             WorkspaceHeading("Asteroidenabbau","Vorkommen auswählen, erkunden und einen Frachter mit Heimathafen beauftragen.");
             if(simulation.State.Asteroids.Count==0){GUILayout.Label("In diesem Sternsystem ist kein abbaubarer Gürtel kartiert.",smallStyle);return;}
             foreach(var belt in simulation.State.AsteroidBelts)GUILayout.Label("Gürtel · "+(belt.InnerRadius/10).ToString("0.0")+"–"+(belt.OuterRadius/10).ToString("0.0")+" AE",smallStyle);
+            var signal=simulation.LocatedSignal(PlayerFactionId);
+            if(signal!=null && WorkspaceButton("Mineralsignal #"+signal.Id+" anzeigen"))FocusAsteroid(signal.Id);
             int pages=(simulation.State.Asteroids.Count+3)/4;
             GUILayout.BeginHorizontal();if(WorkspaceButton("‹ Zurück"))asteroidPage=(asteroidPage+pages-1)%pages;
             GUILayout.Label((asteroidPage+1)+" / "+pages,smallStyle);if(WorkspaceButton("Weiter ›"))asteroidPage=(asteroidPage+1)%pages;GUILayout.EndHorizontal();
             for(int i=asteroidPage*4;i<Mathf.Min(asteroidPage*4+4,simulation.State.Asteroids.Count);i++)
             {
-                var a=simulation.State.Asteroids[i];bool known=simulation.IsAsteroidVisible(PlayerFactionId,a);
-                if(WorkspaceButton("#"+a.Id+" · "+(known?a.RemainingOre+" Erz":"erkunden"),selectedAsteroidId==a.Id))selectedAsteroidId=a.Id;
+                var a=simulation.State.Asteroids[i];var ore=simulation.ObservedAsteroidOre(PlayerFactionId,a);
+                if(WorkspaceButton("#"+a.Id+" · "+(ore.HasValue?ore+" Erz":"erkunden"),selectedAsteroidId==a.Id))selectedAsteroidId=a.Id;
             }
             var selected=simulation.State.Asteroids.Find(a=>a.Id==selectedAsteroidId);if(selected==null){GUILayout.Label("Wähle ein Vorkommen aus der Liste.",smallStyle);return;}
             GUILayout.Label("Asteroid #"+selected.Id+" · "+selected.DiameterKm.ToString("0.0")+" km",smallStyle);
+            if(signal==selected)
+            {
+                var research=simulation.State.Factions.Find(f=>f.Id==PlayerFactionId).Research;
+                if(research.SignatureAnalyzed)
+                {
+                    if(WorkspaceButton("Spektralanalyse im Forschungsbaum")){SetSpaceWorkspace(1);SelectResearch(Technology.SpectralAnalysis);GUIUtility.ExitGUI();}
+                }
+                else foreach(var ship in simulation.State.Ships)
+                {
+                    if(ship.Kind!=ShipKind.SurveyShip || ship.OwnerId!=PlayerFactionId || ship.Destroyed || ship.Consumed || ship.TransportPhase!=TransportPhase.Space)continue;
+                    if(ship.Order==ShipOrder.ScanSignal)GUILayout.Label(ship.Status,smallStyle);
+                    else if(WorkspaceButton("Nahscan mit Sensorschiff #"+ship.Id))RequestSpaceOrder(CommandKind.ScanSignal,ship.Id,signal.Id,1);
+                }
+            }
             if(WorkspaceButton("Vorkommen ansehen"))FocusAsteroid(selected.Id);
             if(WorkspaceButton("Brocken aus der Nähe"))InspectAsteroid(selected.Id);
             bool canExplore=GUI.enabled;GUI.enabled=canExplore && selectedShips.Count>0;
             if(WorkspaceButton("Ausgewählte Schiffe hinschicken"))foreach(long id in selectedShips)RequestAsteroidApproach(id,selected.Id);
             GUI.enabled=canExplore;
             bool visible=simulation.IsAsteroidVisible(PlayerFactionId,selected);
-            GUILayout.Label(visible?"Verfügbar: "+(selected.RemainingOre-selected.ReservedOre)+" Erz":"Für Bestandsdaten zunächst erkunden.",smallStyle);
+            var stock=simulation.ObservedAsteroidOre(PlayerFactionId,selected);
+            GUILayout.Label(visible?"Verfügbar: "+(selected.RemainingOre-selected.ReservedOre)+" Erz":stock.HasValue?"Fernanalyse · "+stock+" Erz im Vorkommen":"Für Bestandsdaten zunächst erkunden.",smallStyle);
             var port=ChoosePort();bool before=GUI.enabled;
             GUI.enabled=before && visible && port!=null && selectedShips.Exists(id=>simulation.State.Ships.Exists(s=>s.Id==id && s.Kind==ShipKind.Freighter && s.Mining==null && s.Freight==null));
             if(WorkspaceButton("Erz abbauen und heimbringen"))foreach(long id in selectedShips)

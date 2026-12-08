@@ -140,6 +140,18 @@ namespace PlanetOne.Runtime
             facing.MoveTick(position,modelHeading,Vector3.up,simulation.State.Tick,MovementInterpolation);
         }
         private float MovementInterpolation {get{return simulation.State.Paused?1:Mathf.Clamp01((float)(simulation.State.Accumulator/PlanetOne.Core.Definitions.TickSeconds));}}
+        private bool RenderSteering(GroundSteering state,Vector3 position,out float yaw)
+        {
+            yaw=0;
+            if(state==null)return false;
+            if(state.SampleTick==simulation.State.Tick)
+                yaw=Mathf.LerpAngle((float)state.PreviousBearing,(float)state.Bearing,MovementInterpolation);
+            else yaw=(float)state.Bearing;
+            PlanetGrid.SurfaceImage(surfacePlanet.Width,surfacePlanet.Height,new SimPoint(state.SampleX,state.SampleY),
+                new SimPoint(position.x,position.z),out bool reflected);
+            if(reflected)yaw+=180;
+            return true;
+        }
         private void UpdateGroundPose(Transform view,PlanetOne.Core.UnitState unit)
         {
             var point=PlanetOne.Core.GameSimulation.GroundUnitPosition(unit);
@@ -178,6 +190,8 @@ namespace PlanetOne.Runtime
                 if(!view.TryGetComponent<MotionFacing>(out _))view.rotation=Quaternion.LookRotation(service?-forward:forward);
             }
             UpdateSurfaceMotion(view,destination);
+            if(hall==0 && unit.Traffic?.Yielding!=true && RenderSteering(unit.Steering,view.position,out float yaw))
+                view.rotation=Quaternion.Euler(0,yaw,0);
             if(!AtmosphereSurface)
             {
                 bool onFoot=unit.Kind==PlanetOne.Core.UnitKind.Infantry || unit.Kind==PlanetOne.Core.UnitKind.AntiTank;

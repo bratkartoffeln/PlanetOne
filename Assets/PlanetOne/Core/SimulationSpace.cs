@@ -25,6 +25,8 @@ namespace PlanetOne.Core
         public string ResearchError(int faction, Technology technology)
         {
             if (!Enum.IsDefined(typeof(Technology), technology)) return "Unbekannte Technologie.";
+            var owner=State.Factions.Find(f=>f.Id==faction);
+            if(owner==null || !owner.Research.IsRevealed(technology))return "Unbekannte Technologie.";
             if (HasTechnology(faction, technology)) return "Bereits erforscht.";
             foreach (var requirement in Definitions.Technologies[(int)technology].Prerequisites)
                 if (!HasTechnology(faction, requirement)) return "Voraussetzung: " + Definitions.Technologies[(int)requirement].Name;
@@ -204,6 +206,7 @@ namespace PlanetOne.Core
                 if (ship.Kind == ShipKind.OrbitalYard || ship.TransportPhase != TransportPhase.Space) continue;
                 if (ship.Rocket != null) { MoveShip(ship, GetOrbitPosition(ship.Rocket.PlanetId)); continue; }
                 if (ship.Mining != null) { TickMining(ship); continue; }
+                if (ship.Order == ShipOrder.ScanSignal) { TickSignalScan(ship); continue; }
                 if (ship.Freight == null && (ship.Kind == ShipKind.Freighter || ship.Kind == ShipKind.Salvager) && Total(ship.Cargo) > 0) RecoverCargo(ship);
                 if (ship.Freight == null && Total(ship.Cargo) == 0)
                 {
@@ -367,6 +370,7 @@ namespace PlanetOne.Core
         }
         private void UpdateSpaceKnowledge()
         {
+            DetectMineralSignal();
             foreach (var faction in State.Factions)
             {
                 foreach (var p in State.Planets) if (IsPlanetVisible(faction.Id, p.Id))

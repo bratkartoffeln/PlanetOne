@@ -122,7 +122,7 @@ namespace PlanetOne.Core
             if(lab!=null && v.Research.Active<0)
                 foreach(var technology in Definitions.Technologies)
                 {
-                    if(v.Research.Completed.Contains(technology.Id))continue;bool ready=true;foreach(var prerequisite in technology.Prerequisites)if(!v.Research.Completed.Contains(prerequisite))ready=false;
+                    if(!v.Research.IsRevealed(technology.Id) || v.Research.Completed.Contains(technology.Id))continue;bool ready=true;foreach(var prerequisite in technology.Prerequisites)if(!v.Research.Completed.Contains(prerequisite))ready=false;
                     for(int r=0;r<Definitions.ResourceCount;r++)if(Goods(w,v,r)<technology.Cost[r])ready=false;
                     if(ready)return Order("Forschung: "+technology.Name,"Voraussetzungen und reale Materialproben vorhanden",new SimCommand {Kind=CommandKind.StartResearch,PlanetId=w.Id,TargetId=lab.Id,IntValue=(int)technology.Id});
                 }

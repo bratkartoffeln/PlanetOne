@@ -44,6 +44,8 @@ namespace PlanetOne.Runtime
         }
         private PointerTarget PickSpaceShip(Vector2 point)
         {
+            var marker=PickStrategicUnit(point);
+            if(marker!=null)return new PointerTarget{Id=marker.Members[0],Owner=marker.Owner};
             var ray=sceneCamera.ScreenPointToRay(point);
             var exact=new PointerTarget();var nearby=new PointerTarget();
             float depth=float.MaxValue,best=float.MaxValue;
@@ -61,6 +63,8 @@ namespace PlanetOne.Runtime
         private PointerTarget PointerTargetAtScreen(Vector2 point)
         {
             if(openPlanetId==0)return PickSpaceShip(point);
+            var marker=PickStrategicUnit(point);
+            if(marker!=null)return new PointerTarget{Id=marker.Members[0],Owner=marker.Owner};
             var target=new PointerTarget();
             var planet=simulation.FindPlanet(openPlanetId);
             var ray=sceneCamera.ScreenPointToRay(point);

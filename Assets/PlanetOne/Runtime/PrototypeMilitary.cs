@@ -126,6 +126,7 @@ namespace PlanetOne.Runtime
             if(!additive)selectedUnits.Clear();
             if(!drag)
             {
+                if(SelectStrategicGroup(point,additive))return true;
                 var hit=PointerTargetAtScreen(point);
                 if(hit.Id!=0 && !hit.Building && hit.Owner==PlayerFactionId)return SelectUnit(hit.Id,additive);
                 return additive || SelectBuilding(hit.Building?hit.Id:0);
@@ -211,8 +212,11 @@ namespace PlanetOne.Runtime
                     labelRects.Add(labelRect);
                     GUI.Label(labelRect,label,smallStyle);
                 }
-                Fill(new Rect(x - 18, y - 3, 36, 4), Border);
-                Fill(new Rect(x - 18, y - 3, 36 * (float)(u.Health / Definitions.Get(u.Kind).Health), 4), DiplomaticColor(u.OwnerId));
+                if(!StrategicZoom)
+                {
+                    Fill(new Rect(x - 18, y - 3, 36, 4), Border);
+                    Fill(new Rect(x - 18, y - 3, 36 * (float)(u.Health / Definitions.Get(u.Kind).Health), 4), DiplomaticColor(u.OwnerId));
+                }
                 if (showTerrainLabels && selectedUnits.Contains(u.Id) && u.Order != UnitOrder.Hold)
                 {
                     var goal = WorldScreen(SurfacePosition(u.GoalX, 0.15f, u.GoalY));

@@ -5,10 +5,10 @@ using System.Runtime.Serialization;
 namespace PlanetOne.Core
 {
     public enum ShipKind { Freighter, ColonyShip, SurveyShip, OrbitalYard, Scout, Corvette, EscortFrigate, TorpedoShip, LandingTransport, Salvager }
-    public enum ShipOrder { Hold, Fly, Guard, Escort, Freight, MovePosition, Attack, Retreat, Repair, Bombard, Mine, Patrol }
+    public enum ShipOrder { Hold, Fly, Guard, Escort, Freight, MovePosition, Attack, Retreat, Repair, Bombard, Mine, Patrol, ScanSignal }
     public enum FreightPhase { Collect, Loading, Deliver, Unloading }
     public enum Technology { Transport, Colonization, CrystalMining, Electronics, Sensors,
-        CargoHandling, InfantryTraining, FieldMaintenance, ReinforcedWalls, TowerFeed }
+        CargoHandling, InfantryTraining, FieldMaintenance, ReinforcedWalls, TowerFeed, SpectralAnalysis }
     public enum ResearchBranch { Logistics, Industry, Fleet, Ground, Fortifications }
 
     [DataContract, Serializable]
@@ -27,6 +27,7 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public bool PatrolReturning;
         public SimPoint PatrolDestination => PatrolReturning ? new SimPoint(PatrolStartX,PatrolStartY) : new SimPoint(GoalX,GoalY);
         [DataMember] public ShipOrder Order;
+        [DataMember(EmitDefaultValue=false)] public double ScanSeconds;
         [DataMember] public int TargetPlanetId;
         [DataMember] public long EscortId;
         [DataMember] public bool Destroyed, Consumed, AutoSupply;
@@ -75,6 +76,8 @@ namespace PlanetOne.Core
     public sealed class ResearchState
     {
         [DataMember] public List<Technology> Completed = new List<Technology>();
+        [DataMember(EmitDefaultValue=false)] public bool SignalLocated, SignatureAnalyzed;
+        public bool IsRevealed(Technology technology) => technology!=Technology.SpectralAnalysis || SignatureAnalyzed || Completed.Contains(technology);
         [DataMember] public int Active = -1;
         [DataMember] public long LaboratoryId;
         [DataMember] public bool Paid;
@@ -140,7 +143,8 @@ namespace PlanetOne.Core
             new TechnologyDefinition(Technology.InfantryTraining, ResearchBranch.Ground, "Infanterieausbildung", "Kasernen bilden alle Fußtruppen 25 % schneller aus.", 14, new[] {4,0,2,3,0,0,0}),
             new TechnologyDefinition(Technology.FieldMaintenance, ResearchBranch.Ground, "Feldinstandsetzung", "Mobile Werkstätten reparieren Einheiten und Gebäude 25 % schneller.", 20, new[] {0,0,4,4,0,2,0}, Technology.InfantryTraining, Technology.Electronics),
             new TechnologyDefinition(Technology.ReinforcedWalls, ResearchBranch.Fortifications, "Verstärkte Befestigungen", "Mauern und Tore erleiden 20 % weniger Trefferschaden.", 16, new[] {0,0,8,2,0,0,0}),
-            new TechnologyDefinition(Technology.TowerFeed, ResearchBranch.Fortifications, "Turmladeautomatik", "Bodengeschütze laden 25 % schneller nach.", 22, new[] {0,0,6,4,0,2,0}, Technology.ReinforcedWalls, Technology.Electronics)
+            new TechnologyDefinition(Technology.TowerFeed, ResearchBranch.Fortifications, "Turmladeautomatik", "Bodengeschütze laden 25 % schneller nach.", 22, new[] {0,0,6,4,0,2,0}, Technology.ReinforcedWalls, Technology.Electronics),
+            new TechnologyDefinition(Technology.SpectralAnalysis, ResearchBranch.Industry, "Spektralanalyse", "Eigene Sensorschiffe messen den verbliebenen Erzbestand bis zu 30 Entfernungseinheiten weit.", 24, new[] {0,0,0,4,0,4,0}, Technology.Sensors)
         };
         public static void ValidateTechnologies(TechnologyDefinition[] definitions)
         {

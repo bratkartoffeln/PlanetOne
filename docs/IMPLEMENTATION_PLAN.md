@@ -18,6 +18,7 @@ Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzep
 | M17 · P30 Flottenpatrouille | M4, M5 | Einzelne oder gemeinsam ausgewählte Schiffe pendeln wiederholt zwischen Start und Wendepunkt. Die Abnahme umfasst Befehlsmenüs, Flugprognose, Abstände, Ansichtswechsel, Speichern auf dem Rückweg und Auftragswechsel. [TEST-072](ACCEPTANCE_TESTS.md#test-072--flottenpatrouille) |
 | M18 · P31 Bodenpatrouille | M16, M17 | Fußtruppen und Fahrzeuge patrouillieren mit der regulären Bodenwegfindung. Die Abnahme prüft wiederholte Umkehr, Ansichtswechsel, Save/Load, Zielpfeil und Abbruch. [TEST-073](ACCEPTANCE_TESTS.md#test-073--bodenpatrouille-raummaßstab-und-kamera) |
 | M19 · P32 Forschungsbaum | M4, M18 | Zehn Technologien in fünf Richtungen, Materialbedarf im Labor und wirksame Spezialisierungen für Logistik, Bodentruppen und Befestigungen. [TEST-074](ACCEPTANCE_TESTS.md#test-074--forschungsrichtungen-und-spezialisierungen) |
+| M20 · P33 Entdeckungsforschung | M19 | Ortung, Nahscan, bezahlte Laborforschung und Erz-Fernmessung. [TEST-075](ACCEPTANCE_TESTS.md#test-075--mineralsignal-fernmarker-und-gefechtseffekte) |
 
 **P32 in 1.0.59.** Das eigenständige Forschungsfenster stellt die Voraussetzungen aus den Technologiedefinitionen als horizontalen Graphen dar. Der Windows-Spielertest prüft Einpassen, Verschieben, Kartenwahl in allen drei Layouts und einen regulären Laborauftrag.
 
@@ -137,6 +138,7 @@ Fachliche Grundlage sind insbesondere SURFACE-003 bis SURFACE-008, ECO-001 bis E
 | M17 | Flottenpatrouille | P30 | M4, M5 |
 | M18 | Bodenpatrouille | P31 | M16, M17 |
 | M19 | Forschungsbaum mit fünf Richtungen | P32 | M4, M18 |
+| M20 | Entdeckung und Spektralanalyse | P33 | M19 |
 
 M3 und M4 können nach M2 parallel bearbeitet werden, sofern die Schnittstellen und Dateizuständigkeiten vorher geklärt sind. Die vorgezogene reine Raumansicht benötigt nur die gemeinsame Simulation; die übrigen Abhängigkeiten von P08 bleiben erhalten. Parallele Agenten bearbeiten getrennte Dateien beziehungsweise ausdrücklich zugewiesene Module.
 
@@ -546,3 +548,5 @@ Slot 3, fünf Panzer und gleicher Gruppenbefehl, drei Läufe je Variante im opti
 **Abnahme mit Slot 3.** Nach der Einfahrt wählt ein Gruppenbefehl das Außenfeld 503282 hinter der gegenüberliegenden Mauer. Vor der Korrektur starteten alle fünf Panzer vom Tor weg. Im isolierten Windows-Spieler fahren alle fünf im ersten Takt auf die Durchfahrt zu und erreichen bis Takt 313 ihre fünf reservierten Außenfelder. Die Referenzversion f522f92 brauchte für denselben Auftrag 458 Takte. Im instrumentierten Core sank die Anzahl individueller Wegsuchen beim Start von fünf auf eine. Die Fahrzeughüllen wurden für jeden Fahrschritt gegen Mauer und Torpfosten geprüft. Das Core-Szenario prüft zusätzlich eine gesperrte Ausfahrt, einen neuen Befehl während der Suche und den Verlust des führenden Fahrzeugs.
 
 **P07 · Fernanfahrt zur Mauer.** Bei Wegen über 32 Entfernungseinheiten prüft die Suche bei jeder fünften Erweiterung eine direkte Verbindung zum aussichtsreichsten Punkt der Gegensuche. Der Abschnitt muss in Fahrtrichtung für die Einheit frei sein. Erst ein vollständig verbundener Weg startet die Gruppe. Im Slot-3-Stand vom 7. Dezember, 09:47 Uhr, fuhren alle fünf Panzer bei 1× nach sieben statt 243 Takten an. Über drei isolierte Durchläufe sank die mittlere der drei aufsummierten Suchzeiten bis zum ersten Fahrschritt von 91 auf 17 ms. Der Prüfaufruf lautet `tools/Test-Presentation.ps1 -TankGateOnly -ReferenceSave <Kopie-des-Spielstands>`.
+
+**P07/P33 in 1.0.60.** Transporter und Kettenfahrzeuge folgen geprüften Kurvenstücken auf der Kugel. Im isolierten Lasttest mit der befestigten Referenzkolonie passierten fünf Panzer das Tor in beiden Richtungen. Die erste Bewegung erfolgte nach sieben Takten. Drei Transporter schlossen 14 Entladungen ab. Nach 1295 Takten waren die gleichzeitigen Fahrtaufträge erledigt. Die Prüfkarte speichert unabhängig von den persönlichen Spielständen.

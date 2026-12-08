@@ -143,6 +143,7 @@ namespace PlanetOne.Runtime
                 return;
             }
             if(!IsWorldPoint(point))return;
+            if(SelectStrategicGroup(point,additive))return;
             if(pressedShip!=0 && visibleShipIds.Contains(pressedShip) && SelectShip(pressedShip,additive))return;
             var hit=PickSpaceShip(point);
             if(hit.Id!=0 && hit.Owner==PlayerFactionId){SelectShip(hit.Id,additive);return;}

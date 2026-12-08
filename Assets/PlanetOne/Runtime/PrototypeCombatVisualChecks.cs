@@ -78,7 +78,9 @@ namespace PlanetOne.Runtime
             Require(source.Ammunition==3 && target.Health<Definitions.Get(target.Kind).Health,"Visual fixture fired a real round and dealt actual simulation damage");
             Require(controller.ActiveCombatProjectileCount==1 && controller.LastPresentedCombatSequence==sim.CombatPresentationSequence,"Each actual observed round creates one projectile");
             Require(Quaternion.Angle(chassis,tank.rotation)<.01f,"Aiming the gun leaves the vehicle chassis unchanged");
-            Vector3 direction=controller.UnitView(target.Id).position-tank.position;direction.y=0;
+            var enemyModel=controller.UnitView(target.Id);
+            var targetPoint=enemyModel.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(enemyModel.position+Vector3.up*.35f);
+            Vector3 direction=tank.GetComponent<ColonyModelAnchor>().Frame.inverse.MultiplyPoint3x4(targetPoint)-tank.Find("Turret").position;direction.y=0;
             Require(Vector3.Dot(tank.Find("Turret").forward,direction.normalized)>.95f,"Independent turret faces the actual observed opponent");
             string frozen=SaveCodec.ToJson(sim.State);yield return null;yield return null;
             Require(SaveCodec.ToJson(sim.State)==frozen && controller.ActiveCombatProjectileCount==1,"Paused projectile rendering cannot modify simulation or consume ammunition");
@@ -167,8 +169,8 @@ namespace PlanetOne.Runtime
             var renderer=core.GetComponent<Renderer>();
             if(renderer==null || !renderer.enabled || renderer.bounds.size.sqrMagnitude<.0001f)return false;
             var bounds=renderer.bounds;var camera=Camera.main;
-            var centre=controller.WorldScreen(bounds.center);
-            var edge=controller.WorldScreen(bounds.center+Vector3.right*bounds.extents.magnitude);
+            var centre=camera.WorldToScreenPoint(bounds.center);
+            var edge=camera.WorldToScreenPoint(bounds.center+camera.transform.right*bounds.extents.magnitude);
             if(centre.z<=0 || !camera.pixelRect.Contains(centre) || Vector2.Distance(centre,edge)<1)return false;
             foreach(var spark in burst.GetComponentsInChildren<LineRenderer>())
                 if(spark.enabled && spark.positionCount>1 && spark.widthMultiplier>0 && Vector3.Distance(spark.GetPosition(0),spark.GetPosition(1))>.0001f)return true;

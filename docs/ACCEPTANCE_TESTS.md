@@ -723,3 +723,13 @@ Lokale Befehle nach dem Windows-Build sind `tools/Test-Core.ps1` sowie `tools/Te
 4. Über Koloniegründung und Kristalltransport eine Elektronikfabrik und anschließend das Sensorschiff mit tatsächlichen Gütern finanzieren. Der bestehende M4-Wirtschaftsdurchlauf deckt diesen Zweig ab.
 
 Lokale Prüfung mit `tools/Test-Core.ps1` und nach dem Windows-Build mit `tools/Test-Presentation.ps1 -ResearchOnly`.
+
+## TEST-075 · Mineralsignal, Fernmarker und Gefechtseffekte
+
+1. Einen Gürtel mit einem Sensorschiff erkunden. Erst nach der Ortung kann die Fraktion den Nahscan beauftragen. Während des Scans speichern und laden. Die Spektralanalyse soll nach sechs Sekunden am Fundort im Baum erscheinen. Erst der bezahlte Laborauftrag ermöglicht die Fernmessung. Außerhalb der Reichweite erlischt die Messung. Andere Fraktionen behalten ihren eigenen Wissensstand.
+2. Zwischen Nahansicht und mehreren Fernstufen wechseln. Flotten und Bodentruppen sollen in der Ferne 24 Pixel große Symbole haben. Eng stehende eigene Einheiten gemeinsam auswählen. Die Rückseite des Globus und verborgene Gegner dürfen keine Einheiten verraten. Die Solarausleger des Frachthafens folgen dem zehnprozentigen Flottenmaßstab.
+3. Einen beobachteten Schuss, Mündungsfeuer und die Explosion eines zerstörten Bodenziels prüfen. Der Schuss folgt dem kurzen Weg zwischen den geographischen Positionen, einschließlich der Kartennaht. Feuerkern und Funken breiten sich im lokalen Raum um den Einschlag aus.
+
+4. Transporter und Kettenfahrzeuge an freien und versperrten Kurven sowie bei der Richtungsumkehr prüfen. Sie müssen den Bogen mit dem Rumpf nachfahren und bei einer engen Wende am Standort drehen. Gegenverkehr und die Durchfahrt eines Tors müssen weiterhin funktionieren. Nach dem Ausweichen an einer Werkstatt muss der vorderste Transporter den Ladebereich verlassen können und den nachfolgenden Fahrzeugen die Ausfahrt freigeben.
+
+Prüfaufrufe sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -ResearchOnly`, `tools/Test-Presentation.ps1 -StrategicOnly` und `tools/Test-Presentation.ps1 -CargoRocketOnly`.

@@ -343,6 +343,7 @@ namespace PlanetOne.Core
                 {
                     if (shipment != null)
                     {
+                        Require(ValidSteering(shipment.Steering),"Ungültige Transporterausrichtung.");
                         shipment.World=p; shipment.ChartWidth=p.Width; shipment.ChartHeight=p.Height;
                         if(shipment.Course!=null && shipment.SampledPath==shipment.Path && shipment.Path.Count>1 && shipment.SampledStart.Equals(shipment.Path[0]))
                         {
@@ -532,6 +533,11 @@ namespace PlanetOne.Core
         }
 
         private static bool Finite(double number) { return !double.IsNaN(number) && !double.IsInfinity(number); }
+        private static bool ValidSteering(GroundSteering steering)
+        {
+            return steering==null || Finite(steering.Bearing) && Math.Abs(steering.Bearing)<=180 &&
+                Finite(steering.SampleX) && Finite(steering.SampleY);
+        }
         private static void Require(bool condition, string message)
         { if (!condition) throw new InvalidDataException(message); }
     }

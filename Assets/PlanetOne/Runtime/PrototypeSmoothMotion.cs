@@ -238,7 +238,9 @@ namespace PlanetOne.Runtime
                 bool onCourse=GameSimulation.UsesEdgeBerths(trip) && trip.Traffic?.Yielding!=true;
                 if(onCourse)
                 {
-                    if(size.CourierPoseValid && (goal-size.CourierCenter).sqrMagnitude>1e-8f)
+                    if(RenderSteering(trip.Steering,view.position,out float yaw))
+                        size.DisplayYaw=yaw;
+                    else if(size.CourierPoseValid && (goal-size.CourierCenter).sqrMagnitude>1e-8f)
                         size.DisplayYaw=CourierBearing(size.CourierCenter,goal);
                     else if(!size.CourierPoseValid)size.DisplayYaw=CourierBearing(goal,goal+heading*.1f);
                 }

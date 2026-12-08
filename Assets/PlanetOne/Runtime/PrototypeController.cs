@@ -737,6 +737,7 @@ namespace PlanetOne.Runtime
             {
             if (openPlanetId == 0) { DrawPlanetNameplates(scale); DrawShipLabels(scale); DrawAsteroidLabels(scale); }
             else { DrawBuildingLabels(scale); DrawMilitaryLabels(scale); }
+            DrawStrategicMarkers(scale);
             DrawUnitSelectionFrames(scale);
             if(openPlanetId==0 && shipSelectionStart.HasValue)DrawShipMarquee(scale);
             DrawOrderArrows(scale);DrawSupplyNetwork(scale);

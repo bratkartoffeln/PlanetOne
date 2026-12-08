@@ -9,6 +9,7 @@ internal static class PlanetGridTests
         run("Geodesic surface cells connect at all twelve pentagons and round-trip across both atlas rims",Geodesic);
         run("Geodesic foundations snap to one field and retain their 60-degree rotation and dock",FreeSites);
         run("Tank and survey boat cross an open spherical seam on a single continuous leg",OpenSurfaceMovement);
+        run("Vehicle bends follow safe surface arcs and a reversing tracked hull turns before travelling",DrivingTurns);
         run("Freight follows door geometry and only detours for intersecting footprints",FreightFootprints);
         run("A tower or gate replaces one finished friendly wall and pays its regular costs",TowerConversion);
         run("Five hex expansion matches actual neighbours at the equator and both poles",Topology);
@@ -19,6 +20,31 @@ internal static class PlanetGridTests
     }
 
     private static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
+
+    private static void DrivingTurns()
+    {
+        var p=GameSimulation.CreateDefault().FindPlanet(1);
+        var a=new SimPoint(9,12);var corner=new SimPoint(13,12);var b=new SimPoint(13,16);
+        var path=new List<SimPoint>{a,corner,b};
+        var turn=CourierCourse.DrivingTurns(p,path,(from,to)=>true);
+        Check(turn.Count==9 && turn[0].Equals(a) && turn[8].Equals(b) && !turn.Contains(corner),"No rolling bend between fixed endpoints");
+        var narrow=CourierCourse.DrivingTurns(p,path,(from,to)=>false);
+        Check(narrow.Count==3 && narrow[1].Equals(corner),"Vehicle cut an obstructed corner");
+        GroundSteering chassis=null;
+        Check(GroundSteering.Face(ref chassis,p,a,corner,1),"Initial unobstructed departure");
+        for(int tick=2;tick<21;tick++)
+        {
+            double before=chassis.Bearing;
+            Check(!GroundSteering.Face(ref chassis,p,corner,a,tick),"Hull travelled sideways during reversal");
+            Check(Math.Abs((chassis.Bearing-before+540)%360-180)<=9.00001,"Hull orientation jumped");
+        }
+        Check(GroundSteering.Face(ref chassis,p,corner,a,21) && Math.Abs(chassis.Bearing+90)<.00001,"Reversed hull failed to depart");
+          var workshop=new SurfaceSite.Footprint(p,BuildingKind.Workshop,10,10,null);
+          var shoulder=workshop.Offset(.575,0);
+          Check(workshop.LeavesLoadingMargin(shoulder,workshop.Offset(.65,0),.24),"Returning convoy cannot leave its loading margin");
+          Check(!workshop.LeavesLoadingMargin(shoulder,workshop.Offset(.54,0),.24),"Vehicle can move deeper into the loading margin");
+          Check(!workshop.LeavesLoadingMargin(shoulder,workshop.Offset(-.65,0),.24),"Vehicle can drive through the workshop");
+    }
 
     private static void Geodesic()
     {

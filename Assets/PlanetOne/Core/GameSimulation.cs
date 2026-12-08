@@ -470,6 +470,7 @@ namespace PlanetOne.Core
                 return;
             }
             if (command.Kind == CommandKind.SalvageCargo) { ApplySalvage(command); return; }
+            if (command.Kind == CommandKind.ScanSignal) { ApplySignalScan(command); return; }
             if (command.Kind == CommandKind.MineAsteroid) { ApplyMining(command); return; }
             if (command.Kind == CommandKind.PatrolShip || command.Kind == CommandKind.StopShipPatrol) { ApplySpace(command); return; }
             if (command.Kind >= CommandKind.ProposeTreaty) { ApplyDiplomacy(command); return; }
