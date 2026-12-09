@@ -155,7 +155,7 @@ namespace PlanetOne.Runtime
             if (lastScreenWidth != Screen.width || lastScreenHeight != Screen.height || sceneCamera.pixelRect!=WorldViewport) UpdateCamera();
             HandleWorldInput();
             AdvanceGlobeGrab(Time.unscaledDeltaTime);
-            UpdateSurfaceWheel();
+            if(openPlanetId==0)UpdateSystemWheel();else UpdateSurfaceWheel();
             UpdateHeadquartersFlight();
             UpdateViewFlight();
             UpdatePlanetFocus();
@@ -281,7 +281,7 @@ namespace PlanetOne.Runtime
             float wheel = Input.mouseScrollDelta.y;
             if (Math.Abs(wheel) > 0.001f)
             {
-                if (openPlanetId == 0) ZoomSystem(wheel,Input.mousePosition);
+                if (openPlanetId == 0) ZoomSystemWheel(wheel,Input.mousePosition);
                 else ZoomColonyWheel(wheel,Input.mousePosition);
             }
             if (openPlanetId == 0)
@@ -409,6 +409,8 @@ namespace PlanetOne.Runtime
             if (planetId != 0 && simulation.FindPlanet(planetId) == null) return;
             if (planetId != 0 && !simulation.IsPlanetKnown(PlayerFactionId, planetId)) { Notify("Oberfläche ist noch unbekannt."); return; }
             if(planetId!=0 && openPlanetId==0 && !switchingFlight){returnSpaceFocus=spaceFocus;returnSpaceZoom=spaceZoom;}
+            systemWheelTarget=null;
+            surfaceWheelTarget=null;
             if(planetId==0 && openPlanetId!=0){spaceFocus=returnSpaceFocus;spaceZoom=returnSpaceZoom;}
             bool terrainPrepared=switchingFlight && planetId!=0 && surfacePlanet==simulation.FindPlanet(planetId) &&
                 surfaceRoot!=null && surfaceBuildSteps==null;

@@ -7,7 +7,10 @@ namespace PlanetOne.Core
         private static double SpaceDistance(ShipState s,AiWorld w)
         {double x=s.X-w.X,y=s.Y-w.Y;return Math.Sqrt(x*x+y*y);}
         private static bool AtKnownDock(ShipState s,AiWorld w)
-        {return w.Current && GameSimulation.AtSpaceDock(s,new SimPoint(w.X,w.Y));}
+        {
+            return w.Current && (GameSimulation.AtSpaceDock(s,new SimPoint(w.X,w.Y)) ||
+                GameSimulation.AtSpaceDock(s,new SimPoint(w.X,w.Y,GameSimulation.DockClearance(w.BodyRadius,s.Kind))));
+        }
         private static bool HasShip(AiObservation v,ShipKind kind)
         {return v.Ships.Exists(s=>s.OwnerId==v.FactionId&&s.Kind==kind);}
         private static AiIntent PlanSalvage(AiObservation view)

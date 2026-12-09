@@ -111,10 +111,20 @@ namespace PlanetOne.Runtime
             var plane=new Plane(Vector3.up,controller.SpaceFocus);
             Require(plane.Raycast(ray,out float distance),"Off-centre cursor reaches the orbital plane");
             var anchor=ray.GetPoint(distance);float oldZoom=camera.orthographicSize;
-            controller.ZoomSystem(3,cursor);
-            Require(camera.orthographicSize<oldZoom && Vector2.Distance(cursor,camera.WorldToScreenPoint(anchor))<.1f,"Scroll-in preserves the off-centre cursor anchor");
-            controller.ZoomSystem(-3,cursor);
-            Require(Mathf.Abs(camera.orthographicSize-oldZoom)<.001f && Vector2.Distance(cursor,camera.WorldToScreenPoint(anchor))<.1f,"Scroll-out preserves the cursor at the rotated camera bearing");
+            controller.ZoomSystemWheel(3,cursor);
+            Require(camera.orthographicSize==oldZoom,"A wheel impulse starts without jumping");
+            yield return null;
+            float firstStep=camera.orthographicSize;
+            Require(firstStep<oldZoom && firstStep>oldZoom*Mathf.Pow(.85f,3),"Orbital zoom accelerates through an intermediate scale");
+            yield return null;
+            Require(camera.orthographicSize<firstStep,"Orbital zoom continues after wheel input stops");
+            float reversal=camera.orthographicSize;
+            controller.ZoomSystemWheel(-1,cursor);
+            yield return null;
+            Require(camera.orthographicSize>reversal,"Reverse scroll immediately turns the zoom around");
+            yield return new WaitForSecondsRealtime(1.3f);
+            Require(Mathf.Abs(camera.orthographicSize-reversal/.85f)<.004f &&
+                Vector2.Distance(cursor,camera.WorldToScreenPoint(anchor))<.1f,"Zoom settles on the requested scale and keeps the off-centre anchor");
             CheckStarCoverage();
             controller.SetView(1);controller.SetOrbitCamera(-72,43);controller.SetColonyZoom(6);
             yield return null;

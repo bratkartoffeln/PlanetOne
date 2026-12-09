@@ -8,8 +8,8 @@ namespace PlanetOne.Core
         // block the course before a closer ship with shorter-range weapons.
         private ShipState FreightThreat(ShipState ship, SimPoint goal, double clearance)
         {
-            double dx = goal.X - ship.X, dy = goal.Y - ship.Y;
-            double length = Math.Sqrt(dx * dx + dy * dy);
+            var course=goal-ship.FlightPosition;
+            double length=course.Length;
             double firstEntry = double.MaxValue;
             ShipState first = null;
             foreach (var contact in State.Ships)
@@ -17,14 +17,14 @@ namespace PlanetOne.Core
                 var weapon = Definitions.SpaceWeapons[(int)contact.Kind];
                 if (weapon.Damage == 0 || !OccupiesSpace(contact) || !AtWar(ship.OwnerId, contact.OwnerId)) continue;
                 double radius = weapon.Range + clearance;
-                double x = contact.X - ship.X, y = contact.Y - ship.Y;
-                double along = length > 0 ? (x * dx + y * dy) / length : 0;
-                double offsetSquared = Math.Max(0, x * x + y * y - along * along);
+                var relative=contact.FlightPosition-ship.FlightPosition;
+                double along=length>0?SimPoint.Dot(relative,course)/length:0;
+                double offsetSquared=Math.Max(0,relative.LengthSquared-along*along);
                 if (offsetSquared >= radius * radius) continue;
                 double halfChord = Math.Sqrt(radius * radius - offsetSquared);
                 double entry = Math.Max(0, along - halfChord);
                 if (along + halfChord < 0 || entry > length || entry > firstEntry) continue;
-                if (along <= 0 && Distance(contact.X, contact.Y, goal) >= radius) continue;
+                if (along <= 0 && (contact.FlightPosition-goal).Length >= radius) continue;
                 if ((entry == firstEntry && first != null && contact.Id >= first.Id) || !IsShipVisible(ship.OwnerId, contact)) continue;
                 first = contact;
                 firstEntry = entry;
@@ -38,7 +38,7 @@ namespace PlanetOne.Core
                 if (escort.Order == ShipOrder.Escort && escort.EscortId == ship.Id &&
                     OccupiesSpace(escort) && !AtWar(ship.OwnerId, escort.OwnerId) &&
                     Definitions.SpaceWeapons[(int)escort.Kind].Damage > 0 && escort.Ammunition > 0 &&
-                    Distance(ship.X, ship.Y, escort.X, escort.Y) <= Definitions.OrbitalRadius &&
+                    (ship.FlightPosition-escort.FlightPosition).Length <= Definitions.OrbitalRadius &&
                     IsShipVisible(ship.OwnerId, escort)) return true;
             return false;
         }
@@ -58,7 +58,7 @@ namespace PlanetOne.Core
             {
                 double radius = Definitions.SpaceWeapons[(int)threat.Kind].Range + .65;
                 status = "Hafenkurs bedroht · wartet auf freie Passage";
-                if (Distance(threat.X, threat.Y, destination) > radius)
+                if ((threat.FlightPosition-destination).Length > radius)
                 {
                     double x = ship.X - threat.X, y = ship.Y - threat.Y;
                     double distance = Math.Sqrt(x * x + y * y);

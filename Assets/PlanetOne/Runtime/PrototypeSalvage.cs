@@ -25,7 +25,7 @@ namespace PlanetOne.Runtime
                 {
                     view = new GameObject("Frachtwrack #" + wreck.Id).transform;
                     view.SetParent(spaceRoot, false);
-                    view.position = SpacePosition(wreck.X, wreck.Y, ShipDisplayHeight);
+                    view.position = SpacePosition(wreck.FlightPosition);
                     for (int i = 0; i < 3; i++)
                     {
                         var crate = Part(view, "Treibcontainer", new Vector3((i-1)*.23f,i*.06f,i%2*.25f),
@@ -59,7 +59,7 @@ namespace PlanetOne.Runtime
             if (wreck == null || !simulation.IsWreckVisible(PlayerFactionId, wreck)) return false;
             selectedWreckId = id;
             spaceZoom = 7;
-            SetSpaceFocus(SpacePosition(wreck.X, wreck.Y, ShipDisplayHeight));
+            SetSpaceFocus(SpacePosition(wreck.FlightPosition));
             return true;
         }
 

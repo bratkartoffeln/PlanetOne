@@ -25,7 +25,7 @@ namespace PlanetOne.Core
                 if(!own && last==null && !current) continue;
                 var pos=current?GetOrbitPosition(p.Id):new SimPoint(last.X,last.Y);
                 var w=new AiWorld {Id=p.Id,OwnerId=current?p.OwnerId:last.KnownOwnerId,Current=current,X=pos.X,Y=pos.Y,
-                    Kind=p.Kind,Width=p.Width,Height=p.Height,Terrain=new int[p.Terrain.Length],Ore=new int[p.Terrain.Length],
+                    Kind=p.Kind,BodyRadius=NavigationBodyRadius(p),Width=p.Width,Height=p.Height,Terrain=new int[p.Terrain.Length],Ore=new int[p.Terrain.Length],
                     Roads=new bool[p.Terrain.Length],Visible=new bool[p.Terrain.Length]};
                 // Geography is public once a world is charted. Depletion and infrastructure are not.
                 Array.Copy(p.Terrain,w.Terrain,p.Terrain.Length);
@@ -54,7 +54,7 @@ namespace PlanetOne.Core
             }
             foreach(var s in State.Ships)
                 if(!s.Destroyed && !s.Consumed && (s.OwnerId==faction || IsShipVisible(faction,s)))
-                    view.Ships.Add(s.OwnerId==faction?CopyAiValue(s):new ShipState {Id=s.Id,OwnerId=s.OwnerId,Kind=s.Kind,X=s.X,Y=s.Y,Health=s.Health});
+                    view.Ships.Add(s.OwnerId==faction?CopyAiValue(s):new ShipState {Id=s.Id,OwnerId=s.OwnerId,Kind=s.Kind,X=s.X,Y=s.Y,Altitude=s.Altitude,Health=s.Health});
             foreach (var wreck in State.Ships)
                 if (IsWreckVisible(faction, wreck)) view.Wrecks.Add(ObserveWreck(wreck));
             foreach(var treaty in State.Treaties)if(TreatyLive(treaty)&&treaty.Terms.Kind==TreatyKind.Trade&&treaty.Terms.Members.Contains(faction))

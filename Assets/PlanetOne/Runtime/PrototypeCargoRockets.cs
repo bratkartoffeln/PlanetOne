@@ -199,7 +199,7 @@ namespace PlanetOne.Runtime
                     start=center+(dock-center).normalized*(PlanetDiameter(planet)*.5f);
                     Transform vessel;
                     end=(shipViews.TryGetValue(ship.Id,out vessel) && vessel!=null && vessel.gameObject.activeSelf ?
-                        vessel.position : SpacePosition(ship.X,ship.Y,ShipDisplayHeight))+Vector3.up*(.23f*(float)Definitions.SpaceUnitScale);
+                        vessel.position : SpacePosition(ship.FlightPosition))+Vector3.up*(.23f*(float)Definitions.SpaceUnitScale);
                     float u=Mathf.InverseLerp(.22f,1,height);
                     control=2*dock-(start+end)*.5f;
                     body.position=OrbitalLaunchPoint(start,control,end,height);

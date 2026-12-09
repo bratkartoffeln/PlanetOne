@@ -10,6 +10,7 @@ namespace PlanetOne.Runtime
         {
             public CombatPresentationEvent Fact;
             public Transform Head;
+            public Transform HitShip;
             public LineRenderer Trail;
             public Vector3 Start, End;
             public bool Surface;
@@ -18,7 +19,7 @@ namespace PlanetOne.Runtime
         }
         private sealed class CombatBurst
         {
-            public Transform Root, Core;
+            public Transform Root, Core, HitShip;
             public LineRenderer[] Sparks;
             public Vector3[] Directions;
             public float Age, Duration, Size;
@@ -68,6 +69,8 @@ namespace PlanetOne.Runtime
             for(int i=combatFlights.Count-1;i>=0;i--)
             {
                 var shot=combatFlights[i];shot.Age+=dt;
+                if(shot.HitShip!=null && shot.HitShip.gameObject.activeInHierarchy)
+                    shot.End=shot.HitShip.position;
                 float t=Mathf.Clamp01(shot.Age/shot.Duration),previous=Mathf.Max(0,t-.16f);
                 shot.Head.position=FlightPoint(shot,t);
                 Vector3 direction=shot.Head.position-FlightPoint(shot,previous);
@@ -82,6 +85,8 @@ namespace PlanetOne.Runtime
             {
                 var burst=combatBursts[i];burst.Age+=dt;float t=burst.Age/burst.Duration;
                 if(t>=1){Destroy(burst.Root.gameObject);combatBursts.RemoveAt(i);continue;}
+                if(burst.HitShip!=null && burst.HitShip.gameObject.activeInHierarchy)
+                    burst.Root.position=burst.HitShip.position;
                 if(dt>0)burst.Particles.Simulate(dt,false,false,false);
                 float growth=Mathf.Sin(Mathf.Clamp01(t)*Mathf.PI);
                 // The shot exists at age zero, including when a simulation step is immediately paused.
@@ -146,11 +151,11 @@ namespace PlanetOne.Runtime
             return invasionViews.TryGetValue(id,out actor) && actor!=null && actor.gameObject.activeInHierarchy?actor:null;
         }
 
-        private Vector3 CombatPosition(int world,double x,double y,long entity=0)
+        private Vector3 CombatPosition(int world,double x,double y,long entity=0,double altitude=0)
         {
             var actor=CombatActor(entity,world);
-            if(actor!=null)return ActorCombatPoint(actor,actor.position+Vector3.up*(world==0?.16f:.35f));
-            if(world==0)return SpacePosition(x,y,ShipDisplayHeight);
+            if(actor!=null)return world==0?actor.position:ActorCombatPoint(actor,actor.position+Vector3.up*.35f);
+            if(world==0)return SpacePosition(new SimPoint(x,y,altitude));
             var chart=SurfacePosition(x,0,y);
             var ground=AtmosphereSurface?ProjectSurface(chart):TerrainPoint(chart);
             return ground+ground.normalized*.4f;
@@ -166,8 +171,15 @@ namespace PlanetOne.Runtime
 
         private void PresentImpact(CombatPresentationEvent fact,Vector3 position)
         {
-            CombatImpact(position,fact.Kind==CombatVisualKind.Artillery || fact.Kind==CombatVisualKind.Orbital?.65f:.24f,false);
-            WorldCue(fact.HitObserved?Cue.Hit:Cue.Miss,position,fact.HitObserved?.39f:.32f);
+            var hitShip=fact.HitObserved && fact.TargetWorld==0?CombatActor(fact.TargetId,0):null;
+            CombatImpact(position,fact.Kind==CombatVisualKind.Artillery || fact.Kind==CombatVisualKind.Orbital?.65f:.24f,false,hitShip:hitShip);
+            if(fact.HitObserved)
+            {
+                var hitCue=fact.SourceWorld==0 || fact.Kind==CombatVisualKind.Missile?Cue.HeavyHit:
+                    fact.Kind==CombatVisualKind.SmallArms?Cue.LightHit:Cue.CannonHit;
+                WorldCue(hitCue,position,.62f);
+            }
+            else WorldCue(Cue.Miss,position,.32f);
         }
         private void PresentDestruction(Vector3 position)
         {
@@ -182,7 +194,7 @@ namespace PlanetOne.Runtime
             {
                 if(target && fact.ImpactVisible)
                 {
-                    var impact=CombatPosition(fact.TargetWorld,fact.TargetX,fact.TargetY,fact.TargetId);
+                    var impact=CombatPosition(fact.TargetWorld,fact.TargetX,fact.TargetY,fact.TargetId,fact.TargetAltitude);
                     var flight=fact.ShotSequence==0?null:combatFlights.Find(f=>f.Fact.Sequence==fact.ShotSequence);
                     if(flight==null)PresentDestruction(impact);
                     else
@@ -194,8 +206,8 @@ namespace PlanetOne.Runtime
                 return;
             }
             if(!source && !target)return;
-            Vector3 end=target?CombatPosition(fact.TargetWorld,fact.TargetX,fact.TargetY,fact.TargetId):Vector3.zero;
-            Vector3 start=source?CombatPosition(fact.SourceWorld,fact.SourceX,fact.SourceY,fact.SourceId):CombatOtherViewAnchor(fact.SourceWorld,end);
+            Vector3 end=target?CombatPosition(fact.TargetWorld,fact.TargetX,fact.TargetY,fact.TargetId,fact.TargetAltitude):Vector3.zero;
+            Vector3 start=source?CombatPosition(fact.SourceWorld,fact.SourceX,fact.SourceY,fact.SourceId,fact.SourceAltitude):CombatOtherViewAnchor(fact.SourceWorld,end);
             if(source)
             {
                 var actor=CombatActor(fact.SourceId,fact.SourceWorld);
@@ -215,9 +227,7 @@ namespace PlanetOne.Runtime
                         recoil.Fire(turret,unitViews.ContainsKey(fact.SourceId));
                     }
                 }
-                var shotCue=fact.SourceWorld==0?Cue.HeavyShot:
-                    fact.Kind==CombatVisualKind.SmallArms?Cue.LightShot:fact.Kind==CombatVisualKind.Missile?Cue.HeavyShot:Cue.Cannon;
-                WorldCue(shotCue,start,.28f);
+                WorldCue(Cue.Shot,start,.28f);
                 CombatImpact(start,.15f,false,.14f,target?(end-start).normalized:actor!=null?(ActorCombatPoint(actor,actor.position+actor.forward)-ActorCombatPoint(actor,actor.position)).normalized:Vector3.up);
             }
             // An unseen attacker supplies no direction, muzzle location or identity to the renderer.
@@ -240,10 +250,11 @@ namespace PlanetOne.Runtime
             trail.useWorldSpace=true;trail.positionCount=2;trail.SetPosition(0,start);trail.SetPosition(1,start);
             float duration=fact.Kind==CombatVisualKind.SmallArms?.12f:Mathf.Clamp(Vector3.Distance(start,end)/(missile?9:18),.16f,.8f);
             if(artillery)duration=Mathf.Max(duration,.65f);
-            combatFlights.Add(new CombatFlight {Surface=openPlanetId!=0,Fact=fact,Head=head,Trail=trail,Start=start,End=end,Duration=duration,Arc=artillery?Mathf.Min(3,Vector3.Distance(start,end)*.3f):0});
+            var hitShip=target && fact.HitObserved && fact.TargetWorld==0?CombatActor(fact.TargetId,0):null;
+            combatFlights.Add(new CombatFlight {Surface=openPlanetId!=0,Fact=fact,Head=head,Trail=trail,HitShip=hitShip,Start=start,End=end,Duration=duration,Arc=artillery?Mathf.Min(3,Vector3.Distance(start,end)*.3f):0});
         }
 
-        private void CombatImpact(Vector3 point,float size,bool explosion,float duration=0,Vector3? direction=null)
+        private void CombatImpact(Vector3 point,float size,bool explosion,float duration=0,Vector3? direction=null,Transform hitShip=null)
         {
             if(combatBursts.Count>=96)return;
             var root=new GameObject(explosion?"Bestätigte Zerstörung":"Schussreaktion").transform;root.SetParent(CombatEffectRoot(),false);root.position=point;
@@ -279,7 +290,7 @@ namespace PlanetOne.Runtime
             // Emit can start Unity's particle clock. This burst advances with the
             // simulation below, including when a large world is saved while paused.
             particles.Pause(false);
-            combatBursts.Add(new CombatBurst {Root=root,Core=core,Sparks=sparks,Directions=directions,Size=size,Smoke=explosion,Duration=life,Particles=particles});
+            combatBursts.Add(new CombatBurst {Root=root,Core=core,HitShip=hitShip,Sparks=sparks,Directions=directions,Size=size,Smoke=explosion,Duration=life,Particles=particles});
         }
 
         private void SetCombatAim(long actor,Vector3 position,int world,long target)
@@ -328,7 +339,7 @@ namespace PlanetOne.Runtime
                 var actor=CombatActor(item.Key,openPlanetId);if(actor==null)continue;
                 var turret=actor.Find("Turret");if(turret==null)continue;
                 var target=CombatActor(item.Value.Target,openPlanetId);
-                if(target!=null)item.Value.Position=ActorCombatPoint(target,target.position+Vector3.up*.35f);
+                if(target!=null)item.Value.Position=openPlanetId==0?target.position:ActorCombatPoint(target,target.position+Vector3.up*.35f);
                 TurnCombatTurret(turret,item.Value.Position,dt*210);
             }
             foreach(long id in expiredCombatAims)combatAims.Remove(id);

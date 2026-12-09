@@ -67,7 +67,14 @@ namespace PlanetOne.Core
     {
         public double X;
         public double Y;
-        public SimPoint(double x, double y) { X = x; Y = y; }
+        public double Z;
+        public SimPoint(double x, double y, double z=0) { X=x; Y=y; Z=z; }
+        public double LengthSquared => X*X+Y*Y+Z*Z;
+        public double Length => Math.Sqrt(LengthSquared);
+        public static SimPoint operator +(SimPoint a,SimPoint b) => new SimPoint(a.X+b.X,a.Y+b.Y,a.Z+b.Z);
+        public static SimPoint operator -(SimPoint a,SimPoint b) => new SimPoint(a.X-b.X,a.Y-b.Y,a.Z-b.Z);
+        public static SimPoint operator *(SimPoint a,double k) => new SimPoint(a.X*k,a.Y*k,a.Z*k);
+        public static double Dot(SimPoint a,SimPoint b) => a.X*b.X+a.Y*b.Y+a.Z*b.Z;
     }
 
     [DataContract, Serializable]

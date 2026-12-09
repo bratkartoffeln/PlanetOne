@@ -19,9 +19,9 @@ namespace PlanetOne.Runtime
             {return float.IsNaN(value)||float.IsInfinity(value)?fallback:Mathf.Clamp01(value);}
         }
 
-        private enum Cue { Click, Select, Confirm, Reject, Complete, Build, Motor, Drive, Rocket, LightShot, HeavyShot, Cannon, Hit, Miss, Blast }
+        private enum Cue { Click, Select, Confirm, Reject, Complete, Build, Motor, FlightConfirm, Rocket, LightHit, HeavyHit, CannonHit, Shot, Miss, Blast }
         private static readonly string[] CueFiles={"click_002","select_002","confirmation_002","error_003","maximize_006",
-            "impactMetal_002","TrackRoll","ManeuverJet","LaunchJet","laserSmall_001",
+            "impactMetal_002","TrackRoll","FlightConfirm","LaunchJet","laserSmall_001",
             "laserLarge_001","explosionCrunch_001","impactMetal_000","SoilImpact","HullBlast"};
         private readonly AudioClip[] sounds=new AudioClip[CueFiles.Length];
         private readonly float[] nextCue=new float[CueFiles.Length];
@@ -93,15 +93,16 @@ namespace PlanetOne.Runtime
             if(score==null || sounds[i]==null || presentation.Audio.Muted || presentation.Audio.Master*presentation.Audio.Effects<=0 ||
                 Time.unscaledTime<nextCue[i])return;
             // Separate budgets keep impacts and destruction audible under sustained fire.
-            int start=cue<=Cue.Complete?0:cue==Cue.Blast?10:cue==Cue.Hit || cue==Cue.Miss?7:2;
+            bool impact=cue==Cue.LightHit || cue==Cue.HeavyHit || cue==Cue.CannonHit || cue==Cue.Miss;
+            int start=cue<=Cue.Complete?0:cue==Cue.Blast?10:impact?7:2;
             int end=start==0?2:start==2?7:start==7?10:voices.Length;
             for(int j=start;j<end;j++)
             {
                 var voice=voices[j];
                 if(voice.isPlaying)continue;
                 voice.panStereo=pan;
-                bool engine=cue==Cue.Motor || cue==Cue.Drive || cue==Cue.Rocket;
-                nextCue[i]=Time.unscaledTime+(engine?Mathf.Max(2.5f,sounds[i].length):.08f);
+                bool spaced=cue==Cue.Motor || cue==Cue.FlightConfirm || cue==Cue.Rocket;
+                nextCue[i]=Time.unscaledTime+(spaced?Mathf.Max(2.5f,sounds[i].length):.08f);
                 voiceGain[j]=gain;
                 voice.volume=presentation.Audio.Master*presentation.Audio.Effects*gain;
                 voice.clip=sounds[i];
@@ -155,7 +156,8 @@ namespace PlanetOne.Runtime
                     var unit=simulation.FindPlanet(order.PlanetId)?.Units.Find(u=>u.Id==order.ActorId);
                     PlayCue(unit!=null && Definitions.Producer(unit.Kind)==BuildingKind.VehicleFactory?Cue.Motor:Cue.Confirm,.32f);break;
                 case CommandKind.MoveShipPosition: case CommandKind.FlyShip: case CommandKind.PatrolShip:
-                    PlayCue(Cue.Drive,.30f);break;
+                case CommandKind.AttackShip: case CommandKind.GuardPlanet:
+                    PlayCue(Cue.FlightConfirm,.16f);break;
                 default: PlayCue(Cue.Confirm,.5f);break;
             }
         }

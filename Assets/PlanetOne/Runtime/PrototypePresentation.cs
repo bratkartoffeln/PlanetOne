@@ -186,7 +186,7 @@ namespace PlanetOne.Runtime
             {
                 foreach(var ship in simulation.State.Ships)
                     if(simulation.IsShipVisible(PlayerFactionId,ship))
-                        DrawRadarContact(SpacePosition(ship.X,ship.Y),ship.OwnerId);
+                        DrawRadarContact(SpacePosition(ship.FlightPosition),ship.OwnerId);
                 return;
             }
             var planet=simulation.FindPlanet(openPlanetId);

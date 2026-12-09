@@ -6,7 +6,7 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeController
     {
-        public const float SpaceDistanceScale=2.2f,StarDiameter=8.6f;
+        public const float SpaceDistanceScale=(float)GameSimulation.SystemDisplayScale,StarDiameter=(float)GameSimulation.StarDisplayDiameter;
         private readonly Dictionary<long,Transform> asteroidViews=new Dictionary<long,Transform>();
         private long selectedAsteroidId;
         private int asteroidPage;
@@ -20,15 +20,10 @@ namespace PlanetOne.Runtime
             SelectShip(simulation.State.Ships.Find(s=>s.Kind==ShipKind.Freighter).Id);SelectAsteroid(simulation.State.Asteroids[0].Id);
         }
         public static Vector3 SpacePosition(double x,double y,float height=0) {return new Vector3((float)x*SpaceDistanceScale,height,(float)y*SpaceDistanceScale);}
+        public static Vector3 SpacePosition(SimPoint point) => SpacePosition(point.X,point.Y,(float)point.Z*SpaceDistanceScale);
         public static float PlanetDiameter(PlanetState planet)
         {
-            if(planet.Solar!=null)
-            {
-                float radius=(float)PlanetEnvironment.RadiusEarths(planet);
-                return planet.ParentId>0?Mathf.Max(.18f,radius):Mathf.Min(StarDiameter*.48f,1.2f*Mathf.Sqrt(radius));
-            }
-            if(planet.ParentId>0)return .28f;
-            return Mathf.Min(StarDiameter*.5f,planet.Kind==PlanetKind.GasGiant?4.1f:1.2f*(float)PlanetEnvironment.RadiusEarths(planet.Kind));
+            return (float)(GameSimulation.NavigationBodyRadius(planet)*2*SpaceDistanceScale);
         }
         private Transform centralStar;
         internal Transform StarView {get{return centralStar;}}

@@ -87,7 +87,8 @@ namespace PlanetOne.Core
             else if (c.Kind == CommandKind.MoveShipPosition || c.Kind == CommandKind.PatrolShip)
             {
                 double limit=OrbitalMotion.ChartBoundary(State);
-                if (Math.Abs((long)c.X) > limit || Math.Abs((long)c.Y) > limit) error = "Flugziel außerhalb des Sternsystems.";
+                if(c.IntValue < -1 || c.IntValue > 1)error="Ungültige Überflugrichtung.";
+                else if (Math.Abs((long)c.X) > limit || Math.Abs((long)c.Y) > limit) error = "Flugziel außerhalb des Sternsystems.";
                 else if(c.Kind==CommandKind.PatrolShip)
                 {
                     if(Distance(ship.X,ship.Y,new SimPoint(c.X,c.Y))<1)error="Einen weiter entfernten Wendepunkt wählen.";
@@ -120,7 +121,11 @@ namespace PlanetOne.Core
                 ship.Status = "Wartet auf Frachtauftrag";
                 ResetSpaceDestination(ship);
             }
-            else if(error==null && ship!=null && c.Kind!=CommandKind.SetAutoSupply && c.Kind!=CommandKind.Colonize && c.Kind!=CommandKind.SetFreightSafety)ResetSpaceDestination(ship);
+            else if(error==null && ship!=null && c.Kind!=CommandKind.SetAutoSupply && c.Kind!=CommandKind.Colonize && c.Kind!=CommandKind.SetFreightSafety)
+            {
+                ResetSpaceDestination(ship);
+                ship.PassageSide=c.Kind==CommandKind.MoveShipPosition || c.Kind==CommandKind.PatrolShip?c.IntValue:0;
+            }
             Report(c, error == null, error == null ? "SpaceOrderAccepted" : "InvalidSpaceOrder", error ?? "Auftrag angenommen.");
         }
         private bool EscortCycle(long ownId, ShipState target)
@@ -187,7 +192,7 @@ namespace PlanetOne.Core
                 SimPoint pos;
                 if(!TrySpaceSpawn((ShipKind)b.ShipBuildKind,p.OwnerId,GetOrbitPosition(p.Id),out pos))
                 {b.ShipBuildProgress=d.Seconds;b.Status="Schiff fertig; wartet auf freien Ausflug";continue;}
-                State.Ships.Add(new ShipState { Id = State.NextEntityId++, OwnerId = p.OwnerId, Kind = (ShipKind)b.ShipBuildKind, X = pos.X, Y = pos.Y, Crew = d.Crew, Cargo = (int[])d.ColonyCargo.Clone(), TargetPlanetId = p.Id, Order = ShipOrder.Guard, Health = Definitions.SpaceWeapons[b.ShipBuildKind].Health });
+                State.Ships.Add(new ShipState { Id = State.NextEntityId++, OwnerId = p.OwnerId, Kind = (ShipKind)b.ShipBuildKind, X = pos.X, Y = pos.Y, Altitude=pos.Z, Crew = d.Crew, Cargo = (int[])d.ColonyCargo.Clone(), TargetPlanetId = p.Id, Order = ShipOrder.Guard, Health = Definitions.SpaceWeapons[b.ShipBuildKind].Health });
                 for (int r = 0; r < Definitions.ResourceCount; r++) p.ConsumedTotals[r] -= d.ColonyCargo[r];
                 b.ShipBuildKind = NextShipBuild(b.ShipQueue); b.ShipBuildPaid = false; b.ShipBuildProgress = 0; b.Status = "Schiff fertiggestellt";
             }
@@ -241,7 +246,7 @@ namespace PlanetOne.Core
                     ship.Status = ship.Order == ShipOrder.Fly ? "Flug zu " + FindPlanet(ship.TargetPlanetId).Name : "Bewacht " + FindPlanet(ship.TargetPlanetId).Name;
                     var orbit=GetOrbitPosition(ship.TargetPlanetId);
                     // A stationary guard already in the local orbit holds its current berth.
-                    if(ship.Order==ShipOrder.Guard && !ship.TrafficGoalSet && Distance(ship.X,ship.Y,orbit)<=Definitions.OrbitalRadius)
+                    if(ship.Order==ShipOrder.Guard && !ship.TrafficGoalSet && (ship.FlightPosition-orbit).Length<=Definitions.OrbitalRadius)
                     {
                         ship.TrafficGoalSet=true;ship.TrafficAnchorX=orbit.X;ship.TrafficAnchorY=orbit.Y;
                         ship.TrafficOffsetX=ship.X-orbit.X;ship.TrafficOffsetY=ship.Y-orbit.Y;
@@ -253,7 +258,7 @@ namespace PlanetOne.Core
                 {
                     var target = State.Ships.Find(s => s.Id == ship.EscortId && !s.Destroyed && !s.Consumed && (s.OwnerId == ship.OwnerId || SharesSensors(ship.OwnerId,s.OwnerId) || State.Treaties.Exists(t=>TreatyLive(t)&&t.Terms.Kind==TreatyKind.JointOperation&&t.Terms.EscortTarget==s.Id&&t.Terms.Members.Contains(ship.OwnerId))));
                     if (target == null) { ship.Order = ShipOrder.Hold; ship.Status = "Eskortziel nicht verfügbar"; }
-                    else { MoveShip(ship, new SimPoint(target.X, target.Y)); ship.Status = "Eskortiert Schiff " + target.Id; }
+                    else { MoveShip(ship, target.FlightPosition); ship.Status = "Eskortiert Schiff " + target.Id; }
                 }
             }
             UpdateSpaceKnowledge();
@@ -343,7 +348,7 @@ namespace PlanetOne.Core
         {
             var ship = State.Ships.Find(s => s.Id == shipId); if (ship == null || ship.Destroyed || ship.Consumed) return;
             CancelFreight(ship,true);
-            if (ship.TransportPhase == TransportPhase.Space && ship.X*ship.X + ship.Y*ship.Y >= CoronaRadius*CoronaRadius && Total(ship.Cargo) > 0)
+            if (ship.TransportPhase == TransportPhase.Space && ship.FlightPosition.LengthSquared >= CoronaRadius*CoronaRadius && Total(ship.Cargo) > 0)
                 ship.WreckCargo = (int[])ship.Cargo.Clone();
             for (int r = 0; r < Definitions.ResourceCount; r++) { State.SpaceLostTotals[r] += ship.Cargo[r]; ship.Cargo[r] = 0; }
             ship.Destroyed = true; ship.Crew = 0; ship.AutoSupply = false; ship.Status = "Zerstört";
@@ -368,11 +373,11 @@ namespace PlanetOne.Core
         { return (FindPlanet(planetId)?.SolarCatalogueId??0)!=0 || State.Treaties.Exists(t=>TreatyLive(t)&&t.Terms.Members.Contains(faction)&&t.Terms.PlanetId==planetId) || IsPlanetVisible(faction, planetId) || State.SpaceSightings.Exists(s => s.FactionId == faction && s.PlanetId == planetId); }
         public bool IsShipVisible(int faction, ShipState ship)
           { return !ship.Destroyed && !ship.Consumed && ship.TransportPhase == TransportPhase.Space &&
-                (OtherSystem==null || State.Ships.Contains(ship)) && (ship.OwnerId == faction || SpacePointVisible(faction, new SimPoint(ship.X, ship.Y))); }
+                (OtherSystem==null || State.Ships.Contains(ship)) && (ship.OwnerId == faction || SpacePointVisible(faction, ship.FlightPosition)); }
         private bool SpacePointVisible(int faction, SimPoint point)
         {
-            foreach (var p in State.Planets) if (SharesSensors(faction,p.OwnerId) && Distance(point.X, point.Y, GetOrbitPosition(p.Id)) <= 6) return true;
-            foreach (var s in State.Ships) if (SharesSensors(faction,s.OwnerId) && !s.Destroyed && !s.Consumed && Distance(s.X, s.Y, point) <= Definitions.Ships[(int)s.Kind].Sight) return true;
+            foreach (var p in State.Planets) if (SharesSensors(faction,p.OwnerId) && (point-GetOrbitPosition(p.Id)).Length <= 6) return true;
+            foreach (var s in State.Ships) if (SharesSensors(faction,s.OwnerId) && !s.Destroyed && !s.Consumed && (s.FlightPosition-point).Length <= Definitions.Ships[(int)s.Kind].Sight) return true;
             return false;
         }
         private void UpdateSpaceKnowledge()
@@ -390,7 +395,7 @@ namespace PlanetOne.Core
                 {
                     var sight = State.SpaceSightings.Find(v => v.FactionId == faction.Id && v.ShipId == ship.Id);
                     if (sight == null) { sight = new SpaceSighting { FactionId = faction.Id, ShipId = ship.Id }; State.SpaceSightings.Add(sight); }
-                    sight.KnownOwnerId = ship.OwnerId; sight.Kind = ship.Kind; sight.X = ship.X; sight.Y = ship.Y; sight.Tick = State.Tick;
+                    sight.KnownOwnerId = ship.OwnerId; sight.Kind = ship.Kind; sight.X = ship.X; sight.Y = ship.Y; sight.Altitude=ship.Altitude; sight.Tick = State.Tick;
                 }
             }
         }

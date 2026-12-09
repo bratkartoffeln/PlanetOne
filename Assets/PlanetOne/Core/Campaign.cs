@@ -113,8 +113,8 @@ namespace PlanetOne.Core
             var anchor=GetOrbitPosition(planet);SimPoint pos;
             if(!TrySpaceSpawn(kind,owner,anchor,out pos))throw new InvalidOperationException("Orbitalbereich besitzt keinen freien Schiffstandort.");
             var d=Definitions.Ships[(int)kind];var w=Definitions.SpaceWeapons[(int)kind];
-            var ship=new ShipState {Id=State.NextEntityId++,OwnerId=owner,Kind=kind,X=pos.X,Y=pos.Y,TargetPlanetId=planet,Order=ShipOrder.Guard,Crew=d.Crew,Health=w.Health,Ammunition=w.Ammo,
-                TrafficGoalSet=true,TrafficAnchorX=anchor.X,TrafficAnchorY=anchor.Y,TrafficOffsetX=pos.X-anchor.X,TrafficOffsetY=pos.Y-anchor.Y};
+            var ship=new ShipState {Id=State.NextEntityId++,OwnerId=owner,Kind=kind,X=pos.X,Y=pos.Y,Altitude=pos.Z,TargetPlanetId=planet,Order=ShipOrder.Guard,Crew=d.Crew,Health=w.Health,Ammunition=w.Ammo,
+                TrafficGoalSet=true,TrafficAnchorX=anchor.X,TrafficAnchorY=anchor.Y,TrafficAnchorAltitude=pos.Z,TrafficOffsetX=pos.X-anchor.X,TrafficOffsetY=pos.Y-anchor.Y};
             State.Ships.Add(ship);return ship;
         }
 

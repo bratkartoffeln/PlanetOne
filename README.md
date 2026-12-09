@@ -1,5 +1,9 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.65 · Kamera und Gefechte.** Das Mausrad zoomt auf der Oberfläche und im Sonnensystem mit sanftem Anlauf und kurzem Nachlauf zur Zeigerposition. Die Flugbahnanzeige beginnt direkt am Schiff. Ein kurzer, leiser Ton bestätigt das Flugziel. Beim Feuern erklingt der metallische Abschuss, bei einem Treffer der lautere Klang der jeweiligen Waffe.
+
+Freie Flugziele liegen auf der Bahnebene der Planeten. Liegt ein Himmelskörper im Weg, kann das Schiff über oder unter ihm vorbeifliegen und zur Zielebene zurückkehren. Mit **Strg + Rechtsklick** ins freie All lässt sich die Seite für den Vorbeiflug wählen. Die Vorschau zeigt die berechnete Höhe; sichtbare Treffer folgen dem Schiffsrumpf.
+
 **1.0.64 · Spielaudio.** Auswahl, Aufträge, Bau, Forschung, Raketenstart und Gefechte haben eigene Klänge. Unter **Spielmenü → Einstellungen → Audio** lassen sich Gesamtlautstärke, Effekte und Hintergrundmusik getrennt regeln. **Effekt probehören** spielt einen Bestätigungston. Die Lautstärken gelten auch nach einem Neustart. [Audioquellen und Lizenzen](docs/AUDIO.md)
 
 Panzer erhalten ein kurzes Kettengeräusch, Raumschiffe einen leisen Schubimpuls. Kameraflüge begleitet sanftes Rauschen. Im Gefecht unterscheiden sich Abschuss, Treffer am Ziel, Einschlag auf freiem Gelände und die stärkere Explosion bei Zerstörung.
