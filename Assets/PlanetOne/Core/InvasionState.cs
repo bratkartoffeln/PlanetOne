@@ -44,8 +44,8 @@ namespace PlanetOne.Core
         public static readonly SpaceWeaponDefinition[] SpaceWeapons = {
             new SpaceWeaponDefinition(100,0,0,1,0), new SpaceWeaponDefinition(160,0,0,1,0),
             new SpaceWeaponDefinition(100,0,0,1,0), new SpaceWeaponDefinition(400,0,0,1,0),
-            new SpaceWeaponDefinition(100,2,4,1,24), new SpaceWeaponDefinition(140,3,14,1,32),
-            new SpaceWeaponDefinition(240,4,20,1.2,40), new SpaceWeaponDefinition(140,5,35,2.5,16),
+            new SpaceWeaponDefinition(100,1,4,1,24), new SpaceWeaponDefinition(140,1.5,14,1,32),
+            new SpaceWeaponDefinition(240,2,20,1.2,40), new SpaceWeaponDefinition(140,2.5,35,2.5,16),
             new SpaceWeaponDefinition(180,0,0,1,0), new SpaceWeaponDefinition(120,0,0,1,0)
         };
     }

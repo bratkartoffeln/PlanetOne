@@ -416,3 +416,5 @@ Rauch und Funken erhalten ihre Position und Bewegungsrichtung im dreidimensional
 ### Flugnavigation auf der Sonnensystemebene · 1.0.65
 
 Auf Nutzerwunsch liegen freie Zielpunkte auf der Bahnebene. Schiffe dürfen für Vorbeiflüge räumlich ausweichen. Strg + Rechtsklick bietet eine Wahl der Seite. Die Simulation speichert Höhe und Vertikalgeschwindigkeit. Für die Spielkarte verwenden Flugsteuerung und Darstellung denselben Körperradius. Die Anziehung nimmt mit dem Quadrat des Abstands ab. In unmittelbarer Nähe eines Körpers begrenzt die Flugsteuerung die wirksame Beschleunigung, damit auch beladene Frachter ablegen können. Gesteuerte Schiffe beschleunigen und bremsen, die Himmelskörper folgen den Keplerbahnen aus den Orbitaldaten.
+
+Für Gefechte zwischen Schiffen gilt die Hälfte der bisherigen Waffenreichweite. Ein Aufklärer feuert bis 1, eine Korvette bis 1,5, eine Eskortfregatte bis 2 und ein Torpedoschiff bis 2,5 Raumeinheiten. Die Entfernung berücksichtigt die Flughöhe. Kanonen zeigen kurze schmale Leuchtspuren, Torpedos einen etwas längeren Schweif. Der Radius des zerstörten Schiffes bestimmt die Größe des Blitzes und die Ausdehnung des Trümmerfelds.

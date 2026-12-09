@@ -71,7 +71,9 @@ internal static class InvasionTests
         var s=World();var a=InvasionFixture.AddShip(s,1,1,ShipKind.Corvette);var b=InvasionFixture.AddShip(s,1,2,ShipKind.Freighter);b.Order=ShipOrder.Hold;b.Cargo[2]=20;
         s.State.Relations[0].Relation=RelationKind.Peace;Check(!Cmd(s,CommandKind.AttackShip,a.Id,b.Id),"Peace ignored");
         s.State.Relations[0].Relation=RelationKind.War;b.X=200;b.Y=200;Check(!Cmd(s,CommandKind.AttackShip,a.Id,b.Id),"Hidden target allowed");
-        b.X=a.X;b.Y=a.Y;Check(Cmd(s,CommandKind.AttackShip,a.Id,b.Id),"Attack rejected");s.Step(250);
+        a.X=b.X=30;a.Y=b.Y=30;b.Altitude=2;
+        Check(Cmd(s,CommandKind.AttackShip,a.Id,b.Id),"Attack rejected");s.Step();
+        Check(a.Ammunition==32 && b.Health==100,"Corvette fired outside its shortened spatial range");s.Step(250);
         Check(b.Health<100 && a.Ammunition<32,"No real damage/ammo");s.Step(200);Check(b.Destroyed && s.State.SpaceLostTotals[2]==20,"Cargo loss wrong");s.DestroyShip(b.Id);Check(s.State.SpaceLostTotals[2]==20,"Double loss");SaveCodec.Validate(s.State);
     }
     private static void Escort()

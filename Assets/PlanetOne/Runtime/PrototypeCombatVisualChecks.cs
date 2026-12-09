@@ -185,22 +185,57 @@ namespace PlanetOne.Runtime
             var escort=TrafficVisualShip(fleet,ShipKind.EscortFrigate,30,30,30,30);
             var freighter=TrafficVisualShip(fleet,ShipKind.Freighter,31,30,39,30);
             freighter.OwnerId=2;escort.Order=ShipOrder.Attack;escort.CombatTargetId=freighter.Id;
-            controller.SetSpaceFocus(PrototypeController.SpacePosition(31,30));
+            freighter.Health=2*Definitions.SpaceWeapons[(int)escort.Kind].Damage;
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(30.5,30));
+            Camera.main.orthographicSize=1.5f;
             yield return null;
             controller.SetSimulationPaused(false);
             Transform impact=null;
-            float deadline=Time.realtimeSinceStartup+RealTimeForSimulation(4)+2;
+            bool tracerCaptured=false;
+            float deadline=Time.realtimeSinceStartup+RealTimeForSimulation(4)+8;
             do
             {
                 yield return null;
                 var root=controller.transform.Find("Beobachtete Gefechte");
                 if(root!=null)
                     foreach(Transform effect in root)
+                    {
                         if(effect.Find("Trefferfunken")!=null){impact=effect;break;}
+                        if(tracerCaptured || effect.name!="Leuchtspur")continue;
+                        var line=effect.GetComponent<LineRenderer>();
+                        float pixel=2*Camera.main.orthographicSize/Camera.main.pixelHeight;
+                        float length=Vector3.Distance(line.GetPosition(0),line.GetPosition(1))/pixel;
+                        if(length<4)continue;
+                        Require(length<=12.1f && line.widthMultiplier/pixel<=1.56f && line.startColor.a<line.endColor.a,
+                            "Space cannon tracer stays short and tapers behind its head");
+                        controller.SetSimulationPaused(true);
+                        controller.SetSpaceFocus(line.GetPosition(1));
+                        Camera.main.orthographicSize=.85f;
+                        yield return Capture("space-cannon-tracer.png");
+                        Require(captureFailure==null,"Space cannon tracer captured");
+                        tracerCaptured=true;controller.SetSimulationPaused(false);
+                        break;
+                    }
             }while(impact==null && Time.realtimeSinceStartup<deadline);
-            Require(impact!=null && Vector3.Distance(impact.position,controller.ShipView(freighter.Id).position)<.001f,
+            Require(tracerCaptured && impact!=null && Vector3.Distance(impact.position,controller.ShipView(freighter.Id).position)<.001f,
                 "Visible space impact is attached to the moving freighter hull");
+            Transform debris=null;
+            deadline=Time.realtimeSinceStartup+RealTimeForSimulation(5)+2;
+            while(debris==null && Time.realtimeSinceStartup<deadline)
+            {
+                yield return null;
+                var root=controller.transform.Find("Beobachtete Gefechte");
+                if(root!=null)foreach(Transform burst in root)if(burst.Find("Explosionsglut")!=null){debris=burst;break;}
+            }
+            Require(freighter.Destroyed && debris!=null && debris.Find("Feuerkern").localScale.x<=
+                Definitions.ShipRadius(freighter.Kind)*GameSimulation.SystemDisplayScale+.001,"Ship destruction flash fits the lost hull");
+            controller.SetSpaceFocus(debris.position);Camera.main.orthographicSize=.45f;
+            var debrisGrains=debris.Find("Explosionsglut").GetComponent<ParticleSystem>();
+            while(debris!=null && debrisGrains.time<.14f && Time.realtimeSinceStartup<deadline)yield return null;
+            Require(debris!=null && debrisGrains.particleCount>0,"Hot debris remains visible after the initial flash");
             controller.SetSimulationPaused(true);
+            yield return Capture("space-freighter-destruction.png");
+            Require(captureFailure==null,"Compact ship destruction captured");
         }
 
         private bool VisibleCombatBurstGeometry(Transform burst)
