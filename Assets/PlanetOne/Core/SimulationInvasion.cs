@@ -12,12 +12,12 @@ namespace PlanetOne.Core
         public bool Shielded(PlanetState p, int attacker, double x, double y)
         { return p.Buildings.Exists(b=>b.Kind==BuildingKind.ShieldGenerator && b.Operational && !b.Destroyed && AtWar(attacker,BuildingOwner(p,b)) && HexGrid.Distance(x,y,b.X,b.Y)<=Definitions.ShieldRadius); }
         public bool LocalOrbitThreat(int faction, int planet)
-        { var pos=GetOrbitPosition(planet); return State.Ships.Exists(s=>IsShipVisible(faction,s) && AtWar(faction,s.OwnerId) && Definitions.SpaceWeapons[(int)s.Kind].Damage>0 && Distance(s.X,s.Y,pos)<=Definitions.OrbitalRadius); }
+        { var pos=GetOrbitPosition(planet); return State.Ships.Exists(s=>IsShipVisible(faction,s) && AtWar(faction,s.OwnerId) && Definitions.SpaceWeapons[(int)s.Kind].Damage>0 && (s.FlightPosition-pos).Length<=Definitions.OrbitalRadius); }
         public string LandingError(ShipState s, PlanetState p, int x, int y)
         {
             if(s.Kind!=ShipKind.LandingTransport || s.TransportPhase!=TransportPhase.Space) return "Landungstransporter im Raum benötigt.";
             if(State.Evacuations.Exists(e=>e.Guest==s.OwnerId&&e.PlanetId==p.Id&&e.Ships.Contains(s.Id)&&e.UntilTick>State.Tick))return "Evakuierungsträger darf während der Räumungsfrist nicht erneut landen.";
-            if(!IsPlanetVisible(s.OwnerId,p.Id) || Distance(s.X,s.Y,GetOrbitPosition(p.Id))>Definitions.OrbitalRadius) return "Zielwelt zuerst aufklären und nahen Orbit erreichen.";
+            if(!IsPlanetVisible(s.OwnerId,p.Id) || (s.FlightPosition-GetOrbitPosition(p.Id)).Length>Definitions.OrbitalRadius) return "Zielwelt zuerst aufklären und nahen Orbit erreichen.";
             if(p.OwnerId!=0 && p.OwnerId!=s.OwnerId && !AtWar(s.OwnerId,p.OwnerId) && !(HasAccess(s.OwnerId,p.OwnerId,p.Id,AccessRight.Landing)&&HasAccess(s.OwnerId,p.OwnerId,p.Id,AccessRight.Stationing))) return "Keine militärische Landeberechtigung im Frieden.";
             if(Shielded(p,s.OwnerId,x,y)) return "Aktiver Schild: anderen Landeort wählen.";
             foreach(var cell in HexGrid.LandingCells(x,y))
@@ -93,7 +93,7 @@ namespace PlanetOne.Core
             }
             else if(c.Kind==CommandKind.OrbitalBombard)
             {
-                if(s.Kind!=ShipKind.TorpedoShip || s.Ammunition<2 || !Inside(p,c.X,c.Y) || !IsCellVisible(p,c.IssuerId,c.X,c.Y) || !AtWar(c.IssuerId,p.OwnerId) || Distance(s.X,s.Y,GetOrbitPosition(p.Id))>Definitions.OrbitalRadius) error="Torpedoschiff im nahen Orbit, zwei Munition und aktuelle Bodenaufklärung benötigt.";
+                if(s.Kind!=ShipKind.TorpedoShip || s.Ammunition<2 || !Inside(p,c.X,c.Y) || !IsCellVisible(p,c.IssuerId,c.X,c.Y) || !AtWar(c.IssuerId,p.OwnerId) || (s.FlightPosition-GetOrbitPosition(p.Id)).Length>Definitions.OrbitalRadius) error="Torpedoschiff im nahen Orbit, zwei Munition und aktuelle Bodenaufklärung benötigt.";
                 else { s.Order=ShipOrder.Bombard; s.TargetPlanetId=p.Id; s.LandingX=c.X; s.LandingY=c.Y; s.ActionProgress=0; Emit(p.OwnerId,p.Id,s.Id,"OrbitalWarning","Orbitalfeuer angekündigt: "+c.X+" / "+c.Y); }
             }
             else error="Unbekannter Invasionsbefehl.";
@@ -138,11 +138,11 @@ namespace PlanetOne.Core
                 {
                     enemy=ActiveShip(s.CombatTargetId);
                     if(enemy==null || !AtWar(s.OwnerId,enemy.OwnerId) || !IsShipVisible(s.OwnerId,enemy)) { s.Order=ShipOrder.Hold; s.Status="Ziel aus Sicht; hält Position"; continue; }
-                    if(Distance(s.X,s.Y,new SimPoint(enemy.X,enemy.Y))>weapon.Range) MoveShip(s,new SimPoint(enemy.X,enemy.Y));
+                    if((s.FlightPosition-enemy.FlightPosition).Length>weapon.Range) MoveShip(s,enemy.FlightPosition);
                 }
                 else
-                    foreach(var target in State.Ships) if(IsShipVisible(s.OwnerId,target) && AtWar(s.OwnerId,target.OwnerId) && Distance(s.X,s.Y,new SimPoint(target.X,target.Y))<=weapon.Range) { enemy=target; break; }
-                if(enemy==null || ProtectedShip(s.OwnerId,enemy) || s.Cooldown>0 || s.Ammunition==0 || Distance(s.X,s.Y,new SimPoint(enemy.X,enemy.Y))>weapon.Range) continue;
+                    foreach(var target in State.Ships) if(IsShipVisible(s.OwnerId,target) && AtWar(s.OwnerId,target.OwnerId) && (s.FlightPosition-target.FlightPosition).Length<=weapon.Range) { enemy=target; break; }
+                if(enemy==null || ProtectedShip(s.OwnerId,enemy) || s.Cooldown>0 || s.Ammunition==0 || (s.FlightPosition-enemy.FlightPosition).Length>weapon.Range) continue;
                 double damage=weapon.Damage;
                 if(s.Kind==ShipKind.TorpedoShip) damage*=enemy.Kind==ShipKind.Corvette || enemy.Kind==ShipKind.Scout ? 0.4 : 1.5;
                 s.Ammunition--; s.Cooldown=weapon.Interval;
@@ -181,17 +181,17 @@ namespace PlanetOne.Core
             yard.Status="Werftbau: "+d.Name+" "+(int)(100*yard.ProductionProgress/d.Seconds)+"%";
             if(yard.ProductionProgress<d.Seconds) return;
             SimPoint launch;
-            if(!TrySpaceSpawn((ShipKind)yard.ProductionKind,yard.OwnerId,new SimPoint(yard.X,yard.Y),out launch))
+            if(!TrySpaceSpawn((ShipKind)yard.ProductionKind,yard.OwnerId,yard.FlightPosition,out launch))
             {yard.ProductionProgress=d.Seconds;yard.Status="Schiff fertig; Werftausflug belegt";return;}
             var weapon=Definitions.SpaceWeapons[yard.ProductionKind];
-            State.Ships.Add(new ShipState {Id=State.NextEntityId++,OwnerId=yard.OwnerId,Kind=(ShipKind)yard.ProductionKind,Health=weapon.Health,Ammunition=weapon.Ammo,Crew=d.Crew,X=launch.X,Y=launch.Y,TargetPlanetId=p.Id,Order=ShipOrder.Guard});
+            State.Ships.Add(new ShipState {Id=State.NextEntityId++,OwnerId=yard.OwnerId,Kind=(ShipKind)yard.ProductionKind,Health=weapon.Health,Ammunition=weapon.Ammo,Crew=d.Crew,X=launch.X,Y=launch.Y,Altitude=launch.Z,TargetPlanetId=p.Id,Order=ShipOrder.Guard});
             yard.ProductionKind=NextShipBuild(yard.ShipQueue); yard.ProductionProgress=0; yard.ProductionPaid=false;
         }
         private void TickShipRepair(ShipState s)
         {
             var yard=ActiveShip(s.CombatTargetId);
             if(yard==null || !HasAccess(s.OwnerId,yard.OwnerId,yard.TargetPlanetId,AccessRight.Repair) || yard.Kind!=ShipKind.OrbitalYard) { s.Order=ShipOrder.Hold; return; }
-            if(!MoveShip(s,new SimPoint(yard.X,yard.Y))) return;
+            if(!MoveShip(s,yard.FlightPosition)) return;
             var d=Definitions.SpaceWeapons[(int)s.Kind];
             if(s.Health>=d.Health && s.Ammunition>=d.Ammo) { s.Order=ShipOrder.Guard; s.TargetPlanetId=yard.TargetPlanetId; return; }
             s.Status="Reparatur/Nachmunitionierung: Werftbauteile benötigt";
@@ -236,7 +236,7 @@ namespace PlanetOne.Core
                 SimPoint arrival;
                 if(!TrySpaceSpawn(s.Kind,s.OwnerId,pos,out arrival))
                 {s.ActionProgress=Definitions.TransitionSeconds;s.Status="Aufstieg wartet auf freien Orbitplatz";return;}
-                s.X=arrival.X;s.Y=arrival.Y;s.TransportPhase=TransportPhase.Space;s.Order=ShipOrder.Guard;
+                s.X=arrival.X;s.Y=arrival.Y;s.Altitude=arrival.Z;s.VerticalVelocity=0;s.TransportPhase=TransportPhase.Space;s.Order=ShipOrder.Guard;
                 s.TrafficGoalSet=true;s.TrafficAnchorX=pos.X;s.TrafficAnchorY=pos.Y;
                 s.TrafficOffsetX=arrival.X-pos.X;s.TrafficOffsetY=arrival.Y-pos.Y;s.TrafficYieldUntil=0;
             }
@@ -250,7 +250,7 @@ namespace PlanetOne.Core
                 b.FireCooldown=Math.Max(0,b.FireCooldown-Definitions.TickSeconds);
                 if(b.Ammunition==0 && b.Inventory[3]-b.ReservedOutgoing[3]>0) { b.Inventory[3]--; p.ConsumedTotals[3]++; b.Ammunition=Definitions.AmmoPerPart; }
                 if(b.Ammunition==0) continue;
-                foreach(var s in State.Ships) if(IsShipVisible(BuildingOwner(p,b),s) && AtWar(BuildingOwner(p,b),s.OwnerId) && Distance(s.X,s.Y,GetOrbitPosition(p.Id))<=Definitions.OrbitalRadius)
+                foreach(var s in State.Ships) if(IsShipVisible(BuildingOwner(p,b),s) && AtWar(BuildingOwner(p,b),s.OwnerId) && (s.FlightPosition-GetOrbitPosition(p.Id)).Length<=Definitions.OrbitalRadius)
                 {
                     if(AimTower(b,GetOrbitPosition(p.Id),new SimPoint(s.X,s.Y)) && b.FireCooldown<=0)
                     { b.Ammunition--; b.FireCooldown=2; var shot=RecordCombatShot(CombatVisualKind.Orbital,p.Id,b.Id,b.X,b.Y,0,s.Id,s.X,s.Y); HurtShip(s,24,shot); }
@@ -261,7 +261,7 @@ namespace PlanetOne.Core
         private void TickBombard(ShipState s)
         {
             var p=FindPlanet(s.TargetPlanetId);
-            if(!AtWar(s.OwnerId,p.OwnerId) || !IsCellVisible(p,s.OwnerId,s.LandingX,s.LandingY) || Distance(s.X,s.Y,GetOrbitPosition(p.Id))>Definitions.OrbitalRadius || s.Ammunition<2) { s.Order=ShipOrder.Hold; s.Status="Feuerauftrag abgebrochen: Ziel oder Aufklärung verloren"; return; }
+            if(!AtWar(s.OwnerId,p.OwnerId) || !IsCellVisible(p,s.OwnerId,s.LandingX,s.LandingY) || (s.FlightPosition-GetOrbitPosition(p.Id)).Length>Definitions.OrbitalRadius || s.Ammunition<2) { s.Order=ShipOrder.Hold; s.Status="Feuerauftrag abgebrochen: Ziel oder Aufklärung verloren"; return; }
             s.ActionProgress+=Definitions.TickSeconds; s.Status="Orbitalfeuer vorbereitet: "+(int)(100*s.ActionProgress/Definitions.BombardSeconds)+"%";
             if(s.ActionProgress<Definitions.BombardSeconds) return;
             s.Ammunition-=2; s.Order=ShipOrder.Hold; s.ActionProgress=0;

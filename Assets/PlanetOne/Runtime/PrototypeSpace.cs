@@ -8,7 +8,6 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         // Presentation plane clears the large planet models; simulation coordinates remain unchanged.
-        private const float ShipDisplayHeight = 2.3f;
         private readonly Dictionary<long, Transform> shipViews = new Dictionary<long, Transform>();
         private readonly HashSet<long> visibleShipIds=new HashSet<long>();
         private readonly List<long> selectedShips = new List<long>();
@@ -77,7 +76,7 @@ namespace PlanetOne.Runtime
                     Part(view,"Fraktionsmarkierung",new Vector3(0,0.11f,0.35f),new Vector3(0.25f,0.02f,0.08f),DiplomaticColor(ship.OwnerId));
                     shipViews[ship.Id]=view;
                 }
-                view.gameObject.SetActive(true); UpdateMotionPose(view,SpacePosition(ship.X,ship.Y,ShipDisplayHeight),0);
+                view.gameObject.SetActive(true); UpdateMotionPose(view,SpacePosition(ship.FlightPosition),0);
                 view.localScale=Vector3.one*(.75f*(float)Definitions.SpaceUnitScale);
                 view.GetComponent<ShipExhaust>().Advance(view.position,openPlanetId==0?AnimationDelta:0);
             }
@@ -189,7 +188,7 @@ namespace PlanetOne.Runtime
             else
             {
                 Ray ray=sceneCamera.ScreenPointToRay(screenPoint);float distance;
-                if(new Plane(Vector3.up,Vector3.up*ShipDisplayHeight).Raycast(ray,out distance))
+                if(new Plane(Vector3.up,Vector3.zero).Raycast(ray,out distance))
                 {
                     var point=ray.GetPoint(distance);
                     foreach(long id in selectedShips)accepted=SubmitIntent(new SimCommand {Kind=patrol?CommandKind.PatrolShip:CommandKind.MoveShipPosition,ActorId=id,PlanetId=1,X=Mathf.RoundToInt(point.x/SpaceDistanceScale),Y=Mathf.RoundToInt(point.z/SpaceDistanceScale)}) || accepted;
@@ -224,7 +223,7 @@ namespace PlanetOne.Runtime
                 if(sight.FactionId!=PlayerFactionId || sight.ShipId==0) continue;
                 var current=simulation.State.Ships.Find(s=>s.Id==sight.ShipId);
                 if(current!=null && simulation.IsShipVisible(PlayerFactionId,current)) continue;
-                var screen=sceneCamera.WorldToScreenPoint(SpacePosition(sight.X,sight.Y,ShipDisplayHeight));
+                var screen=sceneCamera.WorldToScreenPoint(SpacePosition(new SimPoint(sight.X,sight.Y,sight.Altitude)));
                 if(sceneCamera.pixelRect.Contains(screen)) GUI.Label(new Rect(screen.x/scale,(Screen.height-screen.y)/scale,260,UiRowHeight(30)*2),"Letzte Sichtung #"+sight.ShipId+"\n"+FormatTime(sight.Tick*Definitions.TickSeconds),smallStyle);
             }
         }

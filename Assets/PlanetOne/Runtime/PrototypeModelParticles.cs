@@ -5,6 +5,14 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private Material particleMaterial;
+        private Material ParticleGlow
+        {
+            get
+            {
+                if(particleMaterial==null)particleMaterial=new Material(Resources.Load<Shader>("ModelParticle"));
+                return particleMaterial;
+            }
+        }
         private ParticleSystem ModelParticles(Transform parent,string label,int capacity)
         {
             var root=ColonyGroup(parent,label,Vector3.zero);
@@ -17,8 +25,7 @@ namespace PlanetOne.Runtime
             var size=ps.sizeOverLifetime;size.enabled=true;
             size.size=new ParticleSystem.MinMaxCurve(1,AnimationCurve.Linear(0,1,1,.05f));
             var renderer=ps.GetComponent<ParticleSystemRenderer>();
-            if(particleMaterial==null)particleMaterial=new Material(Resources.Load<Shader>("ModelParticle"));
-            renderer.sharedMaterial=particleMaterial;renderer.minParticleSize=0;renderer.maxParticleSize=.12f;
+            renderer.sharedMaterial=ParticleGlow;renderer.minParticleSize=0;renderer.maxParticleSize=.12f;
             ps.Pause(false);
             return ps;
         }

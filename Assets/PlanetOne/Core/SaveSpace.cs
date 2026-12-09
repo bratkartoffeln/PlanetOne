@@ -82,7 +82,7 @@ namespace PlanetOne.Core
                 Require(Finite(ship.ScanSeconds) && ship.ScanSeconds>=0 && ship.ScanSeconds<6,"Ungültige Scandauer.");
                 if(ship.Order==ShipOrder.ScanSignal)Require(ship.Kind==ShipKind.SurveyShip && state.Asteroids.Count>0 && state.Factions.Find(f=>f.Id==ship.OwnerId).Research.SignalLocated,"Scan ohne bekannten Fund.");
                 double speed=Definitions.Ships[(int)ship.Kind].Speed;
-                Require(Finite(ship.VelocityX) && Finite(ship.VelocityY) && ship.VelocityX*ship.VelocityX+ship.VelocityY*ship.VelocityY<=speed*speed+.00001 &&
+                Require(Finite(ship.Altitude) && Math.Abs(ship.Altitude)<=10000 && Finite(ship.VerticalVelocity) && Finite(ship.TrafficAnchorAltitude) && Finite(ship.StationAltitude) && ship.PassageSide>=-1 && ship.PassageSide<=1 && Finite(ship.VelocityX) && Finite(ship.VelocityY) && ship.FlightMotion.LengthSquared<=speed*speed+.00001 &&
                     Finite(ship.StationOffsetX) && Finite(ship.StationOffsetY) && (ship.StationPlanetId==0 || state.Planets.Exists(p=>p.Id==ship.StationPlanetId)),
                     "Ungültiger Flugimpuls oder Orbitalbezug.");
                 Require(Finite(ship.X) && Finite(ship.Y) && Math.Abs(ship.X) <= 10000 && Math.Abs(ship.Y) <= 10000 && ship.Crew >= 0, "Ungültiger Schiffsstandort."); Goods(ship.Cargo);
@@ -131,8 +131,8 @@ namespace PlanetOne.Core
                 for(int j=i+1;j<state.Ships.Count;j++)
                 {
                     var second=state.Ships[j];if(second.Destroyed || second.Consumed || second.TransportPhase!=TransportPhase.Space)continue;
-                    double dx=first.X-second.X,dy=first.Y-second.Y,radius=Definitions.ShipRadius(first.Kind)+Definitions.ShipRadius(second.Kind);
-                    Require(dx*dx+dy*dy>=radius*radius-.000001,"Raumschiffkörper überlagern sich.");
+                    double radius=Definitions.ShipRadius(first.Kind)+Definitions.ShipRadius(second.Kind);
+                    Require((first.FlightPosition-second.FlightPosition).LengthSquared>=radius*radius-.000001,"Raumschiffkörper überlagern sich.");
                 }
             }
             foreach (var ship in state.Ships) if (ship.Order == ShipOrder.Escort)
@@ -146,7 +146,7 @@ namespace PlanetOne.Core
                 Require(route != null && route.Id > 0 && entities.Add(route.Id) && ships.ContainsKey(route.ShipId) && routeShips.Add(route.ShipId) && Enum.IsDefined(typeof(ResourceKind), route.Resource) && route.Amount > 0 && route.Amount <= Definitions.Ships[0].Capacity, "Ungültige Handelsroute.");
             var sightings = new HashSet<string>();
             foreach (var s in state.SpaceSightings)
-                Require(s != null && factions.Contains(s.FactionId) && s.Tick >= 0 && s.Tick <= state.Tick && Finite(s.X) && Finite(s.Y) && (s.KnownOwnerId == 0 || factions.Contains(s.KnownOwnerId)) &&
+                Require(s != null && factions.Contains(s.FactionId) && s.Tick >= 0 && s.Tick <= state.Tick && Finite(s.X) && Finite(s.Y) && Finite(s.Altitude) && (s.KnownOwnerId == 0 || factions.Contains(s.KnownOwnerId)) &&
                     (s.PlanetId > 0 && s.ShipId == 0 && state.Planets.Exists(p => p.Id == s.PlanetId) || s.PlanetId == 0 && s.ShipId > 0) && sightings.Add(s.FactionId + ":" + s.PlanetId + ":" + s.ShipId), "Ungültige Raumsichtung.");
         }
     }

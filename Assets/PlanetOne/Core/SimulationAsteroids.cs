@@ -24,7 +24,7 @@ namespace PlanetOne.Core
             {
                 if(!ActiveSurveyor(ship))continue;
                 var research=State.Factions.Find(f=>f.Id==ship.OwnerId).Research;
-                if(research.SignalLocated || Distance(ship.X,ship.Y,GetAsteroidPosition(signal))>Definitions.Ships[(int)ship.Kind].Sight)continue;
+                if(research.SignalLocated || (ship.FlightPosition-GetAsteroidPosition(signal)).Length>Definitions.Ships[(int)ship.Kind].Sight)continue;
                 research.SignalLocated=true;
                 AnnounceSurvey(ship,"MineralSignal","Mineralsignal bei Asteroid #"+signal.Id+" entdeckt. Unter Flotte → Abbau kann ein Sensorschiff den Fund untersuchen.");
             }
@@ -40,7 +40,7 @@ namespace PlanetOne.Core
             if(!HasTechnology(faction,Technology.SpectralAnalysis))return null;
             var target=GetAsteroidPosition(asteroid);
             foreach(var ship in State.Ships)
-                if(ship.OwnerId==faction && ActiveSurveyor(ship) && Distance(ship.X,ship.Y,target)<=30)return asteroid.RemainingOre;
+                if(ship.OwnerId==faction && ActiveSurveyor(ship) && (ship.FlightPosition-target).Length<=30)return asteroid.RemainingOre;
             return null;
         }
         private void ApplySignalScan(SimCommand command)
@@ -66,7 +66,7 @@ namespace PlanetOne.Core
             {
                 var point=GetAsteroidPosition(signal);
                 MoveShip(ship,point);
-                if(Distance(ship.X,ship.Y,point)>.8){ship.ScanSeconds=0;ship.Status="Anflug zum Mineralsignal";return;}
+                if((ship.FlightPosition-point).Length>.8){ship.ScanSeconds=0;ship.Status="Anflug zum Mineralsignal";return;}
                 ship.ScanSeconds+=Definitions.TickSeconds;
                 ship.Status="Nahscan · "+Math.Min(100,(int)(ship.ScanSeconds*100/6))+" %";
                 if(ship.ScanSeconds+1e-8<6)return;

@@ -138,7 +138,7 @@ namespace PlanetOne.Core
                 { escort.Order=ShipOrder.Hold; escort.EscortId=0; }
             ResetSpaceDestination(ship);
             ship.TargetPlanetId=0; ship.EscortId=0; ship.CombatTargetId=0;
-            ship.VelocityX=0; ship.VelocityY=0; ship.Order=ShipOrder.Hold; ship.Status="Im Sprung";
+            ship.VelocityX=0; ship.VelocityY=0; ship.Altitude=0; ship.VerticalVelocity=0; ship.Order=ShipOrder.Hold; ship.Status="Im Sprung";
             State.Ships.Remove(ship);
             State.JumpFlights.Add(new JumpFlight { Ship=ship, Departed=State.Tick });
         }
@@ -155,7 +155,7 @@ namespace PlanetOne.Core
                     OtherSystem.GetOrbitPosition(JumpPortPlanet),out exit)) { i++; continue; }
                 flights.RemoveAt(i);
                 var anchor=OtherSystem.GetOrbitPosition(JumpPortPlanet);
-                ship.X=exit.X; ship.Y=exit.Y; ship.TargetPlanetId=JumpPortPlanet;
+                ship.X=exit.X; ship.Y=exit.Y; ship.Altitude=exit.Z; ship.StationAltitude=exit.Z; ship.TrafficAnchorAltitude=exit.Z; ship.TargetPlanetId=JumpPortPlanet;
                 ship.StationPlanetId=JumpPortPlanet; ship.StationOffsetX=exit.X-anchor.X; ship.StationOffsetY=exit.Y-anchor.Y;
                 ship.TrafficGoalSet=true; ship.TrafficAnchorX=anchor.X; ship.TrafficAnchorY=anchor.Y;
                 ship.TrafficOffsetX=ship.StationOffsetX; ship.TrafficOffsetY=ship.StationOffsetY;

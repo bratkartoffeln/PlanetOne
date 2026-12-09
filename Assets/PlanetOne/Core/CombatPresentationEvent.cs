@@ -13,6 +13,8 @@ namespace PlanetOne.Core
         public int SourceWorld { get; internal set; }
         public long SourceId { get; internal set; }
         public double SourceX { get; internal set; }
+        public double SourceAltitude { get; internal set; }
+        public double TargetAltitude { get; internal set; }
         public double SourceY { get; internal set; }
         public int TargetWorld { get; internal set; }
         public long TargetId { get; internal set; }
@@ -64,6 +66,8 @@ namespace PlanetOne.Core
                 Kind = kind, SourceVisible = sourceVisible, ImpactVisible = impactVisible, TargetKnown = targetKnown,
                 HitObserved = impactVisible && targetId!=0,
                 SourceWorld = sourceVisible ? sourceWorld : -1, SourceId = sourceVisible ? sourceId : 0,
+                SourceAltitude = sourceVisible && sourceWorld==0 ? State.Ships.Find(s=>s.Id==sourceId)?.Altitude??0 : 0,
+                TargetAltitude = impactVisible && targetWorld==0 ? State.Ships.Find(s=>s.Id==targetId)?.Altitude??0 : 0,
                 SourceX = sourceVisible ? sx : 0, SourceY = sourceVisible ? sy : 0,
                 TargetWorld = targetKnown ? targetWorld : -1, TargetId = impactVisible ? targetId : 0,
                 TargetX = targetKnown ? tx : 0, TargetY = targetKnown ? ty : 0,
@@ -84,6 +88,7 @@ namespace PlanetOne.Core
             if (!CombatPointVisible(world, entity, x, y)) return;
             AddCombatPresentation(new CombatPresentationEvent { Kind = CombatVisualKind.Explosion,
                 SourceWorld = -1, TargetWorld = world, TargetId = entity, TargetX = x, TargetY = y,
+                TargetAltitude=world==0?State.Ships.Find(s=>s.Id==entity)?.Altitude??0:0,
                 TargetKnown = true, ImpactVisible = true, ShotSequence=shot?.Sequence??0 });
         }
 

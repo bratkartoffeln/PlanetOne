@@ -14,17 +14,17 @@ namespace PlanetOne.Runtime
             controller.SetMenuVisible(false);controller.StartInvasionFixture();controller.SetSimulationPaused(true);controller.SetView(0);
             var game=controller.Simulation;
             var ship=game.State.Ships.Find(s=>s.OwnerId==1 && s.Kind==ShipKind.EscortFrigate);
-            ship.X=30;ship.Y=30;ship.Order=ShipOrder.Hold;
+            ship.X=80;ship.Y=80;ship.Altitude=0;ship.Order=ShipOrder.Hold;
             controller.SelectShip(ship.Id);controller.CloseContextPanel();
-            controller.SetSpaceFocus(PrototypeController.SpacePosition(31,30,2.3f));yield return null;
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(81,80));yield return null;
             Camera.main.orthographicSize=10;yield return null;
-            var point=(Vector2)Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(29,33,2.3f));
+            var point=(Vector2)Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(79,83));
             Require(controller.BeginSpacePan(point,true) && controller.EndSpacePan(point) &&
-                Array.Exists(controller.CommandMenuLabels,label=>label=="Bis hier patrouillieren"),"Ctrl-right-click offers a patrol to this point");
+                Array.Exists(controller.CommandMenuLabels,label=>label=="Bis hier patrouillieren"),"Ctrl-right-click offers a patrol to this point ("+string.Join(", ",controller.CommandMenuLabels)+")");
             yield return Capture("fleet-patrol-menu.png");
             Require(controller.InvokeContextCommand("patrol-here"),"Queue patrol through the location menu");
             void Step(){controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);}
-            Step();Require(ship.Order==ShipOrder.Patrol && ship.GoalX==29 && ship.GoalY==33,"Patrol starts at the selected coordinates");
+            Step();Require(ship.Order==ShipOrder.Patrol && ship.GoalX==79 && ship.GoalY==83,"Patrol starts at the selected coordinates");
             controller.SetView(1);yield return null;
             for(int i=0;i<240 && !ship.PatrolReturning;i++)Step();
             Require(ship.PatrolReturning,"Ship changed direction during colony view");
@@ -32,16 +32,25 @@ namespace PlanetOne.Runtime
             game=controller.Simulation;ship=game.State.Ships.Find(s=>s.Id==ship.Id);
             Require(ship!=null && ship.Order==ShipOrder.Patrol && ship.PatrolReturning && ship.Status=="Patrouille · zum Ausgangspunkt","Loaded return leg and matching ship status");
             controller.SetView(0);controller.SelectShip(ship.Id);controller.CloseContextPanel();
-            controller.SetSpaceFocus(PrototypeController.SpacePosition(31,30,2.3f));
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(81,80));
             yield return null;Camera.main.orthographicSize=10;yield return null;yield return null;
             yield return Capture("fleet-patrol-return.png");
             Require(controller.VisibleOrderArrowCount==1,"Reselected patrol has an active return forecast after loading");
+            controller.SetSpaceFocus(controller.ShipView(ship.Id).position);
+            controller.ZoomSystem(80);
+            yield return Capture("fleet-patrol-arrow-origin.png");
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(81,80));
+            Camera.main.orthographicSize=10;
             Require(controller.OpenSelectionCommandMenu(point) && controller.InvokeContextCommand("stop-patrol"),"Stop patrol from the selected ship");
             Step();Require(ship.Order==ShipOrder.Hold,"Ship acknowledges the stop");
             Require(controller.OpenSelectionCommandMenu(point) && controller.InvokeContextCommand("patrol") && controller.IsShipMovePending,"Ship menu starts patrol target selection");
-            point=Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(32,30,2.3f));
+            point=Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(82,80));
             Require(controller.RequestShipMoveAtScreen(point),"Choose the patrol point in the system");
-            Step();Require(ship.Order==ShipOrder.Patrol && ship.GoalX==32 && ship.GoalY==30,"Ship menu assigns the chosen patrol");
+            Step();Require(ship.Order==ShipOrder.Patrol && ship.GoalX==82 && ship.GoalY==80,"Ship menu assigns the chosen patrol");
+            yield return null;
+            var feedback=Array.Find(controller.GetComponents<AudioSource>(),s=>s.clip!=null && s.clip.name=="FlightConfirm");
+            Require(feedback!=null && feedback.clip.length<.2f && feedback.volume>0 && feedback.volume<=.16f,
+                "Choosing a ship patrol target plays the short quiet confirmation");
             Require(Mathf.Abs(controller.ShipView(ship.Id).localScale.x-.075f)<.00001f,"In-world ship is ten percent of its former model scale");
 
             controller.StartMilitaryFixture();controller.SetView(1);controller.SetSimulationPaused(true);
@@ -74,7 +83,7 @@ namespace PlanetOne.Runtime
             var movingScout=controller.ShipView(runner.Id);
             var companion=TrafficVisualShip(actual,ShipKind.Freighter,31,30,31,30);
             companion.Order=ShipOrder.Hold;
-            controller.SetSpaceFocus(PrototypeController.SpacePosition(30,30,2.3f));Camera.main.orthographicSize=6;
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(30,30));Camera.main.orthographicSize=6;
             yield return null;yield return null;
             var aBox=controller.UnitSelectionScreenRect(runner.Id,true);var bBox=controller.UnitSelectionScreenRect(companion.Id,true);
             var low=Vector2.Min(aBox.min,bBox.min)-Vector2.one*5;var high=Vector2.Max(aBox.max,bBox.max)+Vector2.one*5;
@@ -138,15 +147,15 @@ namespace PlanetOne.Runtime
             var b=TrafficVisualShip(simulation,ShipKind.TorpedoShip,30.8,30,26,30);
             var motionA=first.GetComponent<MotionFacing>();var motionB=second.GetComponent<MotionFacing>();
             if(motionA==null)motionA=first.AddComponent<MotionFacing>();if(motionB==null)motionB=second.AddComponent<MotionFacing>();
-            Vector3 startA=PrototypeController.SpacePosition(a.X,a.Y,2.3f),startB=PrototypeController.SpacePosition(b.X,b.Y,2.3f);
+            Vector3 startA=PrototypeController.SpacePosition(a.FlightPosition),startB=PrototypeController.SpacePosition(b.FlightPosition);
             motionA.MoveTick(startA,0,Vector3.up,simulation.State.Tick,1);motionB.MoveTick(startB,0,Vector3.up,simulation.State.Tick,1);
-            controller.SetSpaceFocus(PrototypeController.SpacePosition(30,30,2.3f));Camera.main.orthographicSize=4;
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(30,30));Camera.main.orthographicSize=4;
             bool separated=true,monotonic=true,exact=true;int middleFrames=0;
             for(int tick=0;tick<12;tick++)
             {
-                startA=PrototypeController.SpacePosition(a.X,a.Y,2.3f);startB=PrototypeController.SpacePosition(b.X,b.Y,2.3f);
+                startA=PrototypeController.SpacePosition(a.FlightPosition);startB=PrototypeController.SpacePosition(b.FlightPosition);
                 simulation.Step();
-                Vector3 targetA=PrototypeController.SpacePosition(a.X,a.Y,2.3f),targetB=PrototypeController.SpacePosition(b.X,b.Y,2.3f);
+                Vector3 targetA=PrototypeController.SpacePosition(a.FlightPosition),targetB=PrototypeController.SpacePosition(b.FlightPosition);
                 Vector3 priorA=startA,priorB=startB;
                 for(int sample=0;sample<=4;sample++)
                 {

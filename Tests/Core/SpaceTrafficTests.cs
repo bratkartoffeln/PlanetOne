@@ -7,6 +7,8 @@ internal static class SpaceTrafficTests
     internal static void Register(Action<string,Action> run)
     {
         run("Ships retain momentum on retarget and preview their stellar detour",FlightCourse);
+        run("Both selected stellar passage sides return to a free target on the system plane",PassageSides);
+        run("A planet crossing clears the moving globe and returns to the clicked plane",PlanetPassage);
         run("All space unit cruise speeds use the smaller scale and existing saves retain heading",FleetScale);
         run("A fleet patrol repeats both legs, preserves its return on load and accepts a replacement order",Patrol);
         run("Off-axis celestial gravity bends cruise outside the solar exclusion zone",GravityCruise);
@@ -93,20 +95,68 @@ internal static class SpaceTrafficTests
         string saved=SaveCodec.ToJson(s.State);
         var forecast=new List<SimPoint>(s.PredictFlight(ship,command,1));
         Check(forecast.Count>6 && SaveCodec.ToJson(s.State)==saved,"Preview mutated state or failed to reach cruise");
-        int sample=1;double lateral=0,minRadius=20;
+        int sample=1;double excursion=0,minRadius=20;
         for(int i=0;i<600;i++)
         {
-            s.Step();double r=Math.Sqrt(ship.X*ship.X+ship.Y*ship.Y);minRadius=Math.Min(minRadius,r);
-            lateral=Math.Max(lateral,Math.Abs(ship.Y));
-            if(sample<forecast.Count && Math.Abs(ship.X-forecast[sample].X)+Math.Abs(ship.Y-forecast[sample].Y)<.00001)sample++;
+            s.Step();double r=ship.FlightPosition.Length;minRadius=Math.Min(minRadius,r);
+            excursion=Math.Max(excursion,Math.Abs(ship.Altitude));
+            if(sample<forecast.Count && (ship.FlightPosition-forecast[sample]).Length<.00001)sample++;
             if(ship.Order==ShipOrder.Hold)break;
         }
-        Check(sample==forecast.Count && lateral>2.65 && minRadius>=GameSimulation.CoronaRadius && Math.Abs(ship.X-14)<.05,
+        Check(sample==forecast.Count && excursion>2.65 && Math.Abs(ship.Altitude)<.05 && minRadius>=GameSimulation.CoronaRadius && Math.Abs(ship.X-14)<.05,
             "Forecast or corona bypass diverged: samples="+sample+"/"+forecast.Count+" radius="+minRadius+" x="+ship.X);
         Move(s,ship,40,0);s.Step(35);double before=ship.VelocityX;Move(s,ship,-20,4);s.Step();
         Check(before>.4 && ship.VelocityX>0 && ship.VelocityX<before,"Retarget reversed the ship instantaneously");
         var loaded=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));s.Step(45);loaded.Step(45);
         Check(SaveCodec.ToJson(s.State)==SaveCodec.ToJson(loaded.State),"Momentum changed on loading a turn");
+    }
+
+    private static void PassageSides()
+    {
+        foreach(int side in new[]{-1,1})
+        {
+            var game=World();var ship=Add(game,-14,0,ShipKind.Scout);
+            var order=new SimCommand{Id=game.NextCommandId(),IssuerId=1,PlanetId=1,Kind=CommandKind.MoveShipPosition,ActorId=ship.Id,X=14,IntValue=side};
+            game.Enqueue(order);
+            double altitude=0;
+            bool restored=false;
+            for(int i=0;i<600;i++)
+            {
+                game.Step();
+                altitude=Math.Max(altitude,side*ship.Altitude);
+                Check(ship.FlightPosition.Length>=GameSimulation.CoronaRadius,"Flight crossed the corona");
+                if(!restored && altitude>2)
+                {
+                    var copy=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+                    var saved=copy.State.Ships.Find(s=>s.Id==ship.Id);
+                    Check(saved.Altitude==ship.Altitude && saved.VerticalVelocity==ship.VerticalVelocity && saved.PassageSide==side,"Passage lost height, momentum or side on load");
+                    restored=true;
+                }
+                if(ship.Order==ShipOrder.Hold)break;
+            }
+            Check(restored && altitude>2.65 && (ship.FlightPosition-new SimPoint(14,0)).Length<.05,"Ship failed to use the chosen passage and return to the plane");
+        }
+    }
+
+    private static void PlanetPassage()
+    {
+        var game=World();var planet=game.FindPlanet(1);
+        planet.OrbitRadius=80;planet.OrbitPhase=0;planet.OrbitEccentricity=0;planet.OrbitPeriapsis=0;
+        planet.OrbitPeriodSeconds=1000000000;
+        var centre=game.GetOrbitPosition(planet.Id);
+        var ship=Add(game,centre.X-3,centre.Y,ShipKind.Scout);
+        int x=(int)Math.Round(centre.X+3),y=(int)Math.Round(centre.Y);
+        Move(game,ship,x,y);
+        double height=0;
+        for(int i=0;i<400;i++)
+        {
+            game.Step();
+            height=Math.Max(height,Math.Abs(ship.Altitude));
+            double radius=GameSimulation.NavigationBodyRadius(planet)+Definitions.ShipRadius(ship.Kind);
+            Check((game.GetOrbitPosition(planet.Id)-ship.FlightPosition).Length>=radius,"Ship entered the moving planet");
+            if(ship.Order==ShipOrder.Hold)break;
+        }
+        Check(height>GameSimulation.NavigationBodyRadius(planet) && (ship.FlightPosition-new SimPoint(x,y)).Length<.05,"Missing planetary overflight or planar arrival");
     }
 
     private static void GravityCruise()
@@ -194,26 +244,26 @@ internal static class SpaceTrafficTests
     private static void Move(GameSimulation s,ShipState ship,int x,int y)
     {s.Enqueue(new SimCommand{Id=s.NextCommandId(),IssuerId=ship.OwnerId,Kind=CommandKind.MoveShipPosition,ActorId=ship.Id,PlanetId=1,X=x,Y=y});}
     private static bool Active(ShipState s){return !s.Destroyed && !s.Consumed && s.TransportPhase==TransportPhase.Space;}
-    private static double Dist(ShipState a,ShipState b){double x=a.X-b.X,y=a.Y-b.Y;return Math.Sqrt(x*x+y*y);}
+    private static double Dist(ShipState a,ShipState b){return (a.FlightPosition-b.FlightPosition).Length;}
     private static void CheckedStep(GameSimulation s)
     {
-        var before=new Dictionary<long,SimPoint>();foreach(var ship in s.State.Ships)if(Active(ship))before[ship.Id]=new SimPoint(ship.X,ship.Y);
+        var before=new Dictionary<long,SimPoint>();foreach(var ship in s.State.Ships)if(Active(ship))before[ship.Id]=ship.FlightPosition;
         s.Step();
         for(int i=0;i<s.State.Ships.Count;i++)
         {
             var a=s.State.Ships[i];if(!Active(a))continue;SimPoint pa;
             if(before.TryGetValue(a.Id,out pa))
-            {double dx=a.X-pa.X,dy=a.Y-pa.Y,limit=a.Kind==ShipKind.OrbitalYard?.15:Definitions.Ships[(int)a.Kind].Speed*Definitions.TickSeconds;Check(dx*dx+dy*dy<=limit*limit+1e-8,"Ship exceeded physical speed: "+a.Id);}
-            else pa=new SimPoint(a.X,a.Y);
+            {double limit=a.Kind==ShipKind.OrbitalYard?.15:Definitions.Ships[(int)a.Kind].Speed*Definitions.TickSeconds;Check((a.FlightPosition-pa).LengthSquared<=limit*limit+1e-8,"Ship exceeded physical speed: "+a.Id);}
+            else pa=a.FlightPosition;
             for(int j=i+1;j<s.State.Ships.Count;j++)
             {
                 var b=s.State.Ships[j];if(!Active(b))continue;
                 double radius=Definitions.ShipRadius(a.Kind)+Definitions.ShipRadius(b.Kind)+Definitions.SpaceTrafficGap;
                 Check(Dist(a,b)>=radius-1e-6,"Ships overlap at tick "+s.State.Tick+": "+a.Id+" / "+b.Id);
                 SimPoint pb;if(!before.TryGetValue(b.Id,out pb) || !before.ContainsKey(a.Id))continue;
-                double rx=pa.X-pb.X,ry=pa.Y-pb.Y,vx=a.X-pa.X-b.X+pb.X,vy=a.Y-pa.Y-b.Y+pb.Y;
-                double speed=vx*vx+vy*vy,t=speed<1e-16?0:Math.Max(0,Math.Min(1,-(rx*vx+ry*vy)/speed));
-                Check((rx+t*vx)*(rx+t*vx)+(ry+t*vy)*(ry+t*vy)>=radius*radius-1e-6,"Swept paths intersect between ticks");
+                var relative=pa-pb;var velocity=(a.FlightPosition-pa)-(b.FlightPosition-pb);
+                double speed=velocity.LengthSquared,t=speed<1e-16?0:Math.Max(0,Math.Min(1,-SimPoint.Dot(relative,velocity)/speed));
+                Check((relative+velocity*t).LengthSquared>=radius*radius-1e-6,"Swept paths intersect between ticks");
             }
         }
     }
@@ -325,7 +375,8 @@ internal static class SpaceTrafficTests
         var port=InvasionFixture.AddBuilding(s,1,BuildingKind.Spaceport,9,5);
         var def=Definitions.Ships[0];port.ShipBuildKind=0;port.ShipBuildPaid=true;port.ShipBuildProgress=def.Seconds-.001;
         planet.Population-=def.Crew;for(int r=0;r<Definitions.ResourceCount;r++)planet.ConsumedTotals[r]+=def.Cost[r];
-        for(int x=-4;x<=4;x++)for(int y=-4;y<=4;y++)Add(s,center.X+x*.070,center.Y+y*.070);
+        Check(s.TrySpaceSpawn(ShipKind.Scout,1,center,out var berth),"Fixture needs a clear orbital launch berth");
+        for(int x=-4;x<=4;x++)for(int y=-4;y<=4;y++)Add(s,berth.X+x*.070,berth.Y+y*.070).Altitude=berth.Z;
         int count=s.State.Ships.Count,population=planet.Population;CheckedStep(s);
         Check(s.State.Ships.Count==count && port.ShipBuildPaid && port.ShipBuildKind==0 && port.ShipBuildProgress==def.Seconds,"Occupied launch created overlapping ship or discarded paid production");
         SaveCodec.Validate(s.State);

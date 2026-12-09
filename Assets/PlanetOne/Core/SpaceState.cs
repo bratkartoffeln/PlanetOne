@@ -20,6 +20,10 @@ namespace PlanetOne.Core
         [DataMember] public ShipKind Kind;
         [DataMember] public double X, Y;
         [DataMember(EmitDefaultValue=false)] public double VelocityX, VelocityY;
+        [DataMember(EmitDefaultValue=false)] public double Altitude, VerticalVelocity, TrafficAnchorAltitude, StationAltitude;
+        [DataMember(EmitDefaultValue=false)] public int PassageSide;
+        public SimPoint FlightPosition => new SimPoint(X,Y,Altitude);
+        public SimPoint FlightMotion => new SimPoint(VelocityX,VelocityY,VerticalVelocity);
         [DataMember(EmitDefaultValue=false)] public int StationPlanetId;
         [DataMember(EmitDefaultValue=false)] public double StationOffsetX, StationOffsetY;
         internal ShipState ForecastCopy() { return (ShipState)MemberwiseClone(); }
@@ -91,6 +95,7 @@ namespace PlanetOne.Core
     {
         [DataMember] public int FactionId, PlanetId, KnownOwnerId;
         [DataMember] public long ShipId, Tick;
+        [DataMember(EmitDefaultValue=false)] public double Altitude;
         [DataMember] public ShipKind Kind;
         [DataMember] public double X, Y;
     }

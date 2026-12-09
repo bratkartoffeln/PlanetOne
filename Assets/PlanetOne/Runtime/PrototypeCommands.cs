@@ -103,7 +103,7 @@ namespace PlanetOne.Runtime
                 if(SelectStarAtScreen(point))return ShowCommandMenu(SelectionCommands(),point);
                 c=NewContext(CommandSubject.Space,0,"Flugziel");
                 float distance;var ray=sceneCamera.ScreenPointToRay(point);
-                if(!new Plane(Vector3.up,Vector3.up*ShipDisplayHeight).Raycast(ray,out distance))return false;
+                if(!new Plane(Vector3.up,Vector3.zero).Raycast(ray,out distance))return false;
                 var position=ray.GetPoint(distance);c.X=Mathf.RoundToInt(position.x/SpaceDistanceScale);c.Y=Mathf.RoundToInt(position.z/SpaceDistanceScale);
             }
             else
@@ -234,7 +234,7 @@ namespace PlanetOne.Runtime
                 AddAction(list,"details","Flottenaufträge",HudIcon.Fleet,()=>{fleetTask=1;OpenPresentationSection(3);},"Zielwelt, Bewachung und Kolonisierung",noActors);
                 if(Array.Exists(actors,id=>simulation.State.Ships.Exists(s=>s.Id==id && s.Kind==ShipKind.Freighter)))AddAction(list,"supply","Fracht verwalten",HudIcon.Supply,()=>OpenPresentationSection(5),"Routen, Waren und Versorgung");
                 AddAction(list,"combat","Raumkampf / Landung",HudIcon.Units,()=>ShowSpacePanel(3),"Reparatur, Transport und Gefechte",noActors);
-                AddAction(list,"focus","Auswahl zentrieren",HudIcon.Planet,()=>{var s=simulation.State.Ships.Find(v=>v.Id==actors[0]);SetSpaceFocus(SpacePosition(s.X,s.Y));},disabled:noActors);return list;
+                AddAction(list,"focus","Auswahl zentrieren",HudIcon.Planet,()=>{var s=simulation.State.Ships.Find(v=>v.Id==actors[0]);SetSpaceFocus(SpacePosition(s.FlightPosition));},disabled:noActors);return list;
             }
             if(c.Subject==CommandSubject.Planet)
             {
@@ -265,6 +265,12 @@ namespace PlanetOne.Runtime
             if(c.Subject==CommandSubject.Space && actors.Length>0)
             {
                 AddAction(list,"move-here","Hierhin fliegen",HudIcon.Back,()=>{foreach(long id in actors)SubmitIntent(new SimCommand {Kind=CommandKind.MoveShipPosition,ActorId=id,PlanetId=1,X=c.X,Y=c.Y});},actors.Length+" Schiffe · Ziel "+c.X+" / "+c.Y);
+                void FlyPastBody(int side)
+                {
+                    foreach(long id in actors)SubmitIntent(new SimCommand {Kind=CommandKind.MoveShipPosition,ActorId=id,PlanetId=1,X=c.X,Y=c.Y,IntValue=side});
+                }
+                AddAction(list,"fly-above","Oberhalb vorbeifliegen",HudIcon.Fleet,()=>FlyPastBody(1),"Liegt ein Himmelskörper auf dem Weg, über seine Nordseite fliegen");
+                AddAction(list,"fly-below","Unterhalb vorbeifliegen",HudIcon.Fleet,()=>FlyPastBody(-1),"Liegt ein Himmelskörper auf dem Weg, über seine Südseite fliegen");
                 AddAction(list,"patrol-here","Bis hier patrouillieren",HudIcon.Fleet,()=>{foreach(long id in actors)SubmitIntent(new SimCommand {Kind=CommandKind.PatrolShip,ActorId=id,PlanetId=1,X=c.X,Y=c.Y});},"Wiederholt zwischen Schiffsposition und diesem Punkt fliegen");
             }
             if(c.Subject==CommandSubject.Ground && actors.Length>0)

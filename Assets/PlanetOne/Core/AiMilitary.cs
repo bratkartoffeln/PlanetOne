@@ -116,7 +116,14 @@ namespace PlanetOne.Core
             if(!op.Ships.Contains(carrier.Id)){op.Ships.Add(carrier.Id);op.Ships.Add(escort.Id);}
             if(!AtKnownDock(carrier,home))
             {if(carrier.Order!=ShipOrder.Fly||carrier.TargetPlanetId!=home.Id)return Order("Träger sammeln","Beladung nur am tatsächlichen eigenen Hafen",new SimCommand {Kind=CommandKind.FlyShip,ActorId=carrier.Id,PlanetId=home.Id});return null;}
-            var port=home.Buildings.Find(b=>Own(b,v)&&b.Kind==BuildingKind.Spaceport&&b.Operational);if(port==null)return null;
+            var port=home.Buildings.Find(b=>Own(b,v)&&b.Kind==BuildingKind.Spaceport&&b.Operational);
+            if(port==null)
+            {
+                var berth=home.Buildings.Find(b=>Own(b,v)&&b.Kind==BuildingKind.Spaceport&&b.Built&&b.Enabled&&b.Priority<2);
+                if(berth!=null)return Order("Hafen für Verladung besetzen","Der bereitstehende Träger benötigt einen betriebsfähigen Hafen",
+                    new SimCommand{Kind=CommandKind.SetBuildingPriority,PlanetId=home.Id,TargetId=berth.Id,IntValue=2});
+                return null;
+            }
             int[] supply={12,12};int[] resources={0,3};
             for(int i=0;i<2;i++)
             {

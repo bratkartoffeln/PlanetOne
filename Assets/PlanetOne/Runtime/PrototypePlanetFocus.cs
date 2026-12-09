@@ -18,6 +18,7 @@ namespace PlanetOne.Runtime
             if(simulation.FindPlanet(id)==null || !simulation.IsPlanetKnown(PlayerFactionId,id) || viewFlightActive)return false;
             if(openPlanetId!=0)return NavigateToPlanet(id);
             if(!SelectPlanet(id))return false;
+            systemWheelTarget=null;
             CancelSpacePan();focusedPlanetId=id;pendingPlanetFocusId=0;
             planetFocusFrom=spaceFocus;planetFocusStarted=Time.unscaledTime;planetFocusAnimating=animate;
             UpdatePlanetFocus();return true;

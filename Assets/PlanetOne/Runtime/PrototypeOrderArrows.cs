@@ -81,13 +81,13 @@ namespace PlanetOne.Runtime
                     active=arrow.Attack?ship.Order==ShipOrder.Attack&&ship.CombatTargetId==command.TargetId:
                         orbit?ship.TargetPlanetId==command.PlanetId && (ship.Order==ShipOrder.Fly || ship.Order==ShipOrder.Guard && !simulation.AtPlanetDock(ship,command.PlanetId)):
                         command.Kind==CommandKind.PatrolShip?ship.Order==ShipOrder.Patrol:ship.Order==ShipOrder.MovePosition;
-                    start=SpacePosition(ship.X,ship.Y,ShipDisplayHeight);end=SpacePosition(command.X,command.Y,ShipDisplayHeight);
+                    start=SpacePosition(ship.FlightPosition);end=SpacePosition(command.X,command.Y);
                     if(arrow.Attack)
                     {
                         var target=simulation.State.Ships.Find(s=>s.Id==command.TargetId&&!s.Destroyed&&!s.Consumed);
                         active&=target!=null;
                         visible=target!=null&&simulation.IsShipVisible(PlayerFactionId,target);
-                        if(visible)end=SpacePosition(target.X,target.Y,ShipDisplayHeight);
+                        if(visible)end=SpacePosition(target.FlightPosition);
                     }
                 }
                 else
@@ -128,7 +128,8 @@ namespace PlanetOne.Runtime
                 if(!(arrow.Space?selectedShips:selectedUnits).Contains(entry.Key))continue;
                 VisibleOrderArrowCount++;
                 Transform view;
-                if((arrow.Space?shipViews:unitViews).TryGetValue(entry.Key,out view)&&view!=null)start=view.position+Vector3.up*.15f;
+                if((arrow.Space?shipViews:unitViews).TryGetValue(entry.Key,out view)&&view!=null)
+                    start=arrow.Space?view.position:view.position+Vector3.up*.15f;
                 var color=arrow.Attack?new Color(1,.16f,.12f,.3f):new Color(.2f,1,.38f,.28f);
                 if(arrow.Space)
                 {
@@ -181,7 +182,7 @@ namespace PlanetOne.Runtime
                     }
                     var point=arrow.Samples.Current;
                     var path=arrow.Updating;
-                    if(path.Count==0 || System.Math.Abs(path[path.Count-1].X-point.X)+System.Math.Abs(path[path.Count-1].Y-point.Y)>.00001)path.Add(point);
+                    if(path.Count==0 || (path[path.Count-1]-point).LengthSquared>1e-10)path.Add(point);
                 }
                 idle=0;
             }while(idle<selectedShips.Count && System.Diagnostics.Stopwatch.GetTimestamp()<until);
@@ -194,29 +195,40 @@ namespace PlanetOne.Runtime
             float best=float.MaxValue;
             for(int i=0;i<path.Count;i++)
             {
-                var point=SpacePosition(path[i].X,path[i].Y,ShipDisplayHeight);
+                var point=SpacePosition(path[i]);
                 float d=(point-start).sqrMagnitude;
                 if(d<best){nearest=i;best=d;}else break;
             }
             var previous=WorldScreen(start);
+            var origin=new Vector2(previous.x,Screen.height-previous.y)/scale;
+            var tipScreen=WorldScreen(SpacePosition(path[path.Count-1]));
+            var tip=new Vector2(tipScreen.x,Screen.height-tipScreen.y)/scale;
+            var approach=origin;
             for(int i=nearest+1;i<path.Count;i++)
             {
-                var next=WorldScreen(SpacePosition(path[i].X,path[i].Y,ShipDisplayHeight));
+                var next=WorldScreen(SpacePosition(path[i]));
                 var a=new Vector2(previous.x,Screen.height-previous.y)/scale;
                 var b=new Vector2(next.x,Screen.height-next.y)/scale;
+                if((tip-a).sqrMagnitude>=196/(scale*scale))approach=a;
                 if(IsWorldPoint(previous) && IsWorldPoint(next))
                 {
                     DrawMapLine(a,b,color,3/scale);
-                    if(complete && i==path.Count-1)DrawArrowHead(b,(b-a).normalized,color,scale);
+                    if(complete && i==path.Count-1)DrawArrowHead(b,origin,approach,color,scale);
                 }
                 previous=next;
             }
         }
-        private void DrawArrowHead(Vector2 previous,Vector2 direction,Color color,float scale)
+        private void DrawArrowHead(Vector2 previous,Vector2 origin,Vector2 approach,Color color,float scale)
         {
+            var bearing=previous-origin;
+            float length=Mathf.Min(14/scale,bearing.magnitude*.65f);
+            if(length<1/scale)return;
+            var direction=previous-approach;
+            if(Vector2.Dot(direction,bearing)<=0)direction=bearing;
+            direction.Normalize();
             var side=new Vector2(-direction.y,direction.x);
-            DrawMapLine(previous,previous-direction*14/scale+side*7/scale,color,4/scale);
-            DrawMapLine(previous,previous-direction*14/scale-side*7/scale,color,4/scale);
+            DrawMapLine(previous,previous-direction*length+side*(length*.5f),color,4/scale);
+            DrawMapLine(previous,previous-direction*length-side*(length*.5f),color,4/scale);
         }
         // Interpolate on the globe, so the ground trace stays on the great circle
         // between the endpoints even when the movement crosses a chart seam.
@@ -231,7 +243,7 @@ namespace PlanetOne.Runtime
         private void DrawBallisticOrderArrow(Vector3 from,Vector3 to,Color color,float scale,bool globe=false)
         {
             float height=Mathf.Clamp(Vector3.Distance(from,to)*.22f,.65f,8);
-            Vector2 previous=Vector2.zero,last=Vector2.zero;bool previousVisible=false;
+            Vector2 previous=Vector2.zero,origin=Vector2.zero;bool previousVisible=false;
             for(int i=0;i<=40;i++)
             {
                 float t=i/40f;
@@ -240,10 +252,11 @@ namespace PlanetOne.Runtime
                 var point=new Vector2(screen.x/scale,(Screen.height-screen.y)/scale);
                 bool visible=screen.z>0&&IsWorldPoint(screen);
                 if(i>0&&visible&&previousVisible)DrawMapLine(previous,point,color,3/scale);
-                last=previous;previous=point;previousVisible=visible;
+                if(i==0)origin=point;
+                previous=point;previousVisible=visible;
             }
             if(!previousVisible)return;
-            DrawArrowHead(previous,(previous-last).normalized,color,scale);
+            DrawArrowHead(previous,origin,origin,color,scale);
         }
     }
 }

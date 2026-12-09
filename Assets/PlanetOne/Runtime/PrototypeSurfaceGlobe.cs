@@ -346,16 +346,14 @@ namespace PlanetOne.Runtime
                     wheelSide=Vector3.Dot(contact.point,ray.direction)>0?1:-1;
                 }
             }
-            surfaceWheelTarget=Mathf.Clamp((surfaceWheelTarget??surfaceZoom)*Mathf.Pow(.88f,steps),3,24);
+            AddWheelImpulse(ref surfaceWheelTarget,surfaceZoom,steps,.88f,3,24);
         }
 
         private void UpdateSurfaceWheel()
         {
             if(!surfaceWheelTarget.HasValue)return;
-            if(openPlanetId==0 || viewFlightActive || followedLaunch!=null){surfaceWheelTarget=null;return;}
-            float target=surfaceWheelTarget.Value;
-            surfaceZoom=Mathf.Lerp(surfaceZoom,target,1-Mathf.Exp(-14*Time.unscaledDeltaTime));
-            if(Mathf.Abs(target-surfaceZoom)<.002f){surfaceZoom=target;surfaceWheelTarget=null;}
+            if(viewFlightActive || followedLaunch!=null || menuOpen || settingsOpen || ResearchTreeOpen){surfaceWheelTarget=null;return;}
+            surfaceZoom=AdvanceWheelZoom(surfaceZoom,ref surfaceWheelTarget);
             if(wheelLandmark.HasValue)
             {
                 wheelFraming=Vector2.zero;

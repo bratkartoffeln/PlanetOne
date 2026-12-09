@@ -92,11 +92,11 @@ namespace PlanetOne.Runtime
             frigate.X=30;frigate.Y=30;frigate.Order=ShipOrder.Hold;opponent.X=33;opponent.Y=30;opponent.Order=ShipOrder.Hold;
             yield return null;yield return null;
             Require(controller.SelectShip(frigate.Id),"Existing armed escort frigate is selected");controller.CloseContextPanel();
-            controller.SetSpaceFocus(PrototypeController.SpacePosition(31,30,2.3f));yield return null;
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(31,30));yield return null;
             // Isolated camera framing makes the actual geometry/cursor legible at both test resolutions.
             Camera.main.orthographicSize=10;yield return null;
             CheckDirectSelectionBounds(frigate.Id,true,controller.ShipView(frigate.Id));
-            movePoint=Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(29,33,2.3f));pending=space.State.PendingCommands.Count;
+            movePoint=Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(29,33));pending=space.State.PendingCommands.Count;
             Require(controller.PointerActionAtScreen(movePoint)==WorldPointerAction.Move,"Empty space has the direct flight cursor");
             controller.PreviewWorldPointer(movePoint);yield return Capture("direct-space-selection-move.png");Require(captureFailure==null,captureFailure??"Actual ship frame and flight pointer captured");
             Require(controller.BeginSpacePan(movePoint)&&controller.EndSpacePan(movePoint)&&!controller.IsCommandMenuOpen,"Plain space right-click submits flight without opening a menu");
@@ -125,8 +125,8 @@ namespace PlanetOne.Runtime
             Require(controller.PointerActionAtScreen(attackPoint)==WorldPointerAction.Blocked&&!controller.IssueDefaultOrderAtScreen(attackPoint)&&space.State.PendingCommands.Count==pending&&!space.AtWar(1,2),"Neutral ship blocks direct attack without declaring war");
             relation.Relation=RelationKind.War;opponent.X=90;opponent.Y=90;opponent.Order=ShipOrder.Hold;yield return null;
             Require(!space.IsShipVisible(1,opponent),"Hidden corvette is outside all friendly sensors");
-            controller.SetSpaceFocus(PrototypeController.SpacePosition(opponent.X,opponent.Y,2.3f));yield return null;Camera.main.orthographicSize=10;
-            hidden=Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(opponent.X,opponent.Y,2.3f));pending=space.State.PendingCommands.Count;
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(opponent.FlightPosition));yield return null;Camera.main.orthographicSize=10;
+            hidden=Camera.main.WorldToScreenPoint(PrototypeController.SpacePosition(opponent.FlightPosition));pending=space.State.PendingCommands.Count;
             Require(controller.PointerActionAtScreen(hidden)!=WorldPointerAction.Attack,"Hidden ship produces no attack cursor");controller.IssueDefaultOrderAtScreen(hidden);
             CheckNoHiddenAttack(space,pending,"Hidden space position");controller.PreviewWorldPointer(null);
         }

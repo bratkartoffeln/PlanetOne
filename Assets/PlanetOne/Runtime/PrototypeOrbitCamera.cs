@@ -21,6 +21,9 @@ namespace PlanetOne.Runtime
         private Quaternion SystemCameraRotation {get{return Quaternion.Euler(Mathf.Clamp(systemPitch-15,25,70),systemYaw,0);}}
         private float WorldCameraYaw {get{return openPlanetId==0?systemYaw:surfaceYaw+HexHeadingOffset;}}
         private Vector3 spaceFocus;
+        private float? systemWheelTarget;
+        private Vector2 systemWheelPointer;
+        private float wheelLogVelocity;
         private Vector2 spacePanStart, spacePanLast;
         private bool spacePanCaptured, spacePanDragged, spacePanCancelledTarget,spacePanContextMenu;
         public float CameraYaw {get{return cameraYaw;}}
@@ -29,7 +32,7 @@ namespace PlanetOne.Runtime
         internal Transform UnitView(long id){return unitViews[id];}
         internal Transform ShipView(long id){return shipViews[id];}
         public void SetOrbitCamera(float yaw,float pitch)
-        {globeMoving=false;CancelPlanetFocus();cameraYaw=Mathf.Repeat(yaw,360);cameraPitch=Mathf.Clamp(pitch,30,80);UpdateCamera();}
+        {globeMoving=false;systemWheelTarget=null;surfaceWheelTarget=null;CancelPlanetFocus();cameraYaw=Mathf.Repeat(yaw,360);cameraPitch=Mathf.Clamp(pitch,30,80);UpdateCamera();}
         private void HandleOrbitCamera()
         {
             float turn=Input.GetKey(KeyCode.Q)?-1:Input.GetKey(KeyCode.E)?1:0;
@@ -49,25 +52,74 @@ namespace PlanetOne.Runtime
             followedLaunch=null;launchCameraOffset=Vector3.zero;
             surfaceFocus=new Vector3(x,ReliefHeight(x,z),z);UpdateCamera();
         }
-        internal void ZoomSystem(float steps,Vector2? pointer=null)
+        // Direct framing is used by fixtures. Wheel navigation carries its velocity between frames.
+        internal void ZoomSystem(float steps)
         {
+            systemWheelTarget=null;
+            spaceZoom=Mathf.Clamp(spaceZoom*Mathf.Pow(.85f,steps),.25f,Mathf.Max(200f,spaceExtent*1.1f));
+            SetSpaceFocus(spaceFocus);
+        }
+
+        private void AddWheelImpulse(ref float? target,float current,float steps,float ratio,float minimum,float maximum)
+        {
+            if(!target.HasValue || (target.Value-current)*steps>0)
+            {
+                target=current;
+                wheelLogVelocity=0;
+            }
+            target=Mathf.Clamp(target.Value*Mathf.Pow(ratio,steps),minimum,maximum);
+        }
+
+        private float AdvanceWheelZoom(float current,ref float? target)
+        {
+            float goal=target.Value;
+            // A critically damped spring in log scale gives each notch the same relative travel.
+            float error=Mathf.Log(current/goal);
+            float dt=Time.unscaledDeltaTime;
+            const float damping=14f;
+            float slope=wheelLogVelocity+damping*error;
+            float decay=Mathf.Exp(-damping*dt);
+            float nextError=(error+slope*dt)*decay;
+            wheelLogVelocity=(wheelLogVelocity-damping*slope*dt)*decay;
+            if(Mathf.Abs(nextError)<.00005f || nextError*error<=0)
+            {
+                target=null;
+                wheelLogVelocity=0;
+                return goal;
+            }
+            return goal*Mathf.Exp(nextError);
+        }
+
+        internal void ZoomSystemWheel(float steps,Vector2 pointer)
+        {
+            systemWheelPointer=pointer;
+            AddWheelImpulse(ref systemWheelTarget,spaceZoom,steps,.85f,.25f,Mathf.Max(200f,spaceExtent*1.1f));
+            if(systemWheelTarget!=spaceZoom)CancelPlanetFocus();
+        }
+
+        private void UpdateSystemWheel()
+        {
+            if(!systemWheelTarget.HasValue)return;
+            if(viewFlightActive || menuOpen || settingsOpen || ResearchTreeOpen){systemWheelTarget=null;return;}
             float previous=spaceZoom;
-            spaceZoom=Mathf.Clamp(previous*Mathf.Pow(.85f,steps),.25f,Mathf.Max(200f,spaceExtent*1.1f));
+            spaceZoom=AdvanceWheelZoom(previous,ref systemWheelTarget);
             if(previous==spaceZoom)return;
             Vector3 focus=spaceFocus;
-            if(pointer.HasValue)
-            {
-                var plane=new Plane(Vector3.up,focus);
-                var ray=sceneCamera.ScreenPointToRay(pointer.Value);
-                if(plane.Raycast(ray,out float distance))
-                    focus+=(ray.GetPoint(distance)-focus)*(1-spaceZoom/previous);
-            }
-            SetSpaceFocus(focus);
+            var plane=new Plane(Vector3.up,focus);
+            var ray=sceneCamera.ScreenPointToRay(systemWheelPointer);
+            if(plane.Raycast(ray,out float distance))
+                focus+=(ray.GetPoint(distance)-focus)*(1-spaceZoom/previous);
+            ApplySpaceFocus(focus);
         }
 
         public void SetSpaceFocus(Vector3 focus)
         {
+            systemWheelTarget=null;
             CancelPlanetFocus();
+            ApplySpaceFocus(focus);
+        }
+        private void ApplySpaceFocus(Vector3 focus)
+        {
             float reach=Mathf.Max(250,spaceExtent*1.15f);
             spaceFocus=new Vector3(Mathf.Clamp(focus.x,-reach,reach),Mathf.Clamp(focus.y,-8,8),Mathf.Clamp(focus.z,-reach,reach));
             UpdateCamera();
@@ -230,7 +282,7 @@ namespace PlanetOne.Runtime
                     headingRotation=transform.rotation;
                     heading=headingRotation*Quaternion.Euler(0,-modelHeading,0)*Vector3.forward;
                 }
-                var displacement=position-transform.position;displacement.y=0;
+                var displacement=position-transform.position;if(surface!=null)displacement.y=0;
                 if(initialized&&displacement.sqrMagnitude>.0000001f)heading=displacement.normalized;
                 from=target=position;initialized=true;
             }
@@ -250,13 +302,15 @@ namespace PlanetOne.Runtime
                 var b=PlanetGrid.SurfaceImage(surface.Width,surface.Height,at,end,out _);
                 direction=new Vector3((float)(b.X-a.X),0,(float)(b.Y-a.Y));
             }
-            direction.y=0;if(direction.sqrMagnitude>.0000001f)heading=direction.normalized;
+            if(surface!=null)direction.y=0;
+            if(direction.sqrMagnitude>.0000001f)heading=direction.normalized;
             transform.position=positionNow;
             ApplyRotation(modelHeading,normal,surface!=null);
         }
         private void ApplyRotation(float modelHeading,Vector3 normal,bool surfaceMotion)
         {
-            Vector3 projected=Vector3.ProjectOnPlane(heading,normal);if(projected.sqrMagnitude<.00001f)projected=Vector3.forward;
+            Vector3 projected=surfaceMotion?Vector3.ProjectOnPlane(heading,normal):heading;if(projected.sqrMagnitude<.00001f)projected=Vector3.forward;
+            if(Mathf.Abs(Vector3.Dot(projected.normalized,normal))>.999f)normal=headingRotation*Vector3.forward;
             Quaternion rotation=Quaternion.LookRotation(projected,normal)*Quaternion.Euler(0,modelHeading,0);
             headingRotation=surfaceMotion?rotation:Quaternion.Slerp(headingRotation,rotation,1-Mathf.Exp(-16*Time.unscaledDeltaTime));
             transform.rotation=headingRotation;

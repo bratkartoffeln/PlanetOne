@@ -90,8 +90,8 @@ namespace PlanetOne.Core
                 {
                     var ship=ActiveShip(pledge.ShipId);var pos=GetOrbitPosition(world.Id);
                     if(t.Terms.Goal==JointGoal.Escort)
-                    {if(ship.Order!=ShipOrder.Escort||ship.EscortId!=t.Terms.EscortTarget)JointCommand(ship.OwnerId,new SimCommand{Kind=CommandKind.EscortShip,PlanetId=world.Id,ActorId=ship.Id,TargetId=t.Terms.EscortTarget});pledge.Arrived=Distance(ship.X,ship.Y,pos)<=Definitions.OrbitalRadius;continue;}
-                    if(ship.TransportPhase==TransportPhase.Space&&Distance(ship.X,ship.Y,pos)>Definitions.OrbitalRadius)
+                    {if(ship.Order!=ShipOrder.Escort||ship.EscortId!=t.Terms.EscortTarget)JointCommand(ship.OwnerId,new SimCommand{Kind=CommandKind.EscortShip,PlanetId=world.Id,ActorId=ship.Id,TargetId=t.Terms.EscortTarget});pledge.Arrived=(ship.FlightPosition-pos).Length<=Definitions.OrbitalRadius;continue;}
+                    if(ship.TransportPhase==TransportPhase.Space&&(ship.FlightPosition-pos).Length>Definitions.OrbitalRadius)
                     {if(ship.Order!=ShipOrder.Fly||ship.TargetPlanetId!=world.Id)JointCommand(ship.OwnerId,new SimCommand{Kind=CommandKind.FlyShip,PlanetId=world.Id,ActorId=ship.Id});continue;}
                     pledge.Arrived=true;
                     if(t.Terms.Goal!=JointGoal.Invade){if(ship.Order!=ShipOrder.Guard)JointCommand(ship.OwnerId,new SimCommand{Kind=CommandKind.GuardPlanet,PlanetId=world.Id,ActorId=ship.Id});continue;}

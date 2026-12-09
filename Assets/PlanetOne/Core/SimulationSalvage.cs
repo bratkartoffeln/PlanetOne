@@ -14,7 +14,7 @@ namespace PlanetOne.Core
         public bool IsWreckVisible(int faction, ShipState wreck)
         {
             return wreck.Destroyed && wreck.WreckCargo != null && State.Ships.Contains(wreck) &&
-                SpacePointVisible(faction, new SimPoint(wreck.X, wreck.Y));
+                SpacePointVisible(faction, wreck.FlightPosition);
         }
 
         public WreckContact GetWreckContact(int faction, ShipState wreck)
@@ -73,7 +73,7 @@ namespace PlanetOne.Core
                 return;
             }
             ship.Status = "Anflug auf Wrack #" + wreck.Id;
-            if (!MoveShip(ship, new SimPoint(wreck.X, wreck.Y))) return;
+            if (!MoveShip(ship, wreck.FlightPosition)) return;
             job.Phase = FreightPhase.Loading;
             job.Progress += Definitions.TickSeconds;
             ship.Status = "Birgt " + job.Amount + " " + Definitions.ResourceName(job.Resource);

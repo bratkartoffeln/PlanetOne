@@ -342,6 +342,8 @@ Die folgenden Abgrenzungen verhindern, dass ein Umsetzungspaket unbemerkt weiter
 
 **SURFACE-011:** Je ein Panzer kann auf zwei benachbarten Waben stehen. Bewegte Einheiten nutzen eine freie Umfahrung, bevor sie stehende eigene Einheiten zum Platzmachen veranlassen. Aktive Baufahrzeuge bleiben während der Arbeit unbeweglich; andere Einheiten umfahren die Arbeitsstelle oder warten. Abschluss und Abbruch erlauben erst wieder die reguläre Rückfahrt.
 
+Freie Zielklicks setzen einen Punkt auf der Sonnensystemebene. In der Nähe eines Himmelskörpers kann der Autopilot die Ebene in beide Richtungen verlassen. Im Kontextmenü eines freien Raumziels lässt sich die Seite für den Vorbeiflug vorgeben. Die bewegten Körper folgen ihren Keplerbahnen. Die Schiffssteuerung kombiniert räumliche Gravitation mit begrenztem Schub und bremst am Ziel. Koronastrahlung, Schiffskollisionen und Waffenreichweite verwenden den räumlichen Abstand. Ein Hafen besitzt einen erreichbaren Liegeplatz außerhalb der Planetenkugel.
+
 **GUI-022:** Auf der Oberfläche entstehen aus Mausbefehlen transparente bogenförmige Zielpfeile, grün für Bewegung und rot für Angriff. Im Weltraum zeigen diese Farben die vorausberechnete Flugbahn der ausgewählten Schiffe. Ein Angriffskurs endet beim Erreichen der Waffenreichweite. Sie folgen dem bewegten Akteur und sichtbaren Zielen, verschwinden bei Ankunft bzw. tatsächlichem Angriff und werden bei Befehlsersatz entfernt. Sie markieren den Auftrag, keine ballistische Berechnung des Waffenfluges und keine garantierte direkte Fahrstrecke.
 
 ## LOG-016 Versorgungsnetz und sichtbarer Warenfluss
