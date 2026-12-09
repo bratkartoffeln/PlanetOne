@@ -1,5 +1,7 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.67 · Musik für die Spielsituation.** Im Hauptmenü erklingt *Aufbruch zu PlanetOne*. Erkundung, Kolonieaufbau, Raumflug und Gefechte haben eigene Musik. Bei einem Angriff blendet das Spiel in das passende Gefechtsthema über. Unter **Einstellungen → Audio** stehen der aktuelle Titel und der Musikregler. [Soundtrack und Einsatz im Spiel](docs/AUDIO.md)
+
 **1.0.66 · Zoom und Geschütztürme.** Beim Hineinzoomen ist jeder Mausradschritt im Sonnensystem und auf der Oberfläche um ein Drittel kleiner. Geschütztürme richten ihr Rohr auf dem Globus aus und berücksichtigen dabei die beim Bau gewählte Drehung des Sockels.
 
 **1.0.65 · Kamera und Gefechte.** Das Mausrad zoomt auf der Oberfläche und im Sonnensystem mit sanftem Anlauf und kurzem Nachlauf zur Zeigerposition. Die Flugbahnanzeige beginnt direkt am Schiff. Ein kurzer, leiser Ton bestätigt das Flugziel. Beim Feuern erklingt der metallische Abschuss, bei einem Treffer der lautere Klang der jeweiligen Waffe.

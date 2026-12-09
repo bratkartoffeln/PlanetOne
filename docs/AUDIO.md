@@ -8,11 +8,27 @@ PlanetOne kombiniert CC0-Aufnahmen mit eigenen synthetisierten Geräuschen. Alle
 | [Kenney · Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | impactMetal_002, impactMetal_000, laserSmall_001, laserLarge_001, explosionCrunch_001 | Bauauftrag, metallischer Abschuss und Trefferklänge für leichte Waffen, Raumwaffen, Raketen und Geschütze |
 | PlanetOne · Klangsynthese | TrackRoll, FlightConfirm, LaunchJet, FlightAir | Kurzes Kettenrollen, dezente Zielbestätigung für Schiffe, Raketenstart und leises Stereorauschen beim Kameraflug |
 | PlanetOne · eigene Aufnahmen aus Klangsynthese | SoilImpact, HullBlast | Trockener Bodeneinschlag und kräftige Zerstörungsexplosion |
-| [yd · Background space track](https://opengameart.org/content/background-space-track) | MyVeryOwnDeadShip | Ruhige, rund 3:46 Minuten lange Weltraummusik in Schleife |
+| [yd · Background space track](https://opengameart.org/content/background-space-track) | MyVeryOwnDeadShip | Ruhiger Ausklang bei einer Niederlage |
 
-Die Musik ist ebenfalls als CC0 veröffentlicht. Kenney stellt die Effektpakete auch auf OpenGameArt bereit. [Interface Sounds](https://opengameart.org/content/interface-sounds) · [Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+Die Aufnahme von yd und die Effektpakete von Kenney stehen unter CC0. Die sieben folgenden Aufnahmen wurden für PlanetOne bereitgestellt. [Interface Sounds](https://opengameart.org/content/interface-sounds) · [Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 
-Der Reiter **Audio** ist vom Titelbildschirm und aus einer Partie über **Einstellungen** erreichbar. Der Gesamtregler beeinflusst beide Kanäle. Stummschalten bewahrt die eingestellten Werte. Sichtbare Schüsse, Explosionen und Raketenstarts im Bildausschnitt werden entsprechend ihrer Position im Stereobild verteilt. Die Musik läuft bei Kamera- und Menüwechseln weiter.
+## Soundtrack 1.0.67
+
+Für die Zuordnung wurden alle sieben Dateien vollständig dekodiert und Lautstärkeverlauf, Frequenzverteilung und rhythmische Akzente verglichen. Die Laufzeiten sind gerundet.
+
+| Titel im Spiel | Bereitgestellte MP3 | Dauer | Einsatz und musikalischer Verlauf |
+| --- | --- | --- | --- |
+| Aufbruch zu PlanetOne | PlanetOne Title Song.mp3 | 5:41 | Hauptmenü. Die gewünschte Titelaufnahme setzt leise ein und gewinnt über mehrere Minuten an Kraft. |
+| Zwischen den Welten | PlanetOne Title Song(2).mp3 | 4:59 | Sonnensystem. Ein gleichmäßiger Puls und vergleichsweise geringe Lautstärkeschwankungen begleiten längere Flüge. |
+| Stille Kartografie | PlanetOne Background Song 1.mp3 | 2:08 | Erkundung einer Oberfläche außerhalb der eigenen Kolonie. Das leiseste Stück der Auswahl hat wenig Höhen und besonders weiche Klangwechsel. |
+| Lichter der Kolonie | PlanetOne Background Song 1(1).mp3 | 4:58 | Eigene Kolonie. Regelmäßige Akzente und ein allmählicher Aufbau begleiten Bau und Versorgung. |
+| Feuerlinie | PlanetOne Background Song 3.mp3 | 3:27 | Bodengefecht. Deutliche Anschläge und ein bis zum Schluss wachsender Pegel tragen den Kampf. |
+| Alarm im Orbit | PlanetOne Background Song 3(1).mp3 | 3:40 | Raumgefecht. Der besonders regelmäßige, bassbetonte Puls passt zu wiederholtem Beschuss. |
+| Jenseits des Sprungtors | PlanetOne Title Song(1).mp3 | 6:29 | Missions- oder Spielsieg. Die längste Aufnahme baut sich von einem ruhigen Beginn zu einem ausgedehnten, kräftigen Finale auf. |
+
+Ein beobachteter Schuss oder eine eigene Angriffswarnung löst eine zweisekündige Überblendung aus. Gefechtsstücke steigen bei Sekunde acht ein, wo ihr Puls bereits hörbar ist. Nach zwölf Sekunden ohne neue Kampfmeldung im laufenden Spiel kehrt die Musik zur aktuellen Ansicht zurück. Ruhige Titel setzen an der vorherigen Abspielstelle wieder ein. Stummschaltung und Musiklautstärke wirken auf beide Seiten der Überblendung.
+
+Der Reiter **Audio** ist vom Titelbildschirm und aus einer Partie über **Einstellungen** erreichbar und zeigt den laufenden Musiktitel. Der Gesamtregler beeinflusst beide Kanäle. Stummschalten bewahrt die eingestellten Werte. Sichtbare Schüsse, Explosionen und Raketenstarts im Bildausschnitt werden entsprechend ihrer Position im Stereobild verteilt. Das Pausenmenü einer laufenden Partie behält deren Musik bei.
 
 Panzer quittieren eine Fahrt mit 0,72 Sekunden Kettenrollen. Ein bestätigter Zielbefehl für Schiffe erklingt als kurzer, weich ausklingender Ton von 0,15 Sekunden. Auch bei einer Flotte haben zwei solche Bestätigungen mindestens 2,5 Sekunden Abstand. Beim Kameraflug blendet ein separater Windkanal mit der Kamerabewegung ein und aus. Er folgt der Effektlautstärke.
 

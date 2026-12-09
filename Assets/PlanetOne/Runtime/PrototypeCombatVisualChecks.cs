@@ -67,7 +67,7 @@ namespace PlanetOne.Runtime
             target.X=14;target.Y=15;target.GoalX=14;target.GoalY=15;target.Health=Definitions.Get(target.Kind).Health;
             SaveCodec.Validate(sim.State);
             controller.SetSurfaceFocus(new Vector3(13.5f,0,15*(float)HexGrid.RowHeight));controller.SetOrbitCamera(0,48);
-            yield return null;yield return new WaitForSecondsRealtime(.7f);
+            yield return null;yield return new WaitForSecondsRealtime(4.2f);
             var tank=controller.UnitView(source.Id);Quaternion chassis=tank.rotation;
             Require(tank.Find("Turret")!=null && tank.Find("Turret/MuzzlePosition")!=null,"Combat vehicle has a separate turret and physical muzzle");
             Vector3 turretRest=tank.Find("Turret").localPosition;
@@ -81,6 +81,9 @@ namespace PlanetOne.Runtime
             var channels=controller.GetComponents<AudioSource>();
             AudioSource Heard(string name)=>Array.Find(channels,s=>s.clip!=null && s.clip.name==name);
             var muzzleSound=Heard("impactMetal_000");
+            var peaceMusic=Heard("Lichter der Kolonie");var combatMusic=Heard("Feuerlinie");
+            Require(peaceMusic!=null && combatMusic!=null && peaceMusic.isPlaying && combatMusic.isPlaying &&
+                peaceMusic.volume>0 && combatMusic.volume>0,"A real observed ground attack crossfades from colony music to battle music");
             Require(muzzleSound!=null && Heard("explosionCrunch_001")==null,"Metallic shot plays at launch before the cannon hit");
             Require(Quaternion.Angle(chassis,tank.rotation)<.01f,"Aiming the gun leaves the vehicle chassis unchanged");
             var enemyModel=controller.UnitView(target.Id);
@@ -246,6 +249,14 @@ namespace PlanetOne.Runtime
             controller.SetSimulationPaused(true);
             yield return Capture("space-freighter-destruction.png");
             Require(captureFailure==null,"Compact ship destruction captured");
+            yield return new WaitForSecondsRealtime(4.2f);
+            Require(Heard("Alarm im Orbit")?.isPlaying==true,"An observed space attack selects the orbital battle score");
+            fleet.State.Relations[0].Relation=RelationKind.Peace;
+            controller.SetSimulationPaused(false);
+            yield return new WaitForSecondsRealtime(15);
+            Require(Heard("Zwischen den Welten")?.isPlaying==true && Heard("Alarm im Orbit")==null,
+                "After a quiet interval the space score resumes and the battle channel stops");
+            controller.SetSimulationPaused(true);
         }
 
         private bool VisibleCombatBurstGeometry(Transform burst)

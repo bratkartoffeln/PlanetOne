@@ -158,6 +158,8 @@ namespace PlanetOne.Runtime
             for(int i=0;i<2000 && game.State.MissionResult==MissionResult.Active;i++)game.Step();
             yield return null;yield return null;
             Require(game.State.MissionResult==MissionResult.Won && controller.CurrentSessionPage==SessionPage.Guide,"Winning chapter displays its result");
+            yield return new WaitForSecondsRealtime(4.2f);
+            Require(Array.Exists(controller.GetComponents<AudioSource>(),s=>s.isPlaying && s.clip?.name=="Jenseits des Sprungtors"),"Victory plays its musical finale");
             yield return Capture("campaign-first-victory.png");
             Require(controller.RequestMission(MissionId.VesperConvoy),"Victory opens chapter two");
             controller.SetMenuVisible(false);controller.OpenJumpConnection();
@@ -186,6 +188,9 @@ namespace PlanetOne.Runtime
             controller.ConfigurePresentationTestPath(Path.Combine(outputDirectory,"sessions-presentation.json"));
             controller.ConfigureSessionTestPath(directory,true);
             Require(!controller.HasActiveSession,"Title screen does not start a playable fixture");
+            yield return new WaitForSecondsRealtime(4.2f);
+            Require(Array.Exists(controller.GetComponents<AudioSource>(),s=>s.isPlaying && s.clip!=null && s.clip.name=="Aufbruch zu PlanetOne"),
+                "The title screen plays the designated PlanetOne title recording");
             long tick=controller.Simulation.State.Tick;yield return null;yield return null;
             Require(controller.Simulation.State.Tick==tick && !controller.IsWorldPoint(controller.WorldViewport.center),"Title holds simulation time and blocks world input");
             controller.HandleShortcut(KeyCode.Escape);
@@ -292,16 +297,17 @@ namespace PlanetOne.Runtime
             }
             yield return Capture("sessions-audio.png");
             Require(captureFailure==null,"Audio settings captured");
+            yield return new WaitForSecondsRealtime(4.2f);
             var channels=controller.GetComponents<AudioSource>();
-            var music=Array.Find(channels,source=>source.loop && source.clip.loadType==AudioClipLoadType.Streaming);
+            var music=Array.Find(channels,source=>source.isPlaying && source.clip!=null && source.clip.loadType==AudioClipLoadType.Streaming);
             var effects=Array.Find(channels,source=>!source.loop && source.clip==null);
-            Require(music!=null && music.clip!=null && music.clip.loadType==AudioClipLoadType.Streaming && music.clip.length>220 &&
-                music.isPlaying && effects!=null,"Streaming music plays throughout menu navigation");
+            Require(music!=null && effects!=null,"Streaming music plays throughout menu navigation");
             var clips=Resources.LoadAll<AudioClip>("Audio");
-            Require(clips.Length==17,"All fifteen cues, flight ambience and music shipped");
+            Require(clips.Length==24 && Array.FindAll(clips,c=>c.loadType==AudioClipLoadType.Streaming && c.length>120).Length==8,
+                "All seven supplied recordings, the ambient score and sixteen effect clips shipped");
             foreach(var clip in clips)
             {
-                if(clip==music.clip)continue;
+                if(clip.loadType==AudioClipLoadType.Streaming)continue;
                 var samples=new float[Mathf.Min(8192,clip.samples)*clip.channels];
                 Require(clip.GetData(samples,0) && Array.Exists(samples,s=>Mathf.Abs(s)>.001f),"Decoded effect waveform: "+clip.name);
             }
