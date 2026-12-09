@@ -10,6 +10,7 @@ namespace PlanetOne.Runtime
     {
         private IEnumerator RunFlightVisibilityChecks()
         {
+            controller.ConfigurePresentationTestPath(Path.Combine(outputDirectory,"flight-audio.json"));
             controller.StartPlanetEnvironmentFixture();
             controller.SetSimulationPaused(true);
             string state=SaveCodec.ToJson(controller.Simulation.State);
@@ -32,6 +33,8 @@ namespace PlanetOne.Runtime
                         string leg=(landing?"landing-":"departure-")+planet;
                         Require(landing?controller.OpenSelectedPlanet():controller.HandleShortcut(KeyCode.Tab),"Started "+leg);
                         int frames=0,empty=0,matchedFrames=0;double lowestContrast=255;
+                        var air=Array.Find(controller.GetComponents<AudioSource>(),s=>s.clip!=null && s.clip.name=="FlightAir");
+                        float peakWind=0;
                         Texture2D handoff=null;
                         float lastSpan=0,cameraPause=0,imagePause=0,maxCameraPause=0,maxImagePause=0,reversal=0;
                         var previousLuma=new byte[(width*height+6)/7];
@@ -55,6 +58,7 @@ namespace PlanetOne.Runtime
                             while(controller.IsViewTransitioning)
                             {
                                 yield return endOfFrame;
+                                if(air!=null && air.isPlaying)peakWind=Mathf.Max(peakWind,air.volume);
                                 float progress=controller.ViewTransitionProgress;
                                 var bearing=controller.OpenPlanetId==planet?body.rotation*Camera.main.transform.rotation:Camera.main.transform.rotation;
                                 if(lastBearing.HasValue)
@@ -117,6 +121,7 @@ namespace PlanetOne.Runtime
                             "Live system and terrain overlap on "+leg+": "+matchedFrames+" frames, landmark error "+
                             worstAlignment.ToString("F6")+", maximum camera turn "+maxAngularStep.ToString("F2")+" degrees");
                         Require(frames>=3 && controller.OpenPlanetId==(landing?planet:0),"Sampled real handoff "+leg);
+                        Require(peakWind>.01f && peakWind<.19f,"Quiet camera wind follows "+leg);
                         File.AppendAllText(Path.Combine(outputDirectory,"flight-frames.txt"),
                             leg+" frames="+frames+" empty="+empty+" minimum contrast="+lowestContrast.ToString("F2")+
                             " camera pause ms="+(1000*maxCameraPause).ToString("F1")+" image pause ms="+(1000*maxImagePause).ToString("F1")+
@@ -126,6 +131,8 @@ namespace PlanetOne.Runtime
                         largestReversal=Mathf.Max(largestReversal,reversal);
                         emptyFrames+=empty;
                     }
+                    yield return new WaitForSecondsRealtime(.4f);
+                    Require(!Array.Exists(controller.GetComponents<AudioSource>(),s=>s.clip!=null && s.clip.name=="FlightAir" && s.isPlaying),"Camera wind fades after arrival");
                     Require(Vector3.Distance(focus,controller.SpaceFocus)<.001f && Mathf.Abs(zoom-Camera.main.orthographicSize)<.001f,
                         "Departure restores the original system framing");
                 }

@@ -293,12 +293,12 @@ namespace PlanetOne.Runtime
             yield return Capture("sessions-audio.png");
             Require(captureFailure==null,"Audio settings captured");
             var channels=controller.GetComponents<AudioSource>();
-            var music=Array.Find(channels,source=>source.loop);
-            var effects=Array.Find(channels,source=>!source.loop);
+            var music=Array.Find(channels,source=>source.loop && source.clip.loadType==AudioClipLoadType.Streaming);
+            var effects=Array.Find(channels,source=>!source.loop && source.clip==null);
             Require(music!=null && music.clip!=null && music.clip.loadType==AudioClipLoadType.Streaming && music.clip.length>220 &&
                 music.isPlaying && effects!=null,"Streaming music plays throughout menu navigation");
             var clips=Resources.LoadAll<AudioClip>("Audio");
-            Require(clips.Length==14,"All thirteen effects and the music track shipped");
+            Require(clips.Length==17,"All fifteen cues, flight ambience and music shipped");
             foreach(var clip in clips)
             {
                 if(clip==music.clip)continue;

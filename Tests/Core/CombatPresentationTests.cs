@@ -7,6 +7,7 @@ internal static class CombatPresentationTests
     {
         run("Combat presentation records only real ammunition expenditure and lethal damage", RealShots);
         run("Combat presentation never exposes unseen combatants or hidden artillery hits", HiddenCombat);
+        run("Observed area fire distinguishes an empty impact from a real hit", AreaImpacts);
         run("Combat presentation is bounded and absent from save state", TransientStream);
     }
     private static void Check(bool condition,string message){if(!condition)throw new Exception(message);}
@@ -29,12 +30,13 @@ internal static class CombatPresentationTests
         target.Ammunition=0;int ammunition=source.Ammunition;sim.Step();
         Check(sim.CombatPresentationEvents.Count==1 && source.Ammunition==ammunition-1,"No exact shot/ammunition correspondence");
         var shot=sim.CombatPresentationEvents[0];
-        Check(shot.SourceId==source.Id && shot.TargetId==target.Id && shot.AmmunitionSpent==1 && shot.SourceVisible && shot.ImpactVisible,"Wrong shot observation");
+        Check(shot.SourceId==source.Id && shot.TargetId==target.Id && shot.AmmunitionSpent==1 && shot.SourceVisible && shot.ImpactVisible && shot.HitObserved,"Wrong shot observation");
         Check(target.Health<Definitions.Get(target.Kind).Health,"Shot without actual damage");
         sim.Step();Check(sim.CombatPresentationEvents.Count==1,"Reload cooldown invented another shot");
         source.Cooldown=0;source.Ammunition=0;sim.Step();Check(sim.CombatPresentationEvents.Count==1,"Empty gun produced a shot");
         source.Ammunition=1;target.Health=1;sim.Step();
         Check(target.Destroyed && sim.CombatPresentationEvents.Count==3 && sim.CombatPresentationEvents[2].Kind==CombatVisualKind.Explosion,"Real destruction not reported exactly once");
+        Check(sim.CombatPresentationEvents[2].ShotSequence==sim.CombatPresentationEvents[1].Sequence,"Destruction lost its projectile");
         sim.Step(5);Check(sim.CombatPresentationEvents.Count==3,"Destroyed target produced duplicate explosions");
     }
     private static void HiddenCombat()
@@ -52,7 +54,17 @@ internal static class CombatPresentationTests
         artillerySim.Step();Check(hidden.Destroyed,"Known-position fire did not hit the fixture target");
         Check(artillerySim.CombatPresentationEvents.Count==1,"Hidden destruction leaked a confirmation");
         var shot=artillerySim.CombatPresentationEvents[0];
-        Check(shot.SourceId==artillery.Id && shot.TargetId==0 && shot.TargetKnown && !shot.ImpactVisible && shot.TargetX==10,"Known location revealed hidden identity or impact");
+        Check(shot.SourceId==artillery.Id && shot.TargetId==0 && shot.TargetKnown && !shot.ImpactVisible && !shot.HitObserved && shot.TargetX==10,"Known location revealed hidden identity or impact");
+    }
+    private static void AreaImpacts()
+    {
+        var sim=Empty();var gun=Unit(sim,UnitKind.Artillery,1,3,4);
+        gun.Order=UnitOrder.Bombard;gun.GoalX=5;gun.GoalY=4;
+        sim.Step();var miss=sim.CombatPresentationEvents[0];
+        Check(miss.ImpactVisible && !miss.HitObserved,"Empty field reported a hit");
+        var enemy=Unit(sim,UnitKind.Tank,2,5,4);enemy.Ammunition=0;
+        gun.Cooldown=0;sim.Step();var hit=sim.CombatPresentationEvents[1];
+        Check(hit.HitObserved && hit.TargetId==0 && enemy.Health<Definitions.Get(enemy.Kind).Health,"Area fire did not report observed damage");
     }
     private static void TransientStream()
     {

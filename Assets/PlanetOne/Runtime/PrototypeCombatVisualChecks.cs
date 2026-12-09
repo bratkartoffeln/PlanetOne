@@ -53,6 +53,7 @@ namespace PlanetOne.Runtime
 
         private IEnumerator RunCombatVisualChecks()
         {
+            controller.ConfigurePresentationTestPath(System.IO.Path.Combine(outputDirectory,"combat-audio.json"));
             if(!controller.HasActiveSession)controller.RequestNewSession(0,"918");
             controller.SetMenuVisible(false);controller.SetSettingsVisible(false);
             controller.StartMilitaryFixture();controller.SetSimulationPaused(true);controller.CloseContextPanel();
@@ -99,9 +100,26 @@ namespace PlanetOne.Runtime
             sim.State.Paused=false;sim.Step();sim.State.Paused=true;
             yield return null;yield return null;
             Require(target.Destroyed && sim.CombatPresentationEvents[sim.CombatPresentationEvents.Count-1].Kind==CombatVisualKind.Explosion,"Explosion follows actual lethal combat damage");
+            controller.SetSimulationPaused(false);
+            float impactDeadline=Time.realtimeSinceStartup+3;
+            while(controller.transform.Find("Beobachtete Gefechte/Bestätigte Zerstörung")==null && Time.realtimeSinceStartup<impactDeadline)yield return null;
+            controller.SetSimulationPaused(true);
             Require(VisibleCombatBurstGeometry(controller.transform.Find("Beobachtete Gefechte/Bestätigte Zerstörung")),"Paused first-frame confirmed explosion has visible mesh and spark geometry");
+            var channels=controller.GetComponents<AudioSource>();
+            AudioSource Heard(string name)=>Array.Find(channels,s=>s.clip!=null && s.clip.name==name);
+            var muzzleSound=Heard("explosionCrunch_001");var hitSound=Heard("impactMetal_000");var blastSound=Heard("HullBlast");
+            Require(muzzleSound!=null && hitSound!=null && blastSound!=null && blastSound.volume>2*muzzleSound.volume &&
+                blastSound.volume>2*hitSound.volume,"Shot, impact and stronger destruction occupy separate audio voices");
             Require(controller.transform.Find("Beobachtete Gefechte/Bestätigte Zerstörung/Explosionsglut").GetComponent<ParticleSystem>().particleCount>0,"A confirmed explosion contains live particles");
             yield return Capture("combat-confirmed-explosion.png");Require(captureFailure==null,captureFailure??"Actual destruction effect captured");
+            var artillery=planet.Units.Find(u=>u.OwnerId==1 && u.Kind==UnitKind.Artillery);
+            artillery.X=12;artillery.Y=14;artillery.Ammunition=1;artillery.Cooldown=0;
+            controller.RequestUnitOrder(artillery.Id,CommandKind.AttackPosition,14,15);
+            controller.SetSimulationPaused(false);
+            float missDeadline=Time.realtimeSinceStartup+4;
+            while(Heard("SoilImpact")==null && Time.realtimeSinceStartup<missDeadline)yield return null;
+            controller.SetSimulationPaused(true);
+            Require(Heard("SoilImpact")!=null,"Observed round on empty terrain plays the ground impact");
             controller.SetView(0);yield return null;
             Require(controller.ActiveCombatVisualCount==0,"Changing world clears previous effects instead of replaying combat");
             controller.SetView(1);yield return null;

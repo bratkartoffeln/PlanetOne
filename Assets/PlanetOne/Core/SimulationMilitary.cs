@@ -683,14 +683,16 @@ namespace PlanetOne.Core
                 if (PlanetGrid.Distance(p,u.X, u.Y, u.GoalX, u.GoalY) > d.Range) { MoveGround(p, u, true); return; }
                 if (u.Cooldown > 0 || u.Ammunition <= 0) { u.Status = u.Ammunition <= 0 ? "Munition fehlt" : "Lädt nach"; return; }
                 u.Ammunition--; u.Cooldown = d.Interval; u.Status = "Beschießt bekannte Position";
-                RecordCombatShot(UnitShotKind(u.Kind), p.Id, u.Id, u.X, u.Y, p.Id, 0, u.GoalX, u.GoalY, u.OwnerId == State.PlayerFactionId);
+                var shot=RecordCombatShot(UnitShotKind(u.Kind), p.Id, u.Id, u.X, u.Y, p.Id, 0, u.GoalX, u.GoalY, u.OwnerId == State.PlayerFactionId);
                 ChangeTrailField(p,HexGrid.ToWorld(u.GoalX,u.GoalY),State.Tick,true);
                 // Deliberate area fire does not track hidden targets or reveal hit information.
                 foreach (var other in p.Units)
                     if (!other.Destroyed && other.Layer == TargetLayer.Ground && !ProtectedGuest(p,u.OwnerId,other.Id) && AtWar(u.OwnerId, other.OwnerId) &&
-                        PlanetGrid.Distance(p,other.X, other.Y, u.GoalX, u.GoalY) <= Definitions.AreaFireRadius) HurtUnit(p, other, d.Damage, u.Kind);
+                        PlanetGrid.Distance(p,other.X, other.Y, u.GoalX, u.GoalY) <= Definitions.AreaFireRadius)
+                    {ObserveAreaHit(shot,other.Id,other.X,other.Y);HurtUnit(p, other, d.Damage, u.Kind,shot);}
                 var b = p.Buildings.Find(v => !v.Destroyed && v.X == u.GoalX && v.Y == u.GoalY);
-                if (b != null && AtWar(u.OwnerId, BuildingOwner(p,b))) HurtBuilding(p, b, d.Damage);
+                if (b != null && AtWar(u.OwnerId, BuildingOwner(p,b)))
+                {ObserveAreaHit(shot,b.Id,b.X,b.Y);HurtBuilding(p, b, d.Damage,shot);}
                 return;
             }
             if (u.Order == UnitOrder.Resupply || u.Order == UnitOrder.Repair)
@@ -861,10 +863,10 @@ namespace PlanetOne.Core
             if (u.Ammunition <= 0) { u.Status = "Munition fehlt; Depot oder Versorgung anfordern"; return; }
             if (u.Cooldown > 0) return;
             u.Ammunition--; u.Cooldown = d.Interval * (u.Food > 0 ? 1 : Definitions.UnfedReloadFactor); u.Status = "Feuert";
-            RecordCombatShot(UnitShotKind(u.Kind), p.Id, u.Id, u.X, u.Y, p.Id, target, x, y);
+            var shot=RecordCombatShot(UnitShotKind(u.Kind), p.Id, u.Id, u.X, u.Y, p.Id, target, x, y);
             var enemy = p.Units.Find(v => v.Id == target);
-            if (enemy != null) HurtUnit(p, enemy, d.Damage, u.Kind);
-            else { var b = p.Buildings.Find(v => v.Id == target); if (b != null) HurtBuilding(p, b, d.Damage); }
+            if (enemy != null) HurtUnit(p, enemy, d.Damage, u.Kind,shot);
+            else { var b = p.Buildings.Find(v => v.Id == target); if (b != null) HurtBuilding(p, b, d.Damage,shot); }
         }
 
         public bool HasCover(PlanetState p, UnitState u)
@@ -878,7 +880,7 @@ namespace PlanetOne.Core
             return false;
         }
 
-        private void HurtUnit(PlanetState p, UnitState u, double damage, UnitKind attacker)
+        private void HurtUnit(PlanetState p, UnitState u, double damage, UnitKind attacker,CombatPresentationEvent shot=null)
         {
             if (u.Destroyed) return;
             if (u.Kind == UnitKind.Tank) damage *= attacker == UnitKind.AntiTank ? Definitions.TankAntiArmorFactor :
@@ -886,7 +888,7 @@ namespace PlanetOne.Core
             if (HasCover(p, u)) damage *= Definitions.CoverDamageFactor;
             u.Health = Math.Max(0, u.Health - damage);
             if (u.Health > 0) return;
-            RecordCombatExplosion(p.Id, u.Id, u.X, u.Y);
+            RecordCombatExplosion(p.Id, u.Id, u.X, u.Y,shot);
             u.Destroyed = true; u.Path.Clear(); u.PathDistance = 0; u.Status = "Vernichtet";
             p.LostTotals[(int)ResourceKind.Parts] += u.Parts; u.Parts = 0;
             Emit(u.OwnerId, p.Id, u.Id, "UnitDestroyed", Definitions.Get(u.Kind).Name + " verloren.");
@@ -907,8 +909,8 @@ namespace PlanetOne.Core
             var enemy = p.Units.Find(u => u.Id == target);
             if(!AimTower(b,HexGrid.ToWorld(b.X,b.Y),HexGrid.ToWorld(enemy.X,enemy.Y)) || b.FireCooldown>0)return;
             b.Ammunition--; b.FireCooldown = weapon.Interval;
-            RecordCombatShot(UnitShotKind(weapon.AttackKind), p.Id, b.Id, b.X, b.Y, p.Id, enemy.Id, enemy.X, enemy.Y);
-            HurtUnit(p, enemy, weapon.Damage, weapon.AttackKind);
+            var shot=RecordCombatShot(UnitShotKind(weapon.AttackKind), p.Id, b.Id, b.X, b.Y, p.Id, enemy.Id, enemy.X, enemy.Y);
+            HurtUnit(p, enemy, weapon.Damage, weapon.AttackKind,shot);
         }
 
         private bool AimTower(BuildingState tower,SimPoint from,SimPoint to)
@@ -974,14 +976,14 @@ namespace PlanetOne.Core
             if (health >= maximum) u.Order = UnitOrder.Hold;
         }
 
-        private void HurtBuilding(PlanetState p, BuildingState b, double damage)
+        private void HurtBuilding(PlanetState p, BuildingState b, double damage,CombatPresentationEvent shot=null)
         {
             if (b.Destroyed) return;
             if ((b.Kind == BuildingKind.Wall || b.Kind == BuildingKind.Gate) && HasTechnology(BuildingOwner(p,b),Technology.ReinforcedWalls))
                 damage *= Definitions.ReinforcedDamageFactor;
             b.Health = Math.Max(0, b.Health - damage);
             if (b.Health > 0) return;
-            RecordCombatExplosion(p.Id, b.Id, b.X, b.Y);
+            RecordCombatExplosion(p.Id, b.Id, b.X, b.Y,shot);
             // Cancel delivery relationships through the proven return-cargo flow first.
             // Military destruction has zero building-cost recovery; real courier cargo survives.
             var stock = (int[])b.Inventory.Clone();

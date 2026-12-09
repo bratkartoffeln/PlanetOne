@@ -14,6 +14,7 @@ namespace PlanetOne.Runtime
             public Vector3 Start, End;
             public bool Surface;
             public float Age, Duration, Arc;
+            public List<Vector3> Destructions;
         }
         private sealed class CombatBurst
         {
@@ -73,8 +74,8 @@ namespace PlanetOne.Runtime
                 if(direction.sqrMagnitude>.0001f)shot.Head.rotation=Quaternion.LookRotation(direction);
                 shot.Trail.SetPosition(0,FlightPoint(shot,previous));shot.Trail.SetPosition(1,shot.Head.position);
                 if(t<1)continue;
-                if(shot.Fact.ImpactVisible && shot.Fact.TargetWorld==openPlanetId)
-                    CombatImpact(shot.End,shot.Fact.Kind==CombatVisualKind.Artillery || shot.Fact.Kind==CombatVisualKind.Orbital?.65f:.24f,false);
+                if(shot.Fact.ImpactVisible && shot.Fact.TargetWorld==openPlanetId)PresentImpact(shot.Fact,shot.End);
+                if(shot.Destructions!=null)foreach(var position in shot.Destructions)PresentDestruction(position);
                 Destroy(shot.Head.gameObject);Destroy(shot.Trail.gameObject);combatFlights.RemoveAt(i);
             }
             for(int i=combatBursts.Count-1;i>=0;i--)
@@ -163,6 +164,16 @@ namespace PlanetOne.Runtime
             return localPoint+(openPlanetId==0?Vector3.up:localPoint.normalized)*5;
         }
 
+        private void PresentImpact(CombatPresentationEvent fact,Vector3 position)
+        {
+            CombatImpact(position,fact.Kind==CombatVisualKind.Artillery || fact.Kind==CombatVisualKind.Orbital?.65f:.24f,false);
+            WorldCue(fact.HitObserved?Cue.Hit:Cue.Miss,position,fact.HitObserved?.39f:.32f);
+        }
+        private void PresentDestruction(Vector3 position)
+        {
+            CombatImpact(position,1.1f,true);
+            WorldCue(Cue.Blast,position,.95f);
+        }
         private void PresentCombatFact(CombatPresentationEvent fact)
         {
             bool source=fact.SourceVisible && fact.SourceWorld==openPlanetId;
@@ -172,7 +183,13 @@ namespace PlanetOne.Runtime
                 if(target && fact.ImpactVisible)
                 {
                     var impact=CombatPosition(fact.TargetWorld,fact.TargetX,fact.TargetY,fact.TargetId);
-                    CombatImpact(impact,1.1f,true);WorldCue(Cue.Blast,impact,.72f);
+                    var flight=fact.ShotSequence==0?null:combatFlights.Find(f=>f.Fact.Sequence==fact.ShotSequence);
+                    if(flight==null)PresentDestruction(impact);
+                    else
+                    {
+                        if(flight.Destructions==null)flight.Destructions=new List<Vector3>();
+                        flight.Destructions.Add(impact);
+                    }
                 }
                 return;
             }
@@ -199,13 +216,13 @@ namespace PlanetOne.Runtime
                     }
                 }
                 var shotCue=fact.SourceWorld==0?Cue.HeavyShot:
-                    fact.Kind==CombatVisualKind.SmallArms?Cue.LightShot:fact.Kind==CombatVisualKind.Missile?Cue.Rocket:Cue.Cannon;
-                WorldCue(shotCue,start,.47f);
+                    fact.Kind==CombatVisualKind.SmallArms?Cue.LightShot:fact.Kind==CombatVisualKind.Missile?Cue.HeavyShot:Cue.Cannon;
+                WorldCue(shotCue,start,.28f);
                 CombatImpact(start,.15f,false,.14f,target?(end-start).normalized:actor!=null?(ActorCombatPoint(actor,actor.position+actor.forward)-ActorCombatPoint(actor,actor.position)).normalized:Vector3.up);
             }
             // An unseen attacker supplies no direction, muzzle location or identity to the renderer.
             if(!source && fact.SourceWorld<0)
-            {if(target && fact.ImpactVisible)CombatImpact(end,.25f,false);return;}
+            {if(target && fact.ImpactVisible)PresentImpact(fact,end);return;}
             if(!target)
             {
                 if(!fact.TargetKnown)return;

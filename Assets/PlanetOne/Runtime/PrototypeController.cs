@@ -159,6 +159,7 @@ namespace PlanetOne.Runtime
             UpdateHeadquartersFlight();
             UpdateViewFlight();
             UpdatePlanetFocus();
+            UpdateFlightSound();
             UpdateCargoRockets();
             UpdateCombatVisuals();
             UpdateOrbitLineWidths();

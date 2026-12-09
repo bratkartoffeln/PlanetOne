@@ -19,14 +19,16 @@ namespace PlanetOne.Runtime
             {return float.IsNaN(value)||float.IsInfinity(value)?fallback:Mathf.Clamp01(value);}
         }
 
-        private enum Cue { Click, Select, Confirm, Reject, Complete, Build, Motor, Drive, Rocket, LightShot, HeavyShot, Cannon, Blast }
+        private enum Cue { Click, Select, Confirm, Reject, Complete, Build, Motor, Drive, Rocket, LightShot, HeavyShot, Cannon, Hit, Miss, Blast }
         private static readonly string[] CueFiles={"click_002","select_002","confirmation_002","error_003","maximize_006",
-            "impactMetal_002","engineCircular_003","spaceEngineSmall_002","thrusterFire_001","laserSmall_001",
-            "laserLarge_001","explosionCrunch_001","lowFrequency_explosion_000"};
+            "impactMetal_002","TrackRoll","ManeuverJet","LaunchJet","laserSmall_001",
+            "laserLarge_001","explosionCrunch_001","impactMetal_000","SoilImpact","HullBlast"};
         private readonly AudioClip[] sounds=new AudioClip[CueFiles.Length];
         private readonly float[] nextCue=new float[CueFiles.Length];
-        private readonly AudioSource[] voices=new AudioSource[9];
-        private AudioSource score;
+        private readonly AudioSource[] voices=new AudioSource[12];
+        private readonly float[] voiceGain=new float[12];
+        private AudioSource score,flightWind;
+        private float windLevel;
         private float saveAudioAt=-1;
         private GameSimulation heardSimulation;
         private long heardEvent;
@@ -38,10 +40,13 @@ namespace PlanetOne.Runtime
             // A private test desktop still shares the user's physical speakers.
             if(PrototypeSmokeRunner.IsRequested)AudioListener.volume=0;
             for(int i=0;i<sounds.Length;i++)sounds[i]=Resources.Load<AudioClip>("Audio/"+CueFiles[i]);
-            for(int i=0;i<voices.Length;i++)voices[i]=NewAudioSource();
+            for(int i=0;i<voices.Length;i++){voices[i]=NewAudioSource();voiceGain[i]=1;}
             score=NewAudioSource();
             score.clip=Resources.Load<AudioClip>("Audio/MyVeryOwnDeadShip");
             score.loop=true;
+            flightWind=NewAudioSource();
+            flightWind.clip=Resources.Load<AudioClip>("Audio/FlightAir");
+            flightWind.loop=true;
             ApplyAudioMix();
             if(score.clip!=null)score.Play();
         }
@@ -58,24 +63,49 @@ namespace PlanetOne.Runtime
             var mix=presentation.Audio;
             float master=mix.Muted?0:mix.Master;
             score.volume=master*mix.Music;
-            foreach(var source in voices)source.volume=master*mix.Effects;
+            for(int i=0;i<voices.Length;i++)voices[i].volume=master*mix.Effects*voiceGain[i];
+            flightWind.volume=master*mix.Effects*windLevel;
+        }
+        private void UpdateFlightSound()
+        {
+            float strength=0;
+            if(hasSession && !menuOpen && !settingsOpen)
+            {
+                if(crossingBetweenWorlds)strength=.8f;
+                else if(viewFlightActive)strength=Mathf.Sin(Mathf.PI*flightProgress);
+                else if(flyingToHeadquarters)strength=.45f*Mathf.Sin(Mathf.PI*Mathf.Clamp01((Time.unscaledTime-hqStartTime)/.8f));
+                else if(planetFocusAnimating && planetViews.TryGetValue(focusedPlanetId,out var planet))
+                    strength=.5f*Mathf.Clamp01(Vector3.Distance(planetFocusFrom,planet.position)/Mathf.Max(1,spaceZoom))*
+                        Mathf.Sin(Mathf.PI*Mathf.Clamp01((Time.unscaledTime-planetFocusStarted)/PlanetFocusDuration));
+            }
+            windLevel=Mathf.MoveTowards(windLevel,.18f*Mathf.Clamp01(strength),Time.unscaledDeltaTime*.65f);
+            var mix=presentation.Audio;
+            flightWind.volume=mix.Muted?0:windLevel*mix.Master*mix.Effects;
+            if(flightWind.volume>.0002f)
+            {
+                if(!flightWind.isPlaying && flightWind.clip!=null)flightWind.Play();
+            }
+            else if(flightWind.isPlaying)flightWind.Stop();
         }
         private void PlayCue(Cue cue,float gain=.65f,float pan=0)
         {
             int i=(int)cue;
             if(score==null || sounds[i]==null || presentation.Audio.Muted || presentation.Audio.Master*presentation.Audio.Effects<=0 ||
                 Time.unscaledTime<nextCue[i])return;
-            // Reserve two voices for interface feedback when several units fire together.
-            bool interfaceCue=cue<=Cue.Complete;
-            int start=interfaceCue?0:2, end=interfaceCue?2:voices.Length;
+            // Separate budgets keep impacts and destruction audible under sustained fire.
+            int start=cue<=Cue.Complete?0:cue==Cue.Blast?10:cue==Cue.Hit || cue==Cue.Miss?7:2;
+            int end=start==0?2:start==2?7:start==7?10:voices.Length;
             for(int j=start;j<end;j++)
             {
                 var voice=voices[j];
                 if(voice.isPlaying)continue;
                 voice.panStereo=pan;
                 bool engine=cue==Cue.Motor || cue==Cue.Drive || cue==Cue.Rocket;
-                nextCue[i]=Time.unscaledTime+(engine?sounds[i].length:.10f);
-                voice.PlayOneShot(sounds[i],gain);
+                nextCue[i]=Time.unscaledTime+(engine?Mathf.Max(2.5f,sounds[i].length):.08f);
+                voiceGain[j]=gain;
+                voice.volume=presentation.Audio.Master*presentation.Audio.Effects*gain;
+                voice.clip=sounds[i];
+                voice.Play();
                 return;
             }
         }
@@ -123,9 +153,9 @@ namespace PlanetOne.Runtime
                     PlayCue(Cue.Build);break;
                 case CommandKind.MoveUnit: case CommandKind.PatrolUnit:
                     var unit=simulation.FindPlanet(order.PlanetId)?.Units.Find(u=>u.Id==order.ActorId);
-                    PlayCue(unit!=null && Definitions.Producer(unit.Kind)==BuildingKind.VehicleFactory?Cue.Motor:Cue.Confirm,.52f);break;
+                    PlayCue(unit!=null && Definitions.Producer(unit.Kind)==BuildingKind.VehicleFactory?Cue.Motor:Cue.Confirm,.32f);break;
                 case CommandKind.MoveShipPosition: case CommandKind.FlyShip: case CommandKind.PatrolShip:
-                    PlayCue(Cue.Drive,.45f);break;
+                    PlayCue(Cue.Drive,.30f);break;
                 default: PlayCue(Cue.Confirm,.5f);break;
             }
         }
