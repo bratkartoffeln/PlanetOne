@@ -8,7 +8,7 @@ namespace PlanetOne.Core
         public const double CoronaRadius=2.65;
         private const double SafeStarRadius=3.55;
         private static readonly double[] FlightAvoidanceAngles={.35,-.35,.7,-.7,1.05,-1.05,1.4,-1.4,1.75,-1.75,2.1,-2.1};
-        private struct GravityBody { public SimPoint At; public double Strength,Radius; }
+        private struct GravityBody { public SimPoint At; public double Strength,Radius,CompensationDistance; }
         private GravityBody[] gravityBodies;
         private long gravityTick=-1;
 
@@ -24,10 +24,9 @@ namespace PlanetOne.Core
             for(int i=0;i<bodies.Length;i++)
             {
                 var p=State.Planets[i];
-                double radius=NavigationBodyRadius(p);
-                // The tactical map enlarges planets. Bound surface acceleration so a loaded freighter can depart.
-                double strength=Math.Min(PlanetEnvironment.MassEarths(p),2*radius*radius);
-                bodies[i]=new GravityBody{At=OrbitPositionAt(p.Id,CelestialSeconds(time)),Strength=strength,Radius=radius};
+                bool moon=p.ParentId>=0,giant=PlanetEnvironment.Airborne(p);
+                bodies[i]=new GravityBody{At=OrbitPositionAt(p.Id,CelestialSeconds(time)),Radius=NavigationBodyRadius(p),
+                    Strength=moon?.65:giant?9:3,CompensationDistance=moon?.65:giant?1.7:1.05};
             }
         }
         // Navigation distances are in system coordinates. Rendering uses the same body radii.
@@ -45,8 +44,9 @@ namespace PlanetOne.Core
         }
         private static SimPoint FlightGravity(SimPoint at,GravityBody[] bodies)
         {
-            var force=GravityFrom(at*(-1),65,StarDisplayDiameter/(2*SystemDisplayScale));
-            foreach(var body in bodies)force+=GravityFrom(body.At-at,body.Strength,body.Radius);
+            // Close to a body, maneuvering thrusters compensate excess acceleration to keep the berth reachable.
+            var force=GravityFrom(at*(-1),65,2.8);
+            foreach(var body in bodies)force+=GravityFrom(body.At-at,body.Strength,body.CompensationDistance);
             return force*Definitions.SpaceUnitScale;
         }
         private static SimPoint GravityFrom(SimPoint delta,double strength,double softening)
