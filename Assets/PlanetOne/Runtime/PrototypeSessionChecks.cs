@@ -285,11 +285,34 @@ namespace PlanetOne.Runtime
             while(!controller.VisibleSlotTitlesReady)yield return null;
             yield return Capture("sessions-full-catalogue.png");
             Require(controller.MenuContentFits,"All eight slots, backup action and archive navigation fit together");
-            for(int page=0;page<3;page++)
+            for(int page=0;page<4;page++)
             {
                 controller.ShowSettingsPage(page);yield return null;yield return new WaitForEndOfFrame();
                 Require(controller.MenuContentFits,"Settings page fits at maximum text size: "+page);
             }
+            yield return Capture("sessions-audio.png");
+            Require(captureFailure==null,"Audio settings captured");
+            var channels=controller.GetComponents<AudioSource>();
+            var music=Array.Find(channels,source=>source.loop && source.clip.loadType==AudioClipLoadType.Streaming);
+            var effects=Array.Find(channels,source=>!source.loop && source.clip==null);
+            Require(music!=null && music.clip!=null && music.clip.loadType==AudioClipLoadType.Streaming && music.clip.length>220 &&
+                music.isPlaying && effects!=null,"Streaming music plays throughout menu navigation");
+            var clips=Resources.LoadAll<AudioClip>("Audio");
+            Require(clips.Length==17,"All fifteen cues, flight ambience and music shipped");
+            foreach(var clip in clips)
+            {
+                if(clip==music.clip)continue;
+                var samples=new float[Mathf.Min(8192,clip.samples)*clip.channels];
+                Require(clip.GetData(samples,0) && Array.Exists(samples,s=>Mathf.Abs(s)>.001f),"Decoded effect waveform: "+clip.name);
+            }
+            controller.ChangeAudioMix(.7f,.6f,.2f,true);
+            Require(music.volume==0 && effects.volume==0,"Mute silences music and effects together");
+            controller.SetSettingsVisible(false);
+            controller.ReloadPresentationSettings();
+            Require(music.volume==0 && effects.volume==0,"Mute restored from settings");
+            controller.ChangeAudioMix(.7f,.6f,.2f,false);
+            controller.SetSettingsVisible(false);controller.ReloadPresentationSettings();
+            Require(Mathf.Approximately(music.volume,.14f) && Mathf.Approximately(effects.volume,.42f),"Independent channel levels restored");
             controller.ShowCampaignCatalogue();yield return null;yield return new WaitForEndOfFrame();
             Require(controller.MenuContentFits,"Campaign catalogue fits at maximum text size");
             controller.ShowFreeGames();

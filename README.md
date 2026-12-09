@@ -1,5 +1,9 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.64 · Spielaudio.** Auswahl, Aufträge, Bau, Forschung, Raketenstart und Gefechte haben eigene Klänge. Unter **Spielmenü → Einstellungen → Audio** lassen sich Gesamtlautstärke, Effekte und Hintergrundmusik getrennt regeln. **Effekt probehören** spielt einen Bestätigungston. Die Lautstärken gelten auch nach einem Neustart. [Audioquellen und Lizenzen](docs/AUDIO.md)
+
+Panzer erhalten ein kurzes Kettengeräusch, Raumschiffe einen leisen Schubimpuls. Kameraflüge begleitet sanftes Rauschen. Im Gefecht unterscheiden sich Abschuss, Treffer am Ziel, Einschlag auf freiem Gelände und die stärkere Explosion bei Zerstörung.
+
 **1.0.63 · Frachtsicherheit.** Unter **Versorgung → Transport** wählst du einen Frachter und legst fest, wie er auf aufgeklärte feindliche Schiffe reagiert. Standardmäßig umfliegt er ihre Waffenreichweite. Alternativ wartet er auf eine zugewiesene, einsatzbereite Eskorte oder riskiert den direkten Durchbruch. Du kannst die Regel auch bei beladenem Frachter ändern. [Prüfszenario](docs/ACCEPTANCE_TESTS.md#test-077--frachtsicherheit)
 
 **1.0.62 · Kolonieansicht und Wege.** Ein Flaggengebäude markiert dein Kontrollzentrum beim Herauszoomen. Per Doppelklick auf den Marker fliegst du zum Gebäude. Panzer und Fußtruppen können zwischen Baumstämmen passieren. Bei einer blockierten Fahrzeugroute prüft die Wegfindung einen Umweg und kann eigene Einheiten um Platz bitten. Beim Laden und Speichern steht der Status mittig über dem Fortschrittsbalken.

@@ -214,6 +214,7 @@ namespace PlanetOne.Runtime
         }
         private IEnumerator RunCargoRocketChecks()
         {
+            controller.ConfigurePresentationTestPath(Path.Combine(outputDirectory,"cargo-presentation.json"));
             controller.SetMenuVisible(false);controller.StartInvasionFixture();controller.SetSimulationPaused(false);
             var game=controller.Simulation;
             void FlyTo(CargoRocket rocket,double phase)
@@ -277,6 +278,7 @@ namespace PlanetOne.Runtime
             Require(port.Inventory[(int)ResourceKind.Crystals]==9 && receiver.Rocket==null,"Nine crystals entered surface inventory exactly once");
             controller.SetView(0);
             Require(controller.SelectShip(receiver.Id),"Select freighter for its next voyage");
+            Require(Array.Exists(controller.GetComponents<AudioSource>(),s=>!s.loop && s.isPlaying),"Ship selection plays an effect alongside the music");
             controller.SetSpaceWorkspace(2,1);
             Require(controller.RequestSpaceOrder(CommandKind.SetFreightSafety,receiver.Id,value:(int)FreightSafety.WaitForEscort),"Select escort policy");
             game.Step();

@@ -102,6 +102,7 @@ namespace PlanetOne.Runtime
             var cameraObject = new GameObject("Prototype camera");
             cameraObject.transform.SetParent(transform, false);
             sceneCamera = cameraObject.AddComponent<Camera>();
+            InitializeAudio();
             sceneCamera.clearFlags = CameraClearFlags.SolidColor;
             sceneCamera.backgroundColor = Background;
             sceneCamera.orthographic = true;
@@ -133,11 +134,13 @@ namespace PlanetOne.Runtime
         private void Update()
         {
             if (simulation == null) return;
+            if(saveAudioAt>=0 && Time.unscaledTime>=saveAudioAt)FlushAudioSettings();
             if(SessionIoPending){UpdateSessionIo();return;}
             UpdateSlotInspection();
             HandleKeyboard();
             if(SessionIoPending)return;
             if(hasSession && !menuOpen && !settingsOpen)simulation.Advance(Time.unscaledDeltaTime,ViewSpeedLimit);
+            UpdateAudioFeedback();
             Shader.SetGlobalFloat("_PlanetOneSeconds",(float)simulation.CurrentCelestialSeconds);
             UpdateMission();
             UpdateFoodRates();
@@ -156,6 +159,7 @@ namespace PlanetOne.Runtime
             UpdateHeadquartersFlight();
             UpdateViewFlight();
             UpdatePlanetFocus();
+            UpdateFlightSound();
             UpdateCargoRockets();
             UpdateCombatVisuals();
             UpdateOrbitLineWidths();
@@ -164,6 +168,7 @@ namespace PlanetOne.Runtime
 
         private void OnDestroy()
         {
+            FlushAudioSettings();
             Camera.onPreCull-=BeginPlanetRender;Camera.onPostRender-=EndPlanetRender;
             Shader.SetGlobalVector("_PlanetChart",Vector4.zero);
             if(!PrototypeSmokeRunner.IsRequested&&Application.isFocused)Cursor.visible=true;
@@ -1235,10 +1240,12 @@ namespace PlanetOne.Runtime
 
         private bool SubmitIntent(SimCommand command)
         {
+            SyncAudioSession();
             command.Id = simulation.NextCommandId();
             command.IssuerId = PlayerFactionId;
             bool queued = simulation.Enqueue(command);
-            if(queued)TrackOrderArrow(command);
+            if(queued){TrackOrderArrow(command);audibleOrders.Add(command);}
+            else PlayCue(Cue.Reject);
             Notify(simulation.State.LastMessage);
             return queued;
         }

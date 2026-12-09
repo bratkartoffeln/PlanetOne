@@ -63,7 +63,7 @@ namespace PlanetOne.Runtime
                 Fill(face,active?new Color(.085f,.20f,.23f):hover?new Color(.12f,.17f,.20f):new Color(.065f,.09f,.11f));
                 Fill(new Rect(cell.x,cell.yMax-2,cell.width,2),active?Cyan:Border);
                 tabLabel.normal.textColor=active?Ink:hover?Color.white:Muted;
-                if(GUI.Button(face,labels[i],tabLabel))selected=i;
+                if(GUI.Button(face,labels[i],tabLabel) && !active){selected=i;PlayCue(Cue.Click,.45f);}
             }
             return selected;
         }
