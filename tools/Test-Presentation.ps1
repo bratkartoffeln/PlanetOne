@@ -114,7 +114,7 @@ try {
   }
  }
  if($CargoRocketOnly){
-  foreach($name in @('rocket-01-loading','rocket-01-ignition','rocket-02-ascent','rocket-02-high-ascent','rocket-03-orbit','rocket-04-descent','rocket-05-unloading')){
+  foreach($name in @('rocket-01-loading','rocket-01-ignition','rocket-02-ascent','rocket-02-high-ascent','rocket-03-orbit','rocket-04-descent','rocket-05-unloading','freight-safety')){
    $imagePath=Join-Path $outputDirectory ($name+'.png')
    if(-not (Test-Path -LiteralPath $imagePath) -or (Get-Item -LiteralPath $imagePath).Length -lt 1024){throw ('Raketenbild fehlt: '+$imagePath)}
   }

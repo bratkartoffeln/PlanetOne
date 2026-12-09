@@ -748,3 +748,11 @@ Prüfaufrufe sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -ResearchO
 Für den gemischten Lasttest mit `-ColonyTrafficOnly` benötigt die Prüfkasernen-Tür einen freien Ausgang. In der alten M16-Referenz weist sie zur Außenmauer. Der Test richtet die Kaserne in seiner Arbeitskopie zum freien Innenhof aus und prüft dort die Durchgangsbreite. Der separate Tor-Test mit `-TankGateOnly` verwendet die tatsächliche Gebäudeanordnung aus dem übergebenen Spielstand.
 
 Prüfaufrufe sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -StrategicOnly`, `tools/Test-Presentation.ps1 -CargoRocketOnly`, `tools/Test-Presentation.ps1 -SessionUiOnly` und für die befestigte Kolonie `tools/Test-Presentation.ps1 -TankGateOnly -ReferenceSave <Kopie>`.
+
+### TEST-077 – Frachtsicherheit
+
+1. Einen Frachter mit zwölf Metall beladen und eine sichtbare feindliche Korvette zwischen Frachter und Zielhafen platzieren. Mit der Standardregel muss er außerhalb ihrer Waffenreichweite vorbeifliegen. Der Zielhafen erhält die zwölf Einheiten genau einmal und gibt die Reservierung frei.
+2. Unter **Versorgung → Transport** im laufenden Auftrag **Auf Eskorte warten** wählen. Der Frachter bremst. Position, Ladung und reservierter Zielplatz bleiben beim Speichern und Laden erhalten. Ein nahe wartendes Kriegsschiff gibt den Kurs erst mit Eskortauftrag frei.
+3. Einen zuvor aufgeklärten Feind aus dem Sensorbereich bewegen. Seine alte Sichtung darf einen Frachter auf der neuen Route nicht aufhalten. **Durchbruch riskieren** wählen und die bewaffnete Korvette passieren. Der Frachter kann Schaden nehmen und die verbliebene Ladung am Hafen abliefern.
+
+Die Fahrt prüft `tools/Test-Core.ps1`. Das Transportmenü, die Wahl der Regel und den Raketentransfer im Windows-Spieler prüft `tools/Test-Presentation.ps1 -CargoRocketOnly`.

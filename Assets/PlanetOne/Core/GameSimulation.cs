@@ -456,7 +456,7 @@ namespace PlanetOne.Core
             if (!FactionActive(command.IssuerId)) { Report(command,false,"FactionInactive","Ausgeschiedene Fraktion kann keine Aufträge erteilen."); return; }
             if (command.Kind==CommandKind.BuildShip || command.Kind==CommandKind.BuildWarship || command.Kind==CommandKind.CancelShipBuild)
             { ApplyShipBuild(command); return; }
-            if (command.ActorId != 0 && command.Kind != CommandKind.CancelFreight &&
+            if (command.ActorId != 0 && command.Kind != CommandKind.CancelFreight && command.Kind != CommandKind.SetFreightSafety &&
                 State.Ships.Exists(s => s.Id == command.ActorId && s.OwnerId == command.IssuerId && s.Rocket != null))
             { Report(command,false,"RocketInService","Zuerst den Raketenumschlag abschließen oder den Frachtauftrag abbrechen."); return; }
             if (command.Kind == CommandKind.JumpSystem) { ApplyJump(command); return; }
@@ -472,7 +472,7 @@ namespace PlanetOne.Core
             if (command.Kind == CommandKind.SalvageCargo) { ApplySalvage(command); return; }
             if (command.Kind == CommandKind.ScanSignal) { ApplySignalScan(command); return; }
             if (command.Kind == CommandKind.MineAsteroid) { ApplyMining(command); return; }
-            if (command.Kind == CommandKind.PatrolShip || command.Kind == CommandKind.StopShipPatrol) { ApplySpace(command); return; }
+            if (command.Kind == CommandKind.PatrolShip || command.Kind == CommandKind.StopShipPatrol || command.Kind == CommandKind.SetFreightSafety) { ApplySpace(command); return; }
             if (command.Kind >= CommandKind.ProposeTreaty) { ApplyDiplomacy(command); return; }
             if (p == null) { Report(command, false, "UnknownPlanet", "Unbekannter Planet."); return; }
             if (command.Kind >= CommandKind.AttackShip) { ApplyInvasion(command); return; }

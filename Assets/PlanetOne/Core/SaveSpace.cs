@@ -78,6 +78,7 @@ namespace PlanetOne.Core
             foreach (var ship in state.ShipsIncludingTransit())
             {
                 Require(ship != null && ship.Id > 0 && entities.Add(ship.Id) && factions.Contains(ship.OwnerId) && Enum.IsDefined(typeof(ShipKind), ship.Kind) && Enum.IsDefined(typeof(ShipOrder), ship.Order), "Ungültige Schiffskennung.");
+                Require(Enum.IsDefined(typeof(FreightSafety),ship.Safety) && (ship.Kind==ShipKind.Freighter || ship.Safety==FreightSafety.Detour),"Ungültige Frachtsicherheit.");
                 Require(Finite(ship.ScanSeconds) && ship.ScanSeconds>=0 && ship.ScanSeconds<6,"Ungültige Scandauer.");
                 if(ship.Order==ShipOrder.ScanSignal)Require(ship.Kind==ShipKind.SurveyShip && state.Asteroids.Count>0 && state.Factions.Find(f=>f.Id==ship.OwnerId).Research.SignalLocated,"Scan ohne bekannten Fund.");
                 double speed=Definitions.Ships[(int)ship.Kind].Speed;

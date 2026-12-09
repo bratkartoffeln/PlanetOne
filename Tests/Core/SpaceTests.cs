@@ -12,6 +12,8 @@ internal static class SpaceTests
         run("M4 colony consumes exactly one ship with its actual manifest", Colonization);
         run("M4 concurrent freight reserves partial amounts and protects exports", Reservations);
         run("M4 loading unloading berth and power constrain physical transfers", Transfers);
+        run("M21 freight physically skirts visible weapons and delivers the reserved cargo", SafePassage);
+        run("M21 escort and breakthrough policies preserve orders, cargo and faction knowledge", EscortPassage);
         run("M4 cancel before and after loading preserves actual cargo", Cancellation);
         run("M4 lost ships and captured ports never duplicate or deliver to enemies", Loss);
         run("M4 automatic demand counts promised cargo and fixed routes repeat", Automatic);
@@ -39,6 +41,84 @@ internal static class SpaceTests
     }
     private static ShipState Ship(GameSimulation s, ShipKind kind = ShipKind.Freighter)
     { SimPoint pt; Check(s.TrySpaceSpawn(kind,1,s.GetOrbitPosition(1),out pt),"No free test berth"); var d = Definitions.Ships[(int)kind]; var ship = new ShipState { Id = s.State.NextEntityId++, OwnerId = 1, Kind = kind, X = pt.X, Y = pt.Y, Crew = d.Crew, Cargo = (int[])d.ColonyCargo.Clone() }; s.State.Ships.Add(ship); return ship; }
+    private static GameSimulation ThreatenedDelivery(out ShipState ship, out ShipState enemy, out BuildingState port)
+    {
+        BuildingState source;
+        var game=Fixture(out source,out port);
+        var carrier=Ship(game);
+        Check(Cmd(game,CommandKind.AssignFreight,carrier.Id,source.Id,2,2,12),"Dispatch failed");
+        Wait(game,()=>carrier.Rocket!=null);
+        var export=carrier.Rocket;
+        Check(Cmd(game,CommandKind.SetFreightSafety,carrier.Id,value:(int)FreightSafety.WaitForEscort) && carrier.Rocket==export,"Changing safety interrupted loading");
+        Check(Cmd(game,CommandKind.SetFreightSafety,carrier.Id,value:(int)FreightSafety.Detour),"Could not resume default policy");
+        Wait(game,()=>carrier.Cargo[2]==12 && carrier.Rocket==null);
+        var goal=game.GetOrbitPosition(port.PlanetId);
+        double radius=Math.Sqrt(goal.X*goal.X+goal.Y*goal.Y);
+        double dx=goal.X/radius,dy=goal.Y/radius;
+        carrier.X=goal.X+9*dx; carrier.Y=goal.Y+9*dy;
+        carrier.TrafficGoalSet=false; carrier.StationPlanetId=0;
+        carrier.VelocityX=carrier.VelocityY=0;
+        enemy=InvasionFixture.AddShip(game,2,2,ShipKind.Corvette);
+        enemy.Order=ShipOrder.Hold; enemy.TrafficGoalSet=false;
+        enemy.X=goal.X+4.5*dx; enemy.Y=goal.Y+4.5*dy;
+        game.State.Relations[0].Relation=RelationKind.War;
+        ship=carrier;
+        return game;
+    }
+
+    private static void SafePassage()
+    {
+        ShipState ship,enemy; BuildingState port;
+        var game=ThreatenedDelivery(out ship,out enemy,out port);
+        double nearest=double.MaxValue;
+        bool detoured=false;
+        for(int i=0;i<3000 && ship.Freight!=null;i++)
+        {
+            game.Step();
+            detoured|=ship.Status.Contains("Umfliegt");
+            double x=ship.X-enemy.X,y=ship.Y-enemy.Y;
+            nearest=Math.Min(nearest,Math.Sqrt(x*x+y*y));
+        }
+        Check(detoured && nearest>Definitions.SpaceWeapons[(int)enemy.Kind].Range,"Freighter entered known range: "+nearest);
+        Check(ship.Freight==null && port.Inventory[2]==12 && port.ReservedIncoming[2]==0 && ship.Cargo[2]==0,"Safe detour did not deliver exactly once");
+    }
+
+    private static void EscortPassage()
+    {
+        ShipState ship,enemy; BuildingState port;
+        var game=ThreatenedDelivery(out ship,out enemy,out port);
+        var policy=CommandKind.SetFreightSafety;
+        Check(!Cmd(game,policy,ship.Id,value:99) && !Cmd(game,policy,enemy.Id,value:2),"Invalid policy or foreign control accepted");
+        Check(Cmd(game,policy,ship.Id,value:(int)FreightSafety.WaitForEscort),"Could not change active delivery");
+        game.Step(20);
+        double x=ship.X,y=ship.Y;
+        game.Step(10);
+        Check(ship.X==x && ship.Y==y && ship.Status.Contains("wartet") && ship.Cargo[2]==12 && port.ReservedIncoming[2]==12,"Waiting changed cargo or position");
+        var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        var saved=restored.State.Ships.Find(s=>s.Id==ship.Id);
+        restored.Step();
+        Check(saved.Safety==FreightSafety.WaitForEscort && saved.Cargo[2]==12 && saved.X==x && saved.Y==y,"Waiting policy did not survive load");
+        var goal=restored.GetOrbitPosition(2);
+        var observed=restored.State.Ships.Find(s=>s.Id==enemy.Id);
+        observed.X=goal.X;observed.Y=goal.Y;
+        Check(Cmd(restored,policy,saved.Id,value:(int)FreightSafety.Detour) && saved.Status.Contains("freie Passage") && saved.Rocket==null,"Threatened destination allowed an unsafe detour");
+        Check(Cmd(restored,policy,saved.Id,value:(int)FreightSafety.WaitForEscort),"Could not restore waiting policy");
+        var escort=InvasionFixture.AddShip(game,2,1,ShipKind.Corvette);
+        escort.Order=ShipOrder.Hold; escort.X=x+.35; escort.Y=y;
+        Check(!Cmd(game,policy,escort.Id,value:1) && ship.X==x && ship.Y==y,"Unassigned ship counted as escort");
+        Check(Cmd(game,CommandKind.EscortShip,escort.Id,ship.Id) && (ship.X!=x || ship.Y!=y),"Assigned local escort did not release carrier");
+        // A stale sighting must not hold the carrier after the actual contact leaves sensor range.
+        double dx=saved.X-goal.X,dy=saved.Y-goal.Y;
+        saved.X=goal.X+3*dx;saved.Y=goal.Y+3*dy;
+        observed.X=goal.X+1.6*dx;observed.Y=goal.Y+1.6*dy;observed.StationPlanetId=0;
+        Check(!restored.IsShipVisible(1,observed),"Hidden contact fixture unexpectedly visible");
+        x=saved.X;y=saved.Y;restored.Step();
+        Check(saved.X!=x || saved.Y!=y,"Hidden contact blocked shipping");
+        Check(Cmd(restored,policy,saved.Id,value:(int)FreightSafety.Proceed),"Risk override rejected");
+        observed.Ammunition=1;
+        Wait(restored,()=>saved.Freight==null);
+        Check(restored.FindBuilding(port.Id).Inventory[2]==12 && saved.Health<100,"Risky run skipped combat or lost cargo");
+    }
     private static void Construction()
     {
         var s = GameSimulation.CreateDefault(); s.State.Factions[0].Research.Completed.Add(Technology.Transport);
