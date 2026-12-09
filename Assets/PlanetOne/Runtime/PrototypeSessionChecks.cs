@@ -15,7 +15,8 @@ namespace PlanetOne.Runtime
             var sky=controller.SpaceBackdropCamera;
             var bodies=GameObject.Find("Wandelsterne").transform;
             var sun=bodies.Find("Sonnenscheibe");var moon=bodies.Find("Mond");
-            float Diameter(Transform t){return 2*Mathf.Asin(t.lossyScale.x*.5f/Vector3.Distance(t.position,sky.transform.position))*Mathf.Rad2Deg;}
+            // The colony sky doubles body radii for legibility (D-108). Compare the underlying physical angles.
+            float Diameter(Transform t){return 2*Mathf.Asin(t.lossyScale.x*.25f/Vector3.Distance(t.position,sky.transform.position))*Mathf.Rad2Deg;}
             float solar=Diameter(sun),lunar=Diameter(moon);
             Require(solar>.51f && solar<.55f && lunar>.47f && lunar<.59f,"Physical angular diameters from Earth: Sun "+solar+"°, Moon "+lunar+"°");
             var pose=sky.transform.rotation;float fov=sky.fieldOfView;int mask=Camera.main.cullingMask;
