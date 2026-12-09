@@ -120,6 +120,9 @@ namespace PlanetOne.Core
                 Normal.X+(right.X*x+forward.X*z)/radius,Normal.Y+(right.Y*x+forward.Y*z)/radius,
                 Normal.Z+(right.Z*x+forward.Z*z)/radius);
 
+            public SimPoint LocalDirection(GlobeDirection target) =>
+                new SimPoint(GeodesicGrid.Dot(target,right),GeodesicGrid.Dot(target,forward));
+
             public GlobeDirection ClearanceCorner(int corner,double clearance) =>
                 Offset((corner%2==0?-1:1)*(halfWidth+clearance),(corner<2?-1:1)*(halfDepth+clearance));
 

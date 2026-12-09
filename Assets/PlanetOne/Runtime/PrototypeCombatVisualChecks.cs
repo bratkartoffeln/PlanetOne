@@ -132,15 +132,25 @@ namespace PlanetOne.Runtime
             sim=controller.Simulation;planet=sim.FindPlanet(1);
             var tower=planet.Buildings.Find(b=>b.Kind==BuildingKind.GunTower);
             var intruder=planet.Units.Find(u=>u.OwnerId==2);intruder.X=tower.X+1;intruder.Y=tower.Y;
+            controller.SetView(0);
+            if(tower.Site==null)tower.Site=new SurfaceSite();
+            tower.Site.Yaw=240;
+            controller.SetView(1);
             tower.Priority=2;tower.Ammunition=6;
             foreach(var gun in planet.Units)gun.Ammunition=0;
             yield return null;yield return null;
             var battery=controller.ConstructionView(tower.Id).Find("Turret");
             var rest=battery.localPosition;
             sim.State.Paused=false;sim.Step();sim.State.Paused=true;yield return null;yield return null;
-            Require(tower.Ammunition==6 && tower.TurretYaw>0 && tower.TurretYaw<90 && Mathf.Abs(Mathf.DeltaAngle(battery.localEulerAngles.y,(float)tower.TurretYaw))<.1f,"Tower visibly traverses before spending ammunition");
+            Require(tower.Ammunition==6 && Mathf.DeltaAngle(0,(float)tower.TurretYaw)<0 && Mathf.Abs(Mathf.DeltaAngle(battery.localEulerAngles.y,(float)tower.TurretYaw))<.1f,"Rotated tower starts turning toward the intruder before spending ammunition");
             sim.State.Paused=false;for(int i=0;i<45 && tower.Ammunition==6;i++)sim.Step();sim.State.Paused=true;yield return null;yield return null;
             Require(tower.Ammunition==5 && (battery.localPosition-rest).magnitude>.05f,"Real defensive tower shot recoils the weapon mount");
+            var victim=controller.UnitView(intruder.Id);
+            var victimPoint=victim.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(victim.position);
+            var frame=battery.parent.GetComponent<ColonyModelAnchor>().Frame;
+            var targetDirection=frame.inverse.MultiplyPoint3x4(victimPoint)-battery.parent.position;
+            Require(Vector3.Angle(battery.forward,Vector3.ProjectOnPlane(targetDirection,Vector3.up))<8,
+                "The barrel on the rotated foundation faces the rendered target when it fires");
             var damaged=planet.Units.Find(u=>u.OwnerId==1 && u.Kind==UnitKind.Tank);
             damaged.X=16;damaged.Y=15;damaged.Health=30;tower.Health=32;
             sim.State.Relations[0].Relation=RelationKind.Peace;

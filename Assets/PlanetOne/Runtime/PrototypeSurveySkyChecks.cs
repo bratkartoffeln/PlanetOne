@@ -115,7 +115,7 @@ namespace PlanetOne.Runtime
             Require(camera.orthographicSize==oldZoom,"A wheel impulse starts without jumping");
             yield return null;
             float firstStep=camera.orthographicSize;
-            Require(firstStep<oldZoom && firstStep>oldZoom*Mathf.Pow(.85f,3),"Orbital zoom accelerates through an intermediate scale");
+            Require(firstStep<oldZoom && firstStep>oldZoom*Mathf.Pow(.90f,3),"Orbital zoom accelerates through an intermediate scale");
             yield return null;
             Require(camera.orthographicSize<firstStep,"Orbital zoom continues after wheel input stops");
             float reversal=camera.orthographicSize;
@@ -125,8 +125,16 @@ namespace PlanetOne.Runtime
             yield return new WaitForSecondsRealtime(1.3f);
             Require(Mathf.Abs(camera.orthographicSize-reversal/.85f)<.004f &&
                 Vector2.Distance(cursor,camera.WorldToScreenPoint(anchor))<.1f,"Zoom settles on the requested scale and keeps the off-centre anchor");
+            oldZoom=camera.orthographicSize;controller.ZoomSystemWheel(1,cursor);
+            yield return new WaitForSecondsRealtime(1.3f);
+            Require(Mathf.Abs(camera.orthographicSize-oldZoom*.90f)<.004f,"One inward system notch reduces the zoom scale by ten percent");
             CheckStarCoverage();
-            controller.SetView(1);controller.SetOrbitCamera(-72,43);controller.SetColonyZoom(6);
+            controller.SetView(1);controller.SetOrbitCamera(-72,43);
+            controller.SetColonyZoom(6*.92f);float fineSurfaceSize=camera.orthographicSize;
+            controller.SetColonyZoom(6);controller.ZoomColonyWheel(1);
+            yield return new WaitForSecondsRealtime(1.3f);
+            Require(Mathf.Abs(camera.orthographicSize-fineSurfaceSize)<.004f,"One inward terrain notch reduces the zoom setting by eight percent");
+            controller.SetColonyZoom(6);
             yield return null;
             cursor=camera.ViewportToScreenPoint(new Vector3(.69f,.55f,0));
             Require(controller.SurfaceNavigationHit(camera.ScreenPointToRay(cursor),out var terrain),"Terrain anchor found away from the screen centre");

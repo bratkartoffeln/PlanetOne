@@ -907,25 +907,35 @@ namespace PlanetOne.Core
             long target = FindWeaponTarget(p, BuildingOwner(p,b), b.X, b.Y, weapon.Range, weapon.Indirect, weapon.AntiAir);
             if (target == 0) return;
             var enemy = p.Units.Find(u => u.Id == target);
-            if(!AimTower(b,HexGrid.ToWorld(b.X,b.Y),HexGrid.ToWorld(enemy.X,enemy.Y)) || b.FireCooldown>0)return;
+            if(!AimSurfaceTower(p,b,GroundUnitPosition(enemy)) || b.FireCooldown>0)return;
             b.Ammunition--; b.FireCooldown = weapon.Interval;
             var shot=RecordCombatShot(UnitShotKind(weapon.AttackKind), p.Id, b.Id, b.X, b.Y, p.Id, enemy.Id, enemy.X, enemy.Y);
             HurtUnit(p, enemy, weapon.Damage, weapon.AttackKind,shot);
         }
 
-        private bool AimTower(BuildingState tower,SimPoint from,SimPoint to)
+        private bool AimSurfaceTower(PlanetState planet,BuildingState tower,SimPoint target)
+        {
+            var mount=new SurfaceSite.Footprint(planet,tower.Kind,tower.X,tower.Y,tower.Site);
+            var local=mount.LocalDirection(CourierCourse.Normal(planet,target));
+            double bearing=local.LengthSquared<1e-20?tower.TurretYaw:Math.Atan2(local.X,local.Y)*180/Math.PI;
+            return AimTower(tower,bearing);
+        }
+
+        private bool AimTower(BuildingState tower,double bearing)
         {
             long completedTick=State.Tick+1;
             if(tower.LastTraverseTick==completedTick)return false;
             tower.LastTraverseTick=completedTick;
             tower.PreviousTurretYaw=tower.TurretYaw;
-            double dx=to.X-from.X,dz=to.Y-from.Y;
-            if(dx*dx+dz*dz<1e-12)return true;
-            double bearing=Math.Atan2(dx,dz)*180/Math.PI;
-            double delta=(bearing-tower.TurretYaw+540)%360-180;
+            double delta=(bearing%360-tower.TurretYaw+900)%360-180;
             double maxStep=Definitions.TowerTraverseDegreesPerSecond*Definitions.TickSeconds;
             tower.TurretYaw=(tower.TurretYaw+Math.Max(-maxStep,Math.Min(maxStep,delta))+360)%360;
-            if(Math.Abs(delta)<=maxStep)return true;
+            if(Math.Abs(delta)<=maxStep)
+            {
+                // A muzzle flash is presented on this tick. Show the final barrel angle with it.
+                if(tower.FireCooldown<=0)tower.PreviousTurretYaw=tower.TurretYaw;
+                return true;
+            }
             tower.Status="Richtet Geschütz aus";return false;
         }
 
