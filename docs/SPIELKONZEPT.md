@@ -83,6 +83,8 @@ Mindestbestand, Zielbestand und Exportreserve regeln den Bedarf. Reservierte und
 
 Bei Gefahr können Frachter Umwege nutzen, auf Eskorte warten oder ausdrücklich riskant durchbrechen. Sie berücksichtigen ausschließlich bekannte Gefahren. Eine Blockade wirkt durch bedrohte oder unterbrochene Transporte. Hafenverlust oder geänderte Zugangsrechte führen zu Warten, Rückfahrt oder zulässigem Ausweichziel. Geladene Ware bleibt beim tatsächlichen Träger.
 
+Die Regel gilt pro Frachter für Abholung und Zustellung und lässt sich unter **Versorgung → Transport** während der Fahrt ändern. Für eine Eskorte zuerst den Frachter und anschließend mit Umschalt ein bewaffnetes Schiff auswählen. Unter **Flotte → Aufträge** den Befehl **Erstes ausgewähltes Schiff eskortieren** geben. Bei Feindkontakt wartet der Frachter, bis das zugewiesene Schiff mit Munition in der Nähe ist oder die Gefahr den Kurs freigibt.
+
 Militärdepots verarbeiten Nahrung und Bauteile für Versorgung, Reparatur und örtliche Munition. Munition ist keine siebte Handelsware. Fahrzeuge versorgen Felddepots und Verbände über erreichbare Wege. Einheiten führen begrenzte Vorräte. Ohne Nachschub fallen Nachfüllen und Reparatur aus; Waffen ohne erforderliche Munition feuern nicht. Bewegung und Evakuierung bleiben möglich.
 
 Zerstörte Transporter verlieren tatsächliche Ladung und noch eingeschiffte Truppen. Freigegebene Reservierungen stellen diese Verluste nicht wieder her. Seit M13 können Bergungsschiffe erhaltene Frachtcontainer eines georteten Raumwracks an einen eigenen Hafen bringen.

@@ -511,6 +511,16 @@ namespace PlanetOne.Runtime
         {
             int next=DrawWorkspaceTabs(supplyTask,new[]{"Hafenregeln","Transport"});
             if(next!=supplyTask){supplyTask=next;sidebarScroll=Vector2.zero;supplyFormError=null;}
+            List<long> carriers=null;
+            if(supplyTask==1)
+            {
+                carriers=DrawFreightSelection();
+                if(carriers.Count==0)return;
+                WorkspaceHeading("BEI FEINDKONTAKT");
+                DrawFreightSafetyChoice(carriers,FreightSafety.Detour,"Gefahr umfliegen");
+                DrawFreightSafetyChoice(carriers,FreightSafety.WaitForEscort,"Auf Eskorte warten");
+                DrawFreightSafetyChoice(carriers,FreightSafety.Proceed,"Durchbruch riskieren");
+            }
             var port=ChoosePort(); if(port==null) return;
             DrawPadManifest(port);
             WorkspaceHeading("WARE");
@@ -521,7 +531,7 @@ namespace PlanetOne.Runtime
                 supplyEditPort=port.Id;supplyEditResource=r;supplyMinimum=port.Supply.Minimum[r].ToString();supplyTarget=port.Supply.Target[r].ToString();supplyReserve=port.Supply.ExportReserve[r].ToString();supplyPriority=port.Supply.Priority[r];supplyFormError=null;
             }
             if(supplyTask==0){DrawSupplyRuleEditor(port,r);return;}
-            DrawTransportEditor(port,r);
+            DrawTransportEditor(port,r,carriers);
         }
         private void DrawSupplyRuleEditor(BuildingState port,int r)
         {
@@ -545,21 +555,35 @@ namespace PlanetOne.Runtime
             }
             if(supplyFormError!=null)GUILayout.Label(supplyFormError,bodyStyle);
         }
-        private void DrawTransportEditor(BuildingState port,int r)
+        private List<long> DrawFreightSelection()
         {
+            var carriers=new List<long>();
             WorkspaceHeading("FRACHTER AUSWÄHLEN");bool any=false;
             foreach(var ship in simulation.State.Ships) if(ship.OwnerId==PlayerFactionId && ship.Kind==ShipKind.Freighter && !ship.Destroyed && !ship.Consumed)
             {
                 any=true;if(WorkspaceButton("Frachter #"+ship.Id,selectedShips.Contains(ship.Id))) { selectedShips.Clear(); selectedShips.Add(ship.Id); }
-                if(selectedShips.Contains(ship.Id))GUILayout.Label(ship.Status+"\nAn Bord: "+GoodsText(ship.Cargo),smallStyle);
+                if(selectedShips.Contains(ship.Id))
+                {
+                    carriers.Add(ship.Id);
+                    GUILayout.Label(ship.Status+"\nAn Bord: "+GoodsText(ship.Cargo),smallStyle);
+                }
             }
-            if(!any){GUILayout.Label("Noch kein Frachter vorhanden. Einen Frachter im Schiffbau beauftragen.",mutedStyle);if(WorkspaceButton("Zum Schiffbau"))SetSpaceWorkspace(0,2);return;}
+            if(!any){GUILayout.Label("Noch kein Frachter vorhanden. Einen Frachter im Schiffbau beauftragen.",mutedStyle);if(WorkspaceButton("Zum Schiffbau"))SetSpaceWorkspace(0,2);}
+            else if(carriers.Count==0)GUILayout.Label("Einen Frachter aus der Liste auswählen.",smallStyle);
+            return carriers;
+        }
+        private void DrawFreightSafetyChoice(List<long> carriers,FreightSafety policy,string label)
+        {
+            bool active=carriers.TrueForAll(id=>simulation.State.Ships.Find(s=>s.Id==id).Safety==policy);
+            if(WorkspaceButton(label,active) && !active)
+                foreach(long id in carriers)RequestSpaceOrder(CommandKind.SetFreightSafety,id,value:(int)policy);
+        }
+        private void DrawTransportEditor(BuildingState port,int r,List<long> carriers)
+        {
             WorkspaceHeading("ZIELKOLONIE");
             foreach(var p in simulation.State.Planets) if(p.OwnerId==PlayerFactionId && WorkspaceButton(p.Name,spaceTarget==p.Id)) spaceTarget=p.Id;
             GUILayout.Label("Menge je Fahrt · 1 bis 40",smallStyle); freightAmount=GUILayout.TextField(freightAmount,3,GUILayout.MinHeight(UiRowHeight(32)));
             int amount;bool amountValid=int.TryParse(freightAmount,out amount) && amount>0 && amount<=40;
-            var carriers=selectedShips.FindAll(id=>simulation.State.Ships.Exists(s=>s.Id==id && s.OwnerId==PlayerFactionId && s.Kind==ShipKind.Freighter && !s.Destroyed && !s.Consumed));
-            if(carriers.Count==0)GUILayout.Label("Einen Frachter aus der Liste auswählen.",smallStyle);
             if(!amountValid)GUILayout.Label("Für eine Lieferung eine ganze Zahl zwischen 1 und 40 eingeben.",smallStyle);
             bool enabled=GUI.enabled;GUI.enabled=enabled && carriers.Count>0 && amountValid && simulation.State.Planets.Exists(p=>p.Id==spaceTarget && p.OwnerId==PlayerFactionId);
             if(WorkspaceButton("Einmalige Lieferung",true)) foreach(long id in carriers) RequestSpaceOrder(CommandKind.AssignFreight,id,port.Id,spaceTarget,r,amount);

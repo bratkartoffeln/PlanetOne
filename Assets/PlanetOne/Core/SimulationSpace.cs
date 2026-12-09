@@ -55,6 +55,11 @@ namespace PlanetOne.Core
             }
             else if (ship == null) error = "Eigenes aktives Schiff benötigt.";
             else if (ship.Kind == ShipKind.OrbitalYard || ship.TransportPhase != TransportPhase.Space) error = "Station oder gelandeter Träger kann keinen Raumflugauftrag ausführen.";
+            else if (c.Kind == CommandKind.SetFreightSafety)
+            {
+                if (ship.Kind != ShipKind.Freighter || !Enum.IsDefined(typeof(FreightSafety), c.IntValue)) error = "Frachter und gültige Sicherheitsregel benötigt.";
+                else ship.Safety = (FreightSafety)c.IntValue;
+            }
             else if (c.Kind == CommandKind.CancelFreight)
             { CancelFreight(ship); ship.AutoSupply = false; foreach (var route in State.Routes) if (route.ShipId == ship.Id) route.Enabled = false; }
             else if (c.Kind == CommandKind.SetAutoSupply)
@@ -115,7 +120,7 @@ namespace PlanetOne.Core
                 ship.Status = "Wartet auf Frachtauftrag";
                 ResetSpaceDestination(ship);
             }
-            else if(error==null && ship!=null && c.Kind!=CommandKind.SetAutoSupply && c.Kind!=CommandKind.Colonize)ResetSpaceDestination(ship);
+            else if(error==null && ship!=null && c.Kind!=CommandKind.SetAutoSupply && c.Kind!=CommandKind.Colonize && c.Kind!=CommandKind.SetFreightSafety)ResetSpaceDestination(ship);
             Report(c, error == null, error == null ? "SpaceOrderAccepted" : "InvalidSpaceOrder", error ?? "Auftrag angenommen.");
         }
         private bool EscortCycle(long ownId, ShipState target)
@@ -293,7 +298,9 @@ namespace PlanetOne.Core
             bool collecting = job.Phase <= FreightPhase.Loading;
             if (!(job.TreatyId>0?TradePortValid(job,target,false):PortOwned(target, ship.OwnerId)) || collecting && !(job.TreatyId>0?TradePortValid(job,source,true):PortOwned(source, ship.OwnerId))) { CancelFreight(ship); ship.Status = "Hafen verloren; Fracht bleibt an Bord"; return; }
             var port = collecting ? source : target;
-            bool arrived = MoveShip(ship, GetOrbitPosition(port.PlanetId));
+            var destination = GetOrbitPosition(port.PlanetId);
+            if (ship.Kind == ShipKind.Freighter && AdjustFreightCourse(ship, destination)) return;
+            bool arrived = MoveShip(ship, destination);
             ship.Status = (collecting ? "Abholung: " : "Lieferung: ") + FindPlanet(port.PlanetId).Name + " / " + job.Amount + " " + Definitions.ResourceName(job.Resource);
             if (!arrived) return;
             if (!port.Operational) { ship.Status = "Hafentransfer pausiert: " + port.Status; return; }

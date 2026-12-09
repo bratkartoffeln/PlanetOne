@@ -275,6 +275,15 @@ namespace PlanetOne.Runtime
             yield return Capture("rocket-05-unloading.png");
             controller.SetSimulationPaused(false);FlyTo(lander,1);
             Require(port.Inventory[(int)ResourceKind.Crystals]==9 && receiver.Rocket==null,"Nine crystals entered surface inventory exactly once");
+            controller.SetView(0);
+            Require(controller.SelectShip(receiver.Id),"Select freighter for its next voyage");
+            controller.SetSpaceWorkspace(2,1);
+            Require(controller.RequestSpaceOrder(CommandKind.SetFreightSafety,receiver.Id,value:(int)FreightSafety.WaitForEscort),"Select escort policy");
+            game.Step();
+            Require(receiver.Safety==FreightSafety.WaitForEscort && controller.SupplyWorkspace==1,"Freight safety in transport workspace");
+            yield return null;
+            yield return Capture("freight-safety.png");
+            Require(captureFailure==null,"Freight policy selection captured");
         }
 
         private void CheckPolarHexes(PlanetState p)

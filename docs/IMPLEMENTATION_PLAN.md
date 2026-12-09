@@ -19,6 +19,7 @@ Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzep
 | M18 · P31 Bodenpatrouille | M16, M17 | Fußtruppen und Fahrzeuge patrouillieren mit der regulären Bodenwegfindung. Die Abnahme prüft wiederholte Umkehr, Ansichtswechsel, Save/Load, Zielpfeil und Abbruch. [TEST-073](ACCEPTANCE_TESTS.md#test-073--bodenpatrouille-raummaßstab-und-kamera) |
 | M19 · P32 Forschungsbaum | M4, M18 | Zehn Technologien in fünf Richtungen, Materialbedarf im Labor und wirksame Spezialisierungen für Logistik, Bodentruppen und Befestigungen. [TEST-074](ACCEPTANCE_TESTS.md#test-074--forschungsrichtungen-und-spezialisierungen) |
 | M20 · P33 Entdeckungsforschung | M19 | Ortung, Nahscan, bezahlte Laborforschung und Erz-Fernmessung. [TEST-075](ACCEPTANCE_TESTS.md#test-075--mineralsignal-fernmarker-und-gefechtseffekte) |
+| M21 · P34 Frachtsicherheit | M4, M5, M7 | Sichtabhängige Umwege, Eskorten und riskante Durchbrüche für Hafenlieferungen nach LOG-007. [TEST-077](ACCEPTANCE_TESTS.md#test-077--frachtsicherheit) |
 
 **P29/P31 in 1.0.62.** Die Torwegfindung berücksichtigt Fußtrupps, ihre Standplätze und die freigehaltene Kasernentür. Der Windows-Spielertest prüft auch den Wechsel durch alle sieben Prüfkarten, die Gebäudeauswahl und den Raketenstart auf der Kugel. [TEST-076](ACCEPTANCE_TESTS.md#test-076--kontrollzentrum-waldwege-und-speicheranzeige)
 
@@ -141,6 +142,7 @@ Fachliche Grundlage sind insbesondere SURFACE-003 bis SURFACE-008, ECO-001 bis E
 | M18 | Bodenpatrouille | P31 | M16, M17 |
 | M19 | Forschungsbaum mit fünf Richtungen | P32 | M4, M18 |
 | M20 | Entdeckung und Spektralanalyse | P33 | M19 |
+| M21 | Frachtsicherheit bei bekannten Gefahren | P34 | M4, M5, M7 |
 
 M3 und M4 können nach M2 parallel bearbeitet werden, sofern die Schnittstellen und Dateizuständigkeiten vorher geklärt sind. Die vorgezogene reine Raumansicht benötigt nur die gemeinsame Simulation; die übrigen Abhängigkeiten von P08 bleiben erhalten. Parallele Agenten bearbeiten getrennte Dateien beziehungsweise ausdrücklich zugewiesene Module.
 

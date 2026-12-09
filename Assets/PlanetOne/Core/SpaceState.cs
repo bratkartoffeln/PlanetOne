@@ -7,6 +7,7 @@ namespace PlanetOne.Core
     public enum ShipKind { Freighter, ColonyShip, SurveyShip, OrbitalYard, Scout, Corvette, EscortFrigate, TorpedoShip, LandingTransport, Salvager }
     public enum ShipOrder { Hold, Fly, Guard, Escort, Freight, MovePosition, Attack, Retreat, Repair, Bombard, Mine, Patrol, ScanSignal }
     public enum FreightPhase { Collect, Loading, Deliver, Unloading }
+    public enum FreightSafety { Detour, WaitForEscort, Proceed }
     public enum Technology { Transport, Colonization, CrystalMining, Electronics, Sensors,
         CargoHandling, InfantryTraining, FieldMaintenance, ReinforcedWalls, TowerFeed, SpectralAnalysis }
     public enum ResearchBranch { Logistics, Industry, Fleet, Ground, Fortifications }
@@ -35,6 +36,7 @@ namespace PlanetOne.Core
         [DataMember] public int[] Cargo = new int[Definitions.ResourceCount];
         [DataMember(EmitDefaultValue=false)] public int[] WreckCargo;
         [DataMember] public FreightJob Freight;
+        [DataMember(EmitDefaultValue=false)] public FreightSafety Safety;
         [DataMember] public MiningJob Mining;
         [DataMember] public bool TrafficGoalSet;
         [DataMember] public double TrafficAnchorX, TrafficAnchorY, TrafficOffsetX, TrafficOffsetY;
