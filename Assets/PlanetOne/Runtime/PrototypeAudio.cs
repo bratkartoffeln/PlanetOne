@@ -42,8 +42,9 @@ namespace PlanetOne.Runtime
             for(int i=0;i<sounds.Length;i++)sounds[i]=Resources.Load<AudioClip>("Audio/"+CueFiles[i]);
             for(int i=0;i<voices.Length;i++){voices[i]=NewAudioSource();voiceGain[i]=1;}
             score=NewAudioSource();
-            score.clip=Resources.Load<AudioClip>("Audio/MyVeryOwnDeadShip");
-            score.loop=true;
+            outgoingScore=NewAudioSource();
+            score.loop=outgoingScore.loop=true;
+            score.clip=SoundtrackClip(MusicScene.Title);
             flightWind=NewAudioSource();
             flightWind.clip=Resources.Load<AudioClip>("Audio/FlightAir");
             flightWind.loop=true;
@@ -62,7 +63,7 @@ namespace PlanetOne.Runtime
             if(score==null)return;
             var mix=presentation.Audio;
             float master=mix.Muted?0:mix.Master;
-            score.volume=master*mix.Music;
+            ApplyScoreVolume(master*mix.Music);
             for(int i=0;i<voices.Length;i++)voices[i].volume=master*mix.Effects*voiceGain[i];
             flightWind.volume=master*mix.Effects*windLevel;
         }
@@ -123,6 +124,8 @@ namespace PlanetOne.Runtime
             if(heardSimulation==simulation)return;
             heardSimulation=simulation;
             heardEvent=simulation.State.NextEventId-1;
+            heardShot=simulation.CombatPresentationSequence;
+            combatHold=0;
             audibleOrders.Clear();
             foreach(var voice in voices)if(voice!=null)voice.Stop();
         }
@@ -140,9 +143,13 @@ namespace PlanetOne.Runtime
             }
             if(heardEvent>=state.NextEventId-1)return;
             foreach(var notice in state.Events)
-                if(notice.Id>heardEvent && notice.FactionId==PlayerFactionId &&
-                    (notice.Code=="ResearchCompleted" || notice.Code=="BuildingCompleted" && notice.PlanetId==openPlanetId))
+            {
+                if(notice.Id<=heardEvent || notice.FactionId!=PlayerFactionId)continue;
+                if(notice.Code=="ResearchCompleted" || notice.Code=="BuildingCompleted" && notice.PlanetId==openPlanetId)
                     PlayCue(Cue.Complete,.55f);
+                if(notice.Code=="ShipUnderAttack")HearBattle(0);
+                if(notice.Code=="OrbitalWarning" || notice.Code=="EnemyDescent")HearBattle(notice.PlanetId);
+            }
             heardEvent=state.NextEventId-1;
         }
         private void PlayOrderCue(SimCommand order,bool success)
@@ -170,6 +177,7 @@ namespace PlanetOne.Runtime
             float effects=AudioSlider("Soundeffekte",mix.Effects);
             float music=AudioSlider("Hintergrundmusik",mix.Music);
             if(master!=mix.Master || effects!=mix.Effects || music!=mix.Music)ChangeAudioMix(master,effects,music,mix.Muted);
+            if(score!=null && score.clip!=null)GUILayout.Label("Musik · "+score.clip.name,bodyStyle);
             GUILayout.Space(10);
             if(WorkspaceButton("Effekt probehören"))PlayCue(Cue.Confirm);
         }

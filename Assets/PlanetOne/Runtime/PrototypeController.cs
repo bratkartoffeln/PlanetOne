@@ -134,6 +134,7 @@ namespace PlanetOne.Runtime
         private void Update()
         {
             if (simulation == null) return;
+            UpdateSoundtrack();
             if(saveAudioAt>=0 && Time.unscaledTime>=saveAudioAt)FlushAudioSettings();
             if(SessionIoPending){UpdateSessionIo();return;}
             UpdateSlotInspection();
