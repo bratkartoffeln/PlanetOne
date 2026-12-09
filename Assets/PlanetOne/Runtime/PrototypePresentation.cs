@@ -10,7 +10,7 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         [Serializable] private sealed class PresentationSettings
-        { public int Layout; public bool Grid = true; public float Scale = 1; public float TextScale=1; }
+        { public int Layout; public bool Grid = true; public float Scale = 1; public float TextScale=1; public AudioSettingsData Audio=new AudioSettingsData(); }
         private PresentationSettings presentation = new PresentationSettings();
         private bool settingsOpen, menuOpen, contextOpen = true;
         private string settingsError;
@@ -59,7 +59,10 @@ namespace PlanetOne.Runtime
             if (presentationPath == null) presentationPath = Path.Combine(Application.persistentDataPath,"presentation.json");
             try
             {
-                if (File.Exists(presentationPath)) presentation = JsonUtility.FromJson<PresentationSettings>(File.ReadAllText(presentationPath)) ?? new PresentationSettings();
+                presentation=new PresentationSettings();
+                if (File.Exists(presentationPath)) JsonUtility.FromJsonOverwrite(File.ReadAllText(presentationPath),presentation);
+                if(presentation.Audio==null)presentation.Audio=new AudioSettingsData();
+                presentation.Audio.Normalize();
                 if(presentation.Layout < 0 || presentation.Layout > 2) presentation.Layout=0;
                 if(float.IsNaN(presentation.Scale) || float.IsInfinity(presentation.Scale)) presentation.Scale=1;
                 presentation.Scale=Mathf.Clamp(presentation.Scale,0.85f,1.2f);
@@ -68,6 +71,7 @@ namespace PlanetOne.Runtime
                 Shader.SetGlobalFloat("_PlanetOneGrid",presentation.Grid?1:0);
             }
             catch (Exception e) { presentation = new PresentationSettings(); settingsError="Einstellungen konnten nicht geladen werden: "+e.Message; }
+            ApplyAudioMix();
         }
         public bool SetInterfaceLayout(InterfaceLayout layout, bool persist = true)
         {
@@ -241,7 +245,7 @@ namespace PlanetOne.Runtime
             GUILayout.BeginHorizontal();GUILayout.Label("Einstellungen",titleStyle);GUILayout.FlexibleSpace();
             if(SessionButton("Zurück",HudIcon.Back)){CloseSettings();GUIUtility.ExitGUI();}
             GUILayout.EndHorizontal();GUILayout.Space(12);
-            int nextPage=DrawWorkspaceTabs(settingsPage,new[]{"Layout","Schrift und Größe","Anzeige"},width);
+            int nextPage=DrawWorkspaceTabs(settingsPage,new[]{"Layout","Schrift und Größe","Anzeige","Audio"},width);
             if(nextPage!=settingsPage){settingsPage=nextPage;GUIUtility.ExitGUI();}
             GUILayout.Space(12);
             if(settingsPage==0)
@@ -266,13 +270,14 @@ namespace PlanetOne.Runtime
                 for(int i=0;i<scales.Length;i++)if(GUILayout.Button(labels[i],Mathf.Approximately(presentation.Scale,scales[i])?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight()))) {presentation.Scale=scales[i];UpdateCamera();SavePresentationSettings();}
                 GUILayout.EndHorizontal();
             }
-            else
+            else if(settingsPage==2)
             {
                 GUILayout.Label("WELTDARSTELLUNG",headingStyle);GUILayout.Space(18);
                 bool grid=GUILayout.Toggle(presentation.Grid," Wabengrenzen anzeigen",GUILayout.MinHeight(UiRowHeight()));
                 if(grid!=presentation.Grid){presentation.Grid=grid;Shader.SetGlobalFloat("_PlanetOneGrid",grid?1:0);SavePresentationSettings();}
                 GUILayout.Space(20);GUILayout.Label("Kamera: rechts ziehen zum Verschieben, Q/E oder mittlere Maustaste zum Drehen. Mausrad zum Zoomen.",bodyStyle);
             }
+            else DrawAudioSettings();
             if(settingsError!=null)GUILayout.Label(settingsError,bodyStyle);
         }
         private GUIStyle panelStyle;

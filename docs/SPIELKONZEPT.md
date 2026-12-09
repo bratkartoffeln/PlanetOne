@@ -232,6 +232,8 @@ Grundlage: WIN-001 bis WIN-008, D-013.
 
 ## 15 Gestaltung und Technik
 
+Bedienung, Bau, Fahrzeuge und Gefechte geben akustische Rückmeldung. Für Schüsse, Explosionen und Raketenstarts bestimmt der sichtbare Ort die Stereoposition. Eine leise Weltraumkomposition begleitet Menü und Partie. Unter **Einstellungen → Audio** können Spieler Musik und Effekte getrennt regeln oder das Spiel stummschalten. [Quellen und Bedienung](AUDIO.md)
+
 Verbindlich sind Unity und C#, eingerichtet mit Unity 6000.3.29f1. Der erste Build richtet sich an Windows mit Maus und Tastatur. Weitere Desktop-, Web- und Mobilziele sowie Konsolen benötigen eigene Export- und Bediennachweise.
 
 Der frühere minimalistische Rahmen wurde durch D-028/D-029 erweitert: eigene Texturen, detaillierte räumliche Gebäude/Fahrzeuge/Schiffe, natürliches Relief mit Bergen und Tälern sowie drei wählbare Layouts nach der Konzepttafel. Die orthografische Kamera lässt sich drehen und neigen; Fahrzeuge richten sich nach der Bewegung aus. Dunkler Weltraum und gut lesbare Zustände bleiben wesentlich. Beschriftung und Formen ergänzen Farben. Sichtbare Spieltexte und Dokumentation sind zunächst Deutsch; technische Identifikatoren Englisch. Texte werden für spätere Übersetzung von der Logik getrennt. [Umsetzung und Abnahmegrenzen](3D_GRAFIK_NACHWEIS.md).

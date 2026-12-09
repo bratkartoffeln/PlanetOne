@@ -15,6 +15,7 @@ namespace PlanetOne.Runtime
             public ParticleSystem Exhaust;
             public ColonyModelAnchor Anchor;
             public float Emission;
+            public float PreviousProgress=-1;
             public Transform[] Boxes;
             public Vector3[] Mounts;
         }
@@ -207,6 +208,9 @@ namespace PlanetOne.Runtime
                     body.localScale=Vector3.one*(.64f*(float)Definitions.SpaceUnitScale);
                 }
                 DrawLaunchAtmosphere(view,t,surface,pad,start,control,end);
+                if(surface && !flight.Descending && view.PreviousProgress>=0 && view.PreviousProgress<.20f && t>=.20f && visible)
+                    WorldCue(Cue.Rocket,view.Anchor.Frame.MultiplyPoint3x4(body.position),.56f);
+                view.PreviousProgress=t;
                 if(!visible)continue;
                 bool thrust=t>.19f && t<.81f;
                 view.Flame.gameObject.SetActive(thrust);

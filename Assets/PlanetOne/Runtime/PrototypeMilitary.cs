@@ -35,6 +35,7 @@ namespace PlanetOne.Runtime
             var p = simulation.FindPlanet(openPlanetId);
             var u = p.Units.Find(v => v.Id == id && !v.Destroyed && v.OwnerId == PlayerFactionId);
             if (u == null) return false;
+            PlayCue(Cue.Select,.5f);
             CloseCommandMenu();
             if (!additive) selectedUnits.Clear();
             if (!selectedUnits.Contains(id)) selectedUnits.Add(id);

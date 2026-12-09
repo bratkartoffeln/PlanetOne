@@ -51,6 +51,7 @@ namespace PlanetOne.Runtime
         {
             var selected=simulation.State.Ships.Find(s=>s.Id==id && s.OwnerId==PlayerFactionId && !s.Destroyed && !s.Consumed);
             if(selected==null)return false;
+            PlayCue(Cue.Select,.5f);
             CloseCommandMenu();selectedAsteroidId=0;
             if(!additive) selectedShips.Clear(); if(!selectedShips.Contains(id)) selectedShips.Add(id);
             contextOpen=true;panelOpen=false;showingDiplomacy=false;showingSpacePanel=true;presentationSection=3;spacePanelTab=0;

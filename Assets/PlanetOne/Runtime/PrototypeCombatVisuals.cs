@@ -168,7 +168,14 @@ namespace PlanetOne.Runtime
             bool source=fact.SourceVisible && fact.SourceWorld==openPlanetId;
             bool target=fact.TargetKnown && fact.TargetWorld==openPlanetId;
             if(fact.Kind==CombatVisualKind.Explosion)
-            {if(target && fact.ImpactVisible)CombatImpact(CombatPosition(fact.TargetWorld,fact.TargetX,fact.TargetY,fact.TargetId),1.1f,true);return;}
+            {
+                if(target && fact.ImpactVisible)
+                {
+                    var impact=CombatPosition(fact.TargetWorld,fact.TargetX,fact.TargetY,fact.TargetId);
+                    CombatImpact(impact,1.1f,true);WorldCue(Cue.Blast,impact,.72f);
+                }
+                return;
+            }
             if(!source && !target)return;
             Vector3 end=target?CombatPosition(fact.TargetWorld,fact.TargetX,fact.TargetY,fact.TargetId):Vector3.zero;
             Vector3 start=source?CombatPosition(fact.SourceWorld,fact.SourceX,fact.SourceY,fact.SourceId):CombatOtherViewAnchor(fact.SourceWorld,end);
@@ -191,6 +198,9 @@ namespace PlanetOne.Runtime
                         recoil.Fire(turret,unitViews.ContainsKey(fact.SourceId));
                     }
                 }
+                var shotCue=fact.SourceWorld==0?Cue.HeavyShot:
+                    fact.Kind==CombatVisualKind.SmallArms?Cue.LightShot:fact.Kind==CombatVisualKind.Missile?Cue.Rocket:Cue.Cannon;
+                WorldCue(shotCue,start,.47f);
                 CombatImpact(start,.15f,false,.14f,target?(end-start).normalized:actor!=null?(ActorCombatPoint(actor,actor.position+actor.forward)-ActorCombatPoint(actor,actor.position)).normalized:Vector3.up);
             }
             // An unseen attacker supplies no direction, muzzle location or identity to the renderer.

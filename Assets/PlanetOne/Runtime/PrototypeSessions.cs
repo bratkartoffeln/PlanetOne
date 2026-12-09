@@ -184,7 +184,7 @@ namespace PlanetOne.Runtime
         private void CloseSessionMenu()
         {if(!hasSession){ShowSessionPage(SessionPage.Home);return;}pendingSessionAction=null;menuOpen=false;commandDismissFrame=Time.frameCount;}
         private void CloseSettings()
-        {settingsOpen=false;if(settingsReturnToMenu || !hasSession)ShowSessionPage(SessionPage.Home);else commandDismissFrame=Time.frameCount;}
+        {FlushAudioSettings();settingsOpen=false;if(settingsReturnToMenu || !hasSession)ShowSessionPage(SessionPage.Home);else commandDismissFrame=Time.frameCount;}
         public bool RestorePreviousSession()
         {if(priorSession==null)return false;var previous=priorSession;priorSession=null;ReplaceSession(previous,0);CloseSessionMenu();return true;}
         private bool HandleSessionEscape()
@@ -364,7 +364,11 @@ namespace PlanetOne.Runtime
             GUILayout.Label(text,headingStyle);GUILayout.EndHorizontal();
         }
         private bool SessionButton(string text,HudIcon icon,bool primary=false)
-        {return GUILayout.Button(new GUIContent(text,HudSymbol(icon)),primary?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(44)));}
+        {
+            bool clicked=GUILayout.Button(new GUIContent(text,HudSymbol(icon)),primary?selectedButtonStyle:buttonStyle,GUILayout.MinHeight(UiRowHeight(44)));
+            if(clicked)PlayCue(Cue.Click,.45f);
+            return clicked;
+        }
         private string ConfirmationActionLabel()
         {
             if(pendingTitle.Contains("überschreiben"))return "Überschreiben";
