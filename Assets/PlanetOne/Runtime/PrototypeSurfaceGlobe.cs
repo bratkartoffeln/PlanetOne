@@ -346,7 +346,7 @@ namespace PlanetOne.Runtime
                     wheelSide=Vector3.Dot(contact.point,ray.direction)>0?1:-1;
                 }
             }
-            AddWheelImpulse(ref surfaceWheelTarget,surfaceZoom,steps,.88f,3,24);
+            AddWheelImpulse(ref surfaceWheelTarget,surfaceZoom,steps,steps>0?.92f:.88f,3,24);
         }
 
         private void UpdateSurfaceWheel()

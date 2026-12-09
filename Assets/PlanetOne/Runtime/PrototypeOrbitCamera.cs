@@ -93,7 +93,7 @@ namespace PlanetOne.Runtime
         internal void ZoomSystemWheel(float steps,Vector2 pointer)
         {
             systemWheelPointer=pointer;
-            AddWheelImpulse(ref systemWheelTarget,spaceZoom,steps,.85f,.25f,Mathf.Max(200f,spaceExtent*1.1f));
+            AddWheelImpulse(ref systemWheelTarget,spaceZoom,steps,steps>0?.90f:.85f,.25f,Mathf.Max(200f,spaceExtent*1.1f));
             if(systemWheelTarget!=spaceZoom)CancelPlanetFocus();
         }
 

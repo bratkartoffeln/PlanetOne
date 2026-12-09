@@ -37,6 +37,7 @@
 
 ## TEST-036 Geglättete Fahrt und ehrliche Kampfvisualisierung
 
+- Einen gedreht gebauten Geschützturm auf ein seitliches Ziel ausrichten lassen. Während des Schwenks bleibt die Munition im Magazin. Beim Abschuss muss das sichtbare Rohr auf das Ziel zeigen.
 - **Grundlage:** P06/P07/P08/P11/P20, GUI-005/010/016/017, SPACE-001/005, ARCH-001/002/004, T-060.
 - **Ablauf:** Kurier, Baufahrzeug, Bodenverband und Schiff bei 0,25×, 0,5×, 1× und 2× sowie Pause bewegen; Rechts-/Linkskurven, Gebäudeeinfahrten, Stillstand, Kameradrehung und Ansichtswechsel vergleichen. Fahrbahn und Kurierweg überlagern. Raumansicht zoomen und Bahnlinienbreite messen, größere Asteroiden wählen. Einen echten Boden-/Raumschuss und eine Zerstörung auslösen; danach dieselben Fälle ohne Sicht sowie ohne Munition prüfen. Turm bei abweichender Fahrzeugrichtung beobachten. Kampf speichern/laden.
 - **Erwartung:** Zwischenbilder sind geglättet, Simulationsweg und Zeit bleiben autoritativ; Kurierdarstellung folgt der gezeichneten Straße. Türme richten sich unabhängig aus. Orbitlinien bleiben nominal 1,25 Bildschirm-Pixel breit. Sichtbare Effekte entstehen aus tatsächlich ausgegebenen Kampfereignissen, verursachen keinen zusätzlichen Schaden und verraten keine verdeckten Ziele. Der begrenzte Ereignisstrom wird nicht gespeichert oder nach Laden wieder abgespielt.
@@ -713,6 +714,7 @@ Ausführung im Projektverzeichnis mit `tools/Test-Core.ps1`, `tools/Unity.ps1 -A
 2. Für jede Schiffsklasse die Reisegeschwindigkeit mit einem Zehntel des früheren Werts vergleichen. Einen Spielstand mit früherem Flugimpuls laden. Gegenverkehr, Überholabstand, gesperrte Formationen, Frachtrampen, Beladung bei Stromausfall, Flottenpatrouille und Transporte in beide Richtungen prüfen.
 3. Einen Hintergrundstern beim diagonalen Verschieben über einen Pixel an neun Zwischenpositionen rendern. Die kleinste integrierte Helligkeit muss mindestens 94 % der größten betragen. Mond und Sonne am Terrainhimmel mit ihrem physischen Durchmesser vergleichen. Mondphasen und das Größenverhältnis zwischen Mond und Mutterplanet bei identischer Projektion prüfen.
 4. Bei gedrehter Systemkamera abseits der Bildmitte auf denselben Punkt ein- und auszoomen. Auf einer geneigten Kolonieansicht ein Geländemerkmal durch den Übergang zur Globusansicht und zurück verfolgen. Zulässige Bildschirmabweichung im System 0,1 Pixel, im Terrain 0,25 Pixel.
+5. Ein Mausradschritt nach vorn verringert den Zoomwert im System um 10 %, auf der Oberfläche um 8 %.
 
 Lokale Befehle nach dem Windows-Build sind `tools/Test-Core.ps1` sowie `tools/Test-Presentation.ps1` mit jeweils `-PatrolOnly`, `-CargoRocketOnly` und `-SkyOnly`. `tools/Package-Windows.ps1` erzeugt den lokalen Installer. `tools/Test-Installer.ps1` vergleicht den installierten Inhalt mit der ZIP-Datei und prüft die Deinstallation.
 

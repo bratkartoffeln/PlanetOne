@@ -215,7 +215,7 @@ namespace PlanetOne.Core
             foreach(var b in p.Buildings)
             {
                 if(ProtectedShip(BuildingOwner(p,b),s) || b.Kind!=BuildingKind.FlakTower || !b.Operational || b.Destroyed || !AtWar(s.OwnerId,BuildingOwner(p,b)) || b.Ammunition<=0 || HexGrid.Distance(s.LandingX,s.LandingY,b.X,b.Y)>Definitions.GetTower(b.Kind).Range) continue;
-                if(!AimTower(b,HexGrid.ToWorld(b.X,b.Y),HexGrid.ToWorld(s.LandingX,s.LandingY)) || b.FireCooldown>0)continue;
+                if(!AimSurfaceTower(p,b,HexGrid.ToWorld(s.LandingX,s.LandingY)) || b.FireCooldown>0)continue;
                 b.Ammunition--; b.FireCooldown=Definitions.GetTower(b.Kind).Interval; var shot=RecordShotAtTransport(p,b.Id,b.X,b.Y,CombatVisualKind.Flak,s); HurtShip(s,Definitions.GetTower(b.Kind).Damage,shot);
             }
             foreach(var u in p.Units)
@@ -252,7 +252,9 @@ namespace PlanetOne.Core
                 if(b.Ammunition==0) continue;
                 foreach(var s in State.Ships) if(IsShipVisible(BuildingOwner(p,b),s) && AtWar(BuildingOwner(p,b),s.OwnerId) && (s.FlightPosition-GetOrbitPosition(p.Id)).Length<=Definitions.OrbitalRadius)
                 {
-                    if(AimTower(b,GetOrbitPosition(p.Id),new SimPoint(s.X,s.Y)) && b.FireCooldown<=0)
+                    var direction=new SimPoint(s.X,s.Y)-GetOrbitPosition(p.Id);
+                    double bearing=direction.LengthSquared<1e-12?b.TurretYaw:Math.Atan2(direction.X,direction.Y)*180/Math.PI-(b.Site?.Yaw??0);
+                    if(AimTower(b,bearing) && b.FireCooldown<=0)
                     { b.Ammunition--; b.FireCooldown=2; var shot=RecordCombatShot(CombatVisualKind.Orbital,p.Id,b.Id,b.X,b.Y,0,s.Id,s.X,s.Y); HurtShip(s,24,shot); }
                     break;
                 }
