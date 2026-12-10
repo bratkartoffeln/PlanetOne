@@ -178,8 +178,17 @@ namespace PlanetOne.Runtime
             if(along.sqrMagnitude<.000001f)along=Vector3.Cross(across,up);
             if(along.sqrMagnitude<.000001f)along=Vector3.Cross(Mathf.Abs(up.y)<.9f?Vector3.up:Vector3.right,up);
             Quaternion turn=Quaternion.LookRotation(along,up)*(seated?Quaternion.Inverse(orientation):Quaternion.identity);
-            Vector3 anchor=Surface(at)+radial*((at.y-ReliefHeight(at.x,at.z))*(airborne?ReliefScale:1f));
+            Vector3 basePoint=!seated && !airborne?SurveySurfacePoint(at,radial):Surface(at);
+            Vector3 anchor=basePoint+radial*((at.y-ReliefHeight(at.x,at.z))*(airborne?ReliefScale:1f));
             return Matrix4x4.TRS(anchor-turn*at,turn,Vector3.one);
+        }
+
+        private Vector3 SurveySurfacePoint(Vector3 chart,Vector3 radial)
+        {
+            // The visible grid uses physical ray directions. Interpolating chart vertices
+            // can shift a rigid building sideways, especially near a chart fold.
+            var ray=new Ray(radial*(maximumSurfaceRadius+8),-radial);
+            return SurfaceHit(ray,out var hit)?hit.point:radial*TerrainPoint(chart).magnitude;
         }
 
         private void BindColonyModel(Transform root,bool seated=false,bool mobile=false,bool radial=false)

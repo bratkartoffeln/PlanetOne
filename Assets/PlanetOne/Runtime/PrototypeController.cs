@@ -194,6 +194,7 @@ namespace PlanetOne.Runtime
             foreach(var material in artMaterials.Values)Destroy(material);
             foreach(var icon in buildingIcons.Values)Destroy(icon);
             if(domeGlass!=null)Destroy(domeGlass);
+            if(localShieldMaterial!=null)Destroy(localShieldMaterial);
             if(surveyDistance!=null){surveyDistance.Release();Destroy(surveyDistance);}
             if(nightGlass!=null)Destroy(nightGlass);
             if(trailMaterial!=null)Destroy(trailMaterial);
@@ -571,6 +572,7 @@ namespace PlanetOne.Runtime
                 }
                 UpdateConstructionVisual(view,building);
                 bool visible=BuildingInSight(planet,building);
+                if(building.Kind==BuildingKind.ShieldGenerator)UpdateLocalShield(planet,building,view,visible);
                 UpdateAccessOutline(planet,building);
                 view.gameObject.SetActive(visible);
                 if(!visible && selectedBuildingId==building.Id)selectedBuildingId=0;

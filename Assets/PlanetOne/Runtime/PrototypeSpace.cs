@@ -7,11 +7,11 @@ namespace PlanetOne.Runtime
 {
     public sealed partial class PrototypeController
     {
-        // Presentation plane clears the large planet models; simulation coordinates remain unchanged.
+        private const float ShipModelScale=.75f*(float)Definitions.SpaceUnitScale;
         private readonly Dictionary<long, Transform> shipViews = new Dictionary<long, Transform>();
         private readonly HashSet<long> visibleShipIds=new HashSet<long>();
         private readonly List<long> selectedShips = new List<long>();
-        private readonly Dictionary<int, List<long>> shipGroups = new Dictionary<int, List<long>>();
+        private readonly UnitControlGroups shipGroups=new UnitControlGroups();
         private bool showingSpacePanel;
         private int spacePanelTab, spaceTarget = 3, freightResource = 2;
         private long chosenPort;
@@ -77,7 +77,7 @@ namespace PlanetOne.Runtime
                     shipViews[ship.Id]=view;
                 }
                 view.gameObject.SetActive(true); UpdateMotionPose(view,SpacePosition(ship.FlightPosition),0);
-                view.localScale=Vector3.one*(.75f*(float)Definitions.SpaceUnitScale);
+                view.localScale=Vector3.one*ShipModelScale;
                 view.GetComponent<ShipExhaust>().Advance(view.position,openPlanetId==0?AnimationDelta:0);
             }
             foreach(var entry in shipViews)
@@ -95,7 +95,7 @@ namespace PlanetOne.Runtime
             if(e.type==EventType.KeyDown)
             {
                 for(int i=1;i<=3;i++) if(e.keyCode==KeyCode.Alpha1+i-1)
-                { if(e.control) shipGroups[i]=new List<long>(selectedShips); else if(shipGroups.ContainsKey(i)) { selectedShips.Clear(); foreach(long id in shipGroups[i]) SelectShip(id,true); } }
+                {UseControlGroup(i,e.control);e.Use();return;}
             }
             if(e.button!=0 || viewFlightActive)return;
             if(e.type==EventType.MouseDown && IsWorldPoint(point))

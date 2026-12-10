@@ -11,7 +11,6 @@ namespace PlanetOne.Runtime
         public int InvasionWorkspace {get{return invasionTask;}}
         private readonly Dictionary<long,Transform> invasionViews=new Dictionary<long,Transform>();
         private readonly Dictionary<int,LineRenderer> dangerRings=new Dictionary<int,LineRenderer>();
-        private readonly Dictionary<long,LineRenderer> shieldRings=new Dictionary<long,LineRenderer>();
         private readonly Dictionary<long,Transform> landingFootprints=new Dictionary<long,Transform>();
         public void StartInvasionFixture()
         {
@@ -164,18 +163,10 @@ namespace PlanetOne.Runtime
                 var pos=simulation.GetOrbitPosition(p.Id);ring.transform.position=SpacePosition(pos.X,pos.Y);ring.gameObject.SetActive(simulation.IsPlanetKnown(PlayerFactionId,p.Id) && (selectedShips.Count>0 || showingSpacePanel && spacePanelTab==3));
             }
             foreach(var view in invasionViews.Values) if(view!=null) view.gameObject.SetActive(false);
-            foreach(var ring in shieldRings.Values) if(ring!=null) ring.gameObject.SetActive(false);
             foreach(var footprint in landingFootprints.Values) if(footprint!=null) footprint.gameObject.SetActive(false);
             if(openPlanetId==0 || surfaceRoot==null) return;
             var planet=simulation.FindPlanet(openPlanetId);
             if(planet==null)return; // A replacement session may not contain the previously open world.
-            foreach(var b in planet.Buildings) if(b.Kind==BuildingKind.ShieldGenerator && b.Operational && !b.Destroyed && simulation.CanSeeEntity(planet,PlayerFactionId,b.Id))
-            {
-                LineRenderer ring;
-                if(!shieldRings.TryGetValue(b.Id,out ring)||ring==null)
-                {ring=MakeLine("Aktiver Schildbereich",surfaceRoot,GameSimulation.BuildingOwner(planet,b)==PlayerFactionId?Cyan:Danger,0.045f,true);ring.positionCount=64;shieldRings[b.Id]=ring;for(int i=0;i<64;i++){float a=i*Mathf.PI*2/64;ring.SetPosition(i,new Vector3(Mathf.Cos(a)*(float)Definitions.ShieldRadius,0.2f,Mathf.Sin(a)*(float)Definitions.ShieldRadius));}}
-                ring.transform.position=BuildingPosition(b,0);ring.gameObject.SetActive(true);
-            }
             foreach(var s in simulation.State.Ships) if(!s.Destroyed && s.TargetPlanetId==openPlanetId && s.TransportPhase!=TransportPhase.Space && (s.OwnerId==PlayerFactionId || simulation.IsCellVisible(planet,PlayerFactionId,s.LandingX,s.LandingY)))
             {
                 float height=s.TransportPhase==TransportPhase.Landed?0.5f:s.TransportPhase==TransportPhase.Descending?3*(1-(float)(s.ActionProgress/Definitions.TransitionSeconds)):3*(float)(s.ActionProgress/Definitions.TransitionSeconds);

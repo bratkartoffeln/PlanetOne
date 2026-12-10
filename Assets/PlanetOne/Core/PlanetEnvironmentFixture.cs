@@ -13,6 +13,7 @@ namespace PlanetOne.Core
                 if(p.OwnerId==0) {
                     p.OwnerId=1;p.Population=16;p.WorkersTotal=12;p.HousingCapacity=16;
                     var hq=new BuildingState {Id=game.State.NextEntityId++,PlanetId=p.Id,Kind=BuildingKind.Headquarters,X=8,Y=6,Built=true,Health=Definitions.BuildingHealth(BuildingKind.Headquarters),Status="Prüfkarten-Startbestand"};
+                    hq.Site=SurfaceSite.SnapWithinSample(p,hq.X,hq.Y);
                     hq.Inventory[0]=60;hq.Inventory[2]=100;hq.Inventory[3]=40;p.Buildings.Add(hq);
                     if(!PlanetEnvironment.Airborne(p)) {
                         for(int x=2;x<=15;x++)if(p.Terrain[6*p.Width+x]==0 && x!=8)p.Roads[6*p.Width+x]=true;

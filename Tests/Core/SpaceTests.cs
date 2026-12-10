@@ -157,6 +157,15 @@ internal static class SpaceTests
         Cmd(s, CommandKind.FlyShip, ship.Id, planet: 3); s.Step(1200);
         Check(Cmd(s, CommandKind.Colonize, ship.Id, planet: 3), "Colonization failed");
         Check(ship.Consumed && ship.Cargo[2] == 0 && moon.Population == 12 && moon.Buildings[0].Inventory[2] == 80, "Manifest duplicated or wrong population");
+        var hq=moon.Buildings[0];
+        Check(hq.Site!=null && hq.Site.OnGrid(moon,hq.X,hq.Y),"Colony founded between placement fields");
+        var expected=SurfaceSite.Position(hq.X,hq.Y,hq.Site);
+        hq.Site=null; // Before 1.0.74 the colony ship persisted only its survey cell.
+        var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State))).FindPlanet(moon.Id);
+        var saved=restored.Buildings[0];
+        Check(saved.Id==hq.Id && saved.Site!=null && saved.Site.OnGrid(restored,saved.X,saved.Y) &&
+            (SurfaceSite.Position(saved.X,saved.Y,saved.Site)-expected).LengthSquared<1e-14 &&
+            saved.Inventory[2]==80,"Restored founding site differs from a newly founded colony");
         Check(!Cmd(s, CommandKind.Colonize, ship.Id, planet: 3) && moon.Buildings.Count == 1, "Repeated founding duplicated colony"); SaveCodec.Validate(s.State);
     }
     private static void Reservations()

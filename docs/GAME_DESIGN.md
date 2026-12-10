@@ -419,6 +419,8 @@ Die Orbitalwerft baut das unbewaffnete Bergungsschiff nach Erforschung von Raumt
 
 ### LOG-020 · Transportraketen und Frachtlander
 
+Im Orbit bremst der Träger an der seitlichen Ladeluke des Schiffs oder der Werft ab und koppelt an. Durch die offenen Schotten wechseln die Kisten sichtbar zwischen Frachtring und Empfänger. Beim Rücktransport kehrt sich der Ablauf um.
+
 Der planetare Raumhafen besitzt eine Startrampe und ein zugehöriges Dock im Nahorbit. Bodenlieferungen füllen das Rampenlager. Die Orbitalwerft fordert fehlendes Baumaterial und einen Reparaturvorrat von acht Bauteilen an. Pro Transportrakete passen insgesamt 100 Einheiten an Bord, auch gemischt. Für eine unvollständige Teilladung wartet die Rampe bis zu drei Simulationssekunden auf weiteren Nachschub. Ausfuhr für Frachter, Nachschub für Landungstransporter und die zusätzliche Ladung vor einem Systemsprung verwenden dieselbe Startrampe. Die Frachtmenge richtet sich nach Auftrag, Bestand und freiem Frachtraum des Empfängers. Sprungaufträge über 100 Einheiten reservieren die gesamte Menge und starten nach dem letzten Ladeflug.
 
 Eine Rampe bedient jeweils eine Rakete. Manuelle Ladeaufträge an einer belegten Rampe reservieren die Ware und warten in Bestellreihenfolge. Beim Start geht die Ware aus dem Lager in die Rakete über. Am Ende des Fluges wird sie dem Empfänger übergeben. Erhaltene Handels-, Bergungs- und Bergbauladungen durchlaufen den umgekehrten Weg vom Schiff bis zur Oberfläche. Nach dem Abkoppeln bleibt ein Frachtlander auch bei Verlust des Mutterschiffs unterwegs. Beim Abbruch kehrt bereits gestartete Fracht physisch zurück. Eine Stromunterbrechung pausiert den Umschlag. Der laufende Flug kann bis zur Übergabe weiterfliegen.

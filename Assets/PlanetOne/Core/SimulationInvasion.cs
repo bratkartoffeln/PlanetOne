@@ -14,8 +14,18 @@ namespace PlanetOne.Core
         private ShipState ActiveShip(long id) { return State.Ships.Find(s=>s.Id==id && !s.Destroyed && !s.Consumed); }
         private bool EnemyNear(PlanetState p, int owner, double x, double y, double radius)
         { return p.Units.Exists(u=>!u.Destroyed && u.Layer==TargetLayer.Ground && AtWar(owner,u.OwnerId) && HexGrid.Distance(u.X,u.Y,x,y)<=radius); }
+        // A circular cap with the range of the original atlas at its mean cell area.
+        public static double ShieldAngle(PlanetState p,double range=Definitions.ShieldRadius) =>
+            range*Math.Sqrt(4*Math.PI/(p.Width*(double)p.Height*HexGrid.RowHeight));
+        internal static bool WithinShieldRange(PlanetState p,double x,double y,int sx,int sy,SurfaceSite site,double range)
+        {
+            var origin=SurfaceSite.Position(sx,sy,site);
+            var center=PlanetGeography.Direction(p,origin.X,origin.Y/HexGrid.RowHeight);
+            var target=PlanetGeography.Direction(p,HexGrid.ToWorld(x,y).X,y);
+            return GeodesicGrid.Dot(center,target)>=Math.Cos(ShieldAngle(p,range))-1e-12;
+        }
         public bool Shielded(PlanetState p, int attacker, double x, double y)
-        { return p.Buildings.Exists(b=>b.Kind==BuildingKind.ShieldGenerator && b.Operational && !b.Destroyed && AtWar(attacker,BuildingOwner(p,b)) && HexGrid.Distance(x,y,b.X,b.Y)<=Definitions.ShieldRadius); }
+        { return p.Buildings.Exists(b=>b.Kind==BuildingKind.ShieldGenerator && b.Operational && !b.Destroyed && AtWar(attacker,BuildingOwner(p,b)) && WithinShieldRange(p,x,y,b.X,b.Y,b.Site,Definitions.ShieldRadius)); }
         public bool LocalOrbitThreat(int faction, int planet)
         { var pos=GetOrbitPosition(planet); return State.Ships.Exists(s=>IsShipVisible(faction,s) && AtWar(faction,s.OwnerId) && Definitions.SpaceWeapons[(int)s.Kind].Damage>0 && (s.FlightPosition-pos).Length<=Definitions.OrbitalRadius); }
         public string LandingError(ShipState s, PlanetState p, int x, int y)

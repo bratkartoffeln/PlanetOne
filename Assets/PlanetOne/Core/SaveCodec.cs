@@ -126,6 +126,8 @@ namespace PlanetOne.Core
                     RestoreSurfaceStops(state?.LinkedSystem);
                     if(state!=null&&state.Planets!=null)foreach(var planet in state.Planets)if(planet.Trails==null)planet.Trails=new List<GroundTrailState>();
                     Validate(state);
+                    AlignFoundedColonies(state);
+                    if(state.LinkedSystem!=null)AlignFoundedColonies(state.LinkedSystem);
                     return state;
                 }
             }
@@ -133,6 +135,21 @@ namespace PlanetOne.Core
             catch (Exception error) when (error is System.Runtime.Serialization.SerializationException ||
                 error is System.Xml.XmlException || error is FormatException || error is ArgumentException || error is OverflowException)
             { throw new InvalidDataException("Der Spielstand ist beschädigt oder unlesbar.", error); }
+        }
+
+        private static void AlignFoundedColonies(GameState state)
+        {
+            foreach(var p in state.Planets)
+            foreach(var b in p.Buildings)
+            {
+                if(b.Kind!=BuildingKind.Headquarters || b.Site!=null || b.X!=8 || b.Y!=6)continue;
+                if(!state.Ships.Exists(s=>s.Kind==ShipKind.ColonyShip && s.Consumed && s.TargetPlanetId==p.Id) &&
+                    !state.Events.Exists(e=>e.PlanetId==p.Id && e.Code=="ColonyFounded"))continue;
+                var site=SurfaceSite.SnapWithinSample(p,b.X,b.Y);
+                var shape=new SurfaceSite.Footprint(p,b.Kind,b.X,b.Y,site);
+                if(!p.Buildings.Exists(other=>other!=b && shape.Overlaps(
+                    new SurfaceSite.Footprint(p,other.Kind,other.X,other.Y,other.Site))))b.Site=site;
+            }
         }
 
         private static void MigrateWoodland(GameState state,bool geodesicWoodland)

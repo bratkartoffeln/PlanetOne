@@ -135,16 +135,14 @@ namespace PlanetOne.Runtime
             }
             System.Array.Sort(angles,neighbours);
             var corners=new Vector3[sides];
-            var middle=Vector3.zero;
             for(int i=0;i<sides;i++)
             {
                 var vertex=Vector3.Cross(neighbours[i],neighbours[(i+1)%sides]).normalized;
                 if(Vector3.Dot(vertex,n)<0)vertex=-vertex;
                 corners[i]=vertex;
-                middle+=vertex;
             }
             // Cross/dot form preserves small sub-field rotations on large planets.
-            var from=middle.normalized;var to=anchor.normalized;
+            var from=n;var to=anchor.normalized;
             var axis=Vector3.Cross(from,to);
             var turn=new Quaternion(axis.x,axis.y,axis.z,1+Vector3.Dot(from,to)).normalized;
             for(int i=0;i<corners.Length;i++)corners[i]=turn*corners[i];
@@ -252,7 +250,7 @@ namespace PlanetOne.Runtime
         private Vector3 MarkerAnchor(SimPoint at)
         {
             var chart=new Vector3((float)at.X,ReliefHeight((float)at.X,(float)at.Y),(float)at.Y);
-            return AtmosphereSurface?ProjectSurface(chart):TerrainPoint(chart);
+            return AtmosphereSurface?ProjectSurface(chart):SurveySurfacePoint(chart,GlobeNormal(surfacePlanet,chart.x,chart.z/RowHeight));
         }
 
         private SimPoint previewCenter,selectedCenter;
