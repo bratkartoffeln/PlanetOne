@@ -759,3 +759,12 @@ Prüfaufrufe sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -Strategic
 3. Einen zuvor aufgeklärten Feind aus dem Sensorbereich bewegen. Seine alte Sichtung darf einen Frachter auf der neuen Route nicht aufhalten. **Durchbruch riskieren** wählen und die bewaffnete Korvette passieren. Der Frachter kann Schaden nehmen und die verbliebene Ladung am Hafen abliefern.
 
 Die Fahrt prüft `tools/Test-Core.ps1`. Das Transportmenü, die Wahl der Regel und den Raketentransfer im Windows-Spieler prüft `tools/Test-Presentation.ps1 -CargoRocketOnly`.
+
+### TEST-078 – Raumgefecht und Playlist
+
+1. Korvette und bewaffneten Gegner in Reichweite bringen und einen Angriff befehlen. Beide verändern Flughöhe und Position. Der Laser verbindet Mündung und Ziel. Bei einem Rückzug über die Waffenreichweite hinaus endet die Verfolgung.
+2. Ein Torpedoschiff mit einer Rakete auf ein bewegliches Ziel feuern lassen. Nach dem Start muss die Munition verbraucht sein. Während des Fluges speichern und laden. Erst der Einschlag zieht einmalig Trefferpunkte ab. Kanone und Rakete zeigen eine leuchtende Partikelspur. Laser und Raketenstart klingen unterschiedlich.
+3. Am Boden und im All eine Einheit zerstören. Beide zeigen einen kurzen Blitz mit radialen Funken und ausglühenden Partikeln in der Größe des örtlichen Modells.
+4. Im Audioreiter die Situationsmusik ausschalten und einen Titel der Playlist wählen. Ein Gefecht darf die Wahl nicht unterbrechen. Der Folgetitel startet automatisch. Vom letzten Titel springt die Wiedergabe zum ersten. Nach dem Einschalten reagiert die Musik wieder auf die Spielsituation.
+
+Prüfbefehle sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -StrategicOnly` und `tools/Test-Presentation.ps1 -SessionUiOnly -Width 1024 -Height 720`.

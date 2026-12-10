@@ -257,6 +257,24 @@ namespace PlanetOne.Runtime
             Require(Heard("Zwischen den Welten")?.isPlaying==true && Heard("Alarm im Orbit")==null,
                 "After a quiet interval the space score resumes and the battle channel stops");
             controller.SetSimulationPaused(true);
+            fleet.State.Relations[0].Relation=RelationKind.War;
+            var laserShip=TrafficVisualShip(fleet,ShipKind.Corvette,40,40,40,40);
+            var rocketShip=TrafficVisualShip(fleet,ShipKind.TorpedoShip,40,40.5,40,40);
+            var contact=TrafficVisualShip(fleet,ShipKind.Freighter,41,40,44,40);contact.OwnerId=2;
+            laserShip.Order=rocketShip.Order=ShipOrder.Attack;
+            laserShip.CombatTargetId=rocketShip.CombatTargetId=contact.Id;
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(40.5,40));Camera.main.orthographicSize=2;
+            yield return null;
+            fleet.State.Paused=false;fleet.Step();fleet.State.Paused=true;yield return null;yield return null;
+            var effectsRoot=controller.transform.Find("Beobachtete Gefechte");
+            bool beam=false;
+            foreach(Transform effect in effectsRoot)
+                if(effect.name=="Leuchtspur" && effect.TryGetComponent<LineRenderer>(out var line))
+                    beam|=Vector3.Distance(line.GetPosition(0),line.GetPosition(1))>1;
+            Require(beam && Heard("PulseLaser")!=null && Heard("MissileIgnition")!=null,"Corvette beam spans both hulls and both weapons sound at launch");
+            Require(fleet.State.Missiles?.Count==1 && effectsRoot.Find("Leuchtende Geschosspartikel").GetComponent<ParticleSystem>().particleCount>0,
+                "Visible live missile emits a luminous trail");
+            yield return Capture("space-laser-and-missile.png");Require(captureFailure==null,"Laser and guided missile captured");
         }
 
         private bool VisibleCombatBurstGeometry(Transform burst)

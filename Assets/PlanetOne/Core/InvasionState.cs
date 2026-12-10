@@ -5,6 +5,21 @@ using System.Runtime.Serialization;
 namespace PlanetOne.Core
 {
     public enum TransportPhase { Space, Descending, Landed, Ascending }
+    public sealed partial class GameState
+    {
+        [DataMember(EmitDefaultValue=false)] public List<SpaceMissile> Missiles;
+    }
+
+    [DataContract, Serializable]
+    public sealed class SpaceMissile
+    {
+        [DataMember] public int Owner;
+        [DataMember] public long Target;
+        [DataMember] public SimPoint Position, Velocity;
+        public SimPoint PreviousPosition { get; internal set; }
+        public bool HasPreviousPosition { get; internal set; }
+        [DataMember] public double Remaining;
+    }
     public sealed partial class ShipState
     {
         [DataMember] public double Health = 100;

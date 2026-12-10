@@ -14,6 +14,10 @@ namespace PlanetOne.Core
         private static void ValidateInvasion(GameState state, HashSet<int> factions, HashSet<long> entities)
         {
             Require(state.Beachheads!=null,"Landeköpfe fehlen.");
+            if(state.Missiles!=null)foreach(var missile in state.Missiles)
+                Require(missile!=null && factions.Contains(missile.Owner) && missile.Target>0 &&
+                    Finite(missile.Position.LengthSquared) && Finite(missile.Velocity.LengthSquared) &&
+                    Finite(missile.Remaining) && missile.Remaining>0 && missile.Remaining<=4,"Ungültiges Raketengeschoss.");
             foreach(var p in state.Planets) foreach(var b in p.Buildings)
             {
                 Require((b.OwnerId==-1 || b.OwnerId==0 || factions.Contains(b.OwnerId)) && (b.CapturingFaction==0 || factions.Contains(b.CapturingFaction)) && Finite(b.CaptureProgress) && b.CaptureProgress>=0 && b.CaptureProgress<=Definitions.CaptureSeconds,"Ungültige Besetzung.");

@@ -15,6 +15,7 @@ namespace PlanetOne.Runtime
             public Vector3 Start, End;
             public bool Surface;
             public float Age, Duration, Arc;
+            public Color Color;
             public List<CombatPresentationEvent> Destructions;
         }
         private sealed class CombatBurst
@@ -23,7 +24,7 @@ namespace PlanetOne.Runtime
             public LineRenderer[] Sparks;
             public Vector3[] Directions;
             public float Age, Duration, Size;
-            public bool Smoke, SpaceExplosion;
+            public bool Explosion;
             public ParticleSystem Particles;
         }
         private sealed class CombatAim
@@ -42,6 +43,10 @@ namespace PlanetOne.Runtime
         private int combatWorld=-1;
         private Transform combatEffectsRoot;
         private Gradient coolingDebris;
+        private ParticleSystem projectileWake;
+        private MaterialPropertyBlock laserProperties;
+        private readonly Dictionary<SpaceMissile,Vector3> missileSamples=new Dictionary<SpaceMissile,Vector3>();
+        private readonly List<SpaceMissile> removedMissiles=new List<SpaceMissile>();
         public int ActiveCombatVisualCount {get{return combatFlights.Count+combatBursts.Count;}}
         public long LastPresentedCombatSequence {get{return combatSequence;}}
         public int ActiveCombatProjectileCount {get{return combatFlights.Count;}}
@@ -50,6 +55,7 @@ namespace PlanetOne.Runtime
         {
             if(combatEffectsRoot!=null){combatEffectsRoot.gameObject.SetActive(false);Destroy(combatEffectsRoot.gameObject);}
             combatEffectsRoot=null;combatFlights.Clear();combatBursts.Clear();combatAims.Clear();
+            projectileWake=null;missileSamples.Clear();
             combatWorld=openPlanetId;combatObservedSimulation=simulation;
             combatSequence=simulation==null?0:simulation.CombatPresentationSequence;
         }
@@ -59,6 +65,8 @@ namespace PlanetOne.Runtime
             if(simulation==null || sceneCamera==null)return;
             if(combatObservedSimulation!=simulation || combatWorld!=openPlanetId)ClearCombatVisuals();
             float dt=AnimationDelta;
+            if(projectileWake!=null && dt>0)projectileWake.Simulate(dt,false,false,false);
+            if(openPlanetId==0)UpdateMissileViews(dt);
             UpdateCombatTurrets(dt);
             foreach(var fact in simulation.CombatPresentationEvents)
             {
@@ -73,6 +81,7 @@ namespace PlanetOne.Runtime
                 if(shot.HitShip!=null && shot.HitShip.gameObject.activeInHierarchy)
                     shot.End=shot.HitShip.position;
                 float t=Mathf.Clamp01(shot.Age/shot.Duration),previous=Mathf.Max(0,t-.16f);
+                bool laser=shot.Fact.Kind==CombatVisualKind.Laser;
                 if(!shot.Surface)
                 {
                     bool torpedo=shot.Fact.Kind==CombatVisualKind.Missile;
@@ -83,8 +92,22 @@ namespace PlanetOne.Runtime
                     previous=Mathf.Max(0,t-length/Mathf.Max(.00001f,distance));
                     shot.Head.localScale=new Vector3(width,width,width*(torpedo?2.6f:1.8f));
                     shot.Trail.widthMultiplier=width;
+                    if(laser)
+                    {
+                        previous=0;
+                        var actor=CombatActor(shot.Fact.SourceId,0);
+                        if(actor!=null)
+                        {
+                            var muzzle=actor.Find("Turret/MuzzlePosition")??actor.Find("MuzzlePosition");
+                            shot.Start=muzzle!=null?muzzle.position:actor.position;
+                        }
+                        shot.Trail.widthMultiplier=width*1.65f*(1-.6f*t);
+                    }
                 }
-                shot.Head.position=FlightPoint(shot,t);
+                var previousHead=shot.Head.position;
+                shot.Head.position=laser?shot.End:FlightPoint(shot,t);
+                if(!shot.Surface && !laser && dt>0)
+                    EmitProjectileWake(previousHead,shot.Head.position,shot.Trail.widthMultiplier,shot.Color);
                 Vector3 direction=shot.Head.position-FlightPoint(shot,previous);
                 if(direction.sqrMagnitude>1e-10f)shot.Head.rotation=Quaternion.LookRotation(direction);
                 shot.Trail.SetPosition(0,FlightPoint(shot,previous));shot.Trail.SetPosition(1,shot.Head.position);
@@ -104,19 +127,52 @@ namespace PlanetOne.Runtime
                 // The shot exists at age zero, including when a simulation step is immediately paused.
                 // Start its flash with real geometry; elapsed animation time must not be required for visibility.
                 float birthFlash=.65f*Mathf.Clamp01(1-t/.2f);
-                burst.Core.localScale=Vector3.one*burst.Size*(burst.Smoke?.25f+growth*1.4f:Mathf.Max(growth,birthFlash));
-                burst.Core.localPosition=Vector3.up*(burst.Smoke?t*burst.Size*.7f:0);
-                if(burst.SpaceExplosion)
-                {
-                    burst.Core.localScale=Vector3.one*burst.Size*Mathf.Exp(-11*t);
-                    burst.Core.localPosition=Vector3.zero;
-                }
+                burst.Core.localScale=Vector3.one*burst.Size*(burst.Explosion?Mathf.Exp(-11*t):Mathf.Max(growth,birthFlash));
                 for(int j=0;j<burst.Sparks.Length;j++)
                 {
-                    var line=burst.Sparks[j];Vector3 travel=burst.Directions[j]*burst.Size*(.08f+.92f*t)*(burst.Smoke?2.2f:1.3f);
+                    var line=burst.Sparks[j];Vector3 travel=burst.Directions[j]*burst.Size*(.08f+.92f*t)*(burst.Explosion?2.2f:1.3f);
                     line.widthMultiplier=burst.Size*.08f*(1-t);
                     line.SetPosition(0,travel*.7f);line.SetPosition(1,travel);
                 }
+            }
+        }
+
+        private void EmitProjectileWake(Vector3 from,Vector3 to,float width,Color color)
+        {
+            if(projectileWake==null)
+            {
+                projectileWake=ModelParticles(CombatEffectRoot(),"Leuchtende Geschosspartikel",1024);
+                var main=projectileWake.main;main.simulationSpace=ParticleSystemSimulationSpace.World;
+            }
+            int count=Mathf.Clamp(Mathf.CeilToInt(Vector3.Distance(from,to)/Mathf.Max(.001f,width*2)),1,16);
+            for(int i=1;i<=count;i++)
+            {
+                bool tip=i==count;
+                projectileWake.Emit(new ParticleSystem.EmitParams {position=Vector3.Lerp(from,to,(float)i/count),
+                    startSize=width*(tip?2.8f:1.1f),startLifetime=tip?.045f:.12f,
+                    startColor=tip?Color.Lerp(color,Color.white,.65f):new Color(color.r,color.g,color.b,.55f)},1);
+            }
+            projectileWake.Pause(false);
+        }
+
+        private void UpdateMissileViews(float dt)
+        {
+            var missiles=simulation.State.Missiles;
+            removedMissiles.Clear();
+            foreach(var pair in missileSamples)
+                if(missiles==null || !missiles.Contains(pair.Key) || !simulation.IsMissileVisible(pair.Key))removedMissiles.Add(pair.Key);
+            foreach(var missile in removedMissiles)missileSamples.Remove(missile);
+            if(missiles==null)return;
+            float width=Mathf.Clamp(2*sceneCamera.orthographicSize/Mathf.Max(1,sceneCamera.pixelHeight),.008f,.025f);
+            foreach(var missile in missiles)
+            {
+                if(!simulation.IsMissileVisible(missile))continue;
+                var at=SpacePosition(missile.Position);
+                if(missile.HasPreviousPosition)at=Vector3.Lerp(SpacePosition(missile.PreviousPosition),at,MovementInterpolation);
+                if(!missileSamples.TryGetValue(missile,out var last))last=at;
+                if(dt>0 || !missileSamples.ContainsKey(missile))
+                    EmitProjectileWake(last,at,width,new Color(1,.48f,.12f));
+                missileSamples[missile]=at;
             }
         }
 
@@ -193,7 +249,7 @@ namespace PlanetOne.Runtime
             CombatImpact(position,size,false,hitShip:hitShip);
             if(fact.HitObserved)
             {
-                var hitCue=fact.SourceWorld==0 || fact.Kind==CombatVisualKind.Missile?Cue.HeavyHit:
+                var hitCue=fact.SourceWorld==0 || fact.Kind==CombatVisualKind.Missile || fact.Kind==CombatVisualKind.MissileImpact?Cue.HeavyHit:
                     fact.Kind==CombatVisualKind.SmallArms?Cue.LightHit:Cue.CannonHit;
                 WorldCue(hitCue,position,.62f);
             }
@@ -231,6 +287,8 @@ namespace PlanetOne.Runtime
             }
             if(!source && !target)return;
             Vector3 end=target?CombatPosition(fact.TargetWorld,fact.TargetX,fact.TargetY,fact.TargetId,fact.TargetAltitude):Vector3.zero;
+            if(fact.Kind==CombatVisualKind.MissileImpact)
+            {if(target && fact.ImpactVisible)PresentImpact(fact,end);return;}
             Vector3 start=source?CombatPosition(fact.SourceWorld,fact.SourceX,fact.SourceY,fact.SourceId,fact.SourceAltitude):CombatOtherViewAnchor(fact.SourceWorld,end);
             if(source)
             {
@@ -251,9 +309,10 @@ namespace PlanetOne.Runtime
                         recoil.Fire(turret,unitViews.ContainsKey(fact.SourceId));
                     }
                 }
-                WorldCue(Cue.Shot,start,.28f);
+                WorldCue(fact.Kind==CombatVisualKind.Laser?Cue.Laser:fact.Kind==CombatVisualKind.MissileLaunch?Cue.Missile:Cue.Shot,start,.28f);
                 CombatImpact(start,openPlanetId==0?.021f:.15f,false,.14f,target?(end-start).normalized:actor!=null?(ActorCombatPoint(actor,actor.position+actor.forward)-ActorCombatPoint(actor,actor.position)).normalized:Vector3.up);
             }
+            if(fact.Kind==CombatVisualKind.MissileLaunch)return;
             // An unseen attacker supplies no direction, muzzle location or identity to the renderer.
             if(!source && fact.SourceWorld<0)
             {if(target && fact.ImpactVisible)PresentImpact(fact,end);return;}
@@ -265,16 +324,22 @@ namespace PlanetOne.Runtime
             }
             if(combatFlights.Count>=64)return;
             bool artillery=fact.Kind==CombatVisualKind.Artillery,missile=fact.Kind==CombatVisualKind.Missile;
-            Color color=missile?new Color(1,.58f,.15f):fact.Kind==CombatVisualKind.Orbital?new Color(.35f,.8f,1):new Color(1,.85f,.4f);
+            bool laser=fact.Kind==CombatVisualKind.Laser;
+            Color color=laser?new Color(.16f,.85f,1):missile?new Color(1,.58f,.15f):fact.Kind==CombatVisualKind.Orbital?new Color(.35f,.8f,1):new Color(1,.85f,.4f);
             var head=MakePrimitive(PrimitiveType.Sphere,"Geschoss",CombatEffectRoot(),start,Vector3.one*(missile?.09f:.055f),color);
             head.GetComponent<Renderer>().sharedMaterial=MaterialFor(color);
             var trail=MakeLine("Leuchtspur",CombatEffectRoot(),color,missile?.045f:.025f,false);
             if(openPlanetId==0)
             {
                 trail.sharedMaterial=ParticleGlow;
-                trail.startColor=new Color(color.r,color.g,color.b,.06f);
+                if(laser)
+                {
+                    if(laserProperties==null){laserProperties=new MaterialPropertyBlock();laserProperties.SetFloat("_Beam",1);}
+                    trail.SetPropertyBlock(laserProperties);
+                }
+                trail.startColor=new Color(color.r,color.g,color.b,laser?.85f:.06f);
                 trail.endColor=Color.Lerp(color,Color.white,.4f);
-                trail.widthCurve=AnimationCurve.Linear(0,.15f,1,1);
+                trail.widthCurve=AnimationCurve.Linear(0,laser?.8f:.15f,1,1);
             }
             UseCombatWorldSpace(head.GetComponent<Renderer>());
             UseCombatWorldSpace(trail);
@@ -282,7 +347,7 @@ namespace PlanetOne.Runtime
             float duration=fact.Kind==CombatVisualKind.SmallArms?.12f:Mathf.Clamp(Vector3.Distance(start,end)/(missile?9:18),.16f,.8f);
             if(artillery)duration=Mathf.Max(duration,.65f);
             var hitShip=target && fact.HitObserved && fact.TargetWorld==0?CombatActor(fact.TargetId,0):null;
-            combatFlights.Add(new CombatFlight {Surface=openPlanetId!=0,Fact=fact,Head=head,Trail=trail,HitShip=hitShip,Start=start,End=end,Duration=duration,Arc=artillery?Mathf.Min(3,Vector3.Distance(start,end)*.3f):0});
+            combatFlights.Add(new CombatFlight {Surface=openPlanetId!=0,Fact=fact,Head=head,Trail=trail,HitShip=hitShip,Color=color,Start=start,End=end,Duration=laser?.13f:duration,Arc=artillery?Mathf.Min(3,Vector3.Distance(start,end)*.3f):0});
         }
 
         private void CombatImpact(Vector3 point,float size,bool explosion,float duration=0,Vector3? direction=null,Transform hitShip=null)
@@ -294,13 +359,12 @@ namespace PlanetOne.Runtime
             var core=MakePrimitive(PrimitiveType.Sphere,"Feuerkern",root,Vector3.zero,Vector3.one*size*.25f,new Color(1,.63f,.13f));
             core.GetComponent<Renderer>().sharedMaterial=MaterialFor(explosion?new Color(1,.31f,.06f):new Color(1,.8f,.36f));
             UseCombatWorldSpace(core.GetComponent<Renderer>());
-            bool spaceExplosion=explosion && openPlanetId==0;
-            int count=spaceExplosion?7:explosion?10:5;var sparks=new LineRenderer[count];var directions=new Vector3[count];
+            int count=explosion?7:5;var sparks=new LineRenderer[count];var directions=new Vector3[count];
             for(int i=0;i<count;i++)
             {
                 float angle=i*Mathf.PI*2/count;
                 directions[i]=new Vector3(Mathf.Cos(angle),.25f+(i%3)*.27f,Mathf.Sin(angle)).normalized;
-                if(spaceExplosion)
+                if(explosion)
                 {
                     float y=1-(2*i+1f)/count,r=Mathf.Sqrt(1-y*y),a=i*2.39996f+combatSequence%17;
                     directions[i]=new Vector3(Mathf.Cos(a)*r,y,Mathf.Sin(a)*r)*(.55f+i%4*.18f);
@@ -311,7 +375,7 @@ namespace PlanetOne.Runtime
             float life=duration>0?duration:explosion?.85f:.25f;
             var particles=ModelParticles(root,explosion?"Explosionsglut":direction.HasValue?"Mündungsfunken":"Trefferfunken",48);
             UseCombatWorldSpace(particles.GetComponent<ParticleSystemRenderer>());
-            if(spaceExplosion)
+            if(explosion)
             {
                 if(coolingDebris==null)
                 {
@@ -337,7 +401,7 @@ namespace PlanetOne.Runtime
             // Emit can start Unity's particle clock. This burst advances with the
             // simulation below, including when a large world is saved while paused.
             particles.Pause(false);
-            combatBursts.Add(new CombatBurst {Root=root,Core=core,HitShip=hitShip,Sparks=sparks,Directions=directions,Size=size,Smoke=explosion,SpaceExplosion=spaceExplosion,Duration=life,Particles=particles});
+            combatBursts.Add(new CombatBurst {Root=root,Core=core,HitShip=hitShip,Sparks=sparks,Directions=directions,Size=size,Explosion=explosion,Duration=life,Particles=particles});
         }
 
         private void SetCombatAim(long actor,Vector3 position,int world,long target)
@@ -396,7 +460,8 @@ namespace PlanetOne.Runtime
         {
             if(openPlanetId!=0 && turret.parent.TryGetComponent<ColonyModelAnchor>(out var anchor))
                 destination=anchor.Frame.inverse.MultiplyPoint3x4(destination);
-            Vector3 local=turret.parent.InverseTransformDirection(destination-turret.position);local.y=0;
+            Vector3 local=turret.parent.InverseTransformDirection(destination-turret.position);
+            if(openPlanetId!=0)local.y=0;
             if(local.sqrMagnitude>.00001f)turret.localRotation=Quaternion.RotateTowards(turret.localRotation,Quaternion.LookRotation(local),degrees);
         }
         public Quaternion CombatTurretRotation(long id)

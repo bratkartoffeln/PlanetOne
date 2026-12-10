@@ -122,6 +122,7 @@ namespace PlanetOne.Core
         }
         private void TickInvasion()
         {
+            AdvanceMissiles();
             foreach(var s in new List<ShipState>(State.Ships))
             {
                 if(s.Destroyed || s.Consumed) continue;
@@ -138,20 +139,111 @@ namespace PlanetOne.Core
                 {
                     enemy=ActiveShip(s.CombatTargetId);
                     if(enemy==null || !AtWar(s.OwnerId,enemy.OwnerId) || !IsShipVisible(s.OwnerId,enemy)) { s.Order=ShipOrder.Hold; s.Status="Ziel aus Sicht; hält Position"; continue; }
-                    if((s.FlightPosition-enemy.FlightPosition).Length>weapon.Range) MoveShip(s,enemy.FlightPosition);
+                    double distance=(s.FlightPosition-enemy.FlightPosition).Length;
+                    if(enemy.Order==ShipOrder.Retreat && distance>weapon.Range)
+                    {
+                        s.Order=ShipOrder.Hold;s.CombatTargetId=0;s.Status="Gefecht beendet · Ziel entkommen";continue;
+                    }
+                    if(distance>weapon.Range)MoveShip(s,enemy.FlightPosition);
+                    else if(!ProtectedShip(s.OwnerId,enemy))ManeuverInCombat(s,enemy,weapon.Range);
                 }
                 else
-                    foreach(var target in State.Ships) if(IsShipVisible(s.OwnerId,target) && AtWar(s.OwnerId,target.OwnerId) && (s.FlightPosition-target.FlightPosition).Length<=weapon.Range) { enemy=target; break; }
+                {
+                    if(s.Order==ShipOrder.Hold || s.Order==ShipOrder.Guard)
+                        enemy=CloseAttacker(s,weapon.Range);
+                    if(enemy!=null)ManeuverInCombat(s,enemy,weapon.Range);
+                    else foreach(var target in State.Ships) if(IsShipVisible(s.OwnerId,target) && AtWar(s.OwnerId,target.OwnerId) && (s.FlightPosition-target.FlightPosition).Length<=weapon.Range) { enemy=target; break; }
+                }
                 if(enemy==null || ProtectedShip(s.OwnerId,enemy) || s.Cooldown>0 || s.Ammunition==0 || (s.FlightPosition-enemy.FlightPosition).Length>weapon.Range) continue;
-                double damage=weapon.Damage;
-                if(s.Kind==ShipKind.TorpedoShip) damage*=enemy.Kind==ShipKind.Corvette || enemy.Kind==ShipKind.Scout ? 0.4 : 1.5;
                 s.Ammunition--; s.Cooldown=weapon.Interval;
-                var shot=RecordCombatShot(s.Kind==ShipKind.TorpedoShip?CombatVisualKind.Missile:CombatVisualKind.Cannon,0,s.Id,s.X,s.Y,0,enemy.Id,enemy.X,enemy.Y);
-                HurtShip(enemy,damage,shot); s.Status="Raumgefecht gegen #"+enemy.Id;
+                var kind=s.Kind==ShipKind.TorpedoShip?CombatVisualKind.MissileLaunch:
+                    s.Kind==ShipKind.Corvette?CombatVisualKind.Laser:CombatVisualKind.Cannon;
+                var shot=RecordCombatShot(kind,0,s.Id,s.X,s.Y,0,enemy.Id,enemy.X,enemy.Y);
+                if(kind==CombatVisualKind.MissileLaunch)
+                {
+                    if(State.Missiles==null)State.Missiles=new List<SpaceMissile>();
+                    var direction=enemy.FlightPosition-s.FlightPosition;
+                    State.Missiles.Add(new SpaceMissile { Owner=s.OwnerId,Target=enemy.Id,Position=s.FlightPosition,
+                        Velocity=direction*(1/Math.Max(.001,direction.Length))+new SimPoint(0,0,.32),Remaining=4 });
+                }
+                else HurtShip(enemy,weapon.Damage,shot);
+                s.Status="Raumgefecht gegen #"+enemy.Id;
                 Emit(enemy.OwnerId,enemy.TargetPlanetId,enemy.Id,"ShipUnderAttack","Schiff #"+enemy.Id+" unter Beschuss.");
             }
             foreach(var p in State.Planets) { TickOrbitalDefense(p); TickOccupation(p); }
             foreach(var h in State.Beachheads) TickBeachhead(h);
+        }
+
+        private ShipState CloseAttacker(ShipState ship,double range)
+        {
+            foreach(var other in State.Ships)
+                if(other.Order==ShipOrder.Attack && other.CombatTargetId==ship.Id && OccupiesSpace(other) &&
+                    (other.FlightPosition-ship.FlightPosition).LengthSquared<=range*range &&
+                    AtWar(ship.OwnerId,other.OwnerId) && IsShipVisible(ship.OwnerId,other))return other;
+            return null;
+        }
+
+        private void ManeuverInCombat(ShipState ship,ShipState enemy,double range)
+        {
+            var outward=ship.FlightPosition-enemy.FlightPosition;
+            double distance=outward.Length;
+            if(distance<.0001)return;
+            outward=outward*(1/distance);
+            // Both opponents bank around the same inclined axis. Change altitude as the firing pass develops.
+            double phase=(Math.Min(ship.Id,enemy.Id)%23)*.71+State.Tick*Definitions.TickSeconds*.16;
+            var axis=new SimPoint(.72*Math.Cos(phase),.72*Math.Sin(phase),.8);
+            var tangent=new SimPoint(axis.Y*outward.Z-axis.Z*outward.Y,axis.Z*outward.X-axis.X*outward.Z,
+                axis.X*outward.Y-axis.Y*outward.X);
+            var waypoint=enemy.FlightPosition+enemy.FlightMotion*.45+outward*(range*.62)+tangent*(range*.45);
+            if(State.Missiles!=null)
+                foreach(var missile in State.Missiles)
+                    if(missile.Target==ship.Id && missile.Owner!=ship.OwnerId && SpacePointVisible(ship.OwnerId,missile.Position))
+                    {
+                        // Break out of the firing pass while a visible missile closes.
+                        waypoint+=axis*(range*.55*(ship.Id%2==0?1:-1));break;
+                    }
+            ship.StationPlanetId=0;
+            AdvanceSpaceTraffic(ship,waypoint,false);
+        }
+
+        public bool IsMissileVisible(SpaceMissile missile)
+        { return missile.Owner==State.PlayerFactionId || SpacePointVisible(State.PlayerFactionId,missile.Position); }
+
+        private void AdvanceMissiles()
+        {
+            var missiles=State.Missiles;
+            if(missiles==null)return;
+            double dt=Definitions.TickSeconds;
+            for(int i=missiles.Count-1;i>=0;i--)
+            {
+                var missile=missiles[i];
+                var enemy=ActiveShip(missile.Target);
+                missile.Remaining-=dt;
+                if(enemy==null || !OccupiesSpace(enemy) || !AtWar(missile.Owner,enemy.OwnerId) ||
+                    ProtectedShip(missile.Owner,enemy) || missile.Remaining<=0 || !IsShipVisible(missile.Owner,enemy))
+                {missiles.RemoveAt(i);continue;}
+                var delta=enemy.FlightPosition-missile.Position;
+                var desired=delta*(2.5/Math.Max(.001,delta.Length));
+                var correction=desired-missile.Velocity;
+                missile.Velocity+=correction*Math.Min(1,8*dt/Math.Max(.001,correction.Length));
+                var step=missile.Velocity*dt;
+                double fraction=Math.Max(0,Math.Min(1,SimPoint.Dot(delta,step)/Math.Max(.000001,step.LengthSquared)));
+                missile.PreviousPosition=missile.Position;missile.HasPreviousPosition=true;
+                missile.Position+=step;
+                if((delta-step*fraction).Length>Definitions.ShipRadius(enemy.Kind)+.025)continue;
+                CombatPresentationEvent impact=null;
+                if(IsShipVisible(State.PlayerFactionId,enemy))
+                {
+                    impact=new CombatPresentationEvent {Kind=CombatVisualKind.MissileImpact,SourceWorld=-1,TargetWorld=0,
+                        TargetId=enemy.Id,TargetX=enemy.X,TargetY=enemy.Y,TargetAltitude=enemy.Altitude,
+                        TargetKnown=true,ImpactVisible=true,HitObserved=true};
+                    AddCombatPresentation(impact);
+                }
+                double multiplier=enemy.Kind==ShipKind.Corvette || enemy.Kind==ShipKind.Scout?.4:1.5;
+                HurtShip(enemy,Definitions.SpaceWeapons[(int)ShipKind.TorpedoShip].Damage*multiplier,impact);
+                missiles.RemoveAt(i);
+            }
+            if(missiles.Count==0)State.Missiles=null;
         }
         private void HurtShip(ShipState s, double damage,CombatPresentationEvent shot=null)
         {

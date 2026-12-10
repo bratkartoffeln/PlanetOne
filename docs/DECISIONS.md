@@ -418,3 +418,9 @@ Rauch und Funken erhalten ihre Position und Bewegungsrichtung im dreidimensional
 Auf Nutzerwunsch liegen freie Zielpunkte auf der Bahnebene. Schiffe dürfen für Vorbeiflüge räumlich ausweichen. Strg + Rechtsklick bietet eine Wahl der Seite. Die Simulation speichert Höhe und Vertikalgeschwindigkeit. Für die Spielkarte verwenden Flugsteuerung und Darstellung denselben Körperradius. Die Anziehung nimmt mit dem Quadrat des Abstands ab. In unmittelbarer Nähe eines Körpers begrenzt die Flugsteuerung die wirksame Beschleunigung, damit auch beladene Frachter ablegen können. Gesteuerte Schiffe beschleunigen und bremsen, die Himmelskörper folgen den Keplerbahnen aus den Orbitaldaten.
 
 Für Gefechte zwischen Schiffen gilt die Hälfte der bisherigen Waffenreichweite. Ein Aufklärer feuert bis 1, eine Korvette bis 1,5, eine Eskortfregatte bis 2 und ein Torpedoschiff bis 2,5 Raumeinheiten. Die Entfernung berücksichtigt die Flughöhe. Kanonen zeigen kurze schmale Leuchtspuren, Torpedos einen etwas längeren Schweif. Der Radius des zerstörten Schiffes bestimmt die Größe des Blitzes und die Ausdehnung des Trümmerfelds.
+
+### Raumgefechte und Musikwahl · 1.0.68
+
+Auf Nutzerwunsch erhalten Raumgeschosse eine leuchtende Partikelspur und beide Ansichten denselben Zerstörungseffekt. Für P11 trägt die Korvette einen Impulslaser, die Eskortfregatte eine Kanone und das Torpedoschiff zielsuchende Raketen. Raketenflug und Treffer gehören zur Simulation und werden mitgespeichert. Bewaffnete Schiffe fliegen im angeordneten Nahgefecht räumliche Vorbeiflüge. Angegriffene Wachen reagieren in ihrer Reichweite. Ein Rückzugsbefehl beendet das eigene Feuer sofort. Entkommt das Ziel aus der Waffenreichweite, bricht auch der Verfolger den Angriff ab.
+
+Für P20 bleibt die situationsbedingte Musik voreingestellt. Die alternative Playlist umfasst den gesamten Soundtrack einschließlich Titelmusik und Missionsabschluss. Die Reihenfolge und Bedienung stehen in [AUDIO](AUDIO.md).

@@ -11,6 +11,7 @@ namespace PlanetOne.Runtime
         {
             public float Master=.8f, Effects=.8f, Music=.28f;
             public bool Muted;
+            public bool PlaylistMode;
             public void Normalize()
             {
                 Master=Level(Master,.8f); Effects=Level(Effects,.8f); Music=Level(Music,.28f);
@@ -19,10 +20,10 @@ namespace PlanetOne.Runtime
             {return float.IsNaN(value)||float.IsInfinity(value)?fallback:Mathf.Clamp01(value);}
         }
 
-        private enum Cue { Click, Select, Confirm, Reject, Complete, Build, Motor, FlightConfirm, Rocket, LightHit, HeavyHit, CannonHit, Shot, Miss, Blast }
+        private enum Cue { Click, Select, Confirm, Reject, Complete, Build, Motor, FlightConfirm, Rocket, LightHit, HeavyHit, CannonHit, Shot, Miss, Blast, Laser, Missile }
         private static readonly string[] CueFiles={"click_002","select_002","confirmation_002","error_003","maximize_006",
             "impactMetal_002","TrackRoll","FlightConfirm","LaunchJet","laserSmall_001",
-            "laserLarge_001","explosionCrunch_001","impactMetal_000","SoilImpact","HullBlast"};
+            "laserLarge_001","explosionCrunch_001","impactMetal_000","SoilImpact","HullBlast","PulseLaser","MissileIgnition"};
         private readonly AudioClip[] sounds=new AudioClip[CueFiles.Length];
         private readonly float[] nextCue=new float[CueFiles.Length];
         private readonly AudioSource[] voices=new AudioSource[12];
@@ -43,7 +44,7 @@ namespace PlanetOne.Runtime
             for(int i=0;i<voices.Length;i++){voices[i]=NewAudioSource();voiceGain[i]=1;}
             score=NewAudioSource();
             outgoingScore=NewAudioSource();
-            score.loop=outgoingScore.loop=true;
+            score.loop=!presentation.Audio.PlaylistMode;
             score.clip=SoundtrackClip(MusicScene.Title);
             flightWind=NewAudioSource();
             flightWind.clip=Resources.Load<AudioClip>("Audio/FlightAir");
@@ -171,6 +172,19 @@ namespace PlanetOne.Runtime
         private void DrawAudioSettings()
         {
             var mix=presentation.Audio;
+            if(mix.PlaylistMode && playlistOpen)
+            {
+                GUILayout.Label("Titel zum Abspielen wählen",bodyStyle);
+                for(int i=0;i<TrackNames.Length;i+=2)
+                {
+                    GUILayout.BeginHorizontal();
+                    for(int j=i;j<Math.Min(i+2,TrackNames.Length);j++)
+                        if(WorkspaceButton(TrackNames[j],(int)playingScene==j))SelectPlaylistTrack(j);
+                    GUILayout.EndHorizontal();
+                }
+                if(WorkspaceButton("Zurück zu Audio"))playlistOpen=false;
+                return;
+            }
             if(WorkspaceButton(mix.Muted?"Ton einschalten · derzeit stumm":"Stummschalten · Ton ist an",mix.Muted))
                 ChangeAudioMix(mix.Master,mix.Effects,mix.Music,!mix.Muted);
             float master=AudioSlider("Gesamtlautstärke",mix.Master);
@@ -178,8 +192,12 @@ namespace PlanetOne.Runtime
             float music=AudioSlider("Hintergrundmusik",mix.Music);
             if(master!=mix.Master || effects!=mix.Effects || music!=mix.Music)ChangeAudioMix(master,effects,music,mix.Muted);
             if(score!=null && score.clip!=null)GUILayout.Label("Musik · "+score.clip.name,bodyStyle);
-            GUILayout.Space(10);
+            bool situational=GUILayout.Toggle(!mix.PlaylistMode," Situationsbedingte Hintergrundmusik",GUILayout.MinHeight(UiRowHeight()));
+            if(situational==mix.PlaylistMode)SetPlaylistMode(!situational);
+            GUILayout.BeginHorizontal();
+            if(mix.PlaylistMode && WorkspaceButton("Playlist öffnen"))OpenPlaylist();
             if(WorkspaceButton("Effekt probehören"))PlayCue(Cue.Confirm);
+            GUILayout.EndHorizontal();
         }
         private float AudioSlider(string label,float value)
         {

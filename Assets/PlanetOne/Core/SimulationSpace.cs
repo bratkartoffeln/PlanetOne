@@ -243,6 +243,8 @@ namespace PlanetOne.Core
                 }
                 else if (ship.Order == ShipOrder.Fly || ship.Order == ShipOrder.Guard)
                 {
+                    if(ship.Order==ShipOrder.Guard && Definitions.SpaceWeapons[(int)ship.Kind].Damage>0 &&
+                        CloseAttacker(ship,Definitions.SpaceWeapons[(int)ship.Kind].Range)!=null)continue;
                     ship.Status = ship.Order == ShipOrder.Fly ? "Flug zu " + FindPlanet(ship.TargetPlanetId).Name : "Bewacht " + FindPlanet(ship.TargetPlanetId).Name;
                     var orbit=GetOrbitPosition(ship.TargetPlanetId);
                     // A stationary guard already in the local orbit holds its current berth.
