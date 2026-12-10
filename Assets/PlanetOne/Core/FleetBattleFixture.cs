@@ -27,6 +27,14 @@ namespace PlanetOne.Core
                 InvasionFixture.AddBuilding(game,id,BuildingKind.SolarPlant,7,5);
                 InvasionFixture.AddBuilding(game,id,BuildingKind.SolarPlant,6,6);
                 InvasionFixture.AddBuilding(game,id,BuildingKind.Housing,9,7);
+                foreach(var building in world.Buildings)
+                {
+                    if(building.Site!=null)continue;
+                    var position=HexGrid.ToWorld(building.X,building.Y);
+                    var site=SurfaceSite.Snap(world,PlanetGeography.Direction(world,position.X,building.Y),0,out var cell);
+                    site.AutomaticApproach=true;
+                    building.Site=cell.X==building.X && cell.Y==building.Y?site:SurfaceSite.ForSample(world,building.X,building.Y);
+                }
                 world.Population=60;port.Priority=2;
                 foreach(var store in new[]{hq,port})
                 {
@@ -72,7 +80,7 @@ namespace PlanetOne.Core
                     return new AiIntent("Zur Werft","Munition oder Struktur erschöpft","Reparatur und Nachladung abwarten",
                         new SimCommand{Kind=CommandKind.RepairShip,ActorId=ship.Id,TargetId=yard.Id,PlanetId=yard.TargetPlanetId});
                 }
-                if(ship.Order==ShipOrder.Repair)continue;
+                if(ship.Order==ShipOrder.Repair || ship.CombatOrigin.HasValue)continue;
                 ShipState target=null;double nearest=double.MaxValue;
                 foreach(var contact in view.Ships)
                 {

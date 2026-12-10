@@ -220,6 +220,8 @@ Arbeitsannahme M1/M2: Nahrung wird am Kommandozentrum tatsächlich verbraucht, e
 
 **COMBAT-001** Gefechte verwenden reale Einheiten mit Eigentümer, Position, Schaden, Aufklärung und gültigen Befehlen. Sichtprüfung, diplomatische Angriffsrechte und notwendige Betriebsbedingungen gelten auf beiden Ebenen. Mehrere Schiffe dürfen denselben Gegner angreifen. Bei einem Gruppenbefehl erhält jedes einsatzfähige bewaffnete Schiff das gewählte Ziel und nutzt seine eigene Waffenreichweite, Munition und Nachladezeit.
 
+Kampfschiffe in Bereitschaft, Wache, Patrouille oder Eskorte verfolgen nahe aufgeklärte feindliche Kampfschiffe. Freie Schiffe verteilen sich auf die Kontakte. Nach Gefechtsende kehrt jedes Schiff zum Punkt vor seinem ersten Abfangmanöver zurück. Bei einer orbitalen Halteposition bewegt sich dieser Punkt mit dem Himmelskörper. Ein neuer direkter Befehl ersetzt das Manöver.
+
 **COMBAT-002** Grundlegende Raumrollen sind:
 
 | Rolle | Aufgabe | Begrenzung |
@@ -243,6 +245,8 @@ Arbeitsannahme M1/M2: Nahrung wird am Kommandozentrum tatsächlich verbraucht, e
 | Pionier- und Versorgungsfahrzeug | Feldbau, Reparatur und Nachschub | Geringe eigene Kampfkraft |
 
 **COMBAT-004** Kasernen und Fahrzeugwerke benötigen Material, Zeit und lokale Rekrutierungskapazität. Einheiten in Transportern zählen weiter zum Bestand und können nicht gleichzeitig als Bodeneinheiten eingesetzt werden. Entladen erzeugt keine Kopie.
+
+Produktionsstätten lagern Materialien für den aktuellen unbezahlten Auftrag und bis zu zwei Folgeaufträge. Die Orbitalwerft erhält gemischte Bausätze in Warteschlangenreihenfolge über LOG-020. Jeder Produktionsstart verbraucht ausschließlich den tatsächlich vor Ort eingetroffenen Bestand.
 
 **COMBAT-005** Direkte Waffen benötigen eine freie Schusslinie. Artillerie darf geeignete Hindernisse überwinden, benötigt aber eine aufgeklärte Zielposition. Letzte bekannte Positionen können als Flächenziel dienen, liefern jedoch keine laufende Information über unsichtbare Einheiten.
 

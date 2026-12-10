@@ -117,7 +117,9 @@ namespace PlanetOne.Core
                 else { s.Order=ShipOrder.Bombard; s.TargetPlanetId=p.Id; s.LandingX=c.X; s.LandingY=c.Y; s.ActionProgress=0; Emit(p.OwnerId,p.Id,s.Id,"OrbitalWarning","Orbitalfeuer angekündigt: "+c.X+" / "+c.Y); }
             }
             else error="Unbekannter Invasionsbefehl.";
-            if(error==null && s!=null && (c.Kind==CommandKind.AttackShip || c.Kind==CommandKind.RetreatShip || c.Kind==CommandKind.RepairShip))ResetSpaceDestination(s);
+            if(error==null && s!=null && (c.Kind==CommandKind.AttackShip || c.Kind==CommandKind.RetreatShip || c.Kind==CommandKind.RepairShip ||
+                c.Kind==CommandKind.InstallShipShield || c.Kind==CommandKind.OrbitalBombard))
+            {ClearAutoCombat(s);ResetSpaceDestination(s);}
             Report(c,error==null,error==null?"InvasionOrderAccepted":"InvalidInvasionOrder",error??"Auftrag angenommen.");
         }
         private void ApplyGroundInvasion(PlanetState p, SimCommand c)
@@ -161,24 +163,27 @@ namespace PlanetOne.Core
                 if(s.Order==ShipOrder.Bombard) { TickBombard(s); continue; }
                 var weapon=Definitions.SpaceWeapons[(int)s.Kind]; if(weapon.Damage==0) continue;
                 ShipState enemy=null;
-                if(s.Order==ShipOrder.Attack)
+                if(s.Order==ShipOrder.Attack || s.AutoCombatTargetId!=0)
                 {
-                    enemy=ActiveShip(s.CombatTargetId);
-                    if(enemy==null || !AtWar(s.OwnerId,enemy.OwnerId) || !IsShipVisible(s.OwnerId,enemy)) { s.Order=ShipOrder.Hold; s.CombatTargetId=0; s.Status="Kein Angriffsziel mehr; hält Position"; continue; }
+                    bool ordered=s.Order==ShipOrder.Attack;
+                    enemy=ActiveShip(ordered?s.CombatTargetId:s.AutoCombatTargetId);
+                    if(enemy==null || !AtWar(s.OwnerId,enemy.OwnerId) || !IsShipVisible(s.OwnerId,enemy) || ProtectedShip(s.OwnerId,enemy))
+                    {
+                        if(ordered){s.Order=ShipOrder.Hold;s.CombatTargetId=0;}
+                        s.AutoCombatTargetId=0;s.Status="Zielkontakt beendet";continue;
+                    }
                     double distance=(s.FlightPosition-enemy.FlightPosition).Length;
                     if(enemy.Order==ShipOrder.Retreat && distance>weapon.Range)
                     {
-                        s.Order=ShipOrder.Hold;s.CombatTargetId=0;s.Status="Gefecht beendet · Ziel entkommen";continue;
+                        if(ordered){s.Order=ShipOrder.Hold;s.CombatTargetId=0;}
+                        s.AutoCombatTargetId=0;s.Status="Gefecht beendet · Ziel entkommen";continue;
                     }
-                    if(distance>weapon.Range)MoveShip(s,enemy.FlightPosition);
-                    else if(!ProtectedShip(s.OwnerId,enemy))ManeuverInCombat(s,enemy,weapon.Range);
+                    if(distance>weapon.Range){MoveShip(s,enemy.FlightPosition);s.Status="Verfolgt Schiff #"+enemy.Id;}
+                    else ManeuverInCombat(s,enemy,weapon.Range);
                 }
                 else
                 {
-                    if(s.Order==ShipOrder.Hold || s.Order==ShipOrder.Guard)
-                        enemy=CloseAttacker(s,weapon.Range);
-                    if(enemy!=null)ManeuverInCombat(s,enemy,weapon.Range);
-                    else foreach(var target in State.Ships) if(IsShipVisible(s.OwnerId,target) && AtWar(s.OwnerId,target.OwnerId) && (s.FlightPosition-target.FlightPosition).Length<=weapon.Range) { enemy=target; break; }
+                    foreach(var target in State.Ships) if(AtWar(s.OwnerId,target.OwnerId) && (s.FlightPosition-target.FlightPosition).Length<=weapon.Range && IsShipVisible(s.OwnerId,target) && !ProtectedShip(s.OwnerId,target)) { enemy=target; break; }
                 }
                 if(enemy==null || ProtectedShip(s.OwnerId,enemy) || s.Cooldown>0 || s.Ammunition==0 || (s.FlightPosition-enemy.FlightPosition).Length>weapon.Range) continue;
                 s.Ammunition--; s.Cooldown=weapon.Interval;
@@ -206,13 +211,88 @@ namespace PlanetOne.Core
             foreach(var h in State.Beachheads) TickBeachhead(h);
         }
 
-        private ShipState CloseAttacker(ShipState ship,double range)
+        private readonly Dictionary<long,int> fleetPursuers=new Dictionary<long,int>();
+        private readonly List<ShipState> seekingContact=new List<ShipState>();
+
+        private static void ClearAutoCombat(ShipState ship)
         {
-            foreach(var other in State.Ships)
-                if(other.Order==ShipOrder.Attack && other.CombatTargetId==ship.Id && OccupiesSpace(other) &&
-                    (other.FlightPosition-ship.FlightPosition).LengthSquared<=range*range &&
-                    AtWar(ship.OwnerId,other.OwnerId) && IsShipVisible(ship.OwnerId,other))return other;
-            return null;
+            ship.AutoCombatTargetId=0;ship.CombatOrigin=null;ship.CombatOriginPlanetId=0;
+        }
+
+        private SimPoint CombatReturnPoint(ShipState ship)
+        {
+            var origin=ship.CombatOrigin.Value;
+            return ship.CombatOriginPlanetId!=0?origin+GetOrbitPosition(ship.CombatOriginPlanetId):origin;
+        }
+
+        private void AssignFleetContacts()
+        {
+            foreach(var faction in State.Factions)
+            {
+                fleetPursuers.Clear();seekingContact.Clear();
+                foreach(var ship in State.Ships)
+                {
+                    if(ship.OwnerId!=faction.Id)continue;
+                    bool ready=OccupiesSpace(ship) && ship.Ammunition>0 && ship.Rocket==null &&
+                        Definitions.SpaceWeapons[(int)ship.Kind].Damage>0;
+                    bool duty=ship.Order==ShipOrder.Hold || ship.Order==ShipOrder.Guard ||
+                        ship.Order==ShipOrder.Patrol || ship.Order==ShipOrder.Escort;
+                    bool autonomous=ready && duty;
+                    long previous=ship.AutoCombatTargetId;
+                    if(!autonomous || previous!=0 && !FleetContact(ship,ActiveShip(previous),Definitions.FleetPursuitRange))
+                        ship.AutoCombatTargetId=0;
+                    if(!OccupiesSpace(ship) || !duty)ClearAutoCombat(ship);
+                    else if(previous!=0 && ship.AutoCombatTargetId==0)ResetSpaceDestination(ship);
+                    long target=ready && ship.Order==ShipOrder.Attack?ship.CombatTargetId:ship.AutoCombatTargetId;
+                    if(target!=0){fleetPursuers.TryGetValue(target,out int count);fleetPursuers[target]=count+1;}
+                    else if(autonomous)seekingContact.Add(ship);
+                }
+                foreach(var ship in seekingContact)
+                {
+                    ShipState best=null;int fewest=int.MaxValue;double nearest=double.MaxValue;
+                    foreach(var enemy in State.Ships)
+                    {
+                        if(!FleetContact(ship,enemy,Definitions.FleetContactRange))continue;
+                        fleetPursuers.TryGetValue(enemy.Id,out int count);
+                        double distance=(ship.FlightPosition-enemy.FlightPosition).LengthSquared;
+                        if(count>fewest || count==fewest && (distance>nearest || distance==nearest && best!=null && enemy.Id>=best.Id))continue;
+                        best=enemy;fewest=count;nearest=distance;
+                    }
+                    if(best==null)continue;
+                    if(!ship.CombatOrigin.HasValue)
+                    {
+                        ship.CombatOriginPlanetId=ship.StationPlanetId;
+                        if(ship.Order==ShipOrder.Guard && (ship.FlightPosition-GetOrbitPosition(ship.TargetPlanetId)).Length<=Definitions.OrbitalRadius)
+                            ship.CombatOriginPlanetId=ship.TargetPlanetId;
+                        ship.CombatOrigin=ship.CombatOriginPlanetId==0?ship.FlightPosition:
+                            ship.FlightPosition-GetOrbitPosition(ship.CombatOriginPlanetId);
+                    }
+                    ship.AutoCombatTargetId=best.Id;fleetPursuers[best.Id]=fewest+1;
+                    ResetSpaceDestination(ship);
+                }
+            }
+        }
+
+        private bool FleetContact(ShipState ship,ShipState enemy,double radius)
+        {
+            if(enemy==null || enemy.OwnerId==ship.OwnerId || !OccupiesSpace(enemy) ||
+                Definitions.SpaceWeapons[(int)enemy.Kind].Damage==0)return false;
+            double distance=(ship.FlightPosition-enemy.FlightPosition).LengthSquared;
+            double range=Definitions.SpaceWeapons[(int)ship.Kind].Range;
+            if(distance>radius*radius || !AtWar(ship.OwnerId,enemy.OwnerId) ||
+                !IsShipVisible(ship.OwnerId,enemy) || ProtectedShip(ship.OwnerId,enemy))return false;
+            if(distance<=range*range)return true;
+            if(enemy.Order==ShipOrder.Retreat)return false;
+            if(ship.CombatOrigin.HasValue && (enemy.FlightPosition-CombatReturnPoint(ship)).LengthSquared>
+                Definitions.FleetPursuitRange*Definitions.FleetPursuitRange)return false;
+            if(ship.Order==ShipOrder.Guard)
+                return (enemy.FlightPosition-GetOrbitPosition(ship.TargetPlanetId)).LengthSquared<=radius*radius;
+            if(ship.Order==ShipOrder.Escort)
+            {
+                var convoy=ActiveShip(ship.EscortId);
+                return convoy!=null && (enemy.FlightPosition-convoy.FlightPosition).LengthSquared<=radius*radius;
+            }
+            return true;
         }
 
         private void ManeuverInCombat(ShipState ship,ShipState enemy,double range)

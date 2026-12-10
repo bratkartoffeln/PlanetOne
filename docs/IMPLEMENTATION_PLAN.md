@@ -562,3 +562,5 @@ Slot 3, fünf Panzer und gleicher Gruppenbefehl, drei Läufe je Variante im opti
 **P11 · Raumgefechte und Hafenversorgung (1.0.70).** TEST-080 prüft Koronapassage, Angriffspfeil, begrenzte Raketenflugstrecke, Trümmer sowie direkte Warenflüge und Hafenreparatur. Die Wiederholung des Spielstands von Takt 482 erreicht die zwei zugeteilten Stellplätze nach 10,65 und 17,05 Simulationssekunden. Eine Lieferung mit 24 Wareneinheiten benötigt im Vergleichsfall 575 statt 1.149 Takte.
 
 **P08/P11 · Flottenangriff und Raketenladungen (1.0.71).** COMBAT-001 und LOG-020 gelten für die gesamte Schiffsauswahl und für Warenflüge mit bis zu 100 Einheiten. TEST-081 prüft gemeinsame Zielwahl, unabhängiges Feuern sowie Teilflüge und Reservierungen über einen Spielstand hinweg.
+
+**P08/P11 · Automatische Flottenabwehr und Serienversorgung (1.0.72).** TEST-082 deckt die selbstständige Zielverteilung, Rückflug, Materialnachschub für Folgeaufträge, Werftladungen, Fundamentkonturen, Raketenlage und die Auswahl beweglicher Einheiten ab.

@@ -467,8 +467,9 @@ namespace PlanetOne.Runtime
             }
             else foreach(var ship in simulation.State.Ships)
             {
-                if(ship.Order!=ShipOrder.Attack || !simulation.IsShipVisible(PlayerFactionId,ship))continue;
-                var enemy=simulation.State.Ships.Find(s=>s.Id==ship.CombatTargetId);
+                long targetId=ship.Order==ShipOrder.Attack?ship.CombatTargetId:ship.AutoCombatTargetId;
+                if(targetId==0 || !simulation.IsShipVisible(PlayerFactionId,ship))continue;
+                var enemy=simulation.State.Ships.Find(s=>s.Id==targetId);
                 if(enemy!=null && simulation.IsShipVisible(PlayerFactionId,enemy))SetCombatAim(ship.Id,CombatPosition(0,enemy.X,enemy.Y,enemy.Id),0,enemy.Id);
             }
             double now=simulation.State.Tick*Definitions.TickSeconds;

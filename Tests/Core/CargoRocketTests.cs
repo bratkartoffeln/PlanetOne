@@ -7,6 +7,7 @@ internal static class CargoRocketTests
     internal static void Register(Action<string,Action> run)
     {
         run("Orbital rocket bundles mixed yard demand and transfers once after reload", Yard);
+        run("One rocket loads complete kits in queue order and the yard resupplies during production",QueuedYard);
         run("A nearby port repairs hull damage in paid pulses",PortRepairs);
         run("Cargo rocket reverses a loaded export and keeps the pad reserved", Recall);
         run("Descending lander survives carrier loss and delivers its real cargo", Lander);
@@ -14,9 +15,9 @@ internal static class CargoRocketTests
     }
 
     private static void Check(bool condition,string message) { if(!condition)throw new Exception(message); }
-    private static void Wait(GameSimulation game,Func<bool> condition)
+    private static void Wait(GameSimulation game,Func<bool> condition,int limit=1000)
     {
-        for(int i=0;i<1000 && !condition();i++)game.Step();
+        for(int i=0;i<limit && !condition();i++)game.Step();
         Check(condition(),"Flight did not reach the required state");
     }
     private static GameSimulation World(out BuildingState port)
@@ -58,6 +59,34 @@ internal static class CargoRocketTests
         Check(ship.Health==20+Definitions.PortRepairPoints && port.Inventory[(int)ResourceKind.Parts]==0,"Port pulse did not use one local part to repair the hull");
         game.Step(Definitions.PortRepairTicks);
         Check(ship.Health==20+Definitions.PortRepairPoints,"Port repaired without parts");
+    }
+    private static void QueuedYard()
+    {
+        BuildingState port;var game=World(out port);
+        var yard=InvasionFixture.AddShip(game,1,1,ShipKind.OrbitalYard);
+        port.Inventory=new[]{14,0,80,34,0,0,0};
+        foreach(var kind in new[]{ShipKind.Corvette,ShipKind.EscortFrigate,ShipKind.TorpedoShip})
+        {
+            game.Enqueue(new SimCommand{Id=game.NextCommandId(),IssuerId=1,PlanetId=1,
+                Kind=CommandKind.BuildWarship,ActorId=yard.Id,IntValue=(int)kind});
+            game.Step(2);
+        }
+        Wait(game,()=>yard.Rocket!=null);
+        var first=yard.Rocket;
+        Check(first.Manifest[0]==14 && first.Manifest[2]==64 && first.Manifest[3]==22,
+            "100-unit rocket did not pack two complete builds before partial third");
+        Wait(game,()=>yard.ProductionPaid && yard.Rocket!=null && yard.Rocket!=first,3500);
+        Check(yard.Rocket.Manifest[2]==16 && yard.Rocket.Manifest[3]==12,"Remainder not sent during first build");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        yard=resumed.State.Ships.Find(s=>s.Id==yard.Id);
+        foreach(var kind in new[]{ShipKind.Corvette,ShipKind.EscortFrigate,ShipKind.TorpedoShip})
+        {
+            Wait(resumed,()=>yard.ProductionKind!=(int)kind);resumed.Step();
+            Check(yard.ProductionKind<0 || yard.ProductionPaid,"Following ship waited for another delivery");
+        }
+        Check(resumed.State.Ships.FindAll(s=>s.OwnerId==1 && Definitions.SpaceWeapons[(int)s.Kind].Damage>0).Count==3,
+            "Wrong number of completed warships");
+        SaveCodec.Validate(resumed.State);
     }
     private static void Recall()
     {

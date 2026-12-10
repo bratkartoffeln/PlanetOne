@@ -25,8 +25,19 @@ namespace PlanetOne.Core
                 if(target.Kind==BuildingKind.JumpGate && OtherSystem==null && !State.GateProjects.Exists(g=>g.BuildingId==target.Id&&g.Complete)) for(int r=0;r<Definitions.ResourceCount;r++) if(Definitions.GateComponents[r]>0)PlanInput(p,target,r,Definitions.GateComponents[r]);
                 if (target.RecruitKind >= 0)
                 {
-                    var cost = Definitions.Get((UnitKind)target.RecruitKind).Cost;
-                    if (!target.RecruitPaid) for (int r = 0; r < Definitions.ResourceCount; r++) if (cost[r] > 0) PlanInput(p, target, r, cost[r]);
+                    var desired=new int[Definitions.ResourceCount];
+                    if(!target.RecruitPaid)
+                    {
+                        desired=Definitions.Get((UnitKind)target.RecruitKind).Cost;
+                        PlanProductionInputs(p,target,desired);
+                    }
+                    if(target.RecruitQueue!=null)
+                        for(int i=0;i<Math.Min(Definitions.ProductionLookahead,target.RecruitQueue.Count);i++)
+                        {
+                            var cost=Definitions.Get(target.RecruitQueue[i]).Cost;
+                            for(int r=0;r<desired.Length;r++)desired[r]+=cost[r];
+                            PlanProductionInputs(p,target,desired);
+                        }
                 }
                 if (target.Kind == BuildingKind.MilitaryDepot || target.Kind == BuildingKind.OrbitalBattery || Definitions.IsTower(target.Kind))
                 {
@@ -140,6 +151,12 @@ namespace PlanetOne.Core
                 needed -= amount;
                 if (needed <= 0) break;
             }
+        }
+
+        private void PlanProductionInputs(PlanetState p,BuildingState producer,int[] desired)
+        {
+            for(int r=0;r<desired.Length;r++)
+                if(desired[r]>0)PlanInput(p,producer,r,desired[r]+producer.ReservedOutgoing[r]);
         }
 
         private void ReserveDelivery(PlanetState planet, BuildingState source, BuildingState target, int resource, int amount)

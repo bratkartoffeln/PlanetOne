@@ -27,6 +27,9 @@ namespace PlanetOne.Core
         [DataMember] public int Ammunition;
         [DataMember] public double Cooldown, ActionProgress;
         [DataMember] public long CombatTargetId;
+        [DataMember(EmitDefaultValue=false)] public long AutoCombatTargetId;
+        [DataMember(EmitDefaultValue=false)] public SimPoint? CombatOrigin;
+        [DataMember(EmitDefaultValue=false)] public int CombatOriginPlanetId;
         [DataMember] public TransportPhase TransportPhase;
         [DataMember] public int LandingX, LandingY;
         [DataMember] public int ProductionKind = -1;
@@ -55,6 +58,7 @@ namespace PlanetOne.Core
     public static partial class Definitions
     {
         public const double MissileFlightRange=3.25;
+        public const double FleetContactRange=5, FleetPursuitRange=6.5;
         public const double PortRepairRadius=1.35;
         public const int PortRepairTicks=80, PortRepairPoints=6;
         public const double TransitionSeconds=8, CaptureSeconds=8, CaptureRadius=2.5, OrbitalRadius=3;
