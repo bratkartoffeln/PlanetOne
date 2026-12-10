@@ -436,3 +436,11 @@ Für Gefechte zwischen Schiffen gilt die Hälfte der bisherigen Waffenreichweite
 Auf Nutzerwunsch erhalten Raumgeschosse eine leuchtende Partikelspur und beide Ansichten denselben Zerstörungseffekt. Für P11 trägt die Korvette einen Impulslaser, die Eskortfregatte eine Kanone und das Torpedoschiff zielsuchende Raketen. Raketenflug und Treffer gehören zur Simulation und werden mitgespeichert. Bewaffnete Schiffe fliegen im angeordneten Nahgefecht räumliche Vorbeiflüge. Angegriffene Wachen reagieren in ihrer Reichweite. Ein Rückzugsbefehl beendet das eigene Feuer sofort. Entkommt das Ziel aus der Waffenreichweite, bricht auch der Verfolger den Angriff ab.
 
 Für P20 bleibt die situationsbedingte Musik voreingestellt. Die alternative Playlist umfasst den gesamten Soundtrack einschließlich Titelmusik und Missionsabschluss. Die Reihenfolge und Bedienung stehen in [AUDIO](AUDIO.md).
+
+### Raumtransport und Gefechtsanzeige · 1.0.70
+
+Der Hafensatellit repräsentiert den Bodenraumhafen in der Systemansicht. Frachtraketen fliegen direkt zwischen Oberfläche und Empfänger. Ein Frachter oder Bergungsschiff mit Frachtauftrag erhält doppelte Reisegeschwindigkeit. Raketen wickeln dieselbe reale Ladung in der halben Zeit ab.
+
+Als Spielwerte gelten 3,25 Systemeinheiten maximale Flugstrecke einer Lenkwaffe und 1,35 Systemeinheiten Reparaturradius um das Hafensymbol. Pro Hafen und vier Simulationssekunden erhält das am stärksten beschädigte berechtigte Schiff bis zu sechs Hüllenpunkte für ein unreserviertes Bauteil. Bei mehreren Häfen erhält jedes Schiff höchstens eine Reparatur je Intervall.
+
+Der rote Angriffspfeil verbindet die vorausberechnete Anflugbahn mit dem gegenwärtig sichtbaren Ziel. Das letzte Stück des Pfeils zeigt, wen das Schiff angreift. Für die Bewegung gelten weiterhin Waffenreichweite, Ausweichen und Abbremsen.

@@ -26,7 +26,9 @@ namespace PlanetOne.Core
             if(state.Missiles!=null)foreach(var missile in state.Missiles)
                 Require(missile!=null && factions.Contains(missile.Owner) && missile.Target>0 &&
                     Finite(missile.Position.LengthSquared) && Finite(missile.Velocity.LengthSquared) &&
-                    Finite(missile.Remaining) && missile.Remaining>0 && missile.Remaining<=4,"Ungültiges Raketengeschoss.");
+                    Finite(missile.Remaining) && missile.Remaining>0 && missile.Remaining<=4 &&
+                    (!missile.RangeLeft.HasValue || Finite(missile.RangeLeft.Value) && missile.RangeLeft>0 &&
+                    missile.RangeLeft<=Definitions.MissileFlightRange),"Ungültiges Raketengeschoss.");
             foreach(var p in state.Planets) foreach(var b in p.Buildings)
             {
                 Require((b.OwnerId==-1 || b.OwnerId==0 || factions.Contains(b.OwnerId)) && (b.CapturingFaction==0 || factions.Contains(b.CapturingFaction)) && Finite(b.CaptureProgress) && b.CaptureProgress>=0 && b.CaptureProgress<=Definitions.CaptureSeconds,"Ungültige Besetzung.");

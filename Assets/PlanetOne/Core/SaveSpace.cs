@@ -88,7 +88,7 @@ namespace PlanetOne.Core
                 Require(Enum.IsDefined(typeof(FreightSafety),ship.Safety) && (ship.Kind==ShipKind.Freighter || ship.Safety==FreightSafety.Detour),"Ungültige Frachtsicherheit.");
                 Require(Finite(ship.ScanSeconds) && ship.ScanSeconds>=0 && ship.ScanSeconds<6,"Ungültige Scandauer.");
                 if(ship.Order==ShipOrder.ScanSignal)Require(ship.Kind==ShipKind.SurveyShip && state.Asteroids.Count>0 && state.Factions.Find(f=>f.Id==ship.OwnerId).Research.SignalLocated,"Scan ohne bekannten Fund.");
-                double speed=Definitions.Ships[(int)ship.Kind].Speed;
+                double speed=Definitions.Ships[(int)ship.Kind].Speed*(ship.FreightHull?Definitions.SpaceFreightRate:1);
                 Require(Finite(ship.ShieldCharge) && ship.ShieldCharge>=0 && ship.ShieldCharge<=ship.ShieldCapacity &&
                     (ship.ShieldInstalled || ship.ShieldCharge==0) && Finite(ship.ShieldWork) && ship.ShieldWork>=0 &&
                     ship.ShieldWork<Definitions.ShieldRefitSeconds && Finite(ship.ShieldDelay) && ship.ShieldDelay>=0 &&

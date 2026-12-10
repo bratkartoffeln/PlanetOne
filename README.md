@@ -1,5 +1,7 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.70 · Kurs und Versorgung im All.** Beim Angriff zeigt die rote Pfeilspitze auf das gewählte Schiff. An der Korona setzen Schiffe ihren Flug zum gemeinsamen Ziel fort. Frachtraketen fliegen direkt zwischen der Oberfläche und dem jeweiligen Empfänger. Der anklickbare Hafensatellit öffnet die Versorgung und kennzeichnet den Reparaturbereich. Ein betriebsfähiger Hafen repariert dort alle vier Simulationssekunden bis zu sechs Hüllenpunkte für ein freies Bauteil.
+
 **1.0.69 · Reparatur, Gefechte und Aufklärung.** Wähle den Pionier aus und klicke mit rechts auf ein Militärdepot, um Bauteile abzuholen. Ein Rechtsklick auf ein beschädigtes eigenes Fahrzeug oder Gebäude startet die Reparatur. Boden- und Raumgeschosse verursachen beim Treffer Schaden. Einmal erkundete Gebiete zeigen das aktuelle Geschehen. Auf der Oberfläche hat die Kamera im Nahbereich eine leichte Perspektive. Die Spitzen der Zielpfeile folgen dem Bogen.
 
 Unter **Prüfkarten → Raumschlacht gegen den Computer** starten beide Seiten mit einer Heimatbasis, einer Orbitalwerft, einer Korvette, einer Eskortfregatte und einem Torpedoschiff. Jede Seite hat 1.000 Einheiten jedes Rohstoffs. Der Computer bestellt Verstärkung an seiner Werft und schickt sie ins Gefecht. Die Kamera beginnt bei den beiden Flotten.

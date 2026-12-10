@@ -30,7 +30,14 @@ namespace PlanetOne.Core
         }
         internal int IntervalTicks => IntervalAt(Ticks);
         public double Progress => (Ticks+(double)OrbitalSubtick/IntervalTicks)/Duration;
-        public double RenderProgress(double interpolation) => Math.Max(0,Progress-(1-interpolation)/(IntervalAt(OrbitalSubtick==0?Ticks-1:Ticks)*Duration));
+        public double RenderProgress(double interpolation)
+        {
+            int tick=Ticks,sub=OrbitalSubtick;
+            for(int i=0;i<Definitions.SpaceFreightRate && (tick>0 || sub>0);i++)
+                if(sub>0)sub--;else {tick--;sub=IntervalAt(tick)-1;}
+            double previous=(tick+(double)sub/IntervalAt(tick))/Duration;
+            return previous+(Progress-previous)*interpolation;
+        }
     }
 
     public sealed partial class ShipState
@@ -41,6 +48,38 @@ namespace PlanetOne.Core
     public sealed partial class GameSimulation
     {
         public const int YardRocketCapacity = 24;
+        public static SimPoint PortDockOffset(PlanetState planet,BuildingState port)
+        {
+            double angle=(port.X*19+port.Y*13)*Math.PI/180;
+            var radial=new SimPoint(Math.Cos(angle),Math.Sin(angle),.65);
+            return radial*((NavigationBodyRadius(planet)+1.5/SystemDisplayScale)/radial.Length)+new SimPoint(0,0,.65/SystemDisplayScale);
+        }
+
+        private void RepairShipsNearPorts()
+        {
+            if(State.Tick%Definitions.PortRepairTicks!=0)return;
+            HashSet<long> serviced=null;
+            foreach(var p in State.Planets)foreach(var port in p.Buildings)
+            {
+                if(port.Kind!=BuildingKind.Spaceport || port.Destroyed || !port.Operational || port.Deconstructing ||
+                    port.Inventory[(int)ResourceKind.Parts]<=port.ReservedOutgoing[(int)ResourceKind.Parts])continue;
+                var dock=GetOrbitPosition(p.Id)+PortDockOffset(p,port);
+                var owner=BuildingOwner(p,port);
+                ShipState patient=null;double lowest=1;
+                foreach(var ship in State.Ships)
+                {
+                    if(!OccupiesSpace(ship) || ship.Kind==ShipKind.OrbitalYard || ship.Order==ShipOrder.Repair ||
+                        serviced?.Contains(ship.Id)==true || (ship.FlightPosition-dock).LengthSquared>Definitions.PortRepairRadius*Definitions.PortRepairRadius ||
+                        !HasAccess(ship.OwnerId,owner,p.Id,AccessRight.Repair))continue;
+                    double fraction=ship.Health/Definitions.SpaceWeapons[(int)ship.Kind].Health;
+                    if(fraction<lowest){lowest=fraction;patient=ship;}
+                }
+                if(patient==null)continue;
+                port.Inventory[(int)ResourceKind.Parts]--;p.ConsumedTotals[(int)ResourceKind.Parts]++;
+                patient.Health=Math.Min(Definitions.SpaceWeapons[(int)patient.Kind].Health,patient.Health+Definitions.PortRepairPoints);
+                if(serviced==null)serviced=new HashSet<long>();serviced.Add(patient.Id);
+            }
+        }
         private bool PadBusy(BuildingState port)
         {
             return State.Ships.Exists(s => s.Rocket != null && s.Rocket.PortId == port.Id);
@@ -134,7 +173,7 @@ namespace PlanetOne.Core
                 }
                 if (ship.Freight != null && (flight.Mission == RocketMission.Export || flight.Mission == RocketMission.Import))
                     ship.Freight.Progress = flight.Progress * ship.Freight.Amount * Definitions.SpaceTransferSeconds;
-                ship.Status = flight.Descending ? "Frachtlander zur Rampe" : "Transportrakete zum Orbitaldock";
+                ship.Status = flight.Descending ? "Frachtlander zur Rampe" : "Transportrakete zu Schiff #"+ship.Id;
                 if (flight.Ticks < flight.Duration) continue;
                 bool shipAvailable = !ship.Destroyed && !ship.Consumed;
                 bool padAvailable = port != null && !port.Destroyed && BuildingOwner(FindPlanet(flight.PlanetId),port)==flight.PortOwner;

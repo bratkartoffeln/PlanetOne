@@ -20,6 +20,7 @@ namespace PlanetOne.Runtime
         private readonly List<long> expiredOrderArrows=new List<long>();
         private GameSimulation arrowSimulation;
         private int nextForecastShip;
+        internal Vector2? DrawnAttackTipPixel {get;private set;}
         public int ActiveOrderArrowCount {get{return orderArrows.Count;}}
         internal int VisibleOrderArrowCount {get;private set;}
 
@@ -39,6 +40,7 @@ namespace PlanetOne.Runtime
         private void DrawOrderArrows(float scale)
         {
             VisibleOrderArrowCount=0;
+            if(Event.current.type==EventType.Repaint)DrawnAttackTipPixel=null;
             if(arrowSimulation!=simulation){orderArrows.Clear();arrowSimulation=simulation;return;}
             if(openPlanetId==0 && Event.current.type==EventType.Repaint)
             {
@@ -70,7 +72,7 @@ namespace PlanetOne.Runtime
             expiredOrderArrows.Clear();
             foreach(var entry in orderArrows)
             {
-                var arrow=entry.Value;var command=arrow.Command;Vector3 start,end;bool active=true,visible=true;
+                var arrow=entry.Value;var command=arrow.Command;Vector3 start,end;Vector3? groundTarget=null;bool active=true,visible=true;
                 var result=simulation.State.CommandResults.Find(r=>r.CommandId==command.Id);
                 if(result!=null&&!result.Success){expiredOrderArrows.Add(entry.Key);continue;}
                 if(arrow.Space)
@@ -87,7 +89,7 @@ namespace PlanetOne.Runtime
                         var target=simulation.State.Ships.Find(s=>s.Id==command.TargetId&&!s.Destroyed&&!s.Consumed);
                         active&=target!=null;
                         visible=target!=null&&simulation.IsShipVisible(PlayerFactionId,target);
-                        if(visible)end=SpacePosition(target.FlightPosition);
+                        if(visible)end=CombatPosition(0,target.X,target.Y,target.Id,target.Altitude);
                     }
                 }
                 else
@@ -115,8 +117,8 @@ namespace PlanetOne.Runtime
                         var building=planet.Buildings.Find(b=>b.Id==command.TargetId&&!b.Destroyed);
                         active&=target!=null||building!=null;
                         visible=simulation.CanSeeEntity(planet,PlayerFactionId,command.TargetId);
-                        if(visible&&target!=null)end=SurfacePosition(target.X,.3f,target.Y);
-                        else if(visible&&building!=null)end=BuildingPosition(building,.3f);
+                        if(visible&&target!=null)groundTarget=CombatPosition(planet.Id,target.X,target.Y,target.Id);
+                        else if(visible&&building!=null)groundTarget=CombatPosition(planet.Id,building.X,building.Y,building.Id);
                     }
                 }
                 foreach(var fact in simulation.CombatPresentationEvents)
@@ -135,18 +137,13 @@ namespace PlanetOne.Runtime
                 {
                     if(Event.current.type!=EventType.Repaint)continue;
                     var path=arrow.Forecast??arrow.Updating;
-                    DrawForecast(start,path,color,scale,arrow.Forecast!=null);
-                    if(arrow.Attack && arrow.Forecast!=null && arrow.Forecast.Count<2)
-                    {
-                        var aim=WorldScreen(end);
-                        if(IsWorldPoint(aim))DrawTargetBrackets(new Rect(aim.x/scale-8,(Screen.height-aim.y)/scale-8,16,16),color);
-                    }
+                    DrawForecast(start,path,color,scale,arrow.Forecast!=null,arrow.Attack?(Vector3?)end:null);
                 }
                 else
                 {
                     var origin=view!=null && view.TryGetComponent<ColonyModelAnchor>(out var anchor)
                         ?anchor.Frame.MultiplyPoint3x4(start):ProjectSurface(start);
-                    DrawBallisticOrderArrow(origin,ProjectSurface(end),color,scale);
+                    DrawBallisticOrderArrow(origin,groundTarget??ProjectSurface(end),color,scale);
                 }
             }
             foreach(long id in expiredOrderArrows)orderArrows.Remove(id);
@@ -187,12 +184,13 @@ namespace PlanetOne.Runtime
             }while(idle<selectedShips.Count && System.Diagnostics.Stopwatch.GetTimestamp()<until);
         }
 
-        private void DrawForecast(Vector3 start,List<SimPoint> path,Color color,float scale,bool complete)
+        private void DrawForecast(Vector3 start,List<SimPoint> path,Color color,float scale,bool complete,Vector3? attackTarget)
         {
-            if(path==null || path.Count<2)return;
+            int samples=path?.Count??0;
+            if(samples<2 && !attackTarget.HasValue)return;
             int nearest=0;
             float best=float.MaxValue;
-            for(int i=0;i<path.Count;i++)
+            for(int i=0;i<samples;i++)
             {
                 var point=SpacePosition(path[i]);
                 float d=(point-start).sqrMagnitude;
@@ -200,19 +198,24 @@ namespace PlanetOne.Runtime
             }
             var previous=WorldScreen(start);
             var origin=new Vector2(previous.x,Screen.height-previous.y)/scale;
-            var tipScreen=WorldScreen(SpacePosition(path[path.Count-1]));
+            var tipScreen=WorldScreen(attackTarget??SpacePosition(path[samples-1]));
             var tip=new Vector2(tipScreen.x,Screen.height-tipScreen.y)/scale;
             var approach=origin;
-            for(int i=nearest+1;i<path.Count;i++)
+            int last=Mathf.Max(nearest,samples-1)+(attackTarget.HasValue?1:0);
+            for(int i=nearest+1;i<=last;i++)
             {
-                var next=WorldScreen(SpacePosition(path[i]));
+                var next=i==last?tipScreen:WorldScreen(SpacePosition(path[i]));
                 var a=new Vector2(previous.x,Screen.height-previous.y)/scale;
                 var b=new Vector2(next.x,Screen.height-next.y)/scale;
                 if((tip-a).sqrMagnitude>=196/(scale*scale))approach=a;
                 if(IsWorldPoint(previous) && IsWorldPoint(next))
                 {
                     DrawMapLine(a,b,color,3/scale);
-                    if(complete && i==path.Count-1)DrawArrowHead(b,origin,approach,color,scale);
+                    if(i==last && (complete || attackTarget.HasValue))
+                    {
+                        DrawArrowHead(b,origin,approach,color,scale);
+                        if(attackTarget.HasValue)DrawnAttackTipPixel=new Vector2(b.x*scale,Screen.height-b.y*scale);
+                    }
                 }
                 previous=next;
             }

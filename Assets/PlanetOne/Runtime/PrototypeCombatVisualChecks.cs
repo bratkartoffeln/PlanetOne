@@ -200,7 +200,17 @@ namespace PlanetOne.Runtime
             foreach(var vessel in fleet.State.Ships)vessel.Ammunition=0;
             var escort=TrafficVisualShip(fleet,ShipKind.EscortFrigate,30,30,30,30);
             var freighter=TrafficVisualShip(fleet,ShipKind.Freighter,31,30,33,30);
-            freighter.OwnerId=2;escort.Order=ShipOrder.Attack;escort.CombatTargetId=freighter.Id;
+            freighter.OwnerId=2;freighter.X=34;
+            controller.SetSpaceFocus(PrototypeController.SpacePosition(32,30));Camera.main.orthographicSize=6;
+            yield return null;yield return null;
+            Require(controller.SelectShip(escort.Id) && controller.RequestSpaceOrder(CommandKind.AttackShip,escort.Id,freighter.Id),
+                "Selected escort accepts an attack beyond weapon range");
+            controller.CloseContextPanel();
+            yield return Capture("space-attack-arrow.png");
+            var targetPixel=(Vector2)Camera.main.WorldToScreenPoint(controller.ShipView(freighter.Id).position);
+            Require(captureFailure==null && controller.DrawnAttackTipPixel.HasValue &&
+                Vector2.Distance(controller.DrawnAttackTipPixel.Value,targetPixel)<1,"Red attack tip lands on the target hull beyond the approach position");
+            freighter.X=31;escort.Order=ShipOrder.Attack;escort.CombatTargetId=freighter.Id;
             freighter.Health=2*Definitions.SpaceWeapons[(int)escort.Kind].Damage;
             controller.SetSpaceFocus(PrototypeController.SpacePosition(30.5,30));
             Camera.main.orthographicSize=1.5f;
@@ -243,7 +253,7 @@ namespace PlanetOne.Runtime
                 var root=controller.transform.Find("Beobachtete Gefechte");
                 if(root!=null)foreach(Transform burst in root)if(burst.Find("Explosionsglut")!=null){debris=burst;break;}
             }
-            Require(freighter.Destroyed && debris!=null && debris.Find("Feuerkern").localScale.x<=
+            Require(freighter.Destroyed && debris!=null && debris.Find("Trümmer")!=null && debris.Find("Feuerkern").localScale.x<=
                 Definitions.ShipRadius(freighter.Kind)*GameSimulation.SystemDisplayScale+.001,"Ship destruction flash fits the lost hull");
             controller.SetSpaceFocus(debris.position);Camera.main.orthographicSize=.45f;
             var debrisGrains=debris.Find("Explosionsglut").GetComponent<ParticleSystem>();

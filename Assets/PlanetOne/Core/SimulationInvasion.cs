@@ -191,7 +191,7 @@ namespace PlanetOne.Core
                     if(State.Missiles==null)State.Missiles=new List<SpaceMissile>();
                     var direction=enemy.FlightPosition-s.FlightPosition;
                     State.Missiles.Add(new SpaceMissile { Owner=s.OwnerId,Target=enemy.Id,Position=s.FlightPosition,
-                        Velocity=direction*(1/Math.Max(.001,direction.Length))+new SimPoint(0,0,.32),Remaining=4 });
+                        Velocity=direction*(1/Math.Max(.001,direction.Length))+new SimPoint(0,0,.32),Remaining=4,RangeLeft=Definitions.MissileFlightRange });
                 }
                 else if(kind==CombatVisualKind.Laser)
                 {
@@ -250,19 +250,27 @@ namespace PlanetOne.Core
             {
                 var missile=missiles[i];
                 var enemy=ActiveShip(missile.Target);
-                missile.Remaining-=dt;
                 if(enemy==null || !OccupiesSpace(enemy) || !AtWar(missile.Owner,enemy.OwnerId) ||
-                    ProtectedShip(missile.Owner,enemy) || missile.Remaining<=0 || !IsShipVisible(missile.Owner,enemy))
-                {missiles.RemoveAt(i);continue;}
+                    ProtectedShip(missile.Owner,enemy) || !IsShipVisible(missile.Owner,enemy))
+                {MissileAirburst(missile);missiles.RemoveAt(i);continue;}
                 var delta=enemy.FlightPosition-missile.Position;
+                double contact=Definitions.ShipRadius(enemy.Kind)+.025;
+                if(delta.LengthSquared>contact*contact && SimPoint.Dot(delta,missile.Velocity)<0)
+                {MissileAirburst(missile);missiles.RemoveAt(i);continue;}
                 var desired=delta*(2.5/Math.Max(.001,delta.Length));
                 var correction=desired-missile.Velocity;
-                missile.Velocity+=correction*Math.Min(1,8*dt/Math.Max(.001,correction.Length));
-                var step=missile.Velocity*dt;
+                missile.Velocity+=correction*Math.Min(1,4*dt/Math.Max(.001,correction.Length));
+                double range=missile.RangeLeft??Math.Min(Definitions.MissileFlightRange,2.5*missile.Remaining);
+                var step=LimitFlightVector(missile.Velocity*Math.Min(dt,missile.Remaining),range);
+                missile.Remaining-=dt;missile.RangeLeft=Math.Max(0,range-step.Length);
                 double fraction=Math.Max(0,Math.Min(1,SimPoint.Dot(delta,step)/Math.Max(.000001,step.LengthSquared)));
                 missile.PreviousPosition=missile.Position;missile.HasPreviousPosition=true;
                 missile.Position+=step;
-                if((delta-step*fraction).Length>Definitions.ShipRadius(enemy.Kind)+.025)continue;
+                if((delta-step*fraction).Length>contact)
+                {
+                    if(missile.RangeLeft<=1e-8 || missile.Remaining<=0){MissileAirburst(missile);missiles.RemoveAt(i);}
+                    continue;
+                }
                 CombatPresentationEvent impact=null;
                 if(IsShipVisible(State.PlayerFactionId,enemy))
                 {
@@ -276,6 +284,13 @@ namespace PlanetOne.Core
                 missiles.RemoveAt(i);
             }
             if(missiles.Count==0)State.Missiles=null;
+        }
+        private void MissileAirburst(SpaceMissile missile)
+        {
+            if(!IsMissileVisible(missile))return;
+            var p=missile.Position;
+            AddCombatPresentation(new CombatPresentationEvent{Kind=CombatVisualKind.Airburst,TargetWorld=0,SourceWorld=-1,
+                TargetX=p.X,TargetY=p.Y,TargetAltitude=p.Z,TargetKnown=true,ImpactVisible=true,Motion=missile.Velocity});
         }
         private void HurtShip(ShipState s, double damage,CombatPresentationEvent shot=null)
         {

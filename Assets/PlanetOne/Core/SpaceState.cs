@@ -25,6 +25,8 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public bool ShieldInstalled;
         [DataMember(EmitDefaultValue=false)] public double ShieldCharge,ShieldWork,ShieldDelay;
         public double ShieldCapacity => Definitions.SpaceWeapons[(int)Kind].Health*.4;
+        internal bool FreightHull => Kind==ShipKind.Freighter || Kind==ShipKind.Salvager;
+        internal double CruiseSpeed => Definitions.Ships[(int)Kind].Speed*(FreightHull && Freight!=null?Definitions.SpaceFreightRate:1);
         public SimPoint FlightPosition => new SimPoint(X,Y,Altitude);
         public SimPoint FlightMotion => new SimPoint(VelocityX,VelocityY,VerticalVelocity);
         [DataMember(EmitDefaultValue=false)] public int StationPlanetId;
@@ -127,6 +129,7 @@ namespace PlanetOne.Core
     {
         public const double SpaceTransferSeconds = 0.5; // per item, one berth per port
         public const double SpaceUnitScale = 0.1;
+        public const int SpaceFreightRate=2;
         public const double DockDistance = 0.25;
         public const double SpecializedWorkRate = 1.25;
         public const double ReinforcedDamageFactor = 0.8;

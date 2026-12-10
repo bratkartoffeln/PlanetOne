@@ -10,6 +10,7 @@ internal static class InvasionTests
         run("Shipbuilding queues preserve order, limit, ownership and paid cancellation", ShipQueues);
         run("M5 space weapons obey peace visibility ammunition and actual cargo loss", Combat);
         run("Space missiles track a moving ship across save/load and damage it once on arrival", GuidedFlight);
+        run("Evaded and range-limited space missiles burst without damage",MissileMiss);
         run("A space cannon round survives reload and misses a ship that leaves its trajectory", CannonFlight);
         run("A laser engagement maneuvers in three dimensions and breaks on escape", CombatPass);
         run("M5 escort protects transport and retreat does not erase damage", Escort);
@@ -93,6 +94,24 @@ internal static class InvasionTests
         s.Step(60);restored.Step(60);
         Check(target.Health==100-1.5*Definitions.SpaceWeapons[(int)launcher.Kind].Damage && s.State.Missiles==null,"Missile missed moving target or hit twice");
         Check(restored.State.Ships.Find(x=>x.Id==target.Id).Health==target.Health && restored.State.Missiles==null,"Missile lost or duplicated on load");
+    }
+
+    private static void MissileMiss()
+    {
+        foreach(bool evade in new[]{false,true})
+        {
+            var game=World();var launcher=InvasionFixture.AddShip(game,1,1,ShipKind.TorpedoShip);
+            var target=InvasionFixture.AddShip(game,1,2,ShipKind.Freighter);
+            launcher.X=30;target.X=32;launcher.Y=target.Y=30;launcher.Order=target.Order=ShipOrder.Hold;
+            launcher.Ammunition=1;game.Step();
+            var missile=game.State.Missiles[0];var start=missile.Position;
+            target.X=evade?29:36;
+            game.Step(85);
+            CombatPresentationEvent burst=null;
+            foreach(var fact in game.CombatPresentationEvents)if(fact.Kind==CombatVisualKind.Airburst)burst=fact;
+            Check(game.State.Missiles==null && target.Health==100 && burst!=null && burst.TargetId==0,"Missed missile needs a harmless airburst");
+            Check((missile.Position-start).Length<=Definitions.MissileFlightRange+.0001,"Missile passed its range limit");
+        }
     }
 
     private static void CannonFlight()

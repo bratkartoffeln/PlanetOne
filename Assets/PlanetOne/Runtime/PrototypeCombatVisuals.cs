@@ -24,6 +24,8 @@ namespace PlanetOne.Runtime
             public Vector3[] Directions;
             public float Age, Duration, Size;
             public bool Explosion;
+            public Vector3 Drift;
+            public Transform[] Fragments;
             public ParticleSystem Particles;
         }
         private sealed class CombatAim
@@ -122,15 +124,24 @@ namespace PlanetOne.Runtime
                 if(t>=1){Destroy(burst.Root.gameObject);combatBursts.RemoveAt(i);continue;}
                 if(burst.HitShip!=null && burst.HitShip.gameObject.activeInHierarchy)
                     burst.Root.position=burst.HitShip.position;
+                if(burst.Explosion)burst.Root.position+=burst.Drift*dt;
+                if(burst.Fragments!=null)
+                    for(int j=0;j<burst.Fragments.Length;j++)
+                    {
+                        var shard=burst.Fragments[j];
+                        shard.localPosition+=burst.Directions[j*2]*burst.Size*2.7f*dt;
+                        shard.Rotate(47*dt,(60+j*38)*dt,-21*dt);
+                        shard.localScale=new Vector3(.20f,.09f,.32f)*burst.Size*(1-t*t);
+                    }
                 if(dt>0)burst.Particles.Simulate(dt,false,false,false);
                 float growth=Mathf.Sin(Mathf.Clamp01(t)*Mathf.PI);
                 // The shot exists at age zero, including when a simulation step is immediately paused.
                 // Start its flash with real geometry; elapsed animation time must not be required for visibility.
                 float birthFlash=.65f*Mathf.Clamp01(1-t/.2f);
-                burst.Core.localScale=Vector3.one*burst.Size*(burst.Explosion?Mathf.Exp(-11*t):Mathf.Max(growth,birthFlash));
+                burst.Core.localScale=Vector3.one*burst.Size*(burst.Explosion?Mathf.Exp(-6*t):Mathf.Max(growth,birthFlash));
                 for(int j=0;j<burst.Sparks.Length;j++)
                 {
-                    var line=burst.Sparks[j];Vector3 travel=burst.Directions[j]*burst.Size*(.08f+.92f*t)*(burst.Explosion?2.2f:1.3f);
+                    var line=burst.Sparks[j];Vector3 travel=burst.Directions[j]*burst.Size*(.08f+.92f*t)*(burst.Explosion?3.4f:1.3f);
                     line.widthMultiplier=burst.Size*.08f*(1-t);
                     line.SetPosition(0,travel*.7f);line.SetPosition(1,travel);
                 }
@@ -265,13 +276,23 @@ namespace PlanetOne.Runtime
                 var ship=simulation.State.Ships.Find(s=>s.Id==fact.TargetId);
                 radius=(float)(Definitions.ShipRadius(ship?.Kind??ShipKind.Freighter)*GameSimulation.SystemDisplayScale);
             }
-            CombatImpact(position,radius,true);
+            CombatImpact(position,radius,true,drift:SpacePosition(fact.Motion));
             WorldCue(Cue.Blast,position,.95f);
         }
         private void PresentCombatFact(CombatPresentationEvent fact)
         {
             bool source=fact.SourceVisible && fact.SourceWorld==openPlanetId;
             bool target=fact.TargetKnown && fact.TargetWorld==openPlanetId;
+            if(fact.Kind==CombatVisualKind.Airburst)
+            {
+                if(target && fact.ImpactVisible)
+                {
+                    var point=SpacePosition(new SimPoint(fact.TargetX,fact.TargetY,fact.TargetAltitude));
+                    CombatImpact(point,.052f,true,.48f,drift:SpacePosition(fact.Motion)*.5f,burstName:"Rakete verglüht");
+                    WorldCue(Cue.Blast,point,.42f);
+                }
+                return;
+            }
             if(fact.Kind==CombatVisualKind.Explosion)
             {
                 if(target && fact.ImpactVisible)PresentDestruction(fact);
@@ -348,16 +369,16 @@ namespace PlanetOne.Runtime
             combatFlights.Add(new CombatFlight {Surface=openPlanetId!=0,Fact=fact,Head=head,Trail=trail,HitShip=hitShip,Color=color,Start=start,End=end,Duration=laser?.13f:duration,Arc=artillery?Mathf.Min(3,Vector3.Distance(start,end)*.3f):0});
         }
 
-        private void CombatImpact(Vector3 point,float size,bool explosion,float duration=0,Vector3? direction=null,Transform hitShip=null)
+        private void CombatImpact(Vector3 point,float size,bool explosion,float duration=0,Vector3? direction=null,Transform hitShip=null,Vector3 drift=default,string burstName=null)
         {
             if(combatBursts.Count>=96)return;
-            var root=new GameObject(explosion?"Bestätigte Zerstörung":"Schussreaktion").transform;root.SetParent(CombatEffectRoot(),false);root.position=point;
+            var root=new GameObject(burstName??(explosion?"Bestätigte Zerstörung":"Schussreaktion")).transform;root.SetParent(CombatEffectRoot(),false);root.position=point;
             if(openPlanetId!=0)root.rotation=Quaternion.FromToRotation(Vector3.up,point.normalized);
             if(direction.HasValue)direction=root.InverseTransformDirection(direction.Value);
             var core=MakePrimitive(PrimitiveType.Sphere,"Feuerkern",root,Vector3.zero,Vector3.one*size*.25f,new Color(1,.63f,.13f));
             core.GetComponent<Renderer>().sharedMaterial=MaterialFor(explosion?new Color(1,.31f,.06f):new Color(1,.8f,.36f));
             UseCombatWorldSpace(core.GetComponent<Renderer>());
-            int count=explosion?7:5;var sparks=new LineRenderer[count];var directions=new Vector3[count];
+            int count=explosion?11:5;var sparks=new LineRenderer[count];var directions=new Vector3[count];
             for(int i=0;i<count;i++)
             {
                 float angle=i*Mathf.PI*2/count;
@@ -370,7 +391,18 @@ namespace PlanetOne.Runtime
                 sparks[i]=MakeLine("Funke",root,new Color(1,.46f,.1f),size*.05f,false);sparks[i].positionCount=2;
                 UseCombatWorldSpace(sparks[i]);
             }
-            float life=duration>0?duration:explosion?.85f:.25f;
+            Transform[] fragments=null;
+            if(explosion && burstName==null)
+            {
+                fragments=new Transform[4];
+                for(int i=0;i<fragments.Length;i++)
+                {
+                    if(openPlanetId!=0)directions[i*2].y=Mathf.Abs(directions[i*2].y);
+                    fragments[i]=Part(root,"Trümmer",directions[i*2]*size*.25f,new Vector3(.2f,.09f,.32f)*size,Steel);
+                    UseCombatWorldSpace(fragments[i].GetComponent<Renderer>());
+                }
+            }
+            float life=duration>0?duration:explosion?1.15f:.25f;
             var particles=ModelParticles(root,explosion?"Explosionsglut":direction.HasValue?"Mündungsfunken":"Trefferfunken",48);
             UseCombatWorldSpace(particles.GetComponent<ParticleSystemRenderer>());
             if(explosion)
@@ -392,14 +424,14 @@ namespace PlanetOne.Runtime
                 if(direction.HasValue)ray=(direction.Value+ray*.55f).normalized;
                 else if(openPlanetId!=0)ray.y=Mathf.Abs(ray.y);
                 var spark=new ParticleSystem.EmitParams{position=ray*size*(.12f+i%4*.09f),
-                    velocity=ray*(size/life)*(1.1f+i%5*.34f),startLifetime=life*(.5f+i%5*.11f),
+                    velocity=ray*(size/life)*(1.1f+i%5*(explosion?.65f:.34f)),startLifetime=life*(.5f+i%5*.11f),
                     startSize=size*(explosion?.23f:.34f),startColor=Color.Lerp(new Color(1,.26f,.045f),new Color(1,.94f,.58f),i%6/5f)};
                 particles.Emit(spark,1);
             }
             // Emit can start Unity's particle clock. This burst advances with the
             // simulation below, including when a large world is saved while paused.
             particles.Pause(false);
-            combatBursts.Add(new CombatBurst {Root=root,Core=core,HitShip=hitShip,Sparks=sparks,Directions=directions,Size=size,Explosion=explosion,Duration=life,Particles=particles});
+            combatBursts.Add(new CombatBurst {Root=root,Core=core,HitShip=hitShip,Sparks=sparks,Directions=directions,Size=size,Drift=drift,Fragments=fragments,Explosion=explosion,Duration=life,Particles=particles});
         }
 
         private void SetCombatAim(long actor,Vector3 position,int world,long target)
