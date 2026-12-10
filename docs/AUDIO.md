@@ -35,3 +35,9 @@ Panzer quittieren eine Fahrt mit 0,72 Sekunden Kettenrollen. Ein bestätigter Zi
 An der Mündung erklingt ein kurzer metallischer Abschuss. Am Ende des sichtbaren Geschossflugs folgt bei einem Treffer der lautere Klang der jeweiligen Waffenart. Auf freiem Gelände ist ein dumpfer Einschlag zu hören. Erst die bestätigte Zerstörung löst die stärkere Explosion aus. Eigene Stimmen für Einschläge und Explosionen halten sie auch bei mehreren gleichzeitig feuernden Einheiten hörbar.
 
 Die Windows-Prüfungen laufen mit `tools/Test-Presentation.ps1` und den Schaltern `-SessionUiOnly -Width 1024 -Height 720`, `-CargoRocketOnly`, `-FlightOnly` und `-StrategicOnly`. Sie prüfen Menü, gespeicherte Lautstärken, reale Audioquellen im Gefecht und die leisen Flugübergänge. Im Test bleibt die physische Tonausgabe stumm.
+
+## Musikauswahl und Waffenklänge ab 1.0.68
+
+Unter **Einstellungen → Audio** ist **Situationsbedingte Hintergrundmusik** voreingestellt. Beim Ausschalten spielt der laufende Titel weiter. **Playlist öffnen** zeigt alle acht Titel in Abspielreihenfolge. Ein Klick startet das gewählte Stück von vorn. In den letzten zwei Sekunden blendet der nächste Titel ein. Auf *MyVeryOwnDeadShip* folgt wieder *Aufbruch zu PlanetOne*. Die Wahl des Musikmodus bleibt nach einem Neustart erhalten.
+
+Der Laserimpuls der Korvette und die Raketen­zündung des Torpedoschiffs haben jeweils einen eigenen, für PlanetOne synthetisierten Klang. Sie verwenden den Effektkanal und dessen Lautstärkeregler.

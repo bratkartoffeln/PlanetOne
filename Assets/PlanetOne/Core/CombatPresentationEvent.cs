@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace PlanetOne.Core
 {
-    public enum CombatVisualKind { SmallArms, Cannon, Artillery, Missile, Flak, Orbital, Explosion }
+    public enum CombatVisualKind { SmallArms, Cannon, Artillery, Missile, Flak, Orbital, Explosion, Laser, MissileLaunch, MissileImpact }
 
     // Ephemeral, observer-filtered facts. These never enter savegames or drive simulation rules.
     public sealed class CombatPresentationEvent

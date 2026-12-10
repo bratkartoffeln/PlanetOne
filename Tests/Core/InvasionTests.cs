@@ -9,6 +9,8 @@ internal static class InvasionTests
         run("M5 yard transfers actual port goods and produces one paid warship", Yard);
         run("Shipbuilding queues preserve order, limit, ownership and paid cancellation", ShipQueues);
         run("M5 space weapons obey peace visibility ammunition and actual cargo loss", Combat);
+        run("Space missiles track a moving ship across save/load and damage it once on arrival", GuidedFlight);
+        run("A laser engagement maneuvers in three dimensions and breaks on escape", CombatPass);
         run("M5 escort protects transport and retreat does not erase damage", Escort);
         run("M5 ship repair consumes yard parts and time", Repair);
         run("M5 troops retain identity through partial unloading and carrier loss", Troops);
@@ -75,6 +77,32 @@ internal static class InvasionTests
         Check(Cmd(s,CommandKind.AttackShip,a.Id,b.Id),"Attack rejected");s.Step();
         Check(a.Ammunition==32 && b.Health==100,"Corvette fired outside its shortened spatial range");s.Step(250);
         Check(b.Health<100 && a.Ammunition<32,"No real damage/ammo");s.Step(200);Check(b.Destroyed && s.State.SpaceLostTotals[2]==20,"Cargo loss wrong");s.DestroyShip(b.Id);Check(s.State.SpaceLostTotals[2]==20,"Double loss");SaveCodec.Validate(s.State);
+    }
+    private static void GuidedFlight()
+    {
+        var s=World();var launcher=InvasionFixture.AddShip(s,1,1,ShipKind.TorpedoShip);
+        var target=InvasionFixture.AddShip(s,1,2,ShipKind.Freighter);
+        launcher.X=30;launcher.Y=target.Y=30;target.X=32;launcher.Order=target.Order=ShipOrder.Hold;
+        launcher.Ammunition=1;
+        s.Step();Check(s.State.Missiles?.Count==1 && launcher.Ammunition==0 && target.Health==100,"Launch applied impact damage");
+        target.Altitude+=.4;
+        var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        s.Step(60);restored.Step(60);
+        Check(target.Health==100-1.5*Definitions.SpaceWeapons[(int)launcher.Kind].Damage && s.State.Missiles==null,"Missile missed moving target or hit twice");
+        Check(restored.State.Ships.Find(x=>x.Id==target.Id).Health==target.Health && restored.State.Missiles==null,"Missile lost or duplicated on load");
+    }
+
+    private static void CombatPass()
+    {
+        var s=World();var a=InvasionFixture.AddShip(s,1,1,ShipKind.Corvette);
+        var b=InvasionFixture.AddShip(s,1,2,ShipKind.Corvette);
+        a.X=30;b.X=31;a.Y=b.Y=30;b.Order=ShipOrder.Hold;
+        Check(Cmd(s,CommandKind.AttackShip,a.Id,b.Id),"Attack rejected");s.Step(20);
+        Check(Math.Abs(a.Altitude)>.001 && Math.Abs(b.Altitude)>.001,"Combatants failed to bank");
+        bool laser=false;foreach(var e in s.CombatPresentationEvents)laser|=e.Kind==CombatVisualKind.Laser;
+        Check(laser,"Corvette laser did not fire");
+        b.Order=ShipOrder.Retreat;b.X=a.X+2;s.Step();
+        Check(a.Order==ShipOrder.Hold && a.CombatTargetId==0 && b.Order==ShipOrder.Retreat,"Pursuit continued after escape");
     }
     private static void Escort()
     {

@@ -304,8 +304,8 @@ namespace PlanetOne.Runtime
             var effects=Array.Find(channels,source=>!source.loop && source.clip==null);
             Require(music!=null && effects!=null,"Streaming music plays throughout menu navigation");
             var clips=Resources.LoadAll<AudioClip>("Audio");
-            Require(clips.Length==24 && Array.FindAll(clips,c=>c.loadType==AudioClipLoadType.Streaming && c.length>120).Length==8,
-                "All seven supplied recordings, the ambient score and sixteen effect clips shipped");
+            Require(clips.Length==26 && Array.FindAll(clips,c=>c.loadType==AudioClipLoadType.Streaming && c.length>120).Length==8,
+                "Eight streaming tracks and eighteen effect clips shipped");
             foreach(var clip in clips)
             {
                 if(clip.loadType==AudioClipLoadType.Streaming)continue;
@@ -320,6 +320,25 @@ namespace PlanetOne.Runtime
             controller.ChangeAudioMix(.7f,.6f,.2f,false);
             controller.SetSettingsVisible(false);controller.ReloadPresentationSettings();
             Require(Mathf.Approximately(music.volume,.14f) && Mathf.Approximately(effects.volume,.42f),"Independent channel levels restored");
+            controller.SetPlaylistMode(true);controller.SelectPlaylistTrack(7);
+            yield return new WaitForSecondsRealtime(2.4f);
+            controller.ReloadPresentationSettings();
+            controller.ShowSettingsPage(3);controller.OpenPlaylist();
+            yield return null;yield return new WaitForEndOfFrame();
+            Require(controller.MenuContentFits,"Playlist fits at maximum text size");
+            yield return Capture("sessions-playlist.png");Require(captureFailure==null,"Playlist captured");
+            var last=Array.Find(channels,source=>source.isPlaying && source.clip?.name=="MyVeryOwnDeadShip");
+            Require(last!=null && !last.loop,"Playlist selection overrides the current scene");
+            last.time=last.clip.length-1;
+            yield return new WaitForSecondsRealtime(2.4f);
+            Require(Array.Exists(channels,source=>source.isPlaying && source.clip?.name=="Aufbruch zu PlanetOne"),"Playlist wraps to its first title");
+            controller.SelectPlaylistTrack(2);yield return new WaitForSecondsRealtime(2.4f);
+            var survey=Array.Find(channels,source=>source.isPlaying && source.clip?.name=="Stille Kartografie");
+            Require(survey!=null,"Selected playlist title starts");
+            survey.time=survey.clip.length-1;
+            yield return new WaitForSecondsRealtime(2.4f);
+            Require(Array.Exists(channels,source=>source.isPlaying && source.clip?.name=="Lichter der Kolonie"),"Manual selection continues at its successor");
+            controller.SetPlaylistMode(false);
             controller.ShowCampaignCatalogue();yield return null;yield return new WaitForEndOfFrame();
             Require(controller.MenuContentFits,"Campaign catalogue fits at maximum text size");
             controller.ShowFreeGames();

@@ -12,8 +12,45 @@ namespace PlanetOne.Runtime
         private readonly float[] musicResume=new float[TrackNames.Length];
         private AudioSource outgoingScore;
         private MusicScene playingScene,combatScene;
-        private float scoreFade=1,combatHold;
+        private float scoreFade=1,fadeFrom=1,combatHold;
         private long heardShot;
+        private bool playlistOpen;
+        internal void OpenPlaylist() {playlistOpen=presentation.Audio.PlaylistMode;}
+
+        internal void SetPlaylistMode(bool enabled)
+        {
+            presentation.Audio.PlaylistMode=enabled;
+            playlistOpen=false;
+            if(score!=null)score.loop=!enabled;
+            saveAudioAt=Time.unscaledTime+.35f;
+        }
+
+        internal void SelectPlaylistTrack(int index)
+        {
+            if(presentation.Audio.PlaylistMode && index>=0 && index<TrackNames.Length)
+                StartMusic((MusicScene)index,0);
+        }
+
+        private void StartMusic(MusicScene scene,float offset)
+        {
+            var clip=SoundtrackClip(scene);
+            if(clip==null)return;
+            musicResume[(int)playingScene]=score.time;
+            float incoming=Mathf.Sin(scoreFade*Mathf.PI*.5f);
+            float outgoing=fadeFrom*Mathf.Cos(scoreFade*Mathf.PI*.5f);
+            // A second selection can arrive before the first crossfade has finished.
+            if(incoming>=outgoing || !outgoingScore.isPlaying)
+            {
+                var spare=outgoingScore;outgoingScore=score;score=spare;
+                fadeFrom=incoming;
+            }
+            else fadeFrom=outgoing;
+            score.Stop();
+            score.clip=clip;score.volume=0;score.loop=!presentation.Audio.PlaylistMode;
+            score.time=offset;score.Play();playingScene=scene;
+            scoreFade=outgoingScore.isPlaying?0:1;
+            ApplyAudioMix();
+        }
 
         private AudioClip SoundtrackClip(MusicScene scene)
         {
@@ -42,6 +79,7 @@ namespace PlanetOne.Runtime
         private void UpdateSoundtrack()
         {
             if(score==null)return;
+            if(score.loop==presentation.Audio.PlaylistMode)score.loop=!presentation.Audio.PlaylistMode;
             SyncAudioSession();
             if(!menuOpen && !settingsOpen && !simulation.State.Paused)
                 combatHold=Mathf.Max(0,combatHold-Time.unscaledDeltaTime);
@@ -58,18 +96,17 @@ namespace PlanetOne.Runtime
                 if(hasSession && battleWorld>=0)HearBattle(battleWorld);
             }
 
-            var wanted=CurrentMusicScene();
-            if(scoreFade>=1 && wanted!=playingScene)
+            if(presentation.Audio.PlaylistMode)
             {
-                var clip=SoundtrackClip(wanted);
-                if(clip==null)return;
-                musicResume[(int)playingScene]=score.time;
-                var spare=outgoingScore;outgoingScore=score;score=spare;
-                score.clip=clip;score.volume=0;
+                if(score.clip!=null && (!score.isPlaying || score.time>=score.clip.length-2f))
+                    SelectPlaylistTrack(((int)playingScene+1)%TrackNames.Length);
+            }
+            else if(scoreFade>=1 && CurrentMusicScene()!=playingScene)
+            {
+                var wanted=CurrentMusicScene();
                 bool peaceful=wanted==MusicScene.Space || wanted==MusicScene.Survey || wanted==MusicScene.Colony;
                 bool battle=wanted==MusicScene.GroundBattle || wanted==MusicScene.SpaceBattle;
-                score.time=peaceful?musicResume[(int)wanted]:battle?8:0;
-                score.Play();scoreFade=0;playingScene=wanted;
+                StartMusic(wanted,peaceful?musicResume[(int)wanted]:battle?8:0);
             }
             if(scoreFade>=1)return;
             scoreFade=Mathf.MoveTowards(scoreFade,1,Time.unscaledDeltaTime/2);
@@ -81,7 +118,7 @@ namespace PlanetOne.Runtime
         private void ApplyScoreVolume(float volume)
         {
             score.volume=volume*Mathf.Sin(scoreFade*Mathf.PI*.5f);
-            outgoingScore.volume=scoreFade==1?0:volume*Mathf.Cos(scoreFade*Mathf.PI*.5f);
+            outgoingScore.volume=scoreFade==1?0:volume*fadeFrom*Mathf.Cos(scoreFade*Mathf.PI*.5f);
         }
     }
 }
