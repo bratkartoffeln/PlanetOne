@@ -83,7 +83,7 @@ namespace PlanetOne.Core
             else if(c.Kind==CommandKind.LoadShipSupplies)
             {
                 var port=FindBuilding(c.TargetId);
-                if(c.IntValue<0 || c.IntValue>=Definitions.ResourceCount || c.Amount>24 || c.Amount<=0 || s.Kind!=ShipKind.LandingTransport || !PortOwned(port,c.IssuerId) || !port.Operational || s.TransportPhase!=TransportPhase.Space || !AtPlanetDock(s,port.PlanetId)) error="Träger am betriebsfähigen eigenen Hafen und gültige Menge benötigt.";
+                if(c.IntValue<0 || c.IntValue>=Definitions.ResourceCount || c.Amount>CargoRocket.Capacity || c.Amount<=0 || s.Kind!=ShipKind.LandingTransport || !PortOwned(port,c.IssuerId) || !port.Operational || s.TransportPhase!=TransportPhase.Space || !AtPlanetDock(s,port.PlanetId)) error="Träger am betriebsfähigen eigenen Hafen und gültige Menge benötigt.";
                 else if(Total(s.Cargo)+c.Amount>Definitions.Ships[(int)s.Kind].Capacity || port.Inventory[c.IntValue]-port.ReservedOutgoing[c.IntValue]<c.Amount) error="Frachtraum oder freie Hafenware fehlt.";
                 else StartRocket(s,port,RocketMission.Supplies,RocketManifest(c.IntValue,c.Amount));
             }
@@ -164,7 +164,7 @@ namespace PlanetOne.Core
                 if(s.Order==ShipOrder.Attack)
                 {
                     enemy=ActiveShip(s.CombatTargetId);
-                    if(enemy==null || !AtWar(s.OwnerId,enemy.OwnerId) || !IsShipVisible(s.OwnerId,enemy)) { s.Order=ShipOrder.Hold; s.Status="Ziel aus Sicht; hält Position"; continue; }
+                    if(enemy==null || !AtWar(s.OwnerId,enemy.OwnerId) || !IsShipVisible(s.OwnerId,enemy)) { s.Order=ShipOrder.Hold; s.CombatTargetId=0; s.Status="Kein Angriffsziel mehr; hält Position"; continue; }
                     double distance=(s.FlightPosition-enemy.FlightPosition).Length;
                     if(enemy.Order==ShipOrder.Retreat && distance>weapon.Range)
                     {

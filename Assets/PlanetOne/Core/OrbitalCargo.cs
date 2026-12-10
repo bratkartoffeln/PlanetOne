@@ -9,10 +9,13 @@ namespace PlanetOne.Core
     [DataContract, Serializable]
     public sealed class CargoRocket
     {
+        public const int Capacity=100;
         [DataMember] public long PortId;
         [DataMember] public int PlanetId, PortOwner, Ticks, Duration;
         [DataMember] public RocketMission Mission;
         [DataMember] public int[] Manifest;
+        // A jump order may reserve another load of the same resource at the pad.
+        [DataMember(EmitDefaultValue=false)] public int RemainingJumpLoad;
         [DataMember] public bool Loaded;
         [DataMember] public long QueueOrder;
         public bool Waiting => QueueOrder > 0;
@@ -47,7 +50,6 @@ namespace PlanetOne.Core
 
     public sealed partial class GameSimulation
     {
-        public const int YardRocketCapacity = 24;
         public static SimPoint PortDockOffset(PlanetState planet,BuildingState port)
         {
             double angle=(port.X*19+port.Y*13)*Math.PI/180;
@@ -87,6 +89,8 @@ namespace PlanetOne.Core
 
         private void StartRocket(ShipState ship, BuildingState port, RocketMission mission, int[] manifest)
         {
+            int amount=Total(manifest);
+            if(amount<=0 || amount>CargoRocket.Capacity)throw new ArgumentOutOfRangeException(nameof(manifest));
             // Freight contracts already reserve their source and destination when accepted.
             if (mission != RocketMission.Export && mission != RocketMission.Import)
                 for (int r = 0; r < manifest.Length; r++) port.ReservedOutgoing[r] += manifest[r];
@@ -95,7 +99,7 @@ namespace PlanetOne.Core
                 if(other.Rocket!=null && other.Rocket.PortId==port.Id)queueOrder=Math.Max(queueOrder,other.Rocket.QueueOrder+1);
             ship.Rocket = new CargoRocket { PortId=port.Id, PlanetId=port.PlanetId, Mission=mission, Manifest=manifest,
                 PortOwner=BuildingOwner(FindPlanet(port.PlanetId),port), QueueOrder=queueOrder,
-                Duration=(int)Math.Ceiling(Math.Max(4.5,Total(manifest)*Definitions.SpaceTransferSeconds)/Definitions.TickSeconds) };
+                Duration=(int)Math.Ceiling(Math.Max(4.5,amount*Definitions.SpaceTransferSeconds)/Definitions.TickSeconds) };
         }
 
         private static int[] RocketManifest(int resource, int amount)
@@ -111,7 +115,7 @@ namespace PlanetOne.Core
             var manifest = new int[Definitions.ResourceCount];
             int needed=0;
             bool refitting=State.Ships.Exists(s=>!s.Destroyed && !s.Consumed && s.Order==ShipOrder.ShieldRefit && s.CombatTargetId==yard.Id);
-            int space = Math.Min(YardRocketCapacity, Definitions.Ships[(int)yard.Kind].Capacity - Total(yard.Cargo));
+            int space = Math.Min(CargoRocket.Capacity, Definitions.Ships[(int)yard.Kind].Capacity - Total(yard.Cargo));
             for (int r = 0; r < manifest.Length && space > 0; r++)
             {
                 int wanted = yard.ProductionKind >= 0 && !yard.ProductionPaid ? Definitions.Ships[yard.ProductionKind].Cost[r] : 0;
@@ -204,6 +208,13 @@ namespace PlanetOne.Core
                 }
                 else if (flight.Mission==RocketMission.Jump)
                 {
+                    if(flight.RemainingJumpLoad>0)
+                    {
+                        int resource=Array.FindIndex(flight.Manifest,n=>n>0);
+                        port.ReservedOutgoing[resource]-=flight.RemainingJumpLoad;
+                        StartJumpRocket(ship,port,resource,flight.RemainingJumpLoad);
+                        continue;
+                    }
                     string error=JumpError(ship.OwnerId,ship.Id,0,0);
                     if(error==null) DepartJump(ship); else ship.Status=error;
                 }
@@ -216,6 +227,11 @@ namespace PlanetOne.Core
             var flight=ship.Rocket;
             if (flight==null || flight.Returning) return;
             var port=FindBuilding(flight.PortId);
+            if(flight.RemainingJumpLoad>0)
+            {
+                if(port!=null)port.ReservedOutgoing[Array.FindIndex(flight.Manifest,n=>n>0)]-=flight.RemainingJumpLoad;
+                flight.RemainingJumpLoad=0;
+            }
             if (!flight.Loaded)
             {
                 if (flight.Mission!=RocketMission.Export && flight.Mission!=RocketMission.Import && port!=null)
@@ -256,6 +272,10 @@ namespace PlanetOne.Core
                 Goods(rocket.Manifest);
                 int amount=0;
                 foreach(int value in rocket.Manifest)amount+=value;
+                Require(amount>0 && amount<=CargoRocket.Capacity && Array.TrueForAll(rocket.Manifest,n=>n<=CargoRocket.Capacity) &&
+                    rocket.RemainingJumpLoad>=0 && rocket.RemainingJumpLoad<=Definitions.Ships[(int)ship.Kind].Capacity-amount &&
+                    (rocket.RemainingJumpLoad==0 || rocket.Mission==RocketMission.Jump && amount==CargoRocket.Capacity &&
+                     Array.Exists(rocket.Manifest,n=>n==amount)),"Ungültige Raketenfracht oder Sprungreservierung.");
                 BuildingState port;
                 HashSet<long> slots;
                 if(!queues.TryGetValue(rocket.PortId,out slots))queues[rocket.PortId]=slots=new HashSet<long>();
@@ -285,9 +305,9 @@ namespace PlanetOne.Core
                 if(!rocket.Descending && !ship.Destroyed)
                 {
                     int aboard=0;foreach(int value in ship.Cargo)aboard+=value;
-                    Require(aboard+amount<=Definitions.Ships[(int)ship.Kind].Capacity,"Kein Frachtraum für angekündigte Raketenladung.");
+                    Require(aboard+amount+rocket.RemainingJumpLoad<=Definitions.Ships[(int)ship.Kind].Capacity,"Kein Frachtraum für angekündigte Raketenladung.");
                 }
-                if(rocket.Mission==RocketMission.Yard)Require(ship.Kind==ShipKind.OrbitalYard && amount<=GameSimulation.YardRocketCapacity,"Ungültige Werftlieferung.");
+                if(rocket.Mission==RocketMission.Yard)Require(ship.Kind==ShipKind.OrbitalYard,"Ungültige Werftlieferung.");
                 if(rocket.Mission==RocketMission.Supplies)Require(ship.Kind==ShipKind.LandingTransport,"Ungültige Trägerversorgung.");
                 if(rocket.Mission==RocketMission.Jump)Require(state.JumpFlights!=null && ship.Kind!=ShipKind.OrbitalYard,"Sprungversorgung ohne Verbindung.");
             }

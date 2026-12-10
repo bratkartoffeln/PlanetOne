@@ -35,6 +35,8 @@ namespace PlanetOne.Core
                         if(rocket.Loaded && rocket.Mission!=RocketMission.Import) returns[rocket.PortId]+=rocket.Manifest[r];
                         if(!rocket.Loaded && rocket.Mission!=RocketMission.Import && rocket.Mission!=RocketMission.Export)
                             outgoing[rocket.PortId][r]+=rocket.Manifest[r];
+                        if(rocket.Mission==RocketMission.Jump && rocket.Manifest[r]>0)
+                            outgoing[rocket.PortId][r]+=rocket.RemainingJumpLoad;
                     }
                 }
                 var job = ship.Freight; if (job == null) continue;

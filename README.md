@@ -1,5 +1,9 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.71 · Gemeinsames Angriffsziel und Raketenfracht.** Wähle mehrere Kampfschiffe aus und klicke mit rechts auf ein feindliches Schiff. Jedes ausgewählte Kampfschiff fliegt in seine eigene Waffenreichweite und greift denselben Gegner an. Im Raumkampfmenü erweitert Umschalt + Klick die Schiffsauswahl. Ein Klick auf ein Angriffsziel gilt für die ganze Auswahl.
+
+Eine Transportrakete fasst insgesamt 100 Rohstoffeinheiten, auch bei gemischter Ladung. Größere Sprungladungen kommen in mehreren Flügen an. Ein Bodentransporter lädt bis zu acht Einheiten einer einzigen Rohstoffart pro Fahrt.
+
 **1.0.70 · Kurs und Versorgung im All.** Beim Angriff zeigt die rote Pfeilspitze auf das gewählte Schiff. An der Korona setzen Schiffe ihren Flug zum gemeinsamen Ziel fort. Frachtraketen fliegen direkt zwischen der Oberfläche und dem jeweiligen Empfänger. Der anklickbare Hafensatellit öffnet die Versorgung und kennzeichnet den Reparaturbereich. Ein betriebsfähiger Hafen repariert dort alle vier Simulationssekunden bis zu sechs Hüllenpunkte für ein freies Bauteil.
 
 **1.0.69 · Reparatur, Gefechte und Aufklärung.** Wähle den Pionier aus und klicke mit rechts auf ein Militärdepot, um Bauteile abzuholen. Ein Rechtsklick auf ein beschädigtes eigenes Fahrzeug oder Gebäude startet die Reparatur. Boden- und Raumgeschosse verursachen beim Treffer Schaden. Einmal erkundete Gebiete zeigen das aktuelle Geschehen. Auf der Oberfläche hat die Kamera im Nahbereich eine leichte Perspektive. Die Spitzen der Zielpfeile folgen dem Bogen.

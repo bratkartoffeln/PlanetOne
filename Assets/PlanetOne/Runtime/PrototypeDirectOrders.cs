@@ -123,7 +123,7 @@ namespace PlanetOne.Runtime
             {
                 if(!simulation.AtWar(PlayerFactionId,target.Owner))return WorldPointerAction.Blocked;
                 bool armed=openPlanetId==0
-                    ?simulation.State.Ships.Exists(s=>actors.Contains(s.Id)&&Definitions.SpaceWeapons[(int)s.Kind].Damage>0)
+                    ?simulation.State.Ships.Exists(s=>actors.Contains(s.Id)&&CanOrderShipAttack(s))
                     :simulation.FindPlanet(openPlanetId).Units.Exists(u=>actors.Contains(u.Id)&&Definitions.Get(u.Kind).Damage>0);
                 return armed?WorldPointerAction.Attack:WorldPointerAction.Blocked;
             }
@@ -159,22 +159,12 @@ namespace PlanetOne.Runtime
                 }
                 return accepted;
             }
-            if(openPlanetId==0)
+            if(openPlanetId==0)return RequestFleetAttack(selectedShips,target.Id);
+            var cell=SurfaceCellAtScreen(point);var ground=simulation.FindPlanet(openPlanetId);
+            foreach(long id in selectedUnits)
             {
-                foreach(long id in selectedShips)
-                {
-                    var ship=simulation.State.Ships.Find(s=>s.Id==id);
-                    if(ship!=null&&Definitions.SpaceWeapons[(int)ship.Kind].Damage>0)accepted=RequestInvasionOrder(CommandKind.AttackShip,id,target.Id)||accepted;
-                }
-            }
-            else
-            {
-                var cell=SurfaceCellAtScreen(point);var planet=simulation.FindPlanet(openPlanetId);
-                foreach(long id in selectedUnits)
-                {
-                    var unit=planet.Units.Find(u=>u.Id==id);
-                    if(unit!=null&&Definitions.Get(unit.Kind).Damage>0)accepted=RequestUnitOrder(id,CommandKind.AttackTarget,cell.X,cell.Y,target.Id)||accepted;
-                }
+                var unit=ground.Units.Find(u=>u.Id==id);
+                if(unit!=null&&Definitions.Get(unit.Kind).Damage>0)accepted=RequestUnitOrder(id,CommandKind.AttackTarget,cell.X,cell.Y,target.Id)||accepted;
             }
             return accepted;
         }

@@ -259,7 +259,13 @@ namespace PlanetOne.Runtime
             if(c.Subject==CommandSubject.ForeignShip || c.Subject==CommandSubject.ForeignUnit)
             {
                 bool ship=c.Subject==CommandSubject.ForeignShip;int owner=ship?simulation.State.Ships.Find(s=>s.Id==c.Id).OwnerId:simulation.FindPlanet(c.World).Units.Find(u=>u.Id==c.Id).OwnerId;
-                AddAction(list,"attack","Ziel angreifen",HudIcon.Units,()=>{foreach(long id in actors){if(ship)RequestInvasionOrder(CommandKind.AttackShip,id,c.Id);else RequestUnitOrder(id,CommandKind.AttackTarget,c.X,c.Y,c.Id);}},"Nur bei erklärtem Krieg",noActors??(!simulation.AtWar(PlayerFactionId,owner)?"Kein Krieg mit dieser Fraktion":null));
+                string attackDisabled=noActors??(!simulation.AtWar(PlayerFactionId,owner)?"Kein Krieg mit dieser Fraktion":null);
+                if(ship && attackDisabled==null && !simulation.State.Ships.Exists(s=>Array.IndexOf(actors,s.Id)>=0 && CanOrderShipAttack(s)))
+                    attackDisabled="Ein bewaffnetes Schiff im Raum auswählen";
+                AddAction(list,"attack","Ziel angreifen",HudIcon.Units,()=>{
+                    if(ship)RequestFleetAttack(actors,c.Id);
+                    else foreach(long id in actors)RequestUnitOrder(id,CommandKind.AttackTarget,c.X,c.Y,c.Id);
+                },"Nur bei erklärtem Krieg",attackDisabled);
                 AddAction(list,"diplomacy","Diplomatie öffnen",HudIcon.Diplomacy,()=>OpenPresentationSection(6));return list;
             }
             if(c.Subject==CommandSubject.Space && actors.Length>0)

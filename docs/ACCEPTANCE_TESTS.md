@@ -786,3 +786,9 @@ Prüfbefehle sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -Strategic
 3. Eine abgefeuerte Rakete verfolgen. Verliert sie das Ziel oder erschöpft sie ihre Flugstrecke, ist ihr Aufblitzen am letzten Flugort sichtbar. Das ausgewichene Schiff behält seine Hüllenpunkte. Bei einer Schiffszerstörung fliegen Trümmer mit dem letzten Flugimpuls weiter.
 4. Eine Werftladung vom Verladen bis zur Ankunft verfolgen. Die Rakete fliegt direkt zum Empfänger. Den Rücktransport eines Landers ebenfalls verfolgen und die einmalige Gutschrift prüfen.
 5. Ein beschädigtes Schiff nahe dem Hafensatelliten stationieren und einen freien Bauteilbestand bereitstellen. Nach vier Simulationssekunden sind bis zu sechs Hüllenpunkte wiederhergestellt und ein Bauteil ist verbraucht. Ist der Bestand erschöpft, endet die Reparatur.
+
+### TEST-081 – Gemeinsamer Schiffsangriff und Raketenladungen
+
+1. Korvette, Torpedoschiff und Frachter auswählen. Ein sichtbares gegnerisches Schiff mit Rechtsklick angreifen. Korvette und Torpedoschiff erhalten dieselbe Zielkennung und setzen ihre jeweiligen Waffen ein. Der Frachter behält seinen Auftrag. Dieselbe Auswahl über die Gegnerliste im Raumkampfmenü oder über das Kontextmenü befehligen.
+2. Zwei bewaffnete Schiffe aus unterschiedlicher Entfernung angreifen lassen. Das nähere Schiff schießt zuerst. Speichern und laden. Das zweite Schiff erreicht seine Reichweite, schießt und gibt nach Zerstörung des Ziels den Auftrag frei.
+3. An einer Werft 4 Nahrung, 20 Metall und 8 Bauteile in einen einzigen Flug laden. Bei einer Sprungladung von 120 Metall auf ein Schiff mit ausreichend Platz zuerst 100 und dann 20 verladen. Während des Transports speichern und laden. Nach der Übergabe müssen 120 Metall an Bord sein und alle Hafenreservierungen enden. Bei Abbruch vor dem Beladen bleiben alle 120 im Hafen frei verfügbar.

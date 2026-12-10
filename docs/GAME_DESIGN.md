@@ -218,7 +218,7 @@ Arbeitsannahme M1/M2: Nahrung wird am Kommandozentrum tatsächlich verbraucht, e
 
 ## 8 Raumkampf und Bodenkampf
 
-**COMBAT-001** Gefechte verwenden reale Einheiten mit Eigentümer, Position, Schaden, Aufklärung und gültigen Befehlen. Sichtprüfung, diplomatische Angriffsrechte und notwendige Betriebsbedingungen gelten auf beiden Ebenen.
+**COMBAT-001** Gefechte verwenden reale Einheiten mit Eigentümer, Position, Schaden, Aufklärung und gültigen Befehlen. Sichtprüfung, diplomatische Angriffsrechte und notwendige Betriebsbedingungen gelten auf beiden Ebenen. Mehrere Schiffe dürfen denselben Gegner angreifen. Bei einem Gruppenbefehl erhält jedes einsatzfähige bewaffnete Schiff das gewählte Ziel und nutzt seine eigene Waffenreichweite, Munition und Nachladezeit.
 
 **COMBAT-002** Grundlegende Raumrollen sind:
 
@@ -413,7 +413,7 @@ Die Orbitalwerft baut das unbewaffnete Bergungsschiff nach Erforschung von Raumt
 
 ### LOG-020 · Transportraketen und Frachtlander
 
-Der planetare Raumhafen besitzt eine Startrampe und ein zugehöriges Dock im Nahorbit. Bodenlieferungen füllen das Rampenlager. Die Orbitalwerft fordert fehlendes Baumaterial und einen Reparaturvorrat von acht Bauteilen an. Ein Werftflug fasst bis zu 24 Einheiten, auch gemischt. Für eine unvollständige Teilladung wartet die Rampe bis zu drei Simulationssekunden auf weiteren Nachschub. Ausfuhr für Frachter, Nachschub für Landungstransporter und die zusätzliche Ladung vor einem Systemsprung verwenden dieselbe Startrampe. Die Frachtmenge dieser Flüge richtet sich nach dem Auftrag und dem freien Frachtraum des Empfängers.
+Der planetare Raumhafen besitzt eine Startrampe und ein zugehöriges Dock im Nahorbit. Bodenlieferungen füllen das Rampenlager. Die Orbitalwerft fordert fehlendes Baumaterial und einen Reparaturvorrat von acht Bauteilen an. Pro Transportrakete passen insgesamt 100 Einheiten an Bord, auch gemischt. Für eine unvollständige Teilladung wartet die Rampe bis zu drei Simulationssekunden auf weiteren Nachschub. Ausfuhr für Frachter, Nachschub für Landungstransporter und die zusätzliche Ladung vor einem Systemsprung verwenden dieselbe Startrampe. Die Frachtmenge richtet sich nach Auftrag, Bestand und freiem Frachtraum des Empfängers. Sprungaufträge über 100 Einheiten reservieren die gesamte Menge und starten nach dem letzten Ladeflug.
 
 Eine Rampe bedient jeweils eine Rakete. Manuelle Ladeaufträge an einer belegten Rampe reservieren die Ware und warten in Bestellreihenfolge. Beim Start geht die Ware aus dem Lager in die Rakete über. Am Ende des Fluges wird sie dem Empfänger übergeben. Erhaltene Handels-, Bergungs- und Bergbauladungen durchlaufen den umgekehrten Weg vom Schiff bis zur Oberfläche. Nach dem Abkoppeln bleibt ein Frachtlander auch bei Verlust des Mutterschiffs unterwegs. Beim Abbruch kehrt bereits gestartete Fracht physisch zurück. Eine Stromunterbrechung pausiert den Umschlag. Der laufende Flug kann bis zur Übergabe weiterfliegen.
 

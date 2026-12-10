@@ -9,6 +9,7 @@ internal static class InvasionTests
         run("M5 yard transfers actual port goods and produces one paid warship", Yard);
         run("Shipbuilding queues preserve order, limit, ownership and paid cancellation", ShipQueues);
         run("M5 space weapons obey peace visibility ammunition and actual cargo loss", Combat);
+        run("Several ships independently close and fire on one ordered target across a reload",SharedTarget);
         run("Space missiles track a moving ship across save/load and damage it once on arrival", GuidedFlight);
         run("Evaded and range-limited space missiles burst without damage",MissileMiss);
         run("A space cannon round survives reload and misses a ship that leaves its trajectory", CannonFlight);
@@ -82,6 +83,30 @@ internal static class InvasionTests
         Check(a.Ammunition==32 && b.Health==100,"Corvette fired outside its shortened spatial range");s.Step(250);
         Check(b.Health<100 && a.Ammunition<32,"No real damage/ammo");s.Step(200);Check(b.Destroyed && s.State.SpaceLostTotals[2]==20,"Cargo loss wrong");s.DestroyShip(b.Id);Check(s.State.SpaceLostTotals[2]==20,"Double loss");SaveCodec.Validate(s.State);
     }
+    private static void SharedTarget()
+    {
+        var game=World();var near=InvasionFixture.AddShip(game,1,1,ShipKind.Corvette);
+        var far=InvasionFixture.AddShip(game,1,1,ShipKind.EscortFrigate);
+        var target=InvasionFixture.AddShip(game,1,2,ShipKind.Freighter);
+        target.X=near.X=far.X=30;target.Y=30;near.Y=29;far.Y=25;
+        target.Order=ShipOrder.Hold;near.Ammunition=far.Ammunition=1;
+        foreach(var ship in new[]{near,far})
+            game.Enqueue(new SimCommand{Id=game.NextCommandId(),IssuerId=1,PlanetId=0,
+                Kind=CommandKind.AttackShip,ActorId=ship.Id,TargetId=target.Id});
+        game.Step();
+        Check(near.Ammunition==0 && far.Ammunition==1 && far.CombatTargetId==target.Id && near.CombatTargetId==target.Id,
+            "First shot consumed the second ship's target or ammunition");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        var second=resumed.State.Ships.Find(s=>s.Id==far.Id);
+        var first=resumed.State.Ships.Find(s=>s.Id==near.Id);
+        for(int i=0;i<300 && second.Ammunition>0;i++)resumed.Step();
+        Check(second.Ammunition==0 && second.CombatTargetId==target.Id && first.CombatTargetId==target.Id,
+            "Second ship failed to close and fire after reload");
+        resumed.DestroyShip(target.Id);resumed.Step();
+        Check(first.Order==ShipOrder.Hold && second.Order==ShipOrder.Hold && first.CombatTargetId==0 && second.CombatTargetId==0,
+            "Destroyed target retained an attacker");
+    }
+
     private static void GuidedFlight()
     {
         var s=World();var launcher=InvasionFixture.AddShip(s,1,1,ShipKind.TorpedoShip);
