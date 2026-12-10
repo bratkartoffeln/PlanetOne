@@ -778,3 +778,11 @@ Prüfbefehle sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -Strategic
 5. Über und unter dem Stern sowie an einem Planeten vorbeifliegen. Die Flugvorschau folgt dem tatsächlichen räumlichen Ausweichbogen. Auf halber Strecke speichern, laden und bis zum Ziel auf der Systemebene fliegen.
 6. Die Prüfkarte **Raumschlacht gegen den Computer** öffnen. Je Seite starten drei Kampfschiffe, eine Werft und insgesamt 1.000 Einheiten jedes Rohstoffs. Nach Laden eines Spielstands weiterlaufen lassen, bis die KI ein Schiff aus bezahlt gelieferten Ressourcen gebaut und ein Spielerschiff getroffen hat.
 7. Ein eigenes mobiles Schiff an der Werft mit Schild nachrüsten. Fehlende Elektronik hält den Einbau auf. Während des Einbaus speichern und laden. Beim ersten Treffer sinkt der blaue Balken. Erst überschüssiger Schaden trifft die Hülle. Während der Feuerpause lädt der Schild wieder auf.
+
+### TEST-080 – Angriffsziel, Flug an der Korona und Hafendienst
+
+1. Im Sonnensystem ein Schiff auswählen und ein sichtbares Ziel außerhalb der Waffenreichweite angreifen. Die Flugvorschau zeigt den Anflug. Die rote Spitze liegt auf dem Zielmodell, auch während die Vorschau berechnet wird. Nach dem ersten Schuss verschwindet sie.
+2. Zwei Schiffe von der Korona zum selben Punkt schicken. Beide Flugvorschauen und beide Schiffe erreichen ihre zugeordneten Stellplätze. Slot 1 bei Takt 482 liefert den Referenzfall mit den Schiffen 116 und 117.
+3. Eine abgefeuerte Rakete verfolgen. Verliert sie das Ziel oder erschöpft sie ihre Flugstrecke, ist ihr Aufblitzen am letzten Flugort sichtbar. Das ausgewichene Schiff behält seine Hüllenpunkte. Bei einer Schiffszerstörung fliegen Trümmer mit dem letzten Flugimpuls weiter.
+4. Eine Werftladung vom Verladen bis zur Ankunft verfolgen. Die Rakete fliegt direkt zum Empfänger. Den Rücktransport eines Landers ebenfalls verfolgen und die einmalige Gutschrift prüfen.
+5. Ein beschädigtes Schiff nahe dem Hafensatelliten stationieren und einen freien Bauteilbestand bereitstellen. Nach vier Simulationssekunden sind bis zu sechs Hüllenpunkte wiederhergestellt und ein Bauteil ist verbraucht. Ist der Bestand erschöpft, endet die Reparatur.

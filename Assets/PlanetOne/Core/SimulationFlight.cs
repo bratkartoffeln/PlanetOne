@@ -45,7 +45,8 @@ namespace PlanetOne.Core
         private static SimPoint FlightGravity(SimPoint at,GravityBody[] bodies)
         {
             // Close to a body, maneuvering thrusters compensate excess acceleration to keep the berth reachable.
-            var force=GravityFrom(at*(-1),65,2.8);
+            double margin=Math.Max(0,Math.Min(1,(at.Length-CoronaRadius)/(SafeStarRadius-CoronaRadius)));
+            var force=GravityFrom(at*(-1),65,2.8)*(margin*margin*(3-2*margin));
             foreach(var body in bodies)force+=GravityFrom(body.At-at,body.Strength,body.CompensationDistance);
             return force*Definitions.SpaceUnitScale;
         }
@@ -98,7 +99,14 @@ namespace PlanetOne.Core
                 double offset=SimPoint.Dot(lateral,bend);
                 double across=Math.Sqrt(Math.Max(0,clearance*clearance-lateral.LengthSquared+offset*offset));
                 double angle=Math.Asin(Math.Min(1,across/Math.Max(1e-8,Math.Sqrt(along*along+offset*offset))))-Math.Atan2(offset,along);
-                waypoint=at+(forward*Math.Cos(angle)+bend*Math.Sin(angle))*length;
+                var direction=forward*Math.Cos(angle)+bend*Math.Sin(angle);
+                if(relative.Length<clearance && relative.Length>1e-8)
+                {
+                    var radial=relative*(1/relative.Length);
+                    double exitSlope=Math.Min(.65,2*(1-relative.Length/clearance));
+                    direction+=radial*Math.Max(0,exitSlope-SimPoint.Dot(direction,radial));
+                }
+                waypoint=at+direction*length;
                 first=t;
             }
             Avoid(new SimPoint(),SafeStarRadius);
@@ -129,7 +137,7 @@ namespace PlanetOne.Core
         }
         private void BrakeFlight(ShipState ship)
         {
-            double dt=Definitions.TickSeconds,speed=Definitions.Ships[(int)ship.Kind].Speed;
+            double dt=Definitions.TickSeconds,speed=ship.CruiseSpeed;
             var v=ship.FlightMotion+LimitFlightVector(ship.FlightMotion*(-1),speed*1.6*dt);
             var next=ship.FlightPosition+v*dt;
             ShipState blocked;
@@ -172,8 +180,8 @@ namespace PlanetOne.Core
             double range=attack?Definitions.SpaceWeapons[(int)ship.Kind].Range:0;
             var goal=planet?GetOrbitPosition(order.PlanetId):attack?enemy.FlightPosition:new SimPoint(order.X,order.Y);
             if(order.Kind==CommandKind.PatrolShip && !pending && ship.Order==ShipOrder.Patrol)goal=ship.PatrolDestination;
-            int horizon=Math.Min(3600,200+(int)(2*(ship.FlightPosition-goal).Length/(Definitions.TickSeconds*Definitions.Ships[(int)ship.Kind].Speed)));
-            int stride=Math.Max(3,horizon/120);
+            int horizon=Math.Min(3600,200+(int)(2*(ship.FlightPosition-goal).Length/(Definitions.TickSeconds*ship.CruiseSpeed)));
+            int stride=Math.Max(3,horizon/120),stationaryTicks=0;
             for(int i=0;i<horizon;i++,flight.State.Tick++)
             {
                 flight.spaceTrafficTick=flight.State.Tick;flight.spaceMoved.Clear();flight.spaceTickStarts.Clear();
@@ -185,12 +193,14 @@ namespace PlanetOne.Core
                 }
                 if(planet)goal=flight.GetOrbitPosition(order.PlanetId);
                 if(attack)goal=enemy.FlightPosition;
+                var before=ship.FlightPosition;
                 bool arrived=attack && (ship.FlightPosition-goal).Length<=range;
                 if(!arrived)arrived=flight.MoveShipWithTraffic(ship,goal);
                 var next=ship.FlightPosition;
                 if(i%stride==0 || arrived || i+1==horizon)
                     yield return next;
-                if(arrived || ship.TrafficWaitTicks>60)break;
+                stationaryTicks=(next-before).LengthSquared<1e-12?stationaryTicks+1:0;
+                if(arrived || stationaryTicks>60)break;
             }
         }
 

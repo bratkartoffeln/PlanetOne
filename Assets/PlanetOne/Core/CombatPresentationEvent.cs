@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace PlanetOne.Core
 {
-    public enum CombatVisualKind { SmallArms, Cannon, Artillery, Missile, Flak, Orbital, Explosion, Laser, MissileLaunch, MissileImpact }
+    public enum CombatVisualKind { SmallArms, Cannon, Artillery, Missile, Flak, Orbital, Explosion, Laser, MissileLaunch, MissileImpact, Airburst }
 
     // Ephemeral, observer-filtered facts. These never enter savegames or drive simulation rules.
     public sealed class CombatPresentationEvent
@@ -28,6 +28,7 @@ namespace PlanetOne.Core
         public int FlightTicks { get; internal set; }
         public long ShotSequence { get; internal set; }
         public int AmmunitionSpent { get; internal set; }
+        public SimPoint Motion {get;internal set;}
     }
 
     public sealed partial class GameSimulation
@@ -88,9 +89,10 @@ namespace PlanetOne.Core
         private void RecordCombatExplosion(int world, long entity, double x, double y, CombatPresentationEvent shot=null)
         {
             if (!CombatPointVisible(world, entity, x, y)) return;
-            AddCombatPresentation(new CombatPresentationEvent { Kind = CombatVisualKind.Explosion,
+            var ship=world==0?State.Ships.Find(s=>s.Id==entity):null;
+            AddCombatPresentation(new CombatPresentationEvent { Kind = CombatVisualKind.Explosion,Motion=ship?.FlightMotion??new SimPoint(),
                 SourceWorld = -1, TargetWorld = world, TargetId = entity, TargetX = x, TargetY = y,
-                TargetAltitude=world==0?State.Ships.Find(s=>s.Id==entity)?.Altitude??0:0,
+                TargetAltitude=ship?.Altitude??0,
                 TargetKnown = true, ImpactVisible = true, ShotSequence=shot?.Sequence??0 });
         }
 

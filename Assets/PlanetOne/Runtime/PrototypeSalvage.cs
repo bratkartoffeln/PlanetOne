@@ -25,6 +25,7 @@ namespace PlanetOne.Runtime
                 {
                     view = new GameObject("Frachtwrack #" + wreck.Id).transform;
                     view.SetParent(spaceRoot, false);
+                    view.localScale=Vector3.one*(float)Definitions.SpaceUnitScale;
                     view.position = SpacePosition(wreck.FlightPosition);
                     for (int i = 0; i < 3; i++)
                     {

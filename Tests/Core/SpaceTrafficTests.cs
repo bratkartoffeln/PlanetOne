@@ -36,6 +36,8 @@ internal static class SpaceTrafficTests
         double[] formerSpeeds={12,10,16,0,18,14,10,8,10,12};
         for(int i=0;i<Definitions.Ships.Length;i++)
             Check(Math.Abs(Definitions.Ships[i].Speed-formerSpeeds[i]/10)<1e-8,"Unexpected cruise speed for "+(ShipKind)i);
+        var freight=new ShipState{Kind=ShipKind.Freighter,Freight=new FreightJob()};
+        Check(Math.Abs(freight.CruiseSpeed-2.4)<1e-8,"Freight flight must use double cruise speed");
         var s=World();var ship=Add(s,80,80,ShipKind.Scout);ship.VelocityX=.75;
         var json=SaveCodec.ToJson(s.State).Replace("\"Version\":"+SaveCodec.CurrentVersion,"\"Version\":22")
             .Replace("\"VelocityX\":0.75","\"VelocityX\":7.5");

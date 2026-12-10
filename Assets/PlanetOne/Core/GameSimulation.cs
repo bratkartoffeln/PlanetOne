@@ -245,7 +245,8 @@ namespace PlanetOne.Core
             TickSpace();
             if(Metrics!=null)mark=Metrics.Record(SimulationStage.Space,mark);
             TickInvasion();
-            TickCargoRockets();
+            for(int i=0;i<Definitions.SpaceFreightRate;i++)TickCargoRockets();
+            RepairShipsNearPorts();
             FinishSpaceFlightTick();
             AdvanceRounds();
             TickJointOperations();

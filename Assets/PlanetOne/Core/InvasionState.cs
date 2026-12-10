@@ -19,6 +19,7 @@ namespace PlanetOne.Core
         public SimPoint PreviousPosition { get; internal set; }
         public bool HasPreviousPosition { get; internal set; }
         [DataMember] public double Remaining;
+        [DataMember(EmitDefaultValue=false)] public double? RangeLeft;
     }
     public sealed partial class ShipState
     {
@@ -53,6 +54,9 @@ namespace PlanetOne.Core
     }
     public static partial class Definitions
     {
+        public const double MissileFlightRange=3.25;
+        public const double PortRepairRadius=1.35;
+        public const int PortRepairTicks=80, PortRepairPoints=6;
         public const double TransitionSeconds=8, CaptureSeconds=8, CaptureRadius=2.5, OrbitalRadius=3;
         public const double ShieldRadius=3, BombardSeconds=6, BeachheadSeconds=6;
         public const int TroopCapacity=4, BeachheadParts=4;

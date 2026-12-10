@@ -532,6 +532,7 @@ namespace PlanetOne.Runtime
             }
             var port=ChoosePort(); if(port==null) return;
             DrawPadManifest(port);
+            if(supplyTask==0)GUILayout.Label("Nahe dem Hafensatelliten erhalten Schiffe alle vier Sekunden sechs Hüllenpunkte für ein Bauteil.",smallStyle);
             WorkspaceHeading("WARE");
             freightResource=DrawWorkspaceTabs(freightResource,new[]{"Nahrung","Erz","Metall","Bauteile","Kristalle","Elektronik","Wasserstoff"});
             int r=freightResource;

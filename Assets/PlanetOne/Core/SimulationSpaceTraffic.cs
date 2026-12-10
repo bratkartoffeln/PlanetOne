@@ -196,7 +196,7 @@ namespace PlanetOne.Core
         private bool AdvanceSpaceTraffic(ShipState ship,SimPoint target,bool cooperate)
         {
             if(spaceMoved.Contains(ship.Id))return (ship.FlightPosition-target).Length<.015;
-            double speed=Definitions.Ships[(int)ship.Kind].Speed;
+            double speed=ship.CruiseSpeed;
             if(speed<=0)return false;
             var at=ship.FlightPosition;
             var v=ship.FlightMotion;

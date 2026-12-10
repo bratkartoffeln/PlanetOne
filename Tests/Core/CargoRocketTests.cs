@@ -7,6 +7,7 @@ internal static class CargoRocketTests
     internal static void Register(Action<string,Action> run)
     {
         run("Orbital rocket bundles mixed yard demand and transfers once after reload", Yard);
+        run("A nearby port repairs hull damage in paid pulses",PortRepairs);
         run("Cargo rocket reverses a loaded export and keeps the pad reserved", Recall);
         run("Descending lander survives carrier loss and delivers its real cargo", Lander);
         run("Manual rocket loads queue for one ramp without double spending", Queue);
@@ -37,13 +38,26 @@ internal static class CargoRocketTests
             port.Inventory[2]==20 && yard.Cargo[2]==0,"Launch manifest not tied to real demand and stock");
         Wait(game,()=>rocket.Loaded);
         Check(rocket==yard.Rocket && port.Inventory[2]==0 && port.ReservedReturnSpace==24 && yard.Cargo[2]==0,"Cargo exists at two ends or teleported");
-        Wait(game,()=>rocket.OrbitalSubtick==1);
+        Wait(game,()=>rocket.OrbitalSubtick>0);
         var reload=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
-        int ticks=rocket.Ticks;
-        game.Step(8);reload.Step(8);
-        Check(rocket.Ticks==ticks && rocket.OrbitalSubtick==9,"Orbital cargo exceeded ten percent flight speed");
+        int ticks=rocket.Ticks,subtick=rocket.OrbitalSubtick;
+        game.Step(5);reload.Step(5);
+        Check(rocket.Ticks==ticks+1 && rocket.OrbitalSubtick==subtick,"Wrong orbital cargo service rate");
         for(int i=0;i<2000 && yard.Rocket==rocket;i++){game.Step();reload.Step();}
         Check(yard.Cargo[2]==20 && port.ReservedReturnSpace==0 && SaveCodec.ToJson(game.State)==SaveCodec.ToJson(reload.State),"Arrival depends on reload");
+    }
+    private static void PortRepairs()
+    {
+        BuildingState port;var game=World(out port);
+        var planet=game.FindPlanet(1);
+        var ship=InvasionFixture.AddShip(game,1,1,ShipKind.Corvette);
+        var dock=game.GetOrbitPosition(planet.Id)+GameSimulation.PortDockOffset(planet,port);
+        ship.X=dock.X;ship.Y=dock.Y;ship.Altitude=dock.Z;ship.Order=ShipOrder.Hold;
+        ship.Health=20;port.Inventory[(int)ResourceKind.Parts]=1;
+        game.Step(Definitions.PortRepairTicks);
+        Check(ship.Health==20+Definitions.PortRepairPoints && port.Inventory[(int)ResourceKind.Parts]==0,"Port pulse did not use one local part to repair the hull");
+        game.Step(Definitions.PortRepairTicks);
+        Check(ship.Health==20+Definitions.PortRepairPoints,"Port repaired without parts");
     }
     private static void Recall()
     {
