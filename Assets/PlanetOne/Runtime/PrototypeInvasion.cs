@@ -17,6 +17,13 @@ namespace PlanetOne.Runtime
         {
             EnterTestMap(InvasionFixture.Create(),0);showingSpacePanel=true;spacePanelTab=3;spaceTarget=2;Notify(simulation.State.LastMessage);
         }
+        public void StartFleetBattleFixture()
+        {
+            var game=GameSimulation.CreateFleetBattleFixture();
+            EnterTestMap(game,0);CloseContextPanel();
+            SetSpaceFocus(SpacePosition(22,20));sceneCamera.orthographicSize=4.5f;
+            SetSimulationPaused(false);Notify(game.State.LastMessage);
+        }
         public bool RequestInvasionOrder(CommandKind kind,long actor,long target=0,int planet=2,int x=0,int y=0,int value=0,int amount=0)
         { return SubmitIntent(new SimCommand {Kind=kind,ActorId=actor,TargetId=target,PlanetId=planet,X=x,Y=y,IntValue=value,Amount=amount}); }
         private void DrawInvasionPanel()
@@ -35,7 +42,8 @@ namespace PlanetOne.Runtime
                 { SelectShip(s.Id);if(s.Kind!=ShipKind.OrbitalYard)ShowSpacePanel(3); }
             ShipState chosen=selectedShips.Count==0?null:simulation.State.Ships.Find(s=>s.Id==selectedShips[0] && s.OwnerId==PlayerFactionId && !s.Destroyed && !s.Consumed);
             if(chosen==null) {GUILayout.Label("Wähle ein eigenes Schiff, um passende Manöver, Kampf- oder Landungsaufträge zu öffnen.",smallStyle);return;}
-            GUILayout.Label("Hülle "+chosen.Health.ToString("0")+" · Munition "+chosen.Ammunition+"\n"+chosen.Status,bodyStyle);
+            GUILayout.Label("Hülle "+chosen.Health.ToString("0")+" · Munition "+chosen.Ammunition+
+                (chosen.ShieldInstalled?" · Schild "+chosen.ShieldCharge.ToString("0")+"/"+chosen.ShieldCapacity.ToString("0"):"")+"\n"+chosen.Status,bodyStyle);
             WorkspaceHeading("ZIELWELT");
             foreach(var p in simulation.State.Planets) if(simulation.IsPlanetKnown(PlayerFactionId,p.Id) && WorkspaceButton(p.Name,spaceTarget==p.Id)) spaceTarget=p.Id;
             bool targetKnown=simulation.IsPlanetKnown(PlayerFactionId,spaceTarget);
@@ -58,7 +66,13 @@ namespace PlanetOne.Runtime
                 if(!enemyFound)GUILayout.Label("Kein aufgeklärtes feindliches Schiff in Sicht.",smallStyle);
                 WorkspaceHeading("REPARATUR");bool yardFound=false;
                 foreach(var yard in simulation.State.Ships)if(!yard.Destroyed && simulation.HasAccess(PlayerFactionId,yard.OwnerId,yard.TargetPlanetId,AccessRight.Repair) && simulation.IsShipVisible(PlayerFactionId,yard) && yard.Kind==ShipKind.OrbitalYard && yard.Id!=chosen.Id)
-                {yardFound=true;if(WorkspaceButton("Reparatur an Werft #"+yard.Id))RequestInvasionOrder(CommandKind.RepairShip,chosen.Id,yard.Id);}
+                {
+                    yardFound=true;
+                    if(WorkspaceButton("Reparatur an Werft #"+yard.Id))RequestInvasionOrder(CommandKind.RepairShip,chosen.Id,yard.Id);
+                    if(yard.OwnerId==PlayerFactionId && chosen.Kind!=ShipKind.OrbitalYard && !chosen.ShieldInstalled &&
+                        chosen.Order!=ShipOrder.ShieldRefit && WorkspaceButton("Schild nachrüsten · "+Definitions.ShieldParts+" Bauteile + "+Definitions.ShieldElectronics+" Elektronik"))
+                        RequestInvasionOrder(CommandKind.InstallShipShield,chosen.Id,yard.Id,yard.TargetPlanetId);
+                }
                 if(!yardFound)GUILayout.Label("Keine sichtbare Werft mit Reparaturzugang.",smallStyle);
                 if(chosen.Kind==ShipKind.OrbitalYard)
                 {

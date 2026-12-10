@@ -38,6 +38,12 @@ namespace PlanetOne.Core
 
         public bool IsCellVisible(PlanetState p, int faction, double x, double y)
         {
+            var survey=SurveyFor(p,faction);
+            if(survey!=null)
+            {
+                var cell=HexGrid.CellAt(x,y);
+                if(Inside(p,cell.X,cell.Y) && survey.Contains(cell.Y*p.Width+cell.X))return true;
+            }
             foreach (var u in p.Units)
                 if (!u.Destroyed && SharesSensors(faction,u.OwnerId) && u.Layer == TargetLayer.Ground &&
                     GroundSensorSees(p,u.X,u.Y,x,y,Definitions.Get(u.Kind).Sight)) return true;
@@ -683,16 +689,7 @@ namespace PlanetOne.Core
                 if (PlanetGrid.Distance(p,u.X, u.Y, u.GoalX, u.GoalY) > d.Range) { MoveGround(p, u, true); return; }
                 if (u.Cooldown > 0 || u.Ammunition <= 0) { u.Status = u.Ammunition <= 0 ? "Munition fehlt" : "Lädt nach"; return; }
                 u.Ammunition--; u.Cooldown = d.Interval; u.Status = "Beschießt bekannte Position";
-                var shot=RecordCombatShot(UnitShotKind(u.Kind), p.Id, u.Id, u.X, u.Y, p.Id, 0, u.GoalX, u.GoalY, u.OwnerId == State.PlayerFactionId);
-                ChangeTrailField(p,HexGrid.ToWorld(u.GoalX,u.GoalY),State.Tick,true);
-                // Deliberate area fire does not track hidden targets or reveal hit information.
-                foreach (var other in p.Units)
-                    if (!other.Destroyed && other.Layer == TargetLayer.Ground && !ProtectedGuest(p,u.OwnerId,other.Id) && AtWar(u.OwnerId, other.OwnerId) &&
-                        PlanetGrid.Distance(p,other.X, other.Y, u.GoalX, u.GoalY) <= Definitions.AreaFireRadius)
-                    {ObserveAreaHit(shot,other.Id,other.X,other.Y);HurtUnit(p, other, d.Damage, u.Kind,shot);}
-                var b = p.Buildings.Find(v => !v.Destroyed && v.X == u.GoalX && v.Y == u.GoalY);
-                if (b != null && AtWar(u.OwnerId, BuildingOwner(p,b)))
-                {ObserveAreaHit(shot,b.Id,b.X,b.Y);HurtBuilding(p, b, d.Damage,shot);}
+                FireRound(UnitShotKind(u.Kind),u.OwnerId,p.Id,u.Id,u.X,u.Y,p.Id,0,u.GoalX,u.GoalY,d.Damage,u.Kind);
                 return;
             }
             if (u.Order == UnitOrder.Resupply || u.Order == UnitOrder.Repair)
@@ -863,10 +860,7 @@ namespace PlanetOne.Core
             if (u.Ammunition <= 0) { u.Status = "Munition fehlt; Depot oder Versorgung anfordern"; return; }
             if (u.Cooldown > 0) return;
             u.Ammunition--; u.Cooldown = d.Interval * (u.Food > 0 ? 1 : Definitions.UnfedReloadFactor); u.Status = "Feuert";
-            var shot=RecordCombatShot(UnitShotKind(u.Kind), p.Id, u.Id, u.X, u.Y, p.Id, target, x, y);
-            var enemy = p.Units.Find(v => v.Id == target);
-            if (enemy != null) HurtUnit(p, enemy, d.Damage, u.Kind,shot);
-            else { var b = p.Buildings.Find(v => v.Id == target); if (b != null) HurtBuilding(p, b, d.Damage,shot); }
+            FireRound(UnitShotKind(u.Kind),u.OwnerId,p.Id,u.Id,u.X,u.Y,p.Id,target,x,y,d.Damage,u.Kind);
         }
 
         public bool HasCover(PlanetState p, UnitState u)
@@ -909,8 +903,7 @@ namespace PlanetOne.Core
             var enemy = p.Units.Find(u => u.Id == target);
             if(!AimSurfaceTower(p,b,GroundUnitPosition(enemy)) || b.FireCooldown>0)return;
             b.Ammunition--; b.FireCooldown = weapon.Interval;
-            var shot=RecordCombatShot(UnitShotKind(weapon.AttackKind), p.Id, b.Id, b.X, b.Y, p.Id, enemy.Id, enemy.X, enemy.Y);
-            HurtUnit(p, enemy, weapon.Damage, weapon.AttackKind,shot);
+            FireRound(UnitShotKind(weapon.AttackKind),BuildingOwner(p,b),p.Id,b.Id,b.X,b.Y,p.Id,enemy.Id,enemy.X,enemy.Y,weapon.Damage,weapon.AttackKind);
         }
 
         private bool AimSurfaceTower(PlanetState planet,BuildingState tower,SimPoint target)
@@ -969,7 +962,7 @@ namespace PlanetOne.Core
             double maximum = target != null ? Definitions.Get(target.Kind).Health : building != null ? Definitions.BuildingHealth(building.Kind) : 0;
             double health = target != null ? target.Health : building != null ? building.Health : 0;
             if (health >= maximum) { ResetRepair(u); u.Order = UnitOrder.Hold; return; }
-            if (u.Parts == 0) { ResetRepair(u); u.Status = "Reparatur benötigt mitgeführte Bauteile"; return; }
+            if (u.Parts == 0) { ResetRepair(u); u.Status = "Keine Bauteile an Bord · am Militärdepot nachladen"; return; }
             if (u.Kind == UnitKind.MobileWorkshop)
             {
                 if (!RepairInterval(u,targetId,ResearchWorkRate(u.OwnerId,Technology.FieldMaintenance))) return;

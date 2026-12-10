@@ -46,6 +46,13 @@ namespace PlanetOne.Core
         private static void ValidateSpace(GameState state, HashSet<int> factions, HashSet<long> entities)
         {
             Require(state.Ships != null && state.Routes != null && state.SpaceSightings != null, "Raumzustand fehlt."); Goods(state.SpaceLostTotals);
+            if(state.SpaceSurveys!=null)
+            {
+                var owners=new HashSet<int>();
+                foreach(var map in state.SpaceSurveys)
+                    Require(map!=null && factions.Contains(map.Faction) && owners.Add(map.Faction) && map.Cells!=null,
+                        "Ungültige Raumaufklärung.");
+            }
             var buildings = new Dictionary<long, BuildingState>();
             foreach (var p in state.Planets) foreach (var b in p.Buildings)
             {
@@ -82,6 +89,10 @@ namespace PlanetOne.Core
                 Require(Finite(ship.ScanSeconds) && ship.ScanSeconds>=0 && ship.ScanSeconds<6,"Ungültige Scandauer.");
                 if(ship.Order==ShipOrder.ScanSignal)Require(ship.Kind==ShipKind.SurveyShip && state.Asteroids.Count>0 && state.Factions.Find(f=>f.Id==ship.OwnerId).Research.SignalLocated,"Scan ohne bekannten Fund.");
                 double speed=Definitions.Ships[(int)ship.Kind].Speed;
+                Require(Finite(ship.ShieldCharge) && ship.ShieldCharge>=0 && ship.ShieldCharge<=ship.ShieldCapacity &&
+                    (ship.ShieldInstalled || ship.ShieldCharge==0) && Finite(ship.ShieldWork) && ship.ShieldWork>=0 &&
+                    ship.ShieldWork<Definitions.ShieldRefitSeconds && Finite(ship.ShieldDelay) && ship.ShieldDelay>=0 &&
+                    ship.ShieldDelay<=Definitions.ShieldRechargeDelay,"Ungültiger Schildzustand.");
                 Require(Finite(ship.Altitude) && Math.Abs(ship.Altitude)<=10000 && Finite(ship.VerticalVelocity) && Finite(ship.TrafficAnchorAltitude) && Finite(ship.StationAltitude) && ship.PassageSide>=-1 && ship.PassageSide<=1 && Finite(ship.VelocityX) && Finite(ship.VelocityY) && ship.FlightMotion.LengthSquared<=speed*speed+.00001 &&
                     Finite(ship.StationOffsetX) && Finite(ship.StationOffsetY) && (ship.StationPlanetId==0 || state.Planets.Exists(p=>p.Id==ship.StationPlanetId)),
                     "Ungültiger Flugimpuls oder Orbitalbezug.");

@@ -263,7 +263,7 @@ namespace PlanetOne.Runtime
             while(controller.SessionIoPending)yield return null;
             Require(controller.ActiveSlotId=="slot-3" && File.ReadAllText(legacy)==legacyBytes,"F5 after legacy load chooses a free slot and preserves the old file");
             foreach(Action start in new Action[]{controller.StartSolarTestMap,controller.StartPlanetEnvironmentFixture,controller.StartSpaceFixture,
-                controller.StartInvasionFixture,controller.StartMilitaryFixture,controller.StartAsteroidFixture,controller.StartDiplomacyFixture})
+                controller.StartInvasionFixture,controller.StartMilitaryFixture,controller.StartAsteroidFixture,controller.StartDiplomacyFixture,controller.StartFleetBattleFixture})
             {
                 start();controller.SetSimulationPaused(true);yield return null;
                 var test=controller.Simulation;

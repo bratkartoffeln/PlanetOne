@@ -76,7 +76,7 @@ namespace PlanetOne.Runtime
             yield return null;yield return null;
             Require(Vector3.Distance(turretRest,tank.Find("Turret").localPosition)>.05f &&
                 Vector3.Distance(hullRest,hull.localPosition)>.015f,"Real shot recoils both turret and chassis geometry");
-            Require(source.Ammunition==3 && target.Health<Definitions.Get(target.Kind).Health,"Visual fixture fired a real round and dealt actual simulation damage");
+            Require(source.Ammunition==3 && target.Health==Definitions.Get(target.Kind).Health,"Muzzle flash precedes loss of health");
             Require(controller.ActiveCombatProjectileCount==1 && controller.LastPresentedCombatSequence==sim.CombatPresentationSequence,"Each actual observed round creates one projectile");
             var channels=controller.GetComponents<AudioSource>();
             AudioSource Heard(string name)=>Array.Find(channels,s=>s.clip!=null && s.clip.name==name);
@@ -103,14 +103,17 @@ namespace PlanetOne.Runtime
             yield return Capture("combat-projectile-turret.png");Require(captureFailure==null,captureFailure??"Real projectile and independently aimed turret captured");
 
             // A second real round is lethal; the presentation cannot invent a destruction.
+            sim.State.Paused=false;sim.Step(8);sim.State.Paused=true;yield return null;
+            Require(target.Health<Definitions.Get(target.Kind).Health,"First projectile reached its target");
             source.Cooldown=0;target.Health=1;
             sim.State.Paused=false;sim.Step();sim.State.Paused=true;
             yield return null;yield return null;
-            Require(target.Destroyed && sim.CombatPresentationEvents[sim.CombatPresentationEvents.Count-1].Kind==CombatVisualKind.Explosion,"Explosion follows actual lethal combat damage");
+            Require(!target.Destroyed,"Second launch cannot destroy its target early");
             controller.SetSimulationPaused(false);
             float impactDeadline=Time.realtimeSinceStartup+3;
             while(controller.transform.Find("Beobachtete Gefechte/Bestätigte Zerstörung")==null && Time.realtimeSinceStartup<impactDeadline)yield return null;
             controller.SetSimulationPaused(true);
+            Require(target.Destroyed && sim.CombatPresentationEvents[sim.CombatPresentationEvents.Count-1].Kind==CombatVisualKind.Explosion,"Explosion follows actual lethal combat damage");
             Require(VisibleCombatBurstGeometry(controller.transform.Find("Beobachtete Gefechte/Bestätigte Zerstörung")),"Paused first-frame confirmed explosion has visible mesh and spark geometry");
             var hitSound=Heard("explosionCrunch_001");var blastSound=Heard("HullBlast");
             Require(hitSound!=null && blastSound!=null && hitSound.volume>2*muzzleSound.volume &&
@@ -196,7 +199,7 @@ namespace PlanetOne.Runtime
             var fleet=controller.Simulation;
             foreach(var vessel in fleet.State.Ships)vessel.Ammunition=0;
             var escort=TrafficVisualShip(fleet,ShipKind.EscortFrigate,30,30,30,30);
-            var freighter=TrafficVisualShip(fleet,ShipKind.Freighter,31,30,39,30);
+            var freighter=TrafficVisualShip(fleet,ShipKind.Freighter,31,30,33,30);
             freighter.OwnerId=2;escort.Order=ShipOrder.Attack;escort.CombatTargetId=freighter.Id;
             freighter.Health=2*Definitions.SpaceWeapons[(int)escort.Kind].Damage;
             controller.SetSpaceFocus(PrototypeController.SpacePosition(30.5,30));
@@ -233,7 +236,7 @@ namespace PlanetOne.Runtime
             Require(tracerCaptured && impact!=null && Vector3.Distance(impact.position,controller.ShipView(freighter.Id).position)<.001f,
                 "Visible space impact is attached to the moving freighter hull");
             Transform debris=null;
-            deadline=Time.realtimeSinceStartup+RealTimeForSimulation(5)+2;
+            deadline=Time.realtimeSinceStartup+RealTimeForSimulation(16)+2;
             while(debris==null && Time.realtimeSinceStartup<deadline)
             {
                 yield return null;

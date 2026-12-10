@@ -200,16 +200,32 @@ namespace PlanetOne.Runtime
         private void DrawShipLabels(float scale)
         {
             RenderedShipNameCount=0;
-            if(showShipNames)foreach(var ship in simulation.State.Ships)
+            bool bars=!StrategicZoom;
+            if(!bars && !showShipNames)return;
+            foreach(var ship in simulation.State.Ships)
             {
                 if(!simulation.IsShipVisible(PlayerFactionId,ship)) continue;
                 if(!shipViews.TryGetValue(ship.Id,out var view) || !view.gameObject.activeInHierarchy)continue;
                 var screen=sceneCamera.WorldToScreenPoint(view.position);
-                if(!sceneCamera.pixelRect.Contains(screen)) continue;
+                if(screen.z<=0 || !sceneCamera.pixelRect.Contains(screen)) continue;
+                float x=screen.x/scale,y=(Screen.height-screen.y)/scale;
+                float radius=(float)(Definitions.ShipRadius(ship.Kind)*GameSimulation.SystemDisplayScale);
+                float top=y-Mathf.Max(7,radius*sceneCamera.pixelHeight/(2*sceneCamera.orthographicSize*scale))-7;
+                if(bars)
+                {
+                    Fill(new Rect(x-18,top,36,4),Border);
+                    Fill(new Rect(x-18,top,36*Mathf.Clamp01((float)(ship.Health/Definitions.SpaceWeapons[(int)ship.Kind].Health)),4),DiplomaticColor(ship.OwnerId));
+                    if(ship.ShieldInstalled)
+                    {
+                        Fill(new Rect(x-18,top+5,36,3),Border);
+                        Fill(new Rect(x-18,top+5,36*Mathf.Clamp01((float)(ship.ShieldCharge/ship.ShieldCapacity)),3),new Color(.25f,.53f,1f));
+                    }
+                }
+                if(!showShipNames)continue;
                 RenderedShipNameCount++;
                 string name=Definitions.Ships[(int)ship.Kind].Name+" #"+ship.Id;
                 Vector2 size=smallStyle.CalcSize(new GUIContent(name));
-                var labelRect = new Rect(screen.x/scale-size.x*.5f-4,(Screen.height-screen.y)/scale-size.y-12,size.x+8,size.y+4);
+                var labelRect = new Rect(x-size.x*.5f-4,(bars?top-6:y-12)-size.y,size.x+8,size.y+4);
 
                 Fill(labelRect,new Color(0.015f,0.035f,0.05f,0.37f));
                 GUI.Label(labelRect,name,smallStyle);
@@ -218,14 +234,7 @@ namespace PlanetOne.Runtime
                 if(selectedShips.Contains(ship.Id) && ship.Order==ShipOrder.MovePosition)
                     GUI.Label(new Rect(screen.x/scale-50,(Screen.height-screen.y)/scale+8,260,UiRowHeight(30)),"→ "+ship.GoalX+" / "+ship.GoalY,smallStyle);
             }
-            foreach(var sight in simulation.State.SpaceSightings)
-            {
-                if(sight.FactionId!=PlayerFactionId || sight.ShipId==0) continue;
-                var current=simulation.State.Ships.Find(s=>s.Id==sight.ShipId);
-                if(current!=null && simulation.IsShipVisible(PlayerFactionId,current)) continue;
-                var screen=sceneCamera.WorldToScreenPoint(SpacePosition(new SimPoint(sight.X,sight.Y,sight.Altitude)));
-                if(sceneCamera.pixelRect.Contains(screen)) GUI.Label(new Rect(screen.x/scale,(Screen.height-screen.y)/scale,260,UiRowHeight(30)*2),"Letzte Sichtung #"+sight.ShipId+"\n"+FormatTime(sight.Tick*Definitions.TickSeconds),smallStyle);
-            }
+
         }
         private void DrawSpacePanel()
         {

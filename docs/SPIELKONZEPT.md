@@ -34,7 +34,7 @@ Planeten bewegen sich auf berechenbaren Bahnen um ihren Stern; Monde um ihren Pl
 
 Flugaufträge berücksichtigen bewegte Ziele. Eskorten und Verteidiger folgen ihrem Bezugsobjekt; Orbitalanlagen bleiben an ihren Himmelskörper gebunden. Umlaufbahnen dienen der Orientierung. Sternnähe, Asteroidenfelder oder Sensornebel können angezeigte Auswirkungen auf Bewegung, Sicht oder Risiko haben.
 
-Gebiete sind unbekannt, erkundet oder aktuell beobachtet. Letzte Sichtungen bleiben zeitlich veraltetes Wissen. Unbeobachtete gegnerische Neubauten, Bewegungen oder Verluste werden nicht heimlich nachgetragen. Welttypen unterscheiden sich durch tatsächliche Vorkommen, Baufläche und Produktionsbedingungen. Jede reguläre Startwelt ermöglicht lokale Grundversorgung; seltene Güter können Expansion oder Handel erfordern.
+Unbekannte Gebiete liegen im Fog of War. Nach der ersten Aufklärung bleiben Gebäude, Einheiten und Veränderungen innerhalb des erkundeten Gebiets sichtbar. Entdeckte Planeten lassen sich auf ihrer Umlaufbahn verfolgen. Welttypen unterscheiden sich durch tatsächliche Vorkommen, Baufläche und Produktionsbedingungen. Jede reguläre Startwelt ermöglicht lokale Grundversorgung. Seltene Güter können Expansion oder Handel erfordern.
 
 Grundlage: SPACE-001 bis SPACE-007, AI-002.
 

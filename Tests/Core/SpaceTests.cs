@@ -111,10 +111,14 @@ internal static class SpaceTests
         double dx=saved.X-goal.X,dy=saved.Y-goal.Y;
         saved.X=goal.X+3*dx;saved.Y=goal.Y+3*dy;
         observed.X=goal.X+1.6*dx;observed.Y=goal.Y+1.6*dy;observed.StationPlanetId=0;
-        Check(!restored.IsShipVisible(1,observed),"Hidden contact fixture unexpectedly visible");
+        Check(restored.IsShipVisible(1,observed),"Previously surveyed route lost its contact");
+        double encounterX=observed.X,encounterY=observed.Y;
+        observed.X=200;observed.Y=200;
+        Check(!restored.IsShipVisible(1,observed),"Unexplored contact leaked");
         x=saved.X;y=saved.Y;restored.Step();
         Check(saved.X!=x || saved.Y!=y,"Hidden contact blocked shipping");
         Check(Cmd(restored,policy,saved.Id,value:(int)FreightSafety.Proceed),"Risk override rejected");
+        observed.X=encounterX;observed.Y=encounterY;
         observed.Ammunition=1;
         Wait(restored,()=>saved.Freight==null);
         Check(restored.FindBuilding(port.Id).Inventory[2]==12 && saved.Health<100,"Risky run skipped combat or lost cargo");
@@ -309,7 +313,7 @@ internal static class SpaceTests
     }
     private static void Exploration()
     {
-        var s=GameSimulation.CreateDefault(); s.FindPlanet(2).OwnerId=2; s.State.SpaceSightings.Clear(); var ship=Ship(s);
+        var s=GameSimulation.CreateDefault(); s.FindPlanet(2).OwnerId=2; s.State.SpaceSightings.Clear();s.State.SpaceSurveys=null; var ship=Ship(s);
         Check(!s.IsPlanetKnown(1,2) && !Cmd(s,CommandKind.FlyShip,ship.Id,planet:2),"Unknown target was exposed");
         var point=s.GetOrbitPosition(2);
         s.Enqueue(new SimCommand {Id=s.NextCommandId(),Kind=CommandKind.MoveShipPosition,ActorId=ship.Id,PlanetId=1,X=(int)Math.Round(point.X),Y=(int)Math.Round(point.Y)});

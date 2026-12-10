@@ -526,6 +526,7 @@ internal static class GroundTrafficTests
         for(int i=0;i<800&&attacker.Ammunition==ammo;i++)StepSafe(sim);
         Check(sim.State.CommandResults.Find(r=>r.CommandId==cmd.Id).Success,"Visible attack rejected");
         Check(HexGrid.Distance(18,20,attacker.X,attacker.Y)>1,"Attacker queued the order without approaching");
+        sim.Step(8);
         Check(attacker.Ammunition<ammo&&enemy.Health<Definitions.Get(enemy.Kind).Health,"Attacker never reached a firing position");
         Check(HexGrid.Distance(attacker.X,attacker.Y,enemy.X,enemy.Y)<=Definitions.Get(attacker.Kind).Range,"Attack fired outside range");
         Check(sim.HasLineOfSight(p,attacker.X,attacker.Y,enemy.X,enemy.Y),"Direct weapon fired without sight");

@@ -71,11 +71,13 @@ namespace PlanetOne.Core
             if (yard.Rocket != null || PadBusy(port)) return;
             var manifest = new int[Definitions.ResourceCount];
             int needed=0;
+            bool refitting=State.Ships.Exists(s=>!s.Destroyed && !s.Consumed && s.Order==ShipOrder.ShieldRefit && s.CombatTargetId==yard.Id);
             int space = Math.Min(YardRocketCapacity, Definitions.Ships[(int)yard.Kind].Capacity - Total(yard.Cargo));
             for (int r = 0; r < manifest.Length && space > 0; r++)
             {
                 int wanted = yard.ProductionKind >= 0 && !yard.ProductionPaid ? Definitions.Ships[yard.ProductionKind].Cost[r] : 0;
                 if (r == (int)ResourceKind.Parts) wanted = Math.Max(wanted,8);
+                if (refitting && r==(int)ResourceKind.Electronics) wanted=Math.Max(wanted,Definitions.ShieldElectronics);
                 int missing = Math.Max(0,wanted-yard.Cargo[r]);
                 needed+=missing;
                 manifest[r] = Math.Min(space,Math.Min(missing,port.Inventory[r]-port.ReservedOutgoing[r]));

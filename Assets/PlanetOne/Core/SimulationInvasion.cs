@@ -3,6 +3,11 @@ using System.Collections.Generic;
 
 namespace PlanetOne.Core
 {
+    public static partial class Definitions
+    {
+        public const int ShieldParts=6,ShieldElectronics=4,ShieldRefitSeconds=8,ShieldRechargeDelay=8;
+    }
+
     public sealed partial class GameSimulation
     {
         public static int BuildingOwner(PlanetState p, BuildingState b) { return b.OwnerId < 0 ? 0 : b.OwnerId == 0 ? p.OwnerId : b.OwnerId; }
@@ -43,7 +48,13 @@ namespace PlanetOne.Core
                 var u=p.Units.Find(v=>v.Id==c.TargetId);
                 if(u!=null && u.Kind==UnitKind.SurveyBoat)error="Wasserfahrzeuge bleiben auf dem Gewässer.";
                 else if(!AtLoadingPoint(s,p,u)) error="Truppe muss am eigenen Hafen oder neben dem gelandeten Träger stehen; vier Plätze maximal.";
-                else { p.Units.Remove(u); u.Order=UnitOrder.Hold; u.Path.Clear(); u.PathDistance=0;u.Traffic=null; u.GroundField=null; u.NextGroundField=null;u.FieldCourse=null;u.FieldRetryTick=0; u.X=u.Y=u.GoalX=u.GoalY=0; s.Troops.Add(u); s.Status="Verladen: "+s.Troops.Count+" / 4"; }
+                else
+                {
+                    if(u.Food==0 && s.Cargo[0]>0){s.Cargo[0]--;p.ConsumedTotals[0]++;u.Food++;}
+                    p.Units.Remove(u);u.Order=UnitOrder.Hold;u.Path.Clear();u.PathDistance=0;u.Traffic=null;
+                    u.GroundField=null;u.NextGroundField=null;u.FieldCourse=null;u.FieldRetryTick=0;
+                    u.X=u.Y=u.GoalX=u.GoalY=0;s.Troops.Add(u);s.Status="Verladen: "+s.Troops.Count+" / 4";
+                }
             }
             else if(c.Kind==CommandKind.UnloadTroop)
             {
@@ -85,6 +96,15 @@ namespace PlanetOne.Core
             }
             else if(c.Kind==CommandKind.RetreatShip)
             { if(!IsPlanetKnown(c.IssuerId,p.Id)) error="Rückzugswelt unbekannt."; else { CancelFreight(s); s.AutoSupply=false; s.Order=ShipOrder.Retreat; s.TargetPlanetId=p.Id; } }
+            else if(c.Kind==CommandKind.InstallShipShield)
+            {
+                var yard=ActiveShip(c.TargetId);
+                if(s.ShieldInstalled || yard==null || yard.Kind!=ShipKind.OrbitalYard || yard.OwnerId!=s.OwnerId)
+                    error="Eine eigene Orbitalwerft und ein Schiff ohne Schild werden benötigt.";
+                else if(s.Freight!=null || s.Mining!=null || ShipPledged(s.Id))
+                    error="Den laufenden Einsatz zuerst abschließen.";
+                else {s.Order=ShipOrder.ShieldRefit;s.CombatTargetId=yard.Id;s.AutoSupply=false;ResetSpaceDestination(s);}
+            }
             else if(c.Kind==CommandKind.RepairShip)
             {
                 var yard=ActiveShip(c.TargetId);
@@ -126,12 +146,18 @@ namespace PlanetOne.Core
             foreach(var s in new List<ShipState>(State.Ships))
             {
                 if(s.Destroyed || s.Consumed) continue;
+                if(s.ShieldInstalled)
+                {
+                    if(s.ShieldDelay>0)s.ShieldDelay=Math.Max(0,s.ShieldDelay-Definitions.TickSeconds);
+                    else s.ShieldCharge=Math.Min(s.ShieldCapacity,s.ShieldCharge+s.ShieldCapacity*Definitions.TickSeconds/20);
+                }
                 s.Cooldown=Math.Max(0,s.Cooldown-Definitions.TickSeconds);
                 if(s.Kind==ShipKind.OrbitalYard) { TickYard(s); continue; }
                 if(s.Rocket!=null) continue;
                 if(s.TransportPhase!=TransportPhase.Space) { TickTransport(s); continue; }
                 if(s.Order==ShipOrder.Retreat) { if(MoveShip(s,GetOrbitPosition(s.TargetPlanetId))) s.Order=ShipOrder.Guard; s.Status="Geordneter Rückzug"; continue; }
                 if(s.Order==ShipOrder.Repair) { TickShipRepair(s); continue; }
+                if(s.Order==ShipOrder.ShieldRefit) { TickShieldRefit(s); continue; }
                 if(s.Order==ShipOrder.Bombard) { TickBombard(s); continue; }
                 var weapon=Definitions.SpaceWeapons[(int)s.Kind]; if(weapon.Damage==0) continue;
                 ShipState enemy=null;
@@ -158,15 +184,21 @@ namespace PlanetOne.Core
                 s.Ammunition--; s.Cooldown=weapon.Interval;
                 var kind=s.Kind==ShipKind.TorpedoShip?CombatVisualKind.MissileLaunch:
                     s.Kind==ShipKind.Corvette?CombatVisualKind.Laser:CombatVisualKind.Cannon;
-                var shot=RecordCombatShot(kind,0,s.Id,s.X,s.Y,0,enemy.Id,enemy.X,enemy.Y);
                 if(kind==CombatVisualKind.MissileLaunch)
                 {
+                    var launch=RecordCombatShot(kind,0,s.Id,s.X,s.Y,0,enemy.Id,enemy.X,enemy.Y);
+                    if(launch!=null){launch.HitObserved=false;launch.ImpactVisible=false;}
                     if(State.Missiles==null)State.Missiles=new List<SpaceMissile>();
                     var direction=enemy.FlightPosition-s.FlightPosition;
                     State.Missiles.Add(new SpaceMissile { Owner=s.OwnerId,Target=enemy.Id,Position=s.FlightPosition,
                         Velocity=direction*(1/Math.Max(.001,direction.Length))+new SimPoint(0,0,.32),Remaining=4 });
                 }
-                else HurtShip(enemy,weapon.Damage,shot);
+                else if(kind==CombatVisualKind.Laser)
+                {
+                    var beam=RecordCombatShot(kind,0,s.Id,s.X,s.Y,0,enemy.Id,enemy.X,enemy.Y);
+                    HurtShip(enemy,weapon.Damage,beam);
+                }
+                else FireRound(kind,s.OwnerId,0,s.Id,s.X,s.Y,0,enemy.Id,enemy.X,enemy.Y,weapon.Damage);
                 s.Status="Raumgefecht gegen #"+enemy.Id;
                 Emit(enemy.OwnerId,enemy.TargetPlanetId,enemy.Id,"ShipUnderAttack","Schiff #"+enemy.Id+" unter Beschuss.");
             }
@@ -248,6 +280,11 @@ namespace PlanetOne.Core
         private void HurtShip(ShipState s, double damage,CombatPresentationEvent shot=null)
         {
             if(s.Destroyed || s.Consumed) return;
+            if(s.ShieldInstalled && damage>0)
+            {
+                double absorbed=Math.Min(s.ShieldCharge,damage);
+                s.ShieldCharge-=absorbed;damage-=absorbed;s.ShieldDelay=Definitions.ShieldRechargeDelay;
+            }
             s.Health=Math.Max(0,s.Health-damage);
             if(s.Health>0) return;
             bool ground=s.TransportPhase!=TransportPhase.Space;
@@ -279,6 +316,25 @@ namespace PlanetOne.Core
             State.Ships.Add(new ShipState {Id=State.NextEntityId++,OwnerId=yard.OwnerId,Kind=(ShipKind)yard.ProductionKind,Health=weapon.Health,Ammunition=weapon.Ammo,Crew=d.Crew,X=launch.X,Y=launch.Y,Altitude=launch.Z,TargetPlanetId=p.Id,Order=ShipOrder.Guard});
             yard.ProductionKind=NextShipBuild(yard.ShipQueue); yard.ProductionProgress=0; yard.ProductionPaid=false;
         }
+        private void TickShieldRefit(ShipState s)
+        {
+            var yard=ActiveShip(s.CombatTargetId);
+            if(yard==null || yard.OwnerId!=s.OwnerId || yard.Kind!=ShipKind.OrbitalYard)
+            {s.Order=ShipOrder.Hold;s.Status="Schildnachrüstung unterbrochen · Werft fehlt";return;}
+            if(!MoveShip(s,yard.FlightPosition)){s.Status="Zur Schildnachrüstung";return;}
+            int parts=(int)ResourceKind.Parts,electronics=(int)ResourceKind.Electronics;
+            if(yard.Cargo[parts]<Definitions.ShieldParts || yard.Cargo[electronics]<Definitions.ShieldElectronics)
+            {s.Status="Schildnachrüstung wartet auf Bauteile und Elektronik";return;}
+            s.ShieldWork+=Definitions.TickSeconds;
+            s.Status="Schildnachrüstung "+(int)(100*s.ShieldWork/Definitions.ShieldRefitSeconds)+" %";
+            if(s.ShieldWork<Definitions.ShieldRefitSeconds)return;
+            var totals=FindPlanet(yard.TargetPlanetId).ConsumedTotals;
+            yard.Cargo[parts]-=Definitions.ShieldParts;totals[parts]+=Definitions.ShieldParts;
+            yard.Cargo[electronics]-=Definitions.ShieldElectronics;totals[electronics]+=Definitions.ShieldElectronics;
+            s.ShieldInstalled=true;s.ShieldWork=0;s.ShieldCharge=s.ShieldCapacity;
+            s.Order=ShipOrder.Guard;s.TargetPlanetId=yard.TargetPlanetId;s.Status="Schutzschild einsatzbereit";
+        }
+
         private void TickShipRepair(ShipState s)
         {
             var yard=ActiveShip(s.CombatTargetId);
@@ -299,7 +355,7 @@ namespace PlanetOne.Core
                 {
                     s.Status="Brückenkopf: gelandet; Entladen oder Evakuieren";
                     foreach(var u in p.Units) if(!u.Destroyed && !ProtectedShip(u.OwnerId,s) && !EvacuatingUnit(p,u) && AtWar(s.OwnerId,u.OwnerId) && u.Kind!=UnitKind.AntiAir && u.Cooldown<=0 && u.Ammunition>0 && HexGrid.Distance(u.X,u.Y,s.LandingX,s.LandingY)<=Definitions.Get(u.Kind).Range && HasLineOfSight(p,u.X,u.Y,s.LandingX,s.LandingY))
-                    { u.Ammunition--; u.Cooldown=Definitions.Get(u.Kind).Interval; var shot=RecordShotAtTransport(p,u.Id,u.X,u.Y,UnitShotKind(u.Kind),s); HurtShip(s,Definitions.Get(u.Kind).Damage,shot); }
+                    { u.Ammunition--; u.Cooldown=Definitions.Get(u.Kind).Interval; FireRound(UnitShotKind(u.Kind),u.OwnerId,p.Id,u.Id,u.X,u.Y,p.Id,s.Id,s.LandingX,s.LandingY,Definitions.Get(u.Kind).Damage); }
                     return;
                 }
             s.ActionProgress+=Definitions.TickSeconds;
@@ -308,12 +364,12 @@ namespace PlanetOne.Core
             {
                 if(ProtectedShip(BuildingOwner(p,b),s) || b.Kind!=BuildingKind.FlakTower || !b.Operational || b.Destroyed || !AtWar(s.OwnerId,BuildingOwner(p,b)) || b.Ammunition<=0 || HexGrid.Distance(s.LandingX,s.LandingY,b.X,b.Y)>Definitions.GetTower(b.Kind).Range) continue;
                 if(!AimSurfaceTower(p,b,HexGrid.ToWorld(s.LandingX,s.LandingY)) || b.FireCooldown>0)continue;
-                b.Ammunition--; b.FireCooldown=Definitions.GetTower(b.Kind).Interval; var shot=RecordShotAtTransport(p,b.Id,b.X,b.Y,CombatVisualKind.Flak,s); HurtShip(s,Definitions.GetTower(b.Kind).Damage,shot);
+                b.Ammunition--; b.FireCooldown=Definitions.GetTower(b.Kind).Interval; FireRound(CombatVisualKind.Flak,BuildingOwner(p,b),p.Id,b.Id,b.X,b.Y,p.Id,s.Id,s.LandingX,s.LandingY,Definitions.GetTower(b.Kind).Damage);
             }
             foreach(var u in p.Units)
             {
                 if(u.Destroyed || ProtectedShip(u.OwnerId,s) || u.Kind!=UnitKind.AntiAir || !AtWar(s.OwnerId,u.OwnerId) || u.Cooldown>0 || u.Ammunition<=0 || HexGrid.Distance(s.LandingX,s.LandingY,u.X,u.Y)>Definitions.Get(u.Kind).Range) continue;
-                u.Ammunition--; u.Cooldown=Definitions.Get(u.Kind).Interval; var shot=RecordShotAtTransport(p,u.Id,u.X,u.Y,CombatVisualKind.Flak,s); HurtShip(s,Definitions.Get(u.Kind).Damage,shot);
+                u.Ammunition--; u.Cooldown=Definitions.Get(u.Kind).Interval; FireRound(CombatVisualKind.Flak,u.OwnerId,p.Id,u.Id,u.X,u.Y,p.Id,s.Id,s.LandingX,s.LandingY,Definitions.Get(u.Kind).Damage);
             }
             if(s.Destroyed || s.ActionProgress<Definitions.TransitionSeconds) return;
             if(s.TransportPhase==TransportPhase.Descending)
@@ -347,7 +403,7 @@ namespace PlanetOne.Core
                     var direction=new SimPoint(s.X,s.Y)-GetOrbitPosition(p.Id);
                     double bearing=direction.LengthSquared<1e-12?b.TurretYaw:Math.Atan2(direction.X,direction.Y)*180/Math.PI-(b.Site?.Yaw??0);
                     if(AimTower(b,bearing) && b.FireCooldown<=0)
-                    { b.Ammunition--; b.FireCooldown=2; var shot=RecordCombatShot(CombatVisualKind.Orbital,p.Id,b.Id,b.X,b.Y,0,s.Id,s.X,s.Y); HurtShip(s,24,shot); }
+                    { b.Ammunition--; b.FireCooldown=2; FireRound(CombatVisualKind.Orbital,BuildingOwner(p,b),p.Id,b.Id,b.X,b.Y,0,s.Id,s.X,s.Y,24); }
                     break;
                 }
             }
@@ -359,14 +415,7 @@ namespace PlanetOne.Core
             s.ActionProgress+=Definitions.TickSeconds; s.Status="Orbitalfeuer vorbereitet: "+(int)(100*s.ActionProgress/Definitions.BombardSeconds)+"%";
             if(s.ActionProgress<Definitions.BombardSeconds) return;
             s.Ammunition-=2; s.Order=ShipOrder.Hold; s.ActionProgress=0;
-            var shot=RecordCombatShot(CombatVisualKind.Orbital,0,s.Id,s.X,s.Y,p.Id,0,s.LandingX,s.LandingY,s.OwnerId==State.PlayerFactionId,2);
-            if(Shielded(p,s.OwnerId,s.LandingX,s.LandingY))
-            { if(shot!=null)shot.HitObserved=shot.ImpactVisible; s.Status="Orbitalfeuer vom Schild abgefangen"; return; }
-            ChangeTrailField(p,HexGrid.ToWorld(s.LandingX,s.LandingY),State.Tick,true);
-            foreach(var b in p.Buildings) if(!b.Destroyed && AtWar(s.OwnerId,BuildingOwner(p,b)) && HexGrid.Distance(b.X,b.Y,s.LandingX,s.LandingY)<=1.2)
-            {ObserveAreaHit(shot,b.Id,b.X,b.Y);HurtBuilding(p,b,70,shot);}
-            foreach(var u in p.Units) if(!u.Destroyed && !ProtectedGuest(p,s.OwnerId,u.Id) && AtWar(s.OwnerId,u.OwnerId) && HexGrid.Distance(u.X,u.Y,s.LandingX,s.LandingY)<=1.2)
-            {ObserveAreaHit(shot,u.Id,u.X,u.Y);HurtUnit(p,u,70,UnitKind.Artillery,shot);}
+            FireRound(CombatVisualKind.Orbital,s.OwnerId,0,s.Id,s.X,s.Y,p.Id,0,s.LandingX,s.LandingY,70);
         }
         private void TickOccupation(PlanetState p)
         {
@@ -437,9 +486,7 @@ namespace PlanetOne.Core
                 var weapon=Definitions.Get(enemy.Kind);
                 if(enemy.Destroyed || EvacuatingUnit(p,enemy) || !AtWar(h.OwnerId,enemy.OwnerId) || weapon.AntiAir || enemy.Cooldown>0 || enemy.Ammunition<=0 || HexGrid.Distance(enemy.X,enemy.Y,h.X,h.Y)>weapon.Range || !HasLineOfSight(p,enemy.X,enemy.Y,h.X,h.Y)) continue;
                 enemy.Ammunition--;enemy.Cooldown=weapon.Interval;
-                var shot=RecordCombatShot(UnitShotKind(enemy.Kind),p.Id,enemy.Id,enemy.X,enemy.Y,p.Id,h.Id,h.X,h.Y);
-                h.Health=Math.Max(0,h.Health-weapon.Damage);
-                if(h.Health==0) {RecordCombatExplosion(p.Id,h.Id,h.X,h.Y,shot);h.Destroyed=true;p.LostTotals[0]+=h.Food;p.LostTotals[3]+=h.Parts;h.Food=h.Parts=0;return;}
+                FireRound(UnitShotKind(enemy.Kind),enemy.OwnerId,p.Id,enemy.Id,enemy.X,enemy.Y,p.Id,h.Id,h.X,h.Y,weapon.Damage,enemy.Kind);
             }
             if(EnemyNear(p,h.OwnerId,h.X,h.Y,2)) return;
             var engineer=p.Units.Find(u=>!u.Destroyed && u.OwnerId==h.OwnerId && u.Kind==UnitKind.Engineer && HexGrid.Distance(u.X,u.Y,h.X,h.Y)<=1.5);

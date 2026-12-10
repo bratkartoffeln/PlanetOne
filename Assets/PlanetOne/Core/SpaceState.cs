@@ -5,7 +5,7 @@ using System.Runtime.Serialization;
 namespace PlanetOne.Core
 {
     public enum ShipKind { Freighter, ColonyShip, SurveyShip, OrbitalYard, Scout, Corvette, EscortFrigate, TorpedoShip, LandingTransport, Salvager }
-    public enum ShipOrder { Hold, Fly, Guard, Escort, Freight, MovePosition, Attack, Retreat, Repair, Bombard, Mine, Patrol, ScanSignal }
+    public enum ShipOrder { Hold, Fly, Guard, Escort, Freight, MovePosition, Attack, Retreat, Repair, Bombard, Mine, Patrol, ScanSignal, ShieldRefit }
     public enum FreightPhase { Collect, Loading, Deliver, Unloading }
     public enum FreightSafety { Detour, WaitForEscort, Proceed }
     public enum Technology { Transport, Colonization, CrystalMining, Electronics, Sensors,
@@ -22,6 +22,9 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public double VelocityX, VelocityY;
         [DataMember(EmitDefaultValue=false)] public double Altitude, VerticalVelocity, TrafficAnchorAltitude, StationAltitude;
         [DataMember(EmitDefaultValue=false)] public int PassageSide;
+        [DataMember(EmitDefaultValue=false)] public bool ShieldInstalled;
+        [DataMember(EmitDefaultValue=false)] public double ShieldCharge,ShieldWork,ShieldDelay;
+        public double ShieldCapacity => Definitions.SpaceWeapons[(int)Kind].Health*.4;
         public SimPoint FlightPosition => new SimPoint(X,Y,Altitude);
         public SimPoint FlightMotion => new SimPoint(VelocityX,VelocityY,VerticalVelocity);
         [DataMember(EmitDefaultValue=false)] public int StationPlanetId;

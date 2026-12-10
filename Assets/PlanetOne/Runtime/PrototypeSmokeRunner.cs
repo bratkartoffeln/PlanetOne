@@ -86,6 +86,7 @@ namespace PlanetOne.Runtime
                 }
             }
             controller.SetColonyZoom(3);yield return null;yield return new WaitForEndOfFrame();
+            Require(!Camera.main.orthographic && Mathf.Abs(Camera.main.fieldOfView-12)<.05f,"Tactical terrain uses a narrow perspective lens");
             Require(controller.DrawnUnitSelectionFrames>1,"Close zoom restores individual unit frames");
             controller.SetColonyZoom(24);
             yield return null;
@@ -156,6 +157,19 @@ namespace PlanetOne.Runtime
             while(controller.IsViewTransitioning)yield return null;
             Require(controller.OpenPlanetId==home.Id && controller.SelectedBuildingId==port.Id,"System building entry flies to its surface and selects the requested building");
             var combat=RunCombatVisualChecks();while(combat.MoveNext())yield return combat.Current;
+            controller.StartFleetBattleFixture();controller.SetSimulationPaused(true);yield return null;
+            var battle=controller.Simulation;
+            var yard=battle.State.Ships.Find(s=>s.OwnerId==1 && s.Kind==ShipKind.OrbitalYard);
+            var cruiser=battle.State.Ships.Find(s=>s.OwnerId==1 && s.Kind==ShipKind.EscortFrigate);
+            Require(controller.RequestInvasionOrder(CommandKind.InstallShipShield,cruiser.Id,yard.Id,yard.TargetPlanetId),"Fixture ship accepts an orbital shield refit");
+            battle.State.Paused=false;
+            for(int i=0;i<1800 && !cruiser.ShieldInstalled && !cruiser.Destroyed;i++)battle.Step();
+            battle.State.Paused=true;
+            Require(cruiser.ShieldInstalled && !cruiser.Destroyed,"Shield comes online using the fixture's real spaceport supplies");
+            yield return null;yield return null;
+            controller.SetSpaceFocus(controller.ShipView(cruiser.Id).position);Camera.main.orthographicSize=.7f;
+            yield return null;yield return Capture("fleet-battle-shield.png");
+            Require(captureFailure==null,"Player ship with hull and shield indicators captured");
         }
         private IEnumerator RunResearchChecks()
         {

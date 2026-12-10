@@ -142,12 +142,11 @@ namespace PlanetOne.Runtime
                         if(IsWorldPoint(aim))DrawTargetBrackets(new Rect(aim.x/scale-8,(Screen.height-aim.y)/scale-8,16,16),color);
                     }
                 }
-                else if(arrow.Attack)DrawBallisticOrderArrow(start,end,color,scale);
                 else
                 {
                     var origin=view!=null && view.TryGetComponent<ColonyModelAnchor>(out var anchor)
                         ?anchor.Frame.MultiplyPoint3x4(start):ProjectSurface(start);
-                    DrawBallisticOrderArrow(origin,ProjectSurface(end),color,scale,true);
+                    DrawBallisticOrderArrow(origin,ProjectSurface(end),color,scale);
                 }
             }
             foreach(long id in expiredOrderArrows)orderArrows.Remove(id);
@@ -240,23 +239,24 @@ namespace PlanetOne.Runtime
             return up*(Mathf.Lerp(from.magnitude,to.magnitude,t)+4*height*t*(1-t));
         }
 
-        private void DrawBallisticOrderArrow(Vector3 from,Vector3 to,Color color,float scale,bool globe=false)
+        private void DrawBallisticOrderArrow(Vector3 from,Vector3 to,Color color,float scale)
         {
             float height=Mathf.Clamp(Vector3.Distance(from,to)*.22f,.65f,8);
-            Vector2 previous=Vector2.zero,origin=Vector2.zero;bool previousVisible=false;
+            Vector2 previous=Vector2.zero,approach=Vector2.zero;bool previousVisible=false;
+            var tipPixel=SurfacePixel(to);
+            var tip=new Vector2(tipPixel.x,Screen.height-tipPixel.y)/scale;
             for(int i=0;i<=40;i++)
             {
                 float t=i/40f;
-                var screen=globe?SurfacePixel(GroundOrderArc(from,to,height,t)):
-                    WorldScreen(Vector3.Lerp(from,to,t)+Vector3.up*(4*height*t*(1-t)));
+                var screen=SurfacePixel(GroundOrderArc(from,to,height,t));
                 var point=new Vector2(screen.x/scale,(Screen.height-screen.y)/scale);
                 bool visible=screen.z>0&&IsWorldPoint(screen);
                 if(i>0&&visible&&previousVisible)DrawMapLine(previous,point,color,3/scale);
-                if(i==0)origin=point;
+                if(i==0 || (tip-point).sqrMagnitude>=196/(scale*scale))approach=point;
                 previous=point;previousVisible=visible;
             }
             if(!previousVisible)return;
-            DrawArrowHead(previous,origin,origin,color,scale);
+            DrawArrowHead(previous,approach,approach,color,scale);
         }
     }
 }

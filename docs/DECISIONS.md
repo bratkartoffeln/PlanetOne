@@ -1,5 +1,17 @@
 # Entscheidungen und Plattformstrategie
 
+## Reparatur, Sicht und Gefechte in 1.0.69
+
+Für den Vorbeiflug an Sternen, Planeten und Monden steuert der Autopilot tangential am Sicherheitsradius vorbei. Je weiter die direkte Strecke den Körper bereits verfehlt, desto kleiner wird die Korrektur. Vorschau und tatsächlicher Flug verwenden denselben Regler.
+
+Die Nachrüstung eines mobilen Schiffs dauert acht Simulationssekunden an der eigenen Orbitalwerft und kostet sechs Bauteile und vier Elektronik. Der Schild fasst 40 Prozent der maximalen Hüllenstruktur. Treffer verbrauchen zunächst Schildladung. Überschüssiger Schaden trifft die Hülle. Acht Sekunden nach dem letzten Schaden beginnt die Regeneration. Auf der Raumgefechts-Prüfkarte haben beide Seiten die gleichen Startschiffe und Vorräte. Weitere Schiffe benötigen Material, Besatzung und Werftzeit.
+
+Die Nutzervorgabe ersetzt die bisherige letzte Sichtung. Aufgedeckte Bodenfelder und Raumgebiete bleiben für die jeweilige Fraktion einsehbar. Entdeckte Planeten bleiben entlang ihrer Umlaufbahn sichtbar. Für Trupps und Schiffe zählt ihr aktueller Aufenthaltsort. Spieler und KI nutzen dieselben Sichtprüfungen.
+
+Geschosse behalten ihren Flugzustand beim Speichern. Der Simulationskern prüft Geschoss und Ziel zwischen zwei Ticks auf Kontakt. Flächenfeuer trifft die Einheiten, die sich beim Einschlag im Wirkungsbereich befinden. Der Laser trifft beim Auslösen des Strahls.
+
+Pioniere und mobile Werkstätten nehmen Reparaturaufträge per Rechtsklick an. Bauteile liegen im Inventar des Reparateurs. Auf dem Globus verwendet die Kamera in taktischer Nähe einen vertikalen Bildwinkel von zwölf Grad. Die Pfeilspitze richtet sich an der Projektion des letzten Bogenabschnitts aus.
+
 ## GUI, Bewegung und fahrzeuggebundener Bau – 1.0.18 (25. November 2026)
 
 - **D-042, ergänzende Vorgabe:** Ausgewählte Boden-/Raumeinheiten direkt per Rechtsklick bewegen oder einen sichtbaren Kriegsgegner angreifen. Strg + Rechtsklick öffnet ausschließlich das Kontextmenü. Sichtbare Auswahlrahmen und ein rotes Angriffsfadenkreuz machen Auswahl und Aktion erkennbar; Kameraziehen erteilt keinen Auftrag.

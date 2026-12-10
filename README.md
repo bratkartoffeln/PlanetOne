@@ -1,5 +1,11 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.69 · Reparatur, Gefechte und Aufklärung.** Wähle den Pionier aus und klicke mit rechts auf ein Militärdepot, um Bauteile abzuholen. Ein Rechtsklick auf ein beschädigtes eigenes Fahrzeug oder Gebäude startet die Reparatur. Boden- und Raumgeschosse verursachen beim Treffer Schaden. Einmal erkundete Gebiete zeigen das aktuelle Geschehen. Auf der Oberfläche hat die Kamera im Nahbereich eine leichte Perspektive. Die Spitzen der Zielpfeile folgen dem Bogen.
+
+Unter **Prüfkarten → Raumschlacht gegen den Computer** starten beide Seiten mit einer Heimatbasis, einer Orbitalwerft, einer Korvette, einer Eskortfregatte und einem Torpedoschiff. Jede Seite hat 1.000 Einheiten jedes Rohstoffs. Der Computer bestellt Verstärkung an seiner Werft und schickt sie ins Gefecht. Die Kamera beginnt bei den beiden Flotten.
+
+Unter **Raumkampf → Raumkampf → Schild nachrüsten** kannst du ein Schiff zur eigenen Orbitalwerft schicken. Die Nachrüstung kostet sechs Bauteile und vier Elektronik. In der Nahansicht stehen über dem Schiff die Hüllenstärke und darunter die blaue Schildladung. Nach acht Sekunden ohne Schaden lädt sich ein leerer Schild in zwanzig Simulationssekunden vollständig auf.
+
 **1.0.67 · Musik für die Spielsituation.** Im Hauptmenü erklingt *Aufbruch zu PlanetOne*. Erkundung, Kolonieaufbau, Raumflug und Gefechte haben eigene Musik. Bei einem Angriff blendet das Spiel in das passende Gefechtsthema über. Unter **Einstellungen → Audio** stehen der aktuelle Titel und der Musikregler. [Soundtrack und Einsatz im Spiel](docs/AUDIO.md)
 
 **1.0.66 · Zoom und Geschütztürme.** Beim Hineinzoomen ist jeder Mausradschritt im Sonnensystem und auf der Oberfläche um ein Drittel kleiner. Geschütztürme richten ihr Rohr auf dem Globus aus und berücksichtigen dabei die beim Bau gewählte Drehung des Sockels.

@@ -218,12 +218,6 @@ namespace PlanetOne.Runtime
                     if(goal.z>0)GUI.Label(new Rect(goal.x / scale - 8, (Screen.height - goal.y) / scale - 12, 120,UiRowHeight(30)), "× Ziel", bodyStyle);
                 }
             }
-            foreach (var s in p.Sightings)
-                if (s.FactionId == PlayerFactionId && !simulation.IsCellVisible(p, PlayerFactionId, s.X, s.Y))
-                {
-                    var point = WorldScreen(SurfacePosition(s.X, 0.2f, s.Y));
-                    if (point.z>0 && IsWorldPoint(point)) GUI.Label(new Rect(point.x / scale - 38, (Screen.height - point.y) / scale, 240,UiRowHeight(30)), "? Letzte Sichtung", smallStyle);
-                }
             if (selectionStart.HasValue)
             {
                 var a = selectionStart.Value; Vector2 b = selectionCurrent;
@@ -275,6 +269,7 @@ namespace PlanetOne.Runtime
             if(u==null){GUILayout.Label("Zuerst eigene Einheiten auswählen.",mutedStyle);if(WorkspaceButton("Einheiten auswählen"))militaryTask=0;return;}
             GUILayout.Label(selectedUnits.Count+" ausgewählt · "+Definitions.Get(u.Kind).Name,headingStyle);
             GUILayout.Label(u.Status,bodyStyle);
+            if(u.Kind==UnitKind.Engineer)GUILayout.Label("Rechtsklick auf ein Militärdepot lädt Bauteile. Rechtsklick auf ein beschädigtes Fahrzeug oder Gebäude repariert es.",smallStyle);
             if(u.Kind==UnitKind.MobileWorkshop)GUILayout.Label("Repariert im Stand eigene Fahrzeuge im Umkreis von zwei Feldern. Ersatzteile am Militärdepot nachladen.",smallStyle);
             GUILayout.Label("Munition "+u.Ammunition+" · Rationen "+u.Food+" · Bauteile "+u.Parts+"\nReichweite "+Definitions.Get(u.Kind).Range+" · Sicht "+Definitions.Get(u.Kind).Sight+(simulation.HasCover(p,u)?" · Deckung":""),smallStyle);
             if(WorkspaceButton("Objektbefehle öffnen …",true))OpenSelectionCommandMenu(Input.mousePosition);

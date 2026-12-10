@@ -115,6 +115,8 @@ namespace PlanetOne.Core
         public void ReadGroundVisibility(PlanetState p,int faction,bool[] visible)
         {
             Array.Clear(visible,0,visible.Length);
+            var map=SurveyFor(p,faction);
+            if(map!=null)for(int i=0;i<visible.Length;i++)visible[i]=map.Contains(i);
             foreach(var u in p.Units)
                 if(!u.Destroyed && u.Layer==TargetLayer.Ground && SharesSensors(faction,u.OwnerId))
                     Observe(u.X,u.Y,Definitions.Get(u.Kind).Sight);

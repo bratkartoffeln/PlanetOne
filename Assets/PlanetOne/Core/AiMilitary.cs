@@ -28,7 +28,8 @@ namespace PlanetOne.Core
                 var depot=w.Buildings.Find(b=>Own(b,v)&&b.Kind==BuildingKind.MilitaryDepot&&b.Operational);
                 foreach(var u in w.Units)if(u.OwnerId==v.FactionId&&!ai.Operation.Units.Contains(u.Id))
                 {
-                    if((u.Ammunition==0||u.Food==0||u.Health<Definitions.Get(u.Kind).Health*0.4)&&depot!=null)
+                    if(depot!=null && (u.Ammunition==0 && depot.Inventory[3]>depot.ReservedOutgoing[3] ||
+                        u.Food==0 && depot.Inventory[0]>depot.ReservedOutgoing[0]))
                     {
                         if(u.Order!=UnitOrder.Resupply||u.TargetId!=depot.Id)return Order("Reserve erhalten","Vorräte oder Gesundheit reichen nicht für weiteren Angriff",new SimCommand {Kind=CommandKind.ResupplyUnit,PlanetId=w.Id,ActorId=u.Id,TargetId=depot.Id});
                     }
@@ -138,17 +139,19 @@ namespace PlanetOne.Core
             {
                 int need=kind==UnitKind.Infantry?2:1;
                 if(carrier.Troops.FindAll(troop=>troop.Kind==kind).Count>=need)continue;
-                var u=home.Units.Find(a=>a.OwnerId==v.FactionId&&a.Kind==kind&&!a.Destroyed);
-                if(u==null)continue;
-                if(!op.Units.Contains(u.Id))op.Units.Add(u.Id);
-                if(u.Kind==UnitKind.Engineer&&u.Parts<4||u.Food==0||u.Ammunition==0)
+                foreach(var u in home.Units)
                 {
-                    var depot=home.Buildings.Find(b=>Own(b,v)&&b.Kind==BuildingKind.MilitaryDepot&&b.Operational);
-                    if(depot!=null&&(u.Order!=UnitOrder.Resupply||u.TargetId!=depot.Id))return Order("Truppen versorgen","Pioniermaterial und Rationen müssen real abgeholt werden",new SimCommand {Kind=CommandKind.ResupplyUnit,PlanetId=home.Id,ActorId=u.Id,TargetId=depot.Id});
-                    continue;
+                    if(u.OwnerId!=v.FactionId||u.Kind!=kind||u.Destroyed)continue;
+                    if(!op.Units.Contains(u.Id))op.Units.Add(u.Id);
+                    if(u.Kind==UnitKind.Engineer&&u.Parts<4 || u.Food==0&&carrier.Cargo[0]<=8 || u.Ammunition==0)
+                    {
+                        var depot=home.Buildings.Find(b=>Own(b,v)&&b.Kind==BuildingKind.MilitaryDepot&&b.Operational);
+                        if(depot!=null&&(u.Order!=UnitOrder.Resupply||u.TargetId!=depot.Id))return Order("Truppen versorgen","Pioniermaterial und Rationen müssen real abgeholt werden",new SimCommand {Kind=CommandKind.ResupplyUnit,PlanetId=home.Id,ActorId=u.Id,TargetId=depot.Id});
+                        continue;
+                    }
+                    if(HexGrid.Distance(u.X,u.Y,port.X,port.Y)<=1.5)return Order("Truppen verladen","Bestehende Einheit mit ihrer Identität in realen Transportplatz",new SimCommand {Kind=CommandKind.LoadTroop,ActorId=carrier.Id,TargetId=u.Id,PlanetId=home.Id});
+                    var move=Move(home,u,Near(home,port.X,port.Y));if(move!=null)return move;
                 }
-                if(HexGrid.Distance(u.X,u.Y,port.X,port.Y)<=1.5)return Order("Truppen verladen","Bestehende Einheit mit ihrer Identität in realen Transportplatz",new SimCommand {Kind=CommandKind.LoadTroop,ActorId=carrier.Id,TargetId=u.Id,PlanetId=home.Id});
-                var move=Move(home,u,Near(home,port.X,port.Y));if(move!=null)return move;
             }
             if(carrier.Troops.Count<3||!carrier.Troops.Exists(u=>u.Kind==UnitKind.Engineer)||carrier.Cargo[0]<8||carrier.Cargo[3]<8)
                 return new AiIntent("Invasion vorbereiten","Infanterie, Pionier oder endliche Startversorgung fehlt","Auf bezahlte Verstärkung warten");
