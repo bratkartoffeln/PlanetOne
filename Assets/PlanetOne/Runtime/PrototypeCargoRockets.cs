@@ -329,7 +329,10 @@ namespace PlanetOne.Runtime
                 var flight=ship.Rocket;
                 if(flight==null || flight.PortId!=port.Id)continue;
                 string phase=flight.Waiting?"Wartet auf die Rampe":flight.Progress<.2?"Beladung":flight.Progress>.8?"Entladung":flight.Descending?"Sinkflug":"Aufstieg";
-                GUILayout.Label(phase+" · "+(flight.Descending?"zur Startrampe":"zu "+Definitions.Ships[(int)ship.Kind].Name+" #"+ship.Id)+" · "+GoodsText(flight.Manifest),smallStyle);
+                int packed=0;foreach(int amount in flight.Manifest)packed+=amount;
+                GUILayout.Label(phase+" · "+(flight.Descending?"zur Startrampe":"zu "+Definitions.Ships[(int)ship.Kind].Name+" #"+ship.Id)+
+                    " · "+packed+"/"+CargoRocket.Capacity+" · "+GoodsText(flight.Manifest),smallStyle);
+                if(flight.RemainingJumpLoad>0)GUILayout.Label("Für den nächsten Flug reserviert: "+flight.RemainingJumpLoad,smallStyle);
                 if(WorkspaceButton("Flug ansehen"))FocusRocket(flight);
             }
         }

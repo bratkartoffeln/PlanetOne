@@ -26,6 +26,9 @@ internal static partial class ReferenceCombat
         ReferenceTests.Command(s,new SimCommand {Kind=CommandKind.BuildWarship,ActorId=yard.Id,PlanetId=1,IntValue=(int)ShipKind.EscortFrigate});
         ReferenceTests.Wait(s,()=>s.State.Ships.Exists(v=>v.OwnerId==1&&v.Id>=before&&v.Kind==ShipKind.EscortFrigate),"Paid home escort");
         var escort=s.State.Ships.Find(v=>v.OwnerId==1&&v.Id>=before&&v.Kind==ShipKind.EscortFrigate);
+        // This scenario exercises loss and replacement of a working convoy under fire.
+        var convoy=s.State.Ships.Find(v=>v.OwnerId==1 && v.Kind==ShipKind.Freighter && !v.Destroyed && !v.Consumed);
+        ReferenceTests.Command(s,new SimCommand {Kind=CommandKind.SetFreightSafety,ActorId=convoy.Id,IntValue=(int)FreightSafety.Proceed});
         ReferenceTests.Command(s,new SimCommand {Kind=CommandKind.DeclareWar,IntValue=3});
         // Keep investing through ordinary commands while the paid defence is on duty.
         // Waiting for the opponent's whole campaign before starting the gate loses

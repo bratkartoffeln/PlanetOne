@@ -121,13 +121,20 @@ namespace PlanetOne.Core
             var ship=ActiveShip(command.ActorId);
             if (command.Amount>0)
             {
-                StartRocket(ship,JumpLoadingPort(ship.OwnerId,command.IntValue,command.Amount),RocketMission.Jump,
-                    RocketManifest(command.IntValue,command.Amount));
+                StartJumpRocket(ship,JumpLoadingPort(ship.OwnerId,command.IntValue,command.Amount),command.IntValue,command.Amount);
                 Report(command,true,"JumpLoading","Transportrakete belädt das Sprungschiff.");
                 return;
             }
             DepartJump(ship);
             Report(command,true,"JumpDeparted","Sprung nach "+OtherSystem.SystemName+" begonnen.");
+        }
+
+        private void StartJumpRocket(ShipState ship,BuildingState port,int resource,int amount)
+        {
+            int packed=Math.Min(amount,CargoRocket.Capacity);
+            StartRocket(ship,port,RocketMission.Jump,RocketManifest(resource,packed));
+            ship.Rocket.RemainingJumpLoad=amount-packed;
+            port.ReservedOutgoing[resource]+=amount-packed;
         }
 
         private void DepartJump(ShipState ship)

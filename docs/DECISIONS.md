@@ -444,3 +444,9 @@ Der Hafensatellit repräsentiert den Bodenraumhafen in der Systemansicht. Fracht
 Als Spielwerte gelten 3,25 Systemeinheiten maximale Flugstrecke einer Lenkwaffe und 1,35 Systemeinheiten Reparaturradius um das Hafensymbol. Pro Hafen und vier Simulationssekunden erhält das am stärksten beschädigte berechtigte Schiff bis zu sechs Hüllenpunkte für ein unreserviertes Bauteil. Bei mehreren Häfen erhält jedes Schiff höchstens eine Reparatur je Intervall.
 
 Der rote Angriffspfeil verbindet die vorausberechnete Anflugbahn mit dem gegenwärtig sichtbaren Ziel. Das letzte Stück des Pfeils zeigt, wen das Schiff angreift. Für die Bewegung gelten weiterhin Waffenreichweite, Ausweichen und Abbremsen.
+
+### Gemeinsames Angriffsziel und Raketenfracht · 1.0.71
+
+Auf Nutzerwunsch gilt die Zielwahl im Raumkampfmenü, im Kontextmenü und per Rechtsklick für alle ausgewählten, bewaffneten Schiffe im Raum, die einen Auftrag annehmen können. Der erste Abschuss eines Schiffs beendet seinen eigenen Zielpfeil. Die übrigen Schiffe behalten ihren Anflug und ihre eigene Waffensteuerung.
+
+LOG-020 begrenzt die Summe aller Waren einer Rakete auf 100 Einheiten. Sprungaufträge mit größerer Ladung nutzen aufeinanderfolgende Flüge. Die noch ausstehende Ladung bleibt am Hafen reserviert und wird bei Abbruch freigegeben.

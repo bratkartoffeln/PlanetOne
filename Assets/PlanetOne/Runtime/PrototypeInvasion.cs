@@ -26,6 +26,24 @@ namespace PlanetOne.Runtime
         }
         public bool RequestInvasionOrder(CommandKind kind,long actor,long target=0,int planet=2,int x=0,int y=0,int value=0,int amount=0)
         { return SubmitIntent(new SimCommand {Kind=kind,ActorId=actor,TargetId=target,PlanetId=planet,X=x,Y=y,IntValue=value,Amount=amount}); }
+        private bool CanOrderShipAttack(ShipState ship)
+        {
+            return ship.OwnerId==PlayerFactionId && !ship.Destroyed && !ship.Consumed &&
+                ship.TransportPhase==TransportPhase.Space && ship.Rocket==null && Definitions.SpaceWeapons[(int)ship.Kind].Damage>0;
+        }
+
+        private bool RequestFleetAttack(IReadOnlyList<long> actors,long targetId)
+        {
+            bool queued=false;
+            foreach(long id in actors)
+            {
+                var ship=simulation.State.Ships.Find(s=>s.Id==id);
+                if(ship!=null && CanOrderShipAttack(ship))
+                    queued|=RequestInvasionOrder(CommandKind.AttackShip,id,targetId,planet:0);
+            }
+            return queued;
+        }
+
         private void DrawInvasionPanel()
         {
             int next=DrawWorkspaceTabs(invasionTask,new[]{"Manöver","Raumkampf","Landung"});
@@ -35,11 +53,11 @@ namespace PlanetOne.Runtime
                 GUILayout.Label("M5 PRÜFKARTE · endliche Testbestände",smallStyle);
                 if(priorSession!=null && GUILayout.Button("Zur laufenden Kolonie zurück",buttonStyle)) {RestorePreviousSession();return;}
             }
-            WorkspaceHeading("SCHIFF AUSWÄHLEN");
+            WorkspaceHeading("SCHIFF AUSWÄHLEN","Umschalt + Klick fügt ein Schiff zur Auswahl hinzu.");
             DrawInvasionNotice();
             foreach(var s in simulation.State.Ships)
                 if(s.OwnerId==PlayerFactionId && !s.Destroyed && !s.Consumed && WorkspaceButton(Definitions.Ships[(int)s.Kind].Name+" #"+s.Id,selectedShips.Contains(s.Id)))
-                { SelectShip(s.Id);if(s.Kind!=ShipKind.OrbitalYard)ShowSpacePanel(3); }
+                { bool additive=Event.current.shift;SelectShip(s.Id,additive);if(additive || s.Kind!=ShipKind.OrbitalYard)ShowSpacePanel(3); }
             ShipState chosen=selectedShips.Count==0?null:simulation.State.Ships.Find(s=>s.Id==selectedShips[0] && s.OwnerId==PlayerFactionId && !s.Destroyed && !s.Consumed);
             if(chosen==null) {GUILayout.Label("Wähle ein eigenes Schiff, um passende Manöver, Kampf- oder Landungsaufträge zu öffnen.",smallStyle);return;}
             GUILayout.Label("Hülle "+chosen.Health.ToString("0")+" · Munition "+chosen.Ammunition+
@@ -60,9 +78,16 @@ namespace PlanetOne.Runtime
             }
             if(invasionTask==1)
             {
-                WorkspaceHeading("SICHTBARE GEGNER");bool enemyFound=false;
+                int attackers=0;
+                foreach(var ship in simulation.State.Ships)
+                    if(selectedShips.Contains(ship.Id) && CanOrderShipAttack(ship))attackers++;
+                WorkspaceHeading("ANGRIFFSZIEL",attackers==0?"Ein bewaffnetes Schiff im Raum auswählen.":
+                    attackers==1?"Ein Schiff greift das gewählte Ziel an.":attackers+" Schiffe greifen gemeinsam das gewählte Ziel an.");
+                bool enemyFound=false;
+                GUI.enabled=enabled && attackers>0;
                 foreach(var enemy in simulation.State.Ships)if(simulation.IsShipVisible(PlayerFactionId,enemy) && simulation.AtWar(PlayerFactionId,enemy.OwnerId))
-                {enemyFound=true;if(WorkspaceButton("Angriff: "+Definitions.Ships[(int)enemy.Kind].Name+" #"+enemy.Id))RequestInvasionOrder(CommandKind.AttackShip,chosen.Id,enemy.Id);}
+                {enemyFound=true;if(WorkspaceButton("Angriff: "+Definitions.Ships[(int)enemy.Kind].Name+" #"+enemy.Id))RequestFleetAttack(selectedShips,enemy.Id);}
+                GUI.enabled=enabled;
                 if(!enemyFound)GUILayout.Label("Kein aufgeklärtes feindliches Schiff in Sicht.",smallStyle);
                 WorkspaceHeading("REPARATUR");bool yardFound=false;
                 foreach(var yard in simulation.State.Ships)if(!yard.Destroyed && simulation.HasAccess(PlayerFactionId,yard.OwnerId,yard.TargetPlanetId,AccessRight.Repair) && simulation.IsShipVisible(PlayerFactionId,yard) && yard.Kind==ShipKind.OrbitalYard && yard.Id!=chosen.Id)

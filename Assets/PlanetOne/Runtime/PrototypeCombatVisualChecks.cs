@@ -274,11 +274,17 @@ namespace PlanetOne.Runtime
             var laserShip=TrafficVisualShip(fleet,ShipKind.Corvette,40,40,40,40);
             var rocketShip=TrafficVisualShip(fleet,ShipKind.TorpedoShip,40,40.5,40,40);
             var contact=TrafficVisualShip(fleet,ShipKind.Freighter,41,40,44,40);contact.OwnerId=2;
-            laserShip.Order=rocketShip.Order=ShipOrder.Attack;
-            laserShip.CombatTargetId=rocketShip.CombatTargetId=contact.Id;
+            var freighterInGroup=TrafficVisualShip(fleet,ShipKind.Freighter,39,39,39,39);
+            Require(controller.SelectShip(freighterInGroup.Id) && controller.SelectShip(laserShip.Id,true) && controller.SelectShip(rocketShip.Id,true),"Mixed fleet selected");
+            controller.CloseContextPanel();
             controller.SetSpaceFocus(PrototypeController.SpacePosition(40.5,40));Camera.main.orthographicSize=2;
-            yield return null;
+            yield return null;yield return null;
+            var attackPoint=controller.UnitSelectionScreenRect(contact.Id,true).center;
+            Require(controller.IssueDefaultOrderAtScreen(attackPoint) && fleet.State.PendingCommands.FindAll(c=>c.Kind==CommandKind.AttackShip && c.TargetId==contact.Id).Count==2,
+                "One click orders both armed ships to attack the same contact");
             fleet.State.Paused=false;fleet.Step();fleet.State.Paused=true;yield return null;yield return null;
+            Require(laserShip.CombatTargetId==contact.Id && rocketShip.CombatTargetId==contact.Id && freighterInGroup.Order!=ShipOrder.Attack,
+                "Both weapons retain the shared target and the freighter keeps its orders");
             var effectsRoot=controller.transform.Find("Beobachtete Gefechte");
             bool beam=false;
             foreach(Transform effect in effectsRoot)

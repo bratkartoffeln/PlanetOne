@@ -35,9 +35,9 @@ internal static class CargoRocketTests
         Wait(game,()=>yard.Rocket!=null);
         var rocket=yard.Rocket;
         Check(!rocket.Loaded && rocket.Manifest[0]==4 && rocket.Manifest[2]==20 && port.ReservedOutgoing[2]==20 &&
-            port.Inventory[2]==20 && yard.Cargo[2]==0,"Launch manifest not tied to real demand and stock");
+            rocket.Manifest[3]==8 && port.Inventory[2]==20 && yard.Cargo[2]==0,"Launch manifest not tied to real demand and stock");
         Wait(game,()=>rocket.Loaded);
-        Check(rocket==yard.Rocket && port.Inventory[2]==0 && port.ReservedReturnSpace==24 && yard.Cargo[2]==0,"Cargo exists at two ends or teleported");
+        Check(rocket==yard.Rocket && port.Inventory[2]==0 && port.ReservedReturnSpace==32 && yard.Cargo[2]==0,"Cargo exists at two ends or teleported");
         Wait(game,()=>rocket.OrbitalSubtick>0);
         var reload=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
         int ticks=rocket.Ticks,subtick=rocket.OrbitalSubtick;

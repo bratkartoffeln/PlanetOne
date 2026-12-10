@@ -8,6 +8,7 @@ internal static class JumpConnectionTests
     {
         run("M12 seeded systems, lockstep clocks and independent sensors",Systems);
         run("M12 paid round trip, in-flight snapshot and actual unloading",Journey);
+        run("A 120-unit jump load reserves once and launches in batches of 100 and 20",SplitLoad);
         run("M12 rejects remote, duplicate, unavailable and overbooked departures",Rejections);
     }
 
@@ -66,6 +67,24 @@ internal static class JumpConnectionTests
         away.Enqueue(Order(away,ship.Id)); home.Step(GameSimulation.JumpTravelTicks);
         Check(home.State.Ships.Count==1 && home.State.Ships[0]==ship && away.State.Ships.Count==0,"Return trip failed");
         SaveCodec.Validate(home.State);
+    }
+
+    private static void SplitLoad()
+    {
+        var game=GameSimulation.CreateJumpScenario(17);var ship=game.State.Ships[0];
+        ship.Kind=ShipKind.ColonyShip;ship.Crew=Definitions.Ships[(int)ship.Kind].Crew;
+        const int metal=(int)ResourceKind.Metal;var port=Port(game);port.Inventory[metal]=120;
+        game.Enqueue(Order(game,ship.Id,120));game.Step();
+        Check(ship.Rocket.Manifest[metal]==100 && ship.Rocket.RemainingJumpLoad==20 && port.ReservedOutgoing[metal]==120,"Wrong first load or outstanding reservation");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        var recipient=resumed.State.Ships[0];
+        for(int i=0;i<3500 && recipient.Cargo[metal]==0;i++)resumed.Step();
+        Check(recipient.Cargo[metal]==100 && recipient.Rocket.Manifest[metal]==20 && resumed.State.JumpFlights.Count==0,"Departed before second load");
+        for(int i=0;i<1200 && recipient.Rocket!=null;i++)resumed.Step();
+        Check(recipient.Cargo[metal]==120 && resumed.State.JumpFlights.Count==1 && Port(resumed).Inventory[metal]==0 && Port(resumed).ReservedOutgoing[metal]==0,"Split flight lost or duplicated goods");
+        SaveCodec.Validate(resumed.State);
+        game.Enqueue(new SimCommand{Id=game.NextCommandId(),Kind=CommandKind.CancelFreight,PlanetId=1,ActorId=ship.Id});game.Step();
+        Check(ship.Rocket==null && port.Inventory[metal]==120 && port.ReservedOutgoing[metal]==0,"Cancelled load retained a reservation");
     }
 
     private static void Rejections()
