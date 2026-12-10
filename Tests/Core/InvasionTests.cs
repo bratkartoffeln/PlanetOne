@@ -146,16 +146,23 @@ internal static class InvasionTests
 
     private static void GuidedFlight()
     {
-        var s=World();var launcher=InvasionFixture.AddShip(s,1,1,ShipKind.TorpedoShip);
-        var target=InvasionFixture.AddShip(s,1,2,ShipKind.Freighter);
-        launcher.X=30;launcher.Y=target.Y=30;target.X=32;launcher.Order=target.Order=ShipOrder.Hold;
-        launcher.Ammunition=1;
-        s.Step();Check(s.State.Missiles?.Count==1 && launcher.Ammunition==0 && target.Health==100,"Launch applied impact damage");
-        target.Altitude+=.4;
-        var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
-        s.Step(60);restored.Step(60);
-        Check(target.Health==100-1.5*Definitions.SpaceWeapons[(int)launcher.Kind].Damage && s.State.Missiles==null,"Missile missed moving target or hit twice");
-        Check(restored.State.Ships.Find(x=>x.Id==target.Id).Health==target.Health && restored.State.Missiles==null,"Missile lost or duplicated on load");
+        foreach(bool close in new[]{false,true})
+        {
+            var s=World();var launcher=InvasionFixture.AddShip(s,1,1,ShipKind.TorpedoShip);
+            var target=InvasionFixture.AddShip(s,1,2,ShipKind.Freighter);
+            launcher.X=30;launcher.Y=target.Y=30;target.X=close?30.18:32;launcher.Order=target.Order=ShipOrder.Hold;
+            launcher.Ammunition=1;
+            s.Step();Check(s.State.Missiles?.Count==1 && launcher.Ammunition==0 && target.Health==100,"Launch applied impact damage");
+            if(!close)target.Altitude+=.4;
+            var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+            s.Step();restored.Step();
+            Check(target.Order==ShipOrder.Hold && target.Status.Contains("Rakete") && Math.Abs(target.VerticalVelocity)>.001 &&
+                Math.Abs(target.VelocityY)>.001,"An unarmed ship did not bank on its first movement tick under missile lock");
+            s.Step(79);restored.Step(79);
+            double expected=close?100-1.5*Definitions.SpaceWeapons[(int)launcher.Kind].Damage:100;
+            Check(target.Health==expected && s.State.Missiles==null,"Incorrect impact after evasion at "+(close?"short":"long")+" range: "+target.Health);
+            Check(restored.State.Ships.Find(x=>x.Id==target.Id).Health==target.Health && restored.State.Missiles==null,"Missile lost or duplicated on load");
+        }
     }
 
     private static void MissileMiss()

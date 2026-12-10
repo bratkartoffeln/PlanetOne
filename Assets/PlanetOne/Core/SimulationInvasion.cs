@@ -155,6 +155,7 @@ namespace PlanetOne.Core
                 }
                 s.Cooldown=Math.Max(0,s.Cooldown-Definitions.TickSeconds);
                 if(s.Kind==ShipKind.OrbitalYard) { TickYard(s); continue; }
+                if(evadingMissiles.Contains(s.Id))continue;
                 if(s.Rocket!=null) continue;
                 if(s.TransportPhase!=TransportPhase.Space) { TickTransport(s); continue; }
                 if(s.Order==ShipOrder.Retreat) { if(MoveShip(s,GetOrbitPosition(s.TargetPlanetId))) s.Order=ShipOrder.Guard; s.Status="Geordneter Rückzug"; continue; }
@@ -307,15 +308,38 @@ namespace PlanetOne.Core
             var tangent=new SimPoint(axis.Y*outward.Z-axis.Z*outward.Y,axis.Z*outward.X-axis.X*outward.Z,
                 axis.X*outward.Y-axis.Y*outward.X);
             var waypoint=enemy.FlightPosition+enemy.FlightMotion*.45+outward*(range*.62)+tangent*(range*.45);
-            if(State.Missiles!=null)
-                foreach(var missile in State.Missiles)
-                    if(missile.Target==ship.Id && missile.Owner!=ship.OwnerId && SpacePointVisible(ship.OwnerId,missile.Position))
-                    {
-                        // Break out of the firing pass while a visible missile closes.
-                        waypoint+=axis*(range*.55*(ship.Id%2==0?1:-1));break;
-                    }
             ship.StationPlanetId=0;
             AdvanceSpaceTraffic(ship,waypoint,false);
+        }
+
+        private readonly HashSet<long> evadingMissiles=new HashSet<long>();
+
+        private bool TryEvadeMissile(ShipState ship)
+        {
+            if(State.Missiles==null)return false;
+            SpaceMissile closest=null;
+            double nearest=double.MaxValue;
+            foreach(var missile in State.Missiles)
+            {
+                if(missile.Target!=ship.Id || !AtWar(ship.OwnerId,missile.Owner))continue;
+                double distance=(missile.Position-ship.FlightPosition).LengthSquared;
+                if(distance>=nearest || !SpacePointVisible(ship.OwnerId,missile.Position))continue;
+                closest=missile;nearest=distance;
+            }
+            if(closest==null)return false;
+            var away=ship.FlightPosition-closest.Position;
+            away=away*(1/Math.Max(.00001,away.Length));
+            // Bank across the approach. Keep the same side throughout a salvo.
+            var side=new SimPoint(-away.Y,away.X,0);
+            if(side.LengthSquared<.0001)side=new SimPoint(1,0,0);
+            side=side*(1/side.Length);
+            var normal=new SimPoint(-away.Z*side.Y,away.Z*side.X,away.X*side.Y-away.Y*side.X);
+            var breakDirection=away*.35+(side+normal*.75)*(ship.Id%2==0?1:-1);
+            ship.StationPlanetId=0;
+            AdvanceSpaceTraffic(ship,ship.FlightPosition+breakDirection,false);
+            ship.Status="Weicht einer anfliegenden Rakete aus";
+            evadingMissiles.Add(ship.Id);
+            return true;
         }
 
         public bool IsMissileVisible(SpaceMissile missile)

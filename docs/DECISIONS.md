@@ -456,3 +456,9 @@ LOG-020 begrenzt die Summe aller Waren einer Rakete auf 100 Einheiten. Sprungauf
 Auf Nutzerwunsch führen mehrere Kampfschiffe gleichzeitig selbstständige Abfangmanöver aus und kehren nach dem Gefecht zurück. Als Spielwerte gelten fünf Systemeinheiten für die Aufnahme eines Kontakts und 6,5 für seine weitere Verfolgung. Wachen und Eskorten sichern ihren jeweiligen Schutzbereich. Manuelle Angriffsziele haben Vorrang. Das Auswahlrechteck nimmt bewegliche Truppen und Schiffe auf.
 
 Die Materialplanung berücksichtigt zwei Folgeaufträge. Das Produktionslager im Fahrzeugwerk fasst 120 Waren, Kaserne und Küstenwerft fassen jeweils 80. Eine Rakete lädt komplette verfügbare Bausätze der Reihe nach bis zu ihrer Kapazitätsgrenze. Ausstehende und bereits transportierte Güter führen weiter die regulären Bestände und Reservierungen. Die Lieferzeit richtet sich nach der tatsächlichen Entfernung und Auslastung.
+
+### Weitere Hintergrundmusik und Flugverhalten · 1.0.73
+
+Auf Nutzerwunsch ergänzen drei bereitgestellte Titel die automatische Musikauswahl und die manuelle Playlist. Die Zuordnung zu Raumflug, Raumgefecht und Bodengefecht folgt dem gemessenen Rhythmus, Frequenzbild und Lautstärkeverlauf. Der Musikzufall gehört zur Darstellung.
+
+Auf Nutzerwunsch erhalten größere Frachtladungen stärkere Raketen. Als Spielwerte gelten 32, 64 und 100 Einheiten Tragfähigkeit. Für den lokalen Pendelverkehr zwischen Rampe und Empfänger benötigen die drei Träger sechs, fünfeinhalb und fünf Simulationssekunden. Die Warenmenge bestimmt die Standzeiten beim Umschlag. Bei einer erkannten feindlichen Zielrakete hat das Ausweichmanöver eines beweglichen Schiffs vorübergehend Vorrang vor seinem laufenden Auftrag.

@@ -81,7 +81,7 @@ namespace PlanetOne.Runtime
             var channels=controller.GetComponents<AudioSource>();
             AudioSource Heard(string name)=>Array.Find(channels,s=>s.clip!=null && s.clip.name==name);
             var muzzleSound=Heard("impactMetal_000");
-            var peaceMusic=Heard("Lichter der Kolonie");var combatMusic=Heard("Feuerlinie");
+            var peaceMusic=Heard("Lichter der Kolonie");var combatMusic=Heard("Feuerlinie")??Heard("Unter Sperrfeuer");
             Require(peaceMusic!=null && combatMusic!=null && peaceMusic.isPlaying && combatMusic.isPlaying &&
                 peaceMusic.volume>0 && combatMusic.volume>0,"A real observed ground attack crossfades from colony music to battle music");
             Require(muzzleSound!=null && Heard("explosionCrunch_001")==null,"Metallic shot plays at launch before the cannon hit");
@@ -263,12 +263,17 @@ namespace PlanetOne.Runtime
             yield return Capture("space-freighter-destruction.png");
             Require(captureFailure==null,"Compact ship destruction captured");
             yield return new WaitForSecondsRealtime(4.2f);
-            Require(Heard("Alarm im Orbit")?.isPlaying==true,"An observed space attack selects the orbital battle score");
+            Require((Heard("Alarm im Orbit")??Heard("Abfangkurs"))?.isPlaying==true,"An observed space attack selects the orbital battle score");
             fleet.State.Relations[0].Relation=RelationKind.Peace;
             controller.SetSimulationPaused(false);
             yield return new WaitForSecondsRealtime(15);
-            Require(Heard("Zwischen den Welten")?.isPlaying==true && Heard("Alarm im Orbit")==null,
+            var spaceMusic=Heard("Zwischen den Welten")??Heard("Transit im Sternenlicht");
+            Require(spaceMusic?.isPlaying==true && Heard("Alarm im Orbit")==null && Heard("Abfangkurs")==null,
                 "After a quiet interval the space score resumes and the battle channel stops");
+            string nextTitle=spaceMusic.clip.name=="Zwischen den Welten"?"Transit im Sternenlicht":"Zwischen den Welten";
+            spaceMusic.time=spaceMusic.clip.length-1;
+            yield return new WaitForSecondsRealtime(2.4f);
+            Require(Heard(nextTitle)?.isPlaying==true,"A continuing peaceful flight crosses over to a different matching track");
             controller.SetSimulationPaused(true);
             fleet.State.Relations[0].Relation=RelationKind.War;
             var laserShip=TrafficVisualShip(fleet,ShipKind.Corvette,40,40,40,40);
@@ -294,6 +299,10 @@ namespace PlanetOne.Runtime
             Require(fleet.State.Missiles?.Count==1 && effectsRoot.Find("Leuchtende Geschosspartikel").GetComponent<ParticleSystem>().particleCount>0,
                 "Visible live missile emits a luminous trail");
             yield return Capture("space-laser-and-missile.png");Require(captureFailure==null,"Laser and guided missile captured");
+            var ordered=contact.Order;
+            fleet.State.Paused=false;fleet.Step(3);fleet.State.Paused=true;yield return null;yield return null;
+            Require(contact.Order==ordered && Mathf.Abs((float)contact.VerticalVelocity)>.001f &&
+                controller.ShipView(contact.Id)!=null,"The targeted freighter banks out of plane while retaining its order");
         }
 
         private bool VisibleCombatBurstGeometry(Transform burst)

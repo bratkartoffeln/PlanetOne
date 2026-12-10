@@ -228,10 +228,12 @@ namespace PlanetOne.Core
             }
             var occupiedBerths = new HashSet<long>();
             AssignFleetContacts();
+            evadingMissiles.Clear();
             foreach (var ship in State.Ships)
             {
                 if (ship.Destroyed || ship.Consumed) continue;
                 if (ship.Kind == ShipKind.OrbitalYard || ship.TransportPhase != TransportPhase.Space) continue;
+                if (TryEvadeMissile(ship)) continue;
                 if (ship.Rocket != null) { MoveShip(ship, GetOrbitPosition(ship.Rocket.PlanetId)); continue; }
                 if (ship.Mining != null) { TickMining(ship); continue; }
                 if (ship.Order == ShipOrder.ScanSignal) { TickSignalScan(ship); continue; }

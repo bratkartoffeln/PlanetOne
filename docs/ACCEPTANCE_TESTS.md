@@ -799,3 +799,10 @@ Prüfbefehle sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -Strategic
 2. Im Fahrzeugwerk eine mobile Artillerie hinter einem Panzer einreihen. Die fehlenden Bauteile müssen während des Panzerbaus am Werk eintreffen. Der Folgeauftrag startet beim nächsten Produktionstakt, sobald Material und Besatzung vorhanden sind.
 3. Eine Korvette, eine Eskortfregatte und ein Torpedoschiff bestellen. Bei ausreichendem Hafenbestand enthält der erste Flug 14 Nahrung, 64 Metall und 22 Bauteile. Die restlichen 16 Metall und 12 Bauteile sind während der Produktion mit der zweiten Rakete unterwegs. Die Werft verbraucht jeden Bausatz genau einmal.
 4. Auf der Heimatwelt der Raumschlacht-Prüfkarte den Raumhafen anklicken. Fundament, Gebäude und Auswahlkontur teilen sich einen Mittelpunkt. Beim Raketenstart folgt die Längsachse der sichtbaren Flugstrecke und der Rauch tritt an der Düse aus. In der Systemansicht ein Rechteck um fliegende Schiffe und eine Orbitalwerft ziehen. Die Auswahl enthält ausschließlich bewegliche Schiffe.
+
+### TEST-083 – Musikwechsel, Warenflug und Ausweichen
+
+1. In der manuellen Playlist *MyVeryOwnDeadShip* wählen. An den Titelenden folgen *Transit im Sternenlicht*, *Abfangkurs*, *Unter Sperrfeuer* und wieder die Titelmusik. Bei 1024 × 720 und größter Schrift bleiben alle elf Titel erreichbar.
+2. Situationsmusik einschalten. Ein beobachteter Kampf wechselt zum passenden Gefechtsthema. Nach der Ruhefrist kehrt die Musik zum Raumflug zurück. Am Ende des Raumflugstücks blendet die zweite Raumflugmusik ein.
+3. Eine große gemischte Werftlieferung auf der Oberfläche beim Aufstieg beobachten und zur Systemansicht wechseln. Derselbe Träger mit vier Zusatztriebwerken bewegt sich dort sofort weiter. Mit 100 Einheiten dauert die reine Flugphase fünf Simulationssekunden. Ein Spielstand aus dem Flug liefert genau einmal.
+4. Ein Torpedoschiff auf einen beweglichen Frachter feuern lassen. Ab dem nächsten Bewegungstakt weicht der Frachter seitlich und in der Höhe aus. Sein Auftrag bleibt erhalten. Nach Treffer oder Vorbeiflug endet das Manöver.

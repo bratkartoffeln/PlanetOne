@@ -266,6 +266,7 @@ namespace PlanetOne.Runtime
             var port=game.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
             var yard=game.State.Ships.Find(s=>s.Kind==ShipKind.OrbitalYard);
             controller.RequestSpaceOrder(CommandKind.BuildWarship,yard.Id,planet:1,value:(int)ShipKind.Corvette);
+            controller.RequestSpaceOrder(CommandKind.BuildWarship,yard.Id,planet:1,value:(int)ShipKind.EscortFrigate);
             for(int i=0;i<600 && (yard.Rocket==null || yard.Rocket.Manifest[2]==0);i++)game.Step();
             var flight=yard.Rocket;
             Require(flight!=null && flight.Manifest[2]>0 && !flight.Loaded,"Mixed yard cargo allocated at pad");
@@ -273,6 +274,8 @@ namespace PlanetOne.Runtime
             yield return null;yield return null;
             var model=controller.CargoRocketModel(yard.Id);
             Require(model!=null && model.Find("Metall")!=null,"Metal containers at surface launchpad");
+            Require(CargoRocket.CarrierCapacity(flight.Payload)==100 && model.Find("Triebwerksflammen").childCount==5,
+                "A heavy manifest launches on a carrier with four visible additional engines");
             yield return Capture("rocket-01-loading.png");
             controller.SetSimulationPaused(false);FlyTo(flight,.27);controller.SetSimulationPaused(true);
             yield return null;yield return null;
@@ -302,10 +305,16 @@ namespace PlanetOne.Runtime
             Require(controller.CargoRocketModel(yard.Id)!=null && model.position.y>controller.SurfaceElevation(port.X,port.Y)+12 &&
                 atmosphere.particleCount>8 && controller.WorldScreen(model.position).y<Camera.main.pixelRect.yMax,"High ascent remains in view with a persistent atmospheric trail");
             yield return Capture("rocket-02-high-ascent.png");
+            int beforeViewChange=flight.Ticks;
             controller.SetView(0);controller.CloseContextPanel();controller.FocusRocket(flight);
-            controller.SetSimulationPaused(false);FlyTo(flight,.69);controller.SetSimulationPaused(true);
+            yield return null;
+            Require(flight.Ticks==beforeViewChange && controller.CargoRocketModel(yard.Id)!=null,"Switching view preserves the orbital position of a launch in progress");
+            Require(controller.CargoRocketModel(yard.Id).Find("Triebwerksflammen").childCount==5,"The same heavy carrier is visible in orbit");
+            var beforeOrbit=controller.CargoRocketModel(yard.Id).position;
+            controller.SetSimulationPaused(false);game.Step(8);controller.SetSimulationPaused(true);
             yield return null;yield return null;
-            Require(yard.Rocket==flight && controller.CargoRocketModel(yard.Id)!=null,"Same consignment approaching orbital dock");
+            Require(yard.Rocket==flight && flight.Ticks==beforeViewChange+8*Definitions.SpaceFreightRate &&
+                Vector3.Distance(beforeOrbit,controller.CargoRocketModel(yard.Id).position)>.001f,"The same consignment advances visibly at flight speed after leaving terrain");
             yield return Capture("rocket-03-orbit.png");
             controller.SetSimulationPaused(false);
             for(int i=0;i<4000 && yard.Rocket!=null;i++)game.Step();

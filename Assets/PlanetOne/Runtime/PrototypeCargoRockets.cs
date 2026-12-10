@@ -9,6 +9,7 @@ namespace PlanetOne.Runtime
         private sealed class RocketView
         {
             public CargoRocket Flight;
+            public int[] Manifest;
             public Transform Group, Body, Flame, LoadingArm;
             public ParticleSystem Atmosphere;
             public ParticleSystem.Particle[] Puffs;
@@ -34,7 +35,9 @@ namespace PlanetOne.Runtime
         {
             var group=ColonyGroup(parent,"Warenflug",Vector3.zero);
             var body=ColonyGroup(group,"Transportrakete",Vector3.zero);
-            var hull=HullPart(body,new Vector3(0,.35f,0),new Vector3(.21f,.21f,.62f),Hull);
+            int capacity=CargoRocket.CarrierCapacity(flight.Payload);
+            int boosters=capacity==32?0:capacity==64?2:4;
+            var hull=HullPart(body,new Vector3(0,.35f+.02f*boosters,0),new Vector3(.21f,.21f,.62f+.04f*boosters),Hull);
             hull.localRotation=Quaternion.Euler(-90,0,0);
             Part(body,"Frachtring",new Vector3(0,.30f,0),new Vector3(.28f,.045f,.28f),Trim,PrimitiveType.Cylinder);
             for(int i=0;i<3;i++)
@@ -47,7 +50,17 @@ namespace PlanetOne.Runtime
             if(flight.Descending)
                 Part(body,"Hitzeschild",Vector3.up*.12f,new Vector3(.35f,.036f,.35f),Steel,PrimitiveType.Cylinder);
             Rod(body,"Düsenring",Vector3.up*.045f,Vector3.up*.12f,.15f,Steel);
-            var flame=Part(body,"Abgasstrahl",Vector3.down*.075f,new Vector3(.085f,.27f,.085f),Cyan,PrimitiveType.Sphere);
+            var flame=ColonyGroup(body,"Triebwerksflammen",Vector3.zero);
+            Part(flame,"Abgasstrahl",Vector3.down*.075f,new Vector3(.085f,.27f,.085f),Cyan,PrimitiveType.Sphere);
+            for(int i=0;i<boosters;i++)
+            {
+                float a=i*2*Mathf.PI/boosters+Mathf.PI*.25f;
+                var radial=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a))*.225f;
+                var booster=HullPart(body,radial+Vector3.up*.29f,new Vector3(.105f,.105f,.46f),Industrial);
+                booster.localRotation=Quaternion.Euler(-90,0,0);
+                Rod(body,"Zusatzdüse",radial+Vector3.up*.03f,radial+Vector3.up*.12f,.09f,Steel);
+                Part(flame,"Nebenstrahl",radial+Vector3.down*.09f,new Vector3(.07f,.25f,.07f),Cyan,PrimitiveType.Sphere);
+            }
             var boxes=new List<Transform>();var mounts=new List<Vector3>();
             for(int r=0;r<flight.Manifest.Length;r++)
             {
@@ -74,7 +87,7 @@ namespace PlanetOne.Runtime
             var main=atmosphere.main;main.simulationSpace=ParticleSystemSimulationSpace.World;
             var size=atmosphere.sizeOverLifetime;size.enabled=false;
             atmosphere.GetComponent<ParticleSystemRenderer>().sharedMaterial=SmokeBlendMaterial();
-            return new RocketView{Flight=flight,Group=group,Body=body,Flame=flame,Exhaust=exhaust,Atmosphere=atmosphere,Anchor=body.GetComponent<ColonyModelAnchor>(),
+            return new RocketView{Flight=flight,Manifest=flight.Manifest,Group=group,Body=body,Flame=flame,Exhaust=exhaust,Atmosphere=atmosphere,Anchor=body.GetComponent<ColonyModelAnchor>(),
                 Puffs=new ParticleSystem.Particle[160],Boxes=boxes.ToArray(),Mounts=mounts.ToArray()};
         }
 
@@ -157,13 +170,14 @@ namespace PlanetOne.Runtime
                     !simulation.IsShipVisible(PlayerFactionId,ship) || !simulation.IsPlanetVisible(PlayerFactionId,planet.Id)))continue;
                 Transform parent=surface?surfaceRoot:spaceRoot;
                 RocketView view;
-                if(!rocketViews.TryGetValue(ship.Id,out view) || view.Body==null || view.Group.parent!=parent || view.Flight!=flight)
+                if(!rocketViews.TryGetValue(ship.Id,out view) || view.Body==null || view.Group.parent!=parent || view.Flight!=flight || view.Manifest!=flight.Manifest)
                 {
                     if(view!=null && view.Group!=null)Destroy(view.Group.gameObject);
                     rocketViews[ship.Id]=view=BuildRocket(parent,flight);
                 }
                 retiredRockets.Remove(ship.Id);
-                float t=Mathf.Clamp01((float)flight.RenderProgress(MovementInterpolation));
+                double elapsed=flight.RenderTicks(MovementInterpolation);
+                float t=Mathf.Clamp01((float)flight.ProgressAt(elapsed));
                 float height=RocketAltitude(t,flight.Descending);
                 bool visible=surface?height<.999f:height>.22f;
                 view.Body.gameObject.SetActive(visible);
@@ -213,7 +227,7 @@ namespace PlanetOne.Runtime
                     body.rotation=tangent.sqrMagnitude>.0001f?Quaternion.FromToRotation(Vector3.up,tangent):Quaternion.identity;
                     body.localScale=Vector3.one*(.64f*(float)Definitions.SpaceUnitScale);
                 }
-                DrawLaunchAtmosphere(view,t,surface,pad,start,end);
+                DrawLaunchAtmosphere(view,elapsed,surface,pad,start,end);
                 if(surface && !flight.Descending && view.PreviousProgress>=0 && view.PreviousProgress<.20f && t>=.20f && visible)
                     WorldCue(Cue.Rocket,view.Anchor.Frame.MultiplyPoint3x4(body.position),.56f);
                 view.PreviousProgress=t;
@@ -280,10 +294,10 @@ namespace PlanetOne.Runtime
 
         // Sample recent exhaust positions in simulation time so pausing or opening the other view
         // shows the same plume, even if the player first sees a rocket halfway through its flight.
-        private void DrawLaunchAtmosphere(RocketView view,float t,bool surface,Vector3 pad,Vector3 start,Vector3 end)
+        private void DrawLaunchAtmosphere(RocketView view,double elapsed,bool surface,Vector3 pad,Vector3 start,Vector3 end)
         {
-            float duration=view.Flight.Duration*(float)Definitions.TickSeconds/Definitions.SpaceFreightRate;
-            float now=t*duration;
+            float secondsPerTick=(float)Definitions.TickSeconds/Definitions.SpaceFreightRate;
+            float now=(float)elapsed*secondsPerTick;
             const int rate=48;
             int count=0;
             int last=Mathf.FloorToInt(now*rate);
@@ -291,7 +305,7 @@ namespace PlanetOne.Runtime
             var padFrame=surface?ColonyModelFrame(pad,Quaternion.identity,false,true):Matrix4x4.identity;
             for(int i=first;i<=last;i++)
             {
-                float born=(float)i/rate,phase=born/duration,age=now-born;
+                float born=(float)i/rate,phase=(float)view.Flight.ProgressAt(born/secondsPerTick),age=now-born;
                 if(phase<.185f || phase>.81f)continue;
                 float h=RocketAltitude(phase,view.Flight.Descending);
                 float angle=i*2.39996f;
@@ -347,9 +361,10 @@ namespace PlanetOne.Runtime
                 var flight=ship.Rocket;
                 if(flight==null || flight.PortId!=port.Id)continue;
                 string phase=flight.Waiting?"Wartet auf die Rampe":flight.Progress<.2?"Beladung":flight.Progress>.8?"Entladung":flight.Descending?"Sinkflug":"Aufstieg";
-                int packed=0;foreach(int amount in flight.Manifest)packed+=amount;
+                int packed=flight.Payload,capacity=CargoRocket.CarrierCapacity(packed);
+                string carrier=capacity==32?"Leichter Träger":capacity==64?"Mittlerer Träger":"Schwerer Träger";
                 GUILayout.Label(phase+" · "+(flight.Descending?"zur Startrampe":"zu "+Definitions.Ships[(int)ship.Kind].Name+" #"+ship.Id)+
-                    " · "+packed+"/"+CargoRocket.Capacity+" · "+GoodsText(flight.Manifest),smallStyle);
+                    " · "+carrier+" · "+packed+"/"+capacity+" · "+GoodsText(flight.Manifest),smallStyle);
                 if(flight.RemainingJumpLoad>0)GUILayout.Label("Für den nächsten Flug reserviert: "+flight.RemainingJumpLoad,smallStyle);
                 if(WorkspaceButton("Flug ansehen"))FocusRocket(flight);
             }

@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Runtime.Serialization.Json;
+using System.Text;
 using PlanetOne.Core;
 
 internal static class CargoRocketTests
@@ -8,6 +10,7 @@ internal static class CargoRocketTests
     {
         run("Orbital rocket bundles mixed yard demand and transfers once after reload", Yard);
         run("One rocket loads complete kits in queue order and the yard resupplies during production",QueuedYard);
+        run("Cargo carrier sizes follow the manifest and older orbital flights keep their progress",CarrierTiming);
         run("A nearby port repairs hull damage in paid pulses",PortRepairs);
         run("Cargo rocket reverses a loaded export and keeps the pad reserved", Recall);
         run("Descending lander survives carrier loss and delivers its real cargo", Lander);
@@ -15,6 +18,26 @@ internal static class CargoRocketTests
     }
 
     private static void Check(bool condition,string message) { if(!condition)throw new Exception(message); }
+    private static void CarrierTiming()
+    {
+        foreach(var load in new[]{1,32,33,64,65,100})
+        {
+            int capacity=load<=32?32:load<=64?64:100;
+            double seconds=capacity==32?6:capacity==64?5.5:5;
+            var rocket=new CargoRocket{Manifest=new[]{load}};
+            rocket.SetLoadTime(load);
+            Check(CargoRocket.CarrierCapacity(rocket.Payload)==capacity &&
+                (rocket.Duration-2*rocket.HandlingTicks)*Definitions.TickSeconds/Definitions.SpaceFreightRate==seconds,
+                "Carrier or travel time incorrect for "+load);
+        }
+        var old="{\"Duration\":320,\"Ticks\":144,\"OrbitalSubtick\":2,\"Manifest\":[4,0,20,8,0,0,0],\"Loaded\":true}";
+        using(var stream=new MemoryStream(Encoding.UTF8.GetBytes(old)))
+        {
+            var rocket=(CargoRocket)new DataContractJsonSerializer(typeof(CargoRocket)).ReadObject(stream);
+            Check(Math.Abs(rocket.Progress-144.2/320)<.003 && rocket.Loaded && rocket.Payload==32,
+                "Migration changed the position or manifest of a rocket already in orbit");
+        }
+    }
     private static void Wait(GameSimulation game,Func<bool> condition,int limit=1000)
     {
         for(int i=0;i<limit && !condition();i++)game.Step();
@@ -39,11 +62,11 @@ internal static class CargoRocketTests
             rocket.Manifest[3]==8 && port.Inventory[2]==20 && yard.Cargo[2]==0,"Launch manifest not tied to real demand and stock");
         Wait(game,()=>rocket.Loaded);
         Check(rocket==yard.Rocket && port.Inventory[2]==0 && port.ReservedReturnSpace==32 && yard.Cargo[2]==0,"Cargo exists at two ends or teleported");
-        Wait(game,()=>rocket.OrbitalSubtick>0);
+        Wait(game,()=>rocket.Progress>=.45);
         var reload=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
-        int ticks=rocket.Ticks,subtick=rocket.OrbitalSubtick;
+        int ticks=rocket.Ticks;
         game.Step(5);reload.Step(5);
-        Check(rocket.Ticks==ticks+1 && rocket.OrbitalSubtick==subtick,"Wrong orbital cargo service rate");
+        Check(rocket.Ticks==ticks+5*Definitions.SpaceFreightRate,"Wrong orbital cargo service rate");
         for(int i=0;i<2000 && yard.Rocket==rocket;i++){game.Step();reload.Step();}
         Check(yard.Cargo[2]==20 && port.ReservedReturnSpace==0 && SaveCodec.ToJson(game.State)==SaveCodec.ToJson(reload.State),"Arrival depends on reload");
     }
@@ -75,6 +98,11 @@ internal static class CargoRocketTests
         var first=yard.Rocket;
         Check(first.Manifest[0]==14 && first.Manifest[2]==64 && first.Manifest[3]==22,
             "100-unit rocket did not pack two complete builds before partial third");
+        Wait(game,()=>first.Loaded);
+        long start=game.State.Tick;
+        Wait(game,()=>first.Progress>=.8);
+        Check(CargoRocket.CarrierCapacity(first.Payload)==100 && Math.Abs((game.State.Tick-start)*Definitions.TickSeconds-5)<=Definitions.TickSeconds,
+            "A full rocket took longer to fly than a light rocket");
         Wait(game,()=>yard.ProductionPaid && yard.Rocket!=null && yard.Rocket!=first,3500);
         Check(yard.Rocket.Manifest[2]==16 && yard.Rocket.Manifest[3]==12,"Remainder not sent during first build");
         var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));

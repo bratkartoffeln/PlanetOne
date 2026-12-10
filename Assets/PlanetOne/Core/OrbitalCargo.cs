@@ -22,24 +22,52 @@ namespace PlanetOne.Core
         [DataMember(EmitDefaultValue=false)] public FreightJob LandingReceipt;
         public bool Descending => Mission == RocketMission.Import || Mission == RocketMission.ReturnToPad;
         public bool Returning => Mission == RocketMission.ReturnToPad || Mission == RocketMission.ReturnToShip;
-        // The pad and the ground launch retain their own service time. Only the orbital
-        // flight advances at the fleet's cruise rate (ten simulation ticks per interval).
-        [DataMember(EmitDefaultValue=false)] public int OrbitalSubtick;
-        private int IntervalAt(int tick)
+        // The pad chooses the smallest carrier that fits the complete manifest.
+        public static int CarrierCapacity(int amount) => amount<=32?32:amount<=64?64:Capacity;
+        public int Payload { get {int total=0;foreach(int quantity in Manifest)total+=quantity;return total;} }
+        internal static int CruiseTicks(int amount)
         {
-            double phase=(tick+.5)/Duration;
-            if(Descending)phase=1-phase;
-            return phase>=.38 && phase<.8 ? (int)Math.Round(1/Definitions.SpaceUnitScale) : 1;
+            int capacity=CarrierCapacity(amount);
+            double seconds=capacity==32?6:capacity==64?5.5:5;
+            return (int)Math.Round(seconds*Definitions.SpaceFreightRate/Definitions.TickSeconds);
         }
-        internal int IntervalTicks => IntervalAt(Ticks);
-        public double Progress => (Ticks+(double)OrbitalSubtick/IntervalTicks)/Duration;
-        public double RenderProgress(double interpolation)
+        [DataMember] public int HandlingTicks;
+        [DataMember(Name="OrbitalSubtick",EmitDefaultValue=false)] private int legacySubtick;
+        internal static int HandlingTime(int amount) =>
+            (int)Math.Ceiling(Math.Max(4.5,amount*Definitions.SpaceTransferSeconds)*.2/Definitions.TickSeconds);
+
+        internal void SetLoadTime(int amount)
         {
-            int tick=Ticks,sub=OrbitalSubtick;
-            for(int i=0;i<Definitions.SpaceFreightRate && (tick>0 || sub>0);i++)
-                if(sub>0)sub--;else {tick--;sub=IntervalAt(tick)-1;}
-            double previous=(tick+(double)sub/IntervalAt(tick))/Duration;
-            return previous+(Progress-previous)*interpolation;
+            int handling=HandlingTime(amount);
+            if(HandlingTicks>0)Ticks=(int)((long)Ticks*handling/HandlingTicks);
+            HandlingTicks=handling;Duration=handling*2+CruiseTicks(amount);
+        }
+        public double ProgressAt(double tick)
+        {
+            if(tick<HandlingTicks)return .2*tick/HandlingTicks;
+            if(tick<Duration-HandlingTicks)return .2+.6*(tick-HandlingTicks)/(Duration-2*HandlingTicks);
+            return .8+.2*(tick-Duration+HandlingTicks)/HandlingTicks;
+        }
+        public double Progress => ProgressAt(Ticks);
+        public double RenderTicks(double interpolation) =>
+            Ticks-Math.Min(Ticks,Definitions.SpaceFreightRate)*(1-interpolation);
+
+        [OnDeserialized]
+        private void RestoreLegacyFlight(StreamingContext context)
+        {
+            if(HandlingTicks!=0 || Manifest==null || Duration<=0 || Ticks<0 || Ticks>=Duration)return;
+            int amount=0;
+            foreach(int quantity in Manifest){if(quantity<0 || quantity>Capacity)return;amount+=quantity;}
+            if(amount<=0 || amount>Capacity || Duration!=(int)Math.Ceiling(Math.Max(4.5,amount*Definitions.SpaceTransferSeconds)/Definitions.TickSeconds))return;
+            double phase=(Ticks+.5)/Duration;
+            if(Descending)phase=1-phase;
+            int oldInterval=phase>=.38 && phase<.8?10:1;
+            if(legacySubtick<0 || legacySubtick>=oldInterval)return;
+            double progress=(Ticks+(double)legacySubtick/oldInterval)/Duration;
+            SetLoadTime(amount);
+            double elapsed=progress<.2?progress*HandlingTicks/.2:
+                progress<.8?HandlingTicks+(progress-.2)*CruiseTicks(amount)/.6:Duration-(1-progress)*HandlingTicks/.2;
+            Ticks=Math.Min(Duration-1,(int)Math.Floor(elapsed+1e-8));legacySubtick=0;
         }
     }
 
@@ -98,8 +126,8 @@ namespace PlanetOne.Core
             foreach(var other in State.Ships)
                 if(other.Rocket!=null && other.Rocket.PortId==port.Id)queueOrder=Math.Max(queueOrder,other.Rocket.QueueOrder+1);
             ship.Rocket = new CargoRocket { PortId=port.Id, PlanetId=port.PlanetId, Mission=mission, Manifest=manifest,
-                PortOwner=BuildingOwner(FindPlanet(port.PlanetId),port), QueueOrder=queueOrder,
-                Duration=(int)Math.Ceiling(Math.Max(4.5,amount*Definitions.SpaceTransferSeconds)/Definitions.TickSeconds) };
+                PortOwner=BuildingOwner(FindPlanet(port.PlanetId),port), QueueOrder=queueOrder };
+            ship.Rocket.SetLoadTime(amount);
         }
 
         private static int[] RocketManifest(int resource, int amount)
@@ -158,9 +186,7 @@ namespace PlanetOne.Core
             {
                 if(packed==packedBefore)return;
                 for(int r=0;r<manifest.Length;r++)port.ReservedOutgoing[r]+=manifest[r]-loading.Manifest[r];
-                int duration=(int)Math.Ceiling(Math.Max(4.5,packed*Definitions.SpaceTransferSeconds)/Definitions.TickSeconds);
-                loading.Ticks=(int)((long)loading.Ticks*duration/loading.Duration);
-                loading.Duration=duration;loading.Manifest=manifest;
+                loading.SetLoadTime(packed);loading.Manifest=manifest;
                 return;
             }
             if(packed==0){yard.ActionProgress=0;return;}
@@ -184,7 +210,7 @@ namespace PlanetOne.Core
                 { CancelFreight(ship); continue; }
                 if (!flight.Returning && (!PortOwned(port,flight.PortOwner) || ship.Destroyed || ship.Consumed))
                 { CancelFreight(ship); continue; }
-                if (!flight.Returning && !port.Operational && (!flight.Loaded || flight.Ticks*5>=flight.Duration*4))
+                if (!flight.Returning && !port.Operational && (!flight.Loaded || flight.Ticks>=flight.Duration-flight.HandlingTicks))
                 { ship.Status="Frachtumschlag pausiert: "+port.Status; continue; }
                 if (flight.Waiting)
                 {
@@ -193,10 +219,8 @@ namespace PlanetOne.Core
                     if(ahead){ship.Status="Fracht reserviert · wartet auf freie Startrampe"; continue;}
                     flight.QueueOrder=0;
                 }
-                if(++flight.OrbitalSubtick<flight.IntervalTicks)continue;
-                flight.OrbitalSubtick=0;
                 flight.Ticks++;
-                if (!flight.Loaded && flight.Ticks*5 >= flight.Duration)
+                if (!flight.Loaded && flight.Ticks>=flight.HandlingTicks)
                 {
                     for (int r = 0; r < flight.Manifest.Length; r++)
                     {
@@ -286,12 +310,7 @@ namespace PlanetOne.Core
             else
             {
                 flight.Mission=flight.Descending ? RocketMission.ReturnToShip : RocketMission.ReturnToPad;
-                if(flight.OrbitalSubtick>0)
-                {
-                    flight.Ticks=flight.Duration-flight.Ticks-1;
-                    flight.OrbitalSubtick=flight.IntervalTicks-flight.OrbitalSubtick;
-                }
-                else flight.Ticks=flight.Duration-flight.Ticks;
+                flight.Ticks=flight.Duration-flight.Ticks;
             }
         }
     }
@@ -320,9 +339,8 @@ namespace PlanetOne.Core
                     (!rocket.Waiting || rocket.Ticks==0 && !rocket.Loaded && (rocket.Mission==RocketMission.Jump || rocket.Mission==RocketMission.Supplies)) &&
                     state.Factions.Exists(f=>f.Id==rocket.PortOwner),"Ungültige Startrampe oder Doppelbelegung.");
                 Require(amount>0 && amount<=Definitions.Ships[(int)ship.Kind].Capacity && rocket.Ticks>=0 && rocket.Ticks<rocket.Duration &&
-                    rocket.Duration==(int)Math.Ceiling(Math.Max(4.5,amount*Definitions.SpaceTransferSeconds)/Definitions.TickSeconds) &&
-                    rocket.OrbitalSubtick>=0 && rocket.OrbitalSubtick<rocket.IntervalTicks &&
-                    (rocket.Returning ? rocket.Loaded : rocket.Loaded==(rocket.Ticks*5>=rocket.Duration)) &&
+                    rocket.HandlingTicks==CargoRocket.HandlingTime(amount) && rocket.Duration==rocket.HandlingTicks*2+CargoRocket.CruiseTicks(amount) &&
+                    (rocket.Returning ? rocket.Loaded : rocket.Loaded==(rocket.Ticks>=rocket.HandlingTicks)) &&
                     (rocket.Returning || !ship.Destroyed && !ship.Consumed),"Ungültige Raketenladung oder Flugphase.");
                 if(rocket.Mission==RocketMission.Export || rocket.Mission==RocketMission.Import)
                 {

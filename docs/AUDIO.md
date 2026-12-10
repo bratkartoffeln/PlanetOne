@@ -10,7 +10,7 @@ PlanetOne kombiniert CC0-Aufnahmen mit eigenen synthetisierten Geräuschen. Alle
 | PlanetOne · eigene Aufnahmen aus Klangsynthese | SoilImpact, HullBlast | Trockener Bodeneinschlag und kräftige Zerstörungsexplosion |
 | [yd · Background space track](https://opengameart.org/content/background-space-track) | MyVeryOwnDeadShip | Ruhiger Ausklang bei einer Niederlage |
 
-Die Aufnahme von yd und die Effektpakete von Kenney stehen unter CC0. Die sieben folgenden Aufnahmen wurden für PlanetOne bereitgestellt. [Interface Sounds](https://opengameart.org/content/interface-sounds) · [Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+Die Aufnahme von yd und die Effektpakete von Kenney stehen unter CC0. Die zehn unten aufgeführten MP3-Aufnahmen wurden für PlanetOne bereitgestellt. [Interface Sounds](https://opengameart.org/content/interface-sounds) · [Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 
 ## Soundtrack 1.0.67
 
@@ -38,6 +38,16 @@ Die Windows-Prüfungen laufen mit `tools/Test-Presentation.ps1` und den Schalter
 
 ## Musikauswahl und Waffenklänge ab 1.0.68
 
-Unter **Einstellungen → Audio** ist **Situationsbedingte Hintergrundmusik** voreingestellt. Beim Ausschalten spielt der laufende Titel weiter. **Playlist öffnen** zeigt alle acht Titel in Abspielreihenfolge. Ein Klick startet das gewählte Stück von vorn. In den letzten zwei Sekunden blendet der nächste Titel ein. Auf *MyVeryOwnDeadShip* folgt wieder *Aufbruch zu PlanetOne*. Die Wahl des Musikmodus bleibt nach einem Neustart erhalten.
+Unter **Einstellungen → Audio** ist **Situationsbedingte Hintergrundmusik** voreingestellt. Beim Ausschalten spielt der laufende Titel weiter. **Playlist öffnen** zeigt die Titel in Abspielreihenfolge. Ein Klick startet das gewählte Stück von vorn. In den letzten zwei Sekunden blendet der nächste Titel ein. Die Wahl des Musikmodus bleibt nach einem Neustart erhalten.
 
 Der Laserimpuls der Korvette und die Raketen­zündung des Torpedoschiffs haben jeweils einen eigenen, für PlanetOne synthetisierten Klang. Sie verwenden den Effektkanal und dessen Lautstärkeregler.
+
+## Drei weitere Musikstücke ab 1.0.73
+
+| Titel | Originaldatei | Dauer | Einsatz und Klangverlauf |
+| --- | --- | --- | --- |
+| Transit im Sternenlicht | PlanetOne PF.mp3 | 5:54 | Raumflug. Ein regelmäßiger Puls, weiche Akzente und ein langsamer Lautstärkeanstieg tragen längere Reisen. Wechselt mit *Zwischen den Welten*. |
+| Abfangkurs | PlanetOne PF(1).mp3 | 3:17 | Raumgefecht. Ein bassbetonter Rhythmus um 130 Schläge pro Minute treibt die Verfolgung an. Wechselt mit *Alarm im Orbit*. |
+| Unter Sperrfeuer | PlanetOne PF(2).mp3 | 3:06 | Bodengefecht. Die markantesten Anschläge der drei Aufnahmen und mehr Energie in den Höhen begleiten das Gefecht. Wechselt mit *Feuerlinie*. |
+
+Beim Eintritt in eine dieser Situationen wählt das Spiel zufällig einen der beiden Titel. Dauert die Situation länger als das Stück, blendet der andere Titel ein. Weitere Schüsse im laufenden Gefecht verlängern die Gefechtsmusik. In der manuellen Playlist folgen die drei Stücke in Tabellenreihenfolge auf *MyVeryOwnDeadShip*. Nach *Unter Sperrfeuer* beginnt die Liste wieder mit dem Titelsong *Aufbruch zu PlanetOne*.

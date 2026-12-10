@@ -220,6 +220,8 @@ Arbeitsannahme M1/M2: Nahrung wird am Kommandozentrum tatsächlich verbraucht, e
 
 **COMBAT-001** Gefechte verwenden reale Einheiten mit Eigentümer, Position, Schaden, Aufklärung und gültigen Befehlen. Sichtprüfung, diplomatische Angriffsrechte und notwendige Betriebsbedingungen gelten auf beiden Ebenen. Mehrere Schiffe dürfen denselben Gegner angreifen. Bei einem Gruppenbefehl erhält jedes einsatzfähige bewaffnete Schiff das gewählte Ziel und nutzt seine eigene Waffenreichweite, Munition und Nachladezeit.
 
+Erkennt ein bewegliches Raumschiff eine auf sich gerichtete feindliche Rakete, weicht es mit seiner verfügbaren Beschleunigung seitlich und in der Höhe aus. Bei mehreren anfliegenden Raketen reagiert es auf die nächste. Sein laufender Auftrag wird nach dem Manöver fortgesetzt. Treffer und Fehlschläge ergeben sich aus den tatsächlichen Flugbahnen.
+
 Kampfschiffe in Bereitschaft, Wache, Patrouille oder Eskorte verfolgen nahe aufgeklärte feindliche Kampfschiffe. Freie Schiffe verteilen sich auf die Kontakte. Nach Gefechtsende kehrt jedes Schiff zum Punkt vor seinem ersten Abfangmanöver zurück. Bei einer orbitalen Halteposition bewegt sich dieser Punkt mit dem Himmelskörper. Ein neuer direkter Befehl ersetzt das Manöver.
 
 **COMBAT-002** Grundlegende Raumrollen sind:
@@ -421,7 +423,7 @@ Der planetare Raumhafen besitzt eine Startrampe und ein zugehöriges Dock im Nah
 
 Eine Rampe bedient jeweils eine Rakete. Manuelle Ladeaufträge an einer belegten Rampe reservieren die Ware und warten in Bestellreihenfolge. Beim Start geht die Ware aus dem Lager in die Rakete über. Am Ende des Fluges wird sie dem Empfänger übergeben. Erhaltene Handels-, Bergungs- und Bergbauladungen durchlaufen den umgekehrten Weg vom Schiff bis zur Oberfläche. Nach dem Abkoppeln bleibt ein Frachtlander auch bei Verlust des Mutterschiffs unterwegs. Beim Abbruch kehrt bereits gestartete Fracht physisch zurück. Eine Stromunterbrechung pausiert den Umschlag. Der laufende Flug kann bis zur Übergabe weiterfliegen.
 
-Startrampe, Fracht, Ziel, Flugrichtung und Fortschritt gehören zum selben Spielstand. Die Oberflächenansicht zeigt die Verladung, den Aufstieg und das Aufsetzen. Im System ist die Strecke zwischen Planet, Dock und Schiff sichtbar. Eigene Raumhäfen zeigen Richtung und Manifest unter **Versorgung**.
+Startrampe, Fracht, Ziel, Flugrichtung und Fortschritt gehören zum selben Spielstand. Die Oberflächenansicht zeigt die Verladung, den Aufstieg und das Aufsetzen. Im System fliegt die Rakete direkt zwischen Planet und Empfänger. Für bis zu 32, 64 oder 100 Einheiten startet der kleinste passende Träger. Die reine Flugzeit beträgt je nach Klasse sechs, fünfeinhalb oder fünf Simulationssekunden. Be- und Entladezeit richten sich nach der Menge. Eigene Raumhäfen zeigen Trägerklasse, Richtung und Manifest unter **Versorgung**.
 
 In der Kolonie steigt die Rakete bis rund 21 Geländeeinheiten auf. Eine bodennahe Startwolke breitet sich an der Rampe aus, ein heller Kondensstreifen folgt dem jüngsten atmosphärischen Flugweg und verblasst. **Flug ansehen** führt die Kamera beim Aufstieg mit. Verschieben der Oberflächenkamera beendet die Verfolgung.
 
