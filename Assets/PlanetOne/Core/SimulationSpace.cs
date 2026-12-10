@@ -125,6 +125,7 @@ namespace PlanetOne.Core
             {
                 ResetSpaceDestination(ship);
                 ship.PassageSide=c.Kind==CommandKind.MoveShipPosition || c.Kind==CommandKind.PatrolShip?c.IntValue:0;
+                ClearAutoCombat(ship);
             }
             Report(c, error == null, error == null ? "SpaceOrderAccepted" : "InvalidSpaceOrder", error ?? "Auftrag angenommen.");
         }
@@ -155,18 +156,34 @@ namespace PlanetOne.Core
         }
         private void PlanSpaceInputs(PlanetState p, BuildingState b)
         {
-            var desired = new int[Definitions.ResourceCount];
-            if (b.ShipBuildKind >= 0 && !b.ShipBuildPaid) Array.Copy(Definitions.Ships[b.ShipBuildKind].Cost, desired, Definitions.ResourceCount);
+            if(b.Kind!=BuildingKind.Spaceport && b.Kind!=BuildingKind.Laboratory)return;
+            var desired=ShipBuildStock(b.ShipBuildKind,b.ShipBuildPaid,b.ShipQueue,StorageCapacity(b));
+            if(b.ShipBuildKind>=0 && !b.ShipBuildPaid && b.ShipQueue!=null && b.ShipQueue.Count>0)
+                PlanProductionInputs(p,b,Definitions.Ships[b.ShipBuildKind].Cost);
             var research = State.Factions.Find(f => f.Id == p.OwnerId).Research;
             if (research.Active >= 0 && research.LaboratoryId == b.Id && !research.Paid)
                 for (int r = 0; r < Definitions.ResourceCount; r++) desired[r] = Math.Max(desired[r], Definitions.Technologies[research.Active].Cost[r]);
             if (b.Kind == BuildingKind.Spaceport)
-                for (int r = 0; r < Definitions.ResourceCount; r++) desired[r] = Math.Max(desired[r], b.Supply.Target[r]);
-            if (b.Kind == BuildingKind.Spaceport)
+            {
                 foreach (var yard in State.Ships)
                     if (!yard.Destroyed && yard.Kind == ShipKind.OrbitalYard && yard.OwnerId == BuildingOwner(p,b) && yard.TargetPlanetId == p.Id)
-                        for (int r=0;r<Definitions.ResourceCount;r++) desired[r]=Math.Max(desired[r], yard.ProductionKind>=0 && !yard.ProductionPaid ? Math.Max(0,Definitions.Ships[yard.ProductionKind].Cost[r]-yard.Cargo[r]-(yard.Rocket!=null && yard.Rocket.Loaded && yard.Rocket.Mission==RocketMission.Yard?yard.Rocket.Manifest[r]:0)) : r==3?8:0);
-            for (int r = 0; r < Definitions.ResourceCount; r++) if (desired[r] > 0) PlanInput(p, b, r, desired[r]);
+                    {
+                        var stock=ShipBuildStock(yard.ProductionKind,yard.ProductionPaid,yard.ShipQueue,Definitions.Ships[(int)yard.Kind].Capacity);
+                        for(int r=0;r<desired.Length;r++)
+                        {
+                            int incoming=yard.Rocket!=null && yard.Rocket.Loaded && yard.Rocket.Mission==RocketMission.Yard?yard.Rocket.Manifest[r]:0;
+                            int net=stock[r]-yard.Cargo[r]-incoming;
+                            if((yard.ProductionKind<0 || yard.ProductionPaid) && r==(int)ResourceKind.Parts)net=Math.Max(8,net);
+                            desired[r]=Math.Max(desired[r],net);
+                        }
+                    }
+            }
+            for(int r=0;r<desired.Length;r++)
+            {
+                int wanted=desired[r];
+                if(b.Kind==BuildingKind.Spaceport)wanted=Math.Max(wanted,b.Supply.Target[r]);
+                if(wanted>0)PlanInput(p,b,r,wanted);
+            }
         }
         private bool Pay(PlanetState p, BuildingState b, int[] cost)
         {
@@ -210,6 +227,7 @@ namespace PlanetOne.Core
                 Emit(f.Id, b.PlanetId, b.Id, "ResearchCompleted", research.Status);
             }
             var occupiedBerths = new HashSet<long>();
+            AssignFleetContacts();
             foreach (var ship in State.Ships)
             {
                 if (ship.Destroyed || ship.Consumed) continue;
@@ -225,6 +243,14 @@ namespace PlanetOne.Core
                     else if (route == null && ship.AutoSupply) PlanAutomaticFreight(ship);
                 }
                 if (ship.Freight != null) { TickFreight(ship, occupiedBerths); continue; }
+                if (ship.AutoCombatTargetId != 0) continue;
+                if(ship.CombatOrigin.HasValue)
+                {
+                    ship.Status="Kehrt zur Ausgangsposition zurück";
+                    if(MoveShip(ship,CombatReturnPoint(ship)))
+                    {ClearAutoCombat(ship);ResetSpaceDestination(ship);ship.Status="Ausgangsposition erreicht";}
+                    continue;
+                }
                 if(ship.Order==ShipOrder.Patrol)
                 {
                     const string inbound = "Patrouille · zum Ausgangspunkt", outbound = "Patrouille · zum Wendepunkt";
@@ -243,8 +269,6 @@ namespace PlanetOne.Core
                 }
                 else if (ship.Order == ShipOrder.Fly || ship.Order == ShipOrder.Guard)
                 {
-                    if(ship.Order==ShipOrder.Guard && Definitions.SpaceWeapons[(int)ship.Kind].Damage>0 &&
-                        CloseAttacker(ship,Definitions.SpaceWeapons[(int)ship.Kind].Range)!=null)continue;
                     ship.Status = ship.Order == ShipOrder.Fly ? "Flug zu " + FindPlanet(ship.TargetPlanetId).Name : "Bewacht " + FindPlanet(ship.TargetPlanetId).Name;
                     var orbit=GetOrbitPosition(ship.TargetPlanetId);
                     // A stationary guard already in the local orbit holds its current berth.

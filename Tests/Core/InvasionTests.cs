@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using PlanetOne.Core;
 
@@ -10,6 +11,7 @@ internal static class InvasionTests
         run("Shipbuilding queues preserve order, limit, ownership and paid cancellation", ShipQueues);
         run("M5 space weapons obey peace visibility ammunition and actual cargo loss", Combat);
         run("Several ships independently close and fire on one ordered target across a reload",SharedTarget);
+        run("Two fleets acquire distinct enemies, pursue and fire without orders",AutomaticFleet);
         run("Space missiles track a moving ship across save/load and damage it once on arrival", GuidedFlight);
         run("Evaded and range-limited space missiles burst without damage",MissileMiss);
         run("A space cannon round survives reload and misses a ship that leaves its trajectory", CannonFlight);
@@ -105,6 +107,41 @@ internal static class InvasionTests
         resumed.DestroyShip(target.Id);resumed.Step();
         Check(first.Order==ShipOrder.Hold && second.Order==ShipOrder.Hold && first.CombatTargetId==0 && second.CombatTargetId==0,
             "Destroyed target retained an attacker");
+    }
+
+    private static void AutomaticFleet()
+    {
+        var game=World();var fleet=new List<ShipState>();
+        for(int owner=1;owner<=2;owner++)
+            for(int row=0;row<3;row++)
+            {
+                var ship=InvasionFixture.AddShip(game,1,owner,ShipKind.Corvette);
+                ship.X=30+4*(owner-1);ship.Y=30+row*.7;ship.Order=ShipOrder.Hold;fleet.Add(ship);
+            }
+        game.State.Relations[0].Relation=RelationKind.Peace;game.Step();
+        Check(fleet.TrueForAll(s=>s.AutoCombatTargetId==0),"Neutral contacts engaged");
+        var home=fleet[1].FlightPosition;
+        game.State.Relations[0].Relation=RelationKind.War;game.Step();
+        var contacts=new HashSet<long>();
+        foreach(var ship in fleet)
+            Check(ship.Order==ShipOrder.Hold && ship.AutoCombatTargetId!=0 && contacts.Add(ship.AutoCombatTargetId),
+                "Ship did not acquire its own hostile contact");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        for(int i=0;i<220 && fleet.Exists(s=>s.Ammunition==32);i++){game.Step();resumed.Step();}
+        Check(fleet.TrueForAll(s=>s.Ammunition<32 && Math.Abs(s.X-(s.OwnerId==1?30:34))>.05),"Not every ship pursued and fired");
+        Check(SaveCodec.ToJson(game.State)==SaveCodec.ToJson(resumed.State),"Resumed fleet diverged");
+        Check(Cmd(game,CommandKind.AttackShip,fleet[0].Id,fleet[5].Id) && fleet[0].AutoCombatTargetId==0 &&
+            fleet[0].CombatTargetId==fleet[5].Id,"Manual attack did not override local contact");
+        game.State.Relations[0].Relation=RelationKind.Peace;game.Step();
+        Check(fleet.TrueForAll(s=>s.AutoCombatTargetId==0 && s.Order!=ShipOrder.Attack),"Peace retained target locks");
+        var defender=fleet[1];
+        Check(defender.CombatOrigin.HasValue && fleet[0].CombatOrigin==null,"Return point lost or manual order retained it");
+        resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        defender=resumed.State.Ships.Find(s=>s.Id==defender.Id);
+        for(int i=0;i<500 && defender.CombatOrigin.HasValue;i++)resumed.Step();
+        Check(!defender.CombatOrigin.HasValue && (defender.FlightPosition-home).Length<.15,
+            "Defender did not return after reload: "+defender.Status+" distance="+(defender.FlightPosition-home).Length+
+            " position="+defender.X+"/"+defender.Y+" origin="+defender.CombatOrigin?.X+"/"+defender.CombatOrigin?.Y);
     }
 
     private static void GuidedFlight()

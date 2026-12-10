@@ -1,5 +1,9 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.72 · Flottenabwehr und Serienproduktion.** In der Nähe sichtbarer feindlicher Kampfschiffe fangen eigene und gegnerische Schiffe selbstständig unterschiedliche Ziele ab. Nach dem Gefecht kehren sie zu ihrem Ausgangspunkt zurück und nehmen ihren bisherigen Auftrag wieder auf. Das Auswahlrechteck erfasst bewegliche Einheiten. Stationen lassen sich einzeln anklicken.
+
+Kasernen, Fahrzeugwerke und Küstenwerften zeigen ihren Lagerbestand und die ankommenden Waren. Während ein Auftrag läuft, fordern sie Material für die nächsten beiden Bestellungen an. Auch Raumhäfen und Orbitalwerften versorgen ihre Warteschlangen im Voraus. Eine Transportrakete lädt zuerst Material für den frühesten offenen Bausatz und nutzt freie Kapazität für die folgenden Schiffe.
+
 **1.0.71 · Gemeinsames Angriffsziel und Raketenfracht.** Wähle mehrere Kampfschiffe aus und klicke mit rechts auf ein feindliches Schiff. Jedes ausgewählte Kampfschiff fliegt in seine eigene Waffenreichweite und greift denselben Gegner an. Im Raumkampfmenü erweitert Umschalt + Klick die Schiffsauswahl. Ein Klick auf ein Angriffsziel gilt für die ganze Auswahl.
 
 Eine Transportrakete fasst insgesamt 100 Rohstoffeinheiten, auch bei gemischter Ladung. Größere Sprungladungen kommen in mehreren Flügen an. Ein Bodentransporter lädt bis zu acht Einheiten einer einzigen Rohstoffart pro Fahrt.

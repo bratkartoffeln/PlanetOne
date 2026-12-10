@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using PlanetOne.Core;
 using UnityEngine;
 
@@ -125,6 +126,7 @@ namespace PlanetOne.Runtime
                 if(hit.Id!=0 && !hit.Building && hit.Owner==PlayerFactionId)return SelectUnit(hit.Id,additive);
                 return additive || SelectBuilding(hit.Building?hit.Id:0);
             }
+            selectedBuildingId=0;
             foreach(var u in p.Units)
             {
                 if(u.Destroyed||u.OwnerId!=PlayerFactionId||!IsSurfacePointVisible(u.X,u.Y,.3f))continue;
@@ -327,6 +329,7 @@ namespace PlanetOne.Runtime
             var supply=ProductionSupply(planet,b);
             bool full=used>=Definitions.PlanetRecruitmentLimit;
             GUILayout.Label((b.Kind==BuildingKind.Shipyard?"Wasserfahrzeuge":b.Kind==BuildingKind.Barracks?"Fußtruppen":"Fahrzeuge")+" · "+used+" / "+Definitions.PlanetRecruitmentLimit+" Aufträge auf diesem Planeten"+(full?" · voll":""),smallStyle);
+            GUILayout.Label("Produktionslager "+b.Inventory.Sum()+" / "+GameSimulation.StorageCapacity(b)+" · im Zulauf "+b.ReservedIncoming.Sum(),smallStyle);
             if(b.RecruitKind<0)GUILayout.Label("Warteschlange leer · Einheit zum Bestellen anklicken",smallStyle);
             int columns=ProductionColumns, index=0;
             foreach(UnitKind kind in Enum.GetValues(typeof(UnitKind)))

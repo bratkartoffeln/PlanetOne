@@ -14,6 +14,7 @@ internal static class MilitaryTests
         run("Gate traffic uses only the opposing pair aligned with its aperture", GateAperture);
         run("Three infantry share distinct stands and a fourth takes a neighbouring cell", InfantryStands);
         run("M3 recruits through construction and physical deliveries exactly once", Recruitment);
+        run("A working factory receives follow-up material and starts the next unit immediately", ProductionBuffer);
         run("M3 planet recruitment limits and one-at-a-time cancellation", RecruitmentLimit);
         run("M3 active recruitment cancellation refunds only paid costs", CancelActiveOrder);
         run("Ground surveys remember only cells reached by real sensors across chart seams and save/load", Exploration);
@@ -288,6 +289,34 @@ internal static class MilitaryTests
         sim.Step();
         Check(remote.RecruitKind==(int)UnitKind.Artillery && second.RecruitQueue.Count==1,"Released or remote slot unavailable");
         Check(first.RecruitQueue.Count==17 && first.RecruitQueue[15]==UnitKind.Tank && first.RecruitQueue[16]==UnitKind.Tank,"Did not remove just the last matching artillery");
+    }
+
+    private static void ProductionBuffer()
+    {
+        var sim=GameSimulation.CreateDefault();var planet=sim.FindPlanet(1);
+        var factory=Building(sim,BuildingKind.VehicleFactory,7,5);
+        var tank=Definitions.Get(UnitKind.Tank);var artillery=Definitions.Get(UnitKind.Artillery);
+        var hq=planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
+        int parts=(int)ResourceKind.Parts,metal=(int)ResourceKind.Metal;
+        factory.Inventory=tank.Cost;
+        // All of the second kit except its parts is already physically at the factory.
+        foreach(int r in new[]{(int)ResourceKind.Food,metal})factory.Inventory[r]+=artillery.Cost[r];
+        hq.Inventory[parts]=artillery.Parts;
+        Recruit(sim,factory,UnitKind.Tank);sim.Step();
+        Check(factory.RecruitPaid,"First tank did not start");
+        Recruit(sim,factory,UnitKind.Artillery);sim.Step();
+        Check(factory.RecruitPaid && factory.ReservedIncoming[parts]==artillery.Parts &&
+            factory.Inventory[parts]==0,"Working factory did not reserve the outstanding follow-up parts");
+        var resumed=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(sim.State)));
+        factory=resumed.FindBuilding(factory.Id);planet=resumed.FindPlanet(1);
+        for(int i=0;i<300 && factory.Inventory[parts]==0;i++)resumed.Step();
+        Check(factory.RecruitKind==(int)UnitKind.Tank && factory.RecruitPaid && factory.Inventory[parts]==artillery.Parts,
+            "Parts were not unloaded during tank production");
+        for(int i=0;i<500 && factory.RecruitKind==(int)UnitKind.Tank;i++)resumed.Step();
+        resumed.Step();
+        Check(factory.RecruitKind==(int)UnitKind.Artillery && factory.RecruitPaid && factory.RecruitProgress>0 &&
+            factory.Inventory[parts]==0 && factory.ReservedIncoming[parts]==0,"Next order waited or spent its kit twice");
+        SaveCodec.Validate(resumed.State);
     }
 
     private static void CancelActiveOrder()

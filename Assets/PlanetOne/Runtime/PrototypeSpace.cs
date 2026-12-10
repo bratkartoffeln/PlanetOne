@@ -132,9 +132,10 @@ namespace PlanetOne.Runtime
             if(Vector2.Distance(start,point)>=6)
             {
                 if(!additive)selectedShips.Clear();
+                else selectedShips.RemoveAll(id=>!simulation.State.Ships.Exists(s=>s.Id==id && Definitions.Ships[(int)s.Kind].Speed>0));
                 foreach(var s in simulation.State.Ships)
                 {
-                    if(s.OwnerId!=PlayerFactionId || !visibleShipIds.Contains(s.Id))continue;
+                    if(s.OwnerId!=PlayerFactionId || Definitions.Ships[(int)s.Kind].Speed<=0 || !visibleShipIds.Contains(s.Id))continue;
                     var bounds=UnitSelectionScreenRect(s.Id,true);
                     if(bounds.width>0 && bounds.Overlaps(box))SelectShip(s.Id,true);
                 }

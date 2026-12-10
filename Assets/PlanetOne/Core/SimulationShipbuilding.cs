@@ -3,9 +3,31 @@ using System.Collections.Generic;
 
 namespace PlanetOne.Core
 {
+    public static partial class Definitions
+    {
+        public const int ProductionLookahead=2;
+    }
+
     public sealed partial class GameSimulation
     {
         public const int ShipBuildLimit=20;
+
+        private static int[] ShipBuildStock(int active,bool paid,List<ShipKind> queue,int capacity)
+        {
+            var stock=new int[Definitions.ResourceCount];
+            if(active<0)return stock;
+            if(!paid)Array.Copy(Definitions.Ships[active].Cost,stock,stock.Length);
+            int space=capacity-Total(stock);
+            if(queue!=null)
+                for(int i=0;i<Math.Min(queue.Count,Definitions.ProductionLookahead);i++)
+                {
+                    var cost=Definitions.Ships[(int)queue[i]].Cost;
+                    space-=Total(cost);
+                    if(space<0)break;
+                    for(int r=0;r<stock.Length;r++)stock[r]+=cost[r];
+                }
+            return stock;
+        }
 
         private static int NextShipBuild(List<ShipKind> queue)
         {

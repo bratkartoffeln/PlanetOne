@@ -37,6 +37,9 @@ namespace PlanetOne.Core
             foreach(var s in state.ShipsIncludingTransit())
             {
                 var d=Definitions.SpaceWeapons[(int)s.Kind];
+                Require(s.AutoCombatTargetId>=0 && (!s.CombatOrigin.HasValue || Finite(s.CombatOrigin.Value.LengthSquared)) &&
+                    (s.CombatOriginPlanetId==0 || s.CombatOrigin.HasValue && state.Planets.Exists(p=>p.Id==s.CombatOriginPlanetId)),
+                    "Ungültige Rückkehrposition im Raumgefecht.");
                 Require(Finite(s.Health) && s.Health>=0 && s.Health<=d.Health && s.Destroyed==(s.Health==0) && s.Ammunition>=0 && s.Ammunition<=d.Ammo && Finite(s.Cooldown) && s.Cooldown>=0 && Finite(s.ActionProgress) && s.ActionProgress>=0,"Ungültiger Schiffskampfzustand.");
                 Require(Enum.IsDefined(typeof(TransportPhase),s.TransportPhase) && s.Troops!=null && s.Troops.Count<=Definitions.TroopCapacity && (s.Kind==ShipKind.LandingTransport || s.Troops.Count==0 && s.TransportPhase==TransportPhase.Space),"Ungültiger Truppentransport.");
                 if(s.TransportPhase!=TransportPhase.Space)

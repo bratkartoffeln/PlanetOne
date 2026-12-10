@@ -450,3 +450,9 @@ Der rote Angriffspfeil verbindet die vorausberechnete Anflugbahn mit dem gegenw�
 Auf Nutzerwunsch gilt die Zielwahl im Raumkampfmenü, im Kontextmenü und per Rechtsklick für alle ausgewählten, bewaffneten Schiffe im Raum, die einen Auftrag annehmen können. Der erste Abschuss eines Schiffs beendet seinen eigenen Zielpfeil. Die übrigen Schiffe behalten ihren Anflug und ihre eigene Waffensteuerung.
 
 LOG-020 begrenzt die Summe aller Waren einer Rakete auf 100 Einheiten. Sprungaufträge mit größerer Ladung nutzen aufeinanderfolgende Flüge. Die noch ausstehende Ladung bleibt am Hafen reserviert und wird bei Abbruch freigegeben.
+
+### Automatische Flottenabwehr und Vorräte für Folgeaufträge · 1.0.72
+
+Auf Nutzerwunsch führen mehrere Kampfschiffe gleichzeitig selbstständige Abfangmanöver aus und kehren nach dem Gefecht zurück. Als Spielwerte gelten fünf Systemeinheiten für die Aufnahme eines Kontakts und 6,5 für seine weitere Verfolgung. Wachen und Eskorten sichern ihren jeweiligen Schutzbereich. Manuelle Angriffsziele haben Vorrang. Das Auswahlrechteck nimmt bewegliche Truppen und Schiffe auf.
+
+Die Materialplanung berücksichtigt zwei Folgeaufträge. Das Produktionslager im Fahrzeugwerk fasst 120 Waren, Kaserne und Küstenwerft fassen jeweils 80. Eine Rakete lädt komplette verfügbare Bausätze der Reihe nach bis zu ihrer Kapazitätsgrenze. Ausstehende und bereits transportierte Güter führen weiter die regulären Bestände und Reservierungen. Die Lieferzeit richtet sich nach der tatsächlichen Entfernung und Auslastung.

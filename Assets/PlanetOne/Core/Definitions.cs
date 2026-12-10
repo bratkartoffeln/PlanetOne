@@ -91,8 +91,8 @@ namespace PlanetOne.Core
                 null, Goods(ResourceKind.Food, 2)),
             new BuildingDefinition(BuildingKind.Housing, "Wohnhabitat", 18, 4, 5, 1, 0, 0, 40,
                 housingCapacity: 12),
-            new BuildingDefinition(BuildingKind.Barracks, "Kaserne", 16, 4, 6, 2, 0, 2, 60),
-            new BuildingDefinition(BuildingKind.VehicleFactory, "Fahrzeugwerk", 22, 6, 8, 3, 0, 3, 80),
+            new BuildingDefinition(BuildingKind.Barracks, "Kaserne", 16, 4, 6, 2, 0, 2, 80),
+            new BuildingDefinition(BuildingKind.VehicleFactory, "Fahrzeugwerk", 22, 6, 8, 3, 0, 3, 120),
             new BuildingDefinition(BuildingKind.MilitaryDepot, "Militärdepot", 12, 4, 5, 1, 0, 1, 80),
             new BuildingDefinition(BuildingKind.GunTower, "Schnellfeuerturm", 10, 3, 5, 1, 0, 1, 24, energyStorageCapacity: 10),
             new BuildingDefinition(BuildingKind.AntiTankTower, "Panzerabwehrstellung", 14, 4, 6, 1, 0, 1, 24, energyStorageCapacity: 10),
@@ -109,7 +109,7 @@ namespace PlanetOne.Core
             new BuildingDefinition(BuildingKind.JumpGate, "Interstellares Sprungtor", 40, 16, 30, 8, 0, 4, 160),
             new BuildingDefinition(BuildingKind.GasExtractor, "Gasförderer", 16, 4, 8, 3, 0, 2, 24,
                 6, null, Goods(ResourceKind.Hydrogen, 2)),
-            new BuildingDefinition(BuildingKind.Shipyard, "Küstenwerft", 14, 4, 6, 2, 0, 2, 64),
+            new BuildingDefinition(BuildingKind.Shipyard, "Küstenwerft", 14, 4, 6, 2, 0, 2, 80),
             new BuildingDefinition(BuildingKind.Bridge, "Flussbrücke", 8, 2, 4, 0, 0, 0, 20)
         };
 

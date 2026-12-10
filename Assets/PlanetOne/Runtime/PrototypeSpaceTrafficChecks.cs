@@ -82,6 +82,8 @@ namespace PlanetOne.Runtime
             yield return null;yield return null;
             var movingScout=controller.ShipView(runner.Id);
             var companion=TrafficVisualShip(actual,ShipKind.Freighter,31,30,31,30);
+            var station=TrafficVisualShip(actual,ShipKind.OrbitalYard,30,30,30,30);
+            station.Order=ShipOrder.Hold;station.TargetPlanetId=1;
             companion.Order=ShipOrder.Hold;
             controller.SetSpaceFocus(PrototypeController.SpacePosition(30,30));Camera.main.orthographicSize=6;
             yield return null;yield return null;
@@ -90,7 +92,7 @@ namespace PlanetOne.Runtime
             ShipPointerEvent(EventType.MouseDown,high);ShipPointerEvent(EventType.MouseDrag,low);
             yield return Capture("space-selection-rectangle.png");
             ShipPointerEvent(EventType.MouseUp,low);
-            Require(controller.SelectedShipCount==2,"Dragging backwards encloses both visible ship models");
+            Require(controller.SelectedShipCount==2,"Dragging backwards encloses two ships and excludes the stationary yard");
             controller.CloseContextPanel();
             Camera.main.orthographicSize=6;
             aBox=controller.UnitSelectionScreenRect(runner.Id,true);

@@ -34,10 +34,13 @@ namespace PlanetOne.Core
                 PlanetGrid.Distance(FindPlanet(world),sx,sy,x,y);
             double seconds=kind==CombatVisualKind.SmallArms?.12:kind==CombatVisualKind.Artillery?.65:
                 Math.Min(.8,Math.Max(.16,distance/(kind==CombatVisualKind.Missile?9:18)));
+            if(sourceWorld==0 && world==0 && kind==CombatVisualKind.Cannon)
+                seconds=Math.Max(Definitions.TickSeconds,distance/24);
             int ticks=(int)Math.Ceiling(seconds/Definitions.TickSeconds);
+            int lead=ticks+(ship!=null && !spaceMoved.Contains(ship.Id)?1:0);
             var round=new CombatRound {Kind=kind,Owner=owner,SourceWorld=sourceWorld,World=world,Target=target,
                 Fired=State.Tick,FlightTicks=ticks,Start=start,PreviousTarget=aim,Damage=damage,AttackKind=attackKind,
-                Aim=ship==null?aim:aim+ship.FlightMotion*(ticks*Definitions.TickSeconds)};
+                Aim=ship==null?aim:aim+ship.FlightMotion*(lead*Definitions.TickSeconds)};
             if(State.Rounds==null)State.Rounds=new List<CombatRound>();
             State.Rounds.Add(round);
             var fact=RecordCombatShot(kind,sourceWorld,source,sx,sy,world,target,x,y,target==0 && owner==State.PlayerFactionId,

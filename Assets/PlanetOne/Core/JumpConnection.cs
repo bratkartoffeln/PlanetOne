@@ -119,6 +119,7 @@ namespace PlanetOne.Core
             string error=JumpError(command.IssuerId,command.ActorId,command.IntValue,command.Amount);
             if (error!=null) { Report(command,false,"JumpUnavailable",error); return; }
             var ship=ActiveShip(command.ActorId);
+            ClearAutoCombat(ship);
             if (command.Amount>0)
             {
                 StartJumpRocket(ship,JumpLoadingPort(ship.OwnerId,command.IntValue,command.Amount),command.IntValue,command.Amount);

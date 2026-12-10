@@ -156,9 +156,35 @@ namespace PlanetOne.Runtime
             Require(controller.OpenListedBuilding(home,port),"Select a listed surface building");
             while(controller.IsViewTransitioning)yield return null;
             Require(controller.OpenPlanetId==home.Id && controller.SelectedBuildingId==port.Id,"System building entry flies to its surface and selects the requested building");
-            var combat=RunCombatVisualChecks();while(combat.MoveNext())yield return combat.Current;
             controller.StartFleetBattleFixture();controller.SetSimulationPaused(true);yield return null;
             var battle=controller.Simulation;
+            battle.State.Paused=false;battle.Step();battle.State.Paused=true;
+            var engaged=battle.State.Ships.FindAll(s=>s.AutoCombatTargetId!=0);
+            Require(engaged.Count==6 && new HashSet<long>(engaged.ConvertAll(s=>s.AutoCombatTargetId)).Count==6,
+                "Both three-ship formations pursue different enemies without an attack order");
+            battle.State.Paused=false;battle.Step(60);battle.State.Paused=true;
+            yield return null;yield return Capture("automatic-fleet-engagement.png");
+            controller.SetView(1);controller.CloseContextPanel();yield return null;
+            var colony=battle.FindPlanet(1);
+            var launchpad=colony.Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+            controller.SetSurfaceFocus(controller.ConstructionView(launchpad.Id).position);controller.SetColonyZoom(4);
+            controller.SelectBuilding(launchpad.Id);controller.CloseContextPanel();yield return null;yield return null;
+            yield return Capture("fleet-base-foundations.png");
+            foreach(var building in colony.Buildings)
+            {
+                var model=controller.ConstructionView(building.Id);var plate=model.Find("Fundament");
+                if(plate==null)continue;
+                var mesh=plate.GetComponent<MeshFilter>().sharedMesh;
+                var middle=mesh.vertices[0];middle.y=0;
+                Require(middle.magnitude<.10f,"Model sits on its own foundation: "+building.Kind+" offset "+middle.magnitude.ToString("F3"));
+            }
+            var rim=GameObject.Find("Auswahl").GetComponent<LineRenderer>();
+            var rigid=controller.ConstructionView(launchpad.Id).GetComponent<ColonyModelAnchor>();
+            var at=rigid.Frame.MultiplyPoint3x4(rigid.transform.position);
+            for(int i=0;i<rim.positionCount;i++)
+                Require(Vector3.Distance(rim.GetPosition(i),at)<.85f,"Selection rim encloses the physical spaceport");
+            controller.StartFleetBattleFixture();controller.SetSimulationPaused(true);yield return null;
+            battle=controller.Simulation;
             var yard=battle.State.Ships.Find(s=>s.OwnerId==1 && s.Kind==ShipKind.OrbitalYard);
             var cruiser=battle.State.Ships.Find(s=>s.OwnerId==1 && s.Kind==ShipKind.EscortFrigate);
             Require(controller.RequestInvasionOrder(CommandKind.InstallShipShield,cruiser.Id,yard.Id,yard.TargetPlanetId),"Fixture ship accepts an orbital shield refit");
@@ -170,6 +196,7 @@ namespace PlanetOne.Runtime
             controller.SetSpaceFocus(controller.ShipView(cruiser.Id).position);Camera.main.orthographicSize=.7f;
             yield return null;yield return Capture("fleet-battle-shield.png");
             Require(captureFailure==null,"Player ship with hull and shield indicators captured");
+            var combat=RunCombatVisualChecks();while(combat.MoveNext())yield return combat.Current;
         }
         private IEnumerator RunResearchChecks()
         {
@@ -264,6 +291,12 @@ namespace PlanetOne.Runtime
             Require(model.position.y>controller.SurfaceElevation(port.X,port.Y)+.7f && flight.Loaded,"Loaded rocket lifts above terrain");
             yield return Capture("rocket-02-ascent.png");
             Require(atmosphere.particleCount>8,"Launch smoke and vapour remain visible in paused simulation time");
+            var from=model.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(model.position);
+            controller.SetSimulationPaused(false);FlyTo(flight,.41);controller.SetSimulationPaused(true);
+            yield return null;yield return null;
+            var rocketFrame=model.GetComponent<ColonyModelAnchor>().Frame;
+            var flown=rocketFrame.MultiplyPoint3x4(model.position)-from;
+            Require(Vector3.Angle(rocketFrame.MultiplyVector(model.up),flown)<4,"Rocket nose follows the visible ascent trajectory");
             controller.SetSimulationPaused(false);FlyTo(flight,.66);controller.SetSimulationPaused(true);
             yield return null;yield return null;
             Require(controller.CargoRocketModel(yard.Id)!=null && model.position.y>controller.SurfaceElevation(port.X,port.Y)+12 &&

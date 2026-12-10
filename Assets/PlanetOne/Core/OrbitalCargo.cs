@@ -109,24 +109,60 @@ namespace PlanetOne.Core
             return manifest;
         }
 
+        private int[] YardStock(ShipState yard)
+        {
+            var wanted=ShipBuildStock(yard.ProductionKind,yard.ProductionPaid,yard.ShipQueue,Definitions.Ships[(int)yard.Kind].Capacity);
+            int parts=(int)ResourceKind.Parts,electronics=(int)ResourceKind.Electronics;
+            wanted[parts]=Math.Max(wanted[parts],8);
+            if(State.Ships.Exists(s=>!s.Destroyed && !s.Consumed && s.Order==ShipOrder.ShieldRefit && s.CombatTargetId==yard.Id))
+                wanted[electronics]=Math.Max(wanted[electronics],Definitions.ShieldElectronics);
+            return wanted;
+        }
+
         private void SupplyYard(ShipState yard, BuildingState port)
         {
-            if (yard.Rocket != null || PadBusy(port)) return;
-            var manifest = new int[Definitions.ResourceCount];
+            var loading=yard.Rocket;
+            if(loading==null ? PadBusy(port) : loading.PortId!=port.Id || loading.Loaded ||
+                loading.Mission!=RocketMission.Yard || yard.ShipQueue==null || yard.ShipQueue.Count==0)return;
+            int packedBefore=loading==null?0:Total(loading.Manifest);
+            if(packedBefore>=CargoRocket.Capacity)return;
+            var manifest=loading==null?new int[Definitions.ResourceCount]:(int[])loading.Manifest.Clone();
             int needed=0;
-            bool refitting=State.Ships.Exists(s=>!s.Destroyed && !s.Consumed && s.Order==ShipOrder.ShieldRefit && s.CombatTargetId==yard.Id);
-            int space = Math.Min(CargoRocket.Capacity, Definitions.Ships[(int)yard.Kind].Capacity - Total(yard.Cargo));
-            for (int r = 0; r < manifest.Length && space > 0; r++)
+            var wanted=YardStock(yard);
+            int space = Math.Min(CargoRocket.Capacity, Definitions.Ships[(int)yard.Kind].Capacity - Total(yard.Cargo))-packedBefore;
+            var cumulative=new int[Definitions.ResourceCount];
+            void Pack(int[] demand)
             {
-                int wanted = yard.ProductionKind >= 0 && !yard.ProductionPaid ? Definitions.Ships[yard.ProductionKind].Cost[r] : 0;
-                if (r == (int)ResourceKind.Parts) wanted = Math.Max(wanted,8);
-                if (refitting && r==(int)ResourceKind.Electronics) wanted=Math.Max(wanted,Definitions.ShieldElectronics);
-                int missing = Math.Max(0,wanted-yard.Cargo[r]);
-                needed+=missing;
-                manifest[r] = Math.Min(space,Math.Min(missing,port.Inventory[r]-port.ReservedOutgoing[r]));
-                space -= manifest[r];
+                for(int r=0;r<manifest.Length && space>0;r++)
+                {
+                    int missing=Math.Min(demand[r],wanted[r])-yard.Cargo[r]-manifest[r];
+                    int available=port.Inventory[r]-port.ReservedOutgoing[r]-manifest[r]+(loading==null?0:loading.Manifest[r]);
+                    int add=Math.Max(0,Math.Min(space,Math.Min(missing,available)));
+                    manifest[r]+=add;space-=add;
+                }
             }
+            void PackShip(int kind)
+            {
+                var cost=Definitions.Ships[kind].Cost;
+                for(int r=0;r<cost.Length;r++)cumulative[r]+=cost[r];
+                Pack(cumulative);
+            }
+            if(yard.ProductionKind>=0 && !yard.ProductionPaid)PackShip(yard.ProductionKind);
+            if(yard.ShipQueue!=null)
+                for(int i=0;i<Math.Min(Definitions.ProductionLookahead,yard.ShipQueue.Count) && space>0;i++)
+                    PackShip((int)yard.ShipQueue[i]);
+            Pack(wanted);
+            for(int r=0;r<wanted.Length;r++)needed+=Math.Max(0,wanted[r]-yard.Cargo[r]);
             int packed=Total(manifest);
+            if(loading!=null)
+            {
+                if(packed==packedBefore)return;
+                for(int r=0;r<manifest.Length;r++)port.ReservedOutgoing[r]+=manifest[r]-loading.Manifest[r];
+                int duration=(int)Math.Ceiling(Math.Max(4.5,packed*Definitions.SpaceTransferSeconds)/Definitions.TickSeconds);
+                loading.Ticks=(int)((long)loading.Ticks*duration/loading.Duration);
+                loading.Duration=duration;loading.Manifest=manifest;
+                return;
+            }
             if(packed==0){yard.ActionProgress=0;return;}
             yard.ActionProgress+=Definitions.TickSeconds;
             if(space>0 && packed<needed && yard.ActionProgress<3) return;

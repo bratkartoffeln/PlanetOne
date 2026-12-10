@@ -120,27 +120,34 @@ namespace PlanetOne.Runtime
         private int previewField=-1,selectedField=-1;
         private MaterialPropertyBlock markerFrame;
 
-        private static Vector3[] FieldCorners(PlanetState p,int field)
+        private static Vector3[] FieldCorners(PlanetState p,int field,Vector3 anchor)
         {
             var grid=GeodesicGrid.ForPlacement(p);
             Vector3 V(int id){var v=grid.Center(id);return new Vector3((float)v.X,(float)v.Y,(float)v.Z);}
             var n=V(field);int sides=grid.Degree(field);
-            var east=Vector3.ProjectOnPlane(V(grid.Neighbor(field,0)),n).normalized;
+            var east=Vector3.ProjectOnPlane(V(grid.Neighbor(field,0))-n,n).normalized;
             var north=Vector3.Cross(n,east);
             var neighbours=new Vector3[sides];var angles=new float[sides];
             for(int i=0;i<sides;i++)
             {
-                neighbours[i]=V(grid.Neighbor(field,i))-n;
+                neighbours[i]=(V(grid.Neighbor(field,i))-n).normalized;
                 angles[i]=Mathf.Atan2(Vector3.Dot(neighbours[i],north),Vector3.Dot(neighbours[i],east));
             }
             System.Array.Sort(angles,neighbours);
             var corners=new Vector3[sides];
+            var middle=Vector3.zero;
             for(int i=0;i<sides;i++)
             {
                 var vertex=Vector3.Cross(neighbours[i],neighbours[(i+1)%sides]).normalized;
                 if(Vector3.Dot(vertex,n)<0)vertex=-vertex;
                 corners[i]=vertex;
+                middle+=vertex;
             }
+            // Cross/dot form preserves small sub-field rotations on large planets.
+            var from=middle.normalized;var to=anchor.normalized;
+            var axis=Vector3.Cross(from,to);
+            var turn=new Quaternion(axis.x,axis.y,axis.z,1+Vector3.Dot(from,to)).normalized;
+            for(int i=0;i<corners.Length;i++)corners[i]=turn*corners[i];
             return corners;
         }
 
@@ -151,11 +158,12 @@ namespace PlanetOne.Runtime
             Vector3 at=root.position;
             var grid=GeodesicGrid.ForPlacement(surfacePlanet);
             int field=grid.Nearest(PlanetGeography.Direction(surfacePlanet,at.x,at.z/RowHeight));
-            var corners=FieldCorners(surfacePlanet,field);
-            var frame=ColonyModelFrame(at,Quaternion.identity,false,false);
+            var frame=ColonyModelFrame(at,Quaternion.identity,false,AtmosphereSurface);
             var model=frame*root.localToWorldMatrix;
             var normal=model.MultiplyVector(Vector3.up).normalized;
-            float plane=Vector3.Dot(normal,model.MultiplyPoint3x4(Vector3.zero));
+            var anchor=model.MultiplyPoint3x4(Vector3.zero);
+            var corners=FieldCorners(surfacePlanet,field,anchor);
+            float plane=Vector3.Dot(normal,anchor);
             var inverse=model.inverse;
             for(int i=0;i<corners.Length;i++)
             {
@@ -200,15 +208,15 @@ namespace PlanetOne.Runtime
             plate.GetComponent<MeshFilter>().sharedMesh=mesh;
         }
 
-        private void DrawFieldOutline(LineRenderer line,PlanetState p,int field,float lift=.045f)
+        private void DrawFieldOutline(LineRenderer line,PlanetState p,int field,Vector3 anchor,float lift=.045f)
         {
-            var corners=FieldCorners(p,field);int sides=corners.Length;
+            var corners=FieldCorners(p,field,anchor);int sides=corners.Length;
             line.positionCount=4*sides;
             for(int i=0;i<line.positionCount;i++)
             {
                 var dir=Vector3.Lerp(corners[i/4],corners[(i/4+1)%sides],(i%4)*.25f).normalized;
-                var at=PlanetGeography.SurfacePoint(p,new GlobeDirection(dir.x,dir.y,dir.z));
-                var point=TerrainPoint(new Vector3((float)at.X,0,(float)at.Y));
+                var ray=new Ray(dir*(maximumSurfaceRadius+8),-dir);
+                var point=SurfaceNavigationHit(ray,out var hit)?hit.point:dir*anchor.magnitude;
                 line.SetPosition(i,point+dir*lift);
             }
             if(markerFrame==null)
@@ -236,27 +244,27 @@ namespace PlanetOne.Runtime
                 line.sharedMaterial=accessOutlineMaterial;line.numCornerVertices=2;
                 var at=SurfaceSite.Position(building.X,building.Y,building.Site);
                 int field=GeodesicGrid.ForPlacement(p).Nearest(PlanetGeography.Direction(p,at.X,at.Y/HexGrid.RowHeight));
-                DrawFieldOutline(line,p,field,.105f);accessOutlines.Add(building.Id,line);
+                DrawFieldOutline(line,p,field,MarkerAnchor(at),.105f);accessOutlines.Add(building.Id,line);
             }
             line.widthMultiplier=Mathf.Max(.035f,3.2f*sceneCamera.orthographicSize/Mathf.Max(1,sceneCamera.pixelHeight));
         }
 
+        private Vector3 MarkerAnchor(SimPoint at)
+        {
+            var chart=new Vector3((float)at.X,ReliefHeight((float)at.X,(float)at.Y),(float)at.Y);
+            return AtmosphereSurface?ProjectSurface(chart):TerrainPoint(chart);
+        }
+
+        private SimPoint previewCenter,selectedCenter;
         private void ConformMarker(Transform marker,double x,double y,SurfaceSite site=null)
         {
-            marker.localPosition=Vector3.zero;var line=marker.GetComponent<LineRenderer>();
-            if(site!=null)
-            {
-                var point=SurfaceSite.Position((int)x,(int)y,site);
-                int field=GeodesicGrid.ForPlacement(surfacePlanet).Nearest(PlanetGeography.Direction(surfacePlanet,point.X,point.Y/HexGrid.RowHeight));
-                if(field!=(marker==ghost?previewField:selectedField))DrawFieldOutline(line,surfacePlanet,field);
-                if(marker==ghost)previewField=field;else selectedField=field;
-                return;
-            }
-            if(marker==ghost)previewField=-1;else selectedField=-1;
-            line.SetPropertyBlock(null);line.positionCount=24;
-            Vector3 center=SurfacePosition(x,0,y);
-            for(int i=0;i<24;i++)
-            {var point=center+Vector3.Lerp(HexCorner(i/4,0.96f),HexCorner((i/4+1)%6,0.96f),(i%4)/4f);point.y=ReliefHeight(point.x,point.z)+0.06f;line.SetPosition(i,point);}
+            marker.localPosition=Vector3.zero;
+            var at=SurfaceSite.Position((int)x,(int)y,site);
+            bool preview=marker==ghost;
+            if((preview?previewField:selectedField)>=0 && (at-(preview?previewCenter:selectedCenter)).LengthSquared<1e-14)return;
+            int field=GeodesicGrid.ForPlacement(surfacePlanet).Nearest(PlanetGeography.Direction(surfacePlanet,at.X,at.Y/HexGrid.RowHeight));
+            DrawFieldOutline(marker.GetComponent<LineRenderer>(),surfacePlanet,field,MarkerAnchor(at));
+            if(preview){previewField=field;previewCenter=at;}else{selectedField=field;selectedCenter=at;}
         }
         private Transform BuildRoad(int x,int y,PlanetState p)
         {

@@ -14,6 +14,7 @@ namespace PlanetOne.Runtime
             public ParticleSystem.Particle[] Puffs;
             public ParticleSystem Exhaust;
             public ColonyModelAnchor Anchor;
+            public Vector3? SurfacePad;
             public float Emission;
             public float PreviousProgress=-1;
             public Transform[] Boxes;
@@ -176,10 +177,19 @@ namespace PlanetOne.Runtime
                         float service=t<.2f ? Mathf.Sin(t/.2f*Mathf.PI) : t>.8f ? Mathf.Sin((1-t)/.2f*Mathf.PI) : 0;
                         view.LoadingArm.localRotation=Quaternion.Euler(0,service*53,0);
                     }
-                    pad=buildingViews[port.Id].TransformPoint(new Vector3(0,.11f,.12f));
+                    if(!view.SurfacePad.HasValue)
+                    {
+                        var building=buildingViews[port.Id];
+                        var deck=building.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(building.TransformPoint(new Vector3(0,.11f,.12f)));
+                        var normal=deck.normalized;
+                        var at=PlanetGeography.SurfacePoint(planet,new GlobeDirection(normal.x,normal.y,normal.z));
+                        view.SurfacePad=new Vector3((float)at.X,(deck.magnitude-globeRadius)/ReliefScale,(float)at.Y);
+                    }
+                    pad=view.SurfacePad.Value;
                     var displacement=SurfaceLaunchOffset(height);
                     body.position=pad+displacement;
-                    body.rotation=Quaternion.AngleAxis(-height*24,Vector3.forward);
+                    var tangent=SurfaceLaunchDirection(pad,height);
+                    body.rotation=Quaternion.FromToRotation(Vector3.up,view.Anchor.Frame.inverse.MultiplyVector(tangent));
                     body.localScale=Vector3.one*Mathf.Lerp(1,.55f,height)*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.95f,1,height)));
                     if(followedLaunch==flight)
                     {
@@ -256,6 +266,12 @@ namespace PlanetOne.Runtime
         }
 
         private static Vector3 SurfaceLaunchOffset(float h) => new Vector3(4*h*h,h*(9+12*h),1.6f*h*h);
+        private Vector3 SurfaceLaunchDirection(Vector3 pad,float height)
+        {
+            const float sample=.002f;
+            return (ProjectSurface(pad+SurfaceLaunchOffset(Mathf.Min(1,height+sample)))-
+                ProjectSurface(pad+SurfaceLaunchOffset(Mathf.Max(0,height-sample)))).normalized;
+        }
         private static Vector3 OrbitalLaunchPoint(Vector3 start,Vector3 end,float height)
         {
             float u=Mathf.InverseLerp(.22f,1,height);
@@ -290,8 +306,10 @@ namespace PlanetOne.Runtime
                 float fade=1-age/1.65f;
                 var position=surface?pad+SurfaceLaunchOffset(h):OrbitalLaunchPoint(start,end,h);
                 float scale=surface?1:.24f;
-                var drift=(radial*(.025f+age*.055f)+Vector3.up*(age*.15f-.045f))*scale;
-                position=surface?ProjectSurface(position)+padFrame.MultiplyVector(drift):position+drift;
+                var drift=(radial*(age*.065f)+Vector3.up*(age*.15f))*scale;
+                var axis=surface?SurfaceLaunchDirection(pad,h):(end-start).normalized;
+                position=(surface?ProjectSurface(position)+padFrame.MultiplyVector(drift):position+drift)
+                    -axis*(.04f+age*.20f)*scale;
                 float opacity=surface?.75f:.55f*(1-Mathf.InverseLerp(.33f,.56f,h));
                 PutPuff(view,ref count,position,(.15f+age*.40f)*scale,new Color(.86f,.91f,.96f,opacity*fade));
             }
