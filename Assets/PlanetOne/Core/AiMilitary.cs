@@ -62,6 +62,7 @@ namespace PlanetOne.Core
         private static bool ChooseLanding(AiObservation v,AiState ai,AiWorld target)
         {
             double best=double.MaxValue;GridCell? chosen=null;
+            var geometry=new PlanetState{Width=target.Width,Height=target.Height};
             var headquarters=target.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters && v.Enemies.Contains(b.OwnerId));
             for(int y=1;y<target.Height-1;y++)for(int x=1;x<target.Width-1;x++)
             {
@@ -73,7 +74,7 @@ namespace PlanetOne.Core
                 {
                     double distance=HexGrid.Distance(x,y,c.X,c.Y);
                     if(Definitions.IsTower(c.Kind)&&distance<=Definitions.GetTower(c.Kind).Range+2)risk+=100;
-                    if(c.Kind==BuildingKind.ShieldGenerator&&distance<=Definitions.ShieldRadius+1)risk+=1000;
+                    if(c.Kind==BuildingKind.ShieldGenerator&&GameSimulation.WithinShieldRange(geometry,x,y,c.X,c.Y,null,Definitions.ShieldRadius+1))risk+=1000;
                 }
                 // Stage outside the colony center while the surface defenses are still unknown.
                 double approach=HexGrid.Distance(x,y,headquarters==null?8:headquarters.X,headquarters==null?6:headquarters.Y);

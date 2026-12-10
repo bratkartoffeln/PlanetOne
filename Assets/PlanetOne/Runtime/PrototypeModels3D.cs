@@ -116,7 +116,19 @@ namespace PlanetOne.Runtime
             }
             if(kind==ShipKind.OrbitalYard)
                 for(int side=-1;side<=1;side+=2){Module(root,new Vector3(side*0.7f,0,0),new Vector3(0.18f,0.25f,1.8f),Hull);for(int j=-1;j<=1;j++)Rod(root,"Werftausleger",new Vector3(0,-0.1f,j*0.65f),new Vector3(side*0.7f,-0.1f,j*0.65f),0.08f,Industrial);}
+
+            var hatch=ColonyGroup(root,"Frachtschleuse",ShipCargoHatch(kind));
+            Part(hatch,"Ladekanal",new Vector3(-.12f,-.095f,0),new Vector3(.23f,.02f,.26f),Steel);
+            for(int side=-1;side<=1;side+=2)
+            {
+                Part(hatch,"Führung",new Vector3(-.04f,side*.102f,0),new Vector3(.08f,.025f,.30f),Industrial);
+                Part(hatch,side<0?"Schott links":"Schott rechts",new Vector3(-.014f,0,side*.062f),
+                    new Vector3(.025f,.18f,.12f),Trim);
+            }
         }
+
+        private static Vector3 ShipCargoHatch(ShipKind kind) =>
+            new Vector3(kind==ShipKind.OrbitalYard?.84f:.44f,.035f,0);
 
         private void BuildConstructionArm(Transform root)
         {

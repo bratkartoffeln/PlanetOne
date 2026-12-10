@@ -283,6 +283,17 @@ internal static class InvasionTests
         s.State.Relations[0].Relation=RelationKind.War;Check(!Cmd(s,CommandKind.LandTransport,ship.Id,planet:2,x:8,y:6),"Building landing");
         var shield=InvasionFixture.AddBuilding(s,2,BuildingKind.ShieldGenerator,3,7);shield.Operational=true;
         Check(s.LandingError(ship,s.FindPlanet(2),3,9)!=null,"Shield bypassed");shield.Operational=false;Check(s.LandingError(ship,s.FindPlanet(2),3,9)==null,"Inactive shield blocks");
+        var world=s.FindPlanet(2);
+        shield.X=0;shield.Y=world.Height/2;shield.Operational=true;
+        var origin=PlanetGeography.Direction(world,HexGrid.ToWorld(shield.X,shield.Y).X,shield.Y);
+        var east=GeodesicGrid.Unit(-origin.Z,0,origin.X);
+        foreach(double factor in new[]{-.99,.99,-1.01,1.01})
+        {
+            double arc=GameSimulation.ShieldAngle(world)*factor;
+            var dir=new GlobeDirection(origin.X*Math.Cos(arc)+east.X*Math.Sin(arc),origin.Y*Math.Cos(arc),origin.Z*Math.Cos(arc)+east.Z*Math.Sin(arc));
+            var point=PlanetGeography.SurfacePoint(world,dir);double row=point.Y/HexGrid.RowHeight;
+            Check(s.Shielded(world,1,point.X-HexGrid.ToWorld(0,row).X,row)==(Math.Abs(factor)<1),"Shield coverage at the chart seam");
+        }
     }
     private static void Flak()
     {

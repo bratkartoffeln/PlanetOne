@@ -4,6 +4,8 @@ Dieser Plan zerlegt das Spielkonzept in ausführbare Codex-Arbeitspakete. Unity 
 
 ## Roadmap ab M10
 
+Version 1.0.74 korrigiert die Gründung auf dem Bauraster, die Kontrollgruppen auf beiden Ebenen, den Schutzbereich des Bodenschilds und das Andocken im orbitalen Warenfluss. Die Prüfungen verwenden den Kolonisierungsbefehl und beide Frachtrichtungen im Windows-Spieler. [TEST-084](ACCEPTANCE_TESTS.md#test-084--koloniegründung-schildkuppel-kontrollgruppen-und-frachtumschlag)
+
 Die Korrekturen an P08–P10 und am Bodenbefehlssystem in 1.0.69 gehören zu [TEST-079](ACCEPTANCE_TESTS.md#test-079--reparatur-treffer-und-erkundete-gebiete).
 
 Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzepts](SPIELKONZEPT.md). Jede Abnahme setzt einen reproduzierbaren Spielstand und die jeweils genannten beobachtbaren Ergebnisse voraus.

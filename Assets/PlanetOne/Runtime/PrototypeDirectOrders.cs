@@ -169,12 +169,56 @@ namespace PlanetOne.Runtime
             return accepted;
         }
         internal int DrawnUnitSelectionFrames {get;private set;}
+        internal int DrawnGroupBadges {get;private set;}
+        private sealed class UnitControlGroups
+        {
+            public readonly Dictionary<int,List<long>> Members=new Dictionary<int,List<long>>();
+            private readonly Dictionary<long,int> numbers=new Dictionary<long,int>();
+            public int Number(long id)=>numbers.TryGetValue(id,out var number)?number:0;
+            public void Clear(){Members.Clear();numbers.Clear();}
+            public void Assign(int number,List<long> selection)
+            {
+                if(Members.TryGetValue(number,out var old))
+                    foreach(long id in old)numbers.Remove(id);
+                foreach(long id in selection)numbers[id]=number;
+                foreach(var group in Members)
+                    if(group.Key!=number)group.Value.RemoveAll(id=>Number(id)==number);
+                Members[number]=new List<long>(selection);
+            }
+        }
+        internal void UseControlGroup(int number,bool assign)
+        {
+            bool space=openPlanetId==0;
+            var groups=space?shipGroups:controlGroups;
+            var selection=space?selectedShips:selectedUnits;
+            if(assign){groups.Assign(number,selection);return;}
+            if(!groups.Members.TryGetValue(number,out var members))return;
+            selection.Clear();
+            foreach(long id in members){if(space)SelectShip(id,true);else SelectUnit(id,true);}
+        }
+        private static readonly string[] GroupLabels={"","1","2","1·2","3","1·3","2·3","1·2·3"};
+        private GUIStyle groupNumberStyle;
+        private void DrawGroupedFrame(Rect frame,int mask,float scale)
+        {
+            DrawTargetBrackets(frame,Cyan);DrawnUnitSelectionFrames++;
+            if(mask==0)return;
+            DrawnGroupBadges++;
+            if(groupNumberStyle==null)groupNumberStyle=new GUIStyle(GUI.skin.label)
+                {alignment=TextAnchor.MiddleCenter,fontStyle=FontStyle.Bold,padding=new RectOffset()};
+            groupNumberStyle.fontSize=Mathf.Max(8,Mathf.RoundToInt(12/scale));
+            groupNumberStyle.normal.textColor=Cyan;
+            string label=GroupLabels[mask];
+            var badge=new Rect(frame.xMax-5/scale,frame.yMax-3/scale,(9+6*label.Length)/scale,15/scale);
+            GUI.DrawTexture(badge,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,new Color(.035f,.09f,.12f,.96f),0,3/scale);
+            GUI.Label(badge,label,groupNumberStyle);
+        }
         private void DrawUnitSelectionFrames(float scale)
         {
             if(Event.current.type!=EventType.Repaint)return;
-            DrawnUnitSelectionFrames=0;
+            DrawnUnitSelectionFrames=0;DrawnGroupBadges=0;
             var selection=openPlanetId==0?selectedShips:selectedUnits;
             if(selection.Count==0)return;
+            var groups=openPlanetId==0?shipGroups:controlGroups;
             if(StrategicZoom)
             {
                 float gap=3/scale;
@@ -182,22 +226,24 @@ namespace PlanetOne.Runtime
                 {
                     var m=strategicMarkers[i];
                     if(m.Layer!=MarkerLayer.Unit)continue;
+                    bool selected=false;int mask=0;
                     foreach(long id in m.Members)
                     {
                         if(!selection.Contains(id))continue;
-                        var r=m.DrawBounds;
-                        DrawTargetBrackets(Rect.MinMaxRect(r.xMin-gap,r.yMin-gap,r.xMax+gap,r.yMax+gap),Cyan);
-                        DrawnUnitSelectionFrames++;
-                        break;
+                        selected=true;
+                        int number=groups.Number(id);if(number>0)mask|=1<<(number-1);
                     }
+                    var r=m.DrawBounds;
+                    if(selected)DrawGroupedFrame(Rect.MinMaxRect(r.xMin-gap,r.yMin-gap,r.xMax+gap,r.yMax+gap),mask,scale);
                 }
                 return;
             }
             foreach(long id in selection)
             {
                 var rect=UnitSelectionScreenRect(id,openPlanetId==0);if(rect.width==0||!sceneCamera.pixelRect.Overlaps(rect))continue;
-                DrawTargetBrackets(new Rect(rect.x/scale,(Screen.height-rect.yMax)/scale,rect.width/scale,rect.height/scale),Cyan);
-                DrawnUnitSelectionFrames++;
+                int number=groups.Number(id);
+                DrawGroupedFrame(new Rect(rect.x/scale,(Screen.height-rect.yMax)/scale,rect.width/scale,rect.height/scale),
+                    number>0?1<<(number-1):0,scale);
             }
         }
         private void DrawWorldPointer(float scale)

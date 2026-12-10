@@ -806,3 +806,12 @@ Prüfbefehle sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -Strategic
 2. Situationsmusik einschalten. Ein beobachteter Kampf wechselt zum passenden Gefechtsthema. Nach der Ruhefrist kehrt die Musik zum Raumflug zurück. Am Ende des Raumflugstücks blendet die zweite Raumflugmusik ein.
 3. Eine große gemischte Werftlieferung auf der Oberfläche beim Aufstieg beobachten und zur Systemansicht wechseln. Derselbe Träger mit vier Zusatztriebwerken bewegt sich dort sofort weiter. Mit 100 Einheiten dauert die reine Flugphase fünf Simulationssekunden. Ein Spielstand aus dem Flug liefert genau einmal.
 4. Ein Torpedoschiff auf einen beweglichen Frachter feuern lassen. Ab dem nächsten Bewegungstakt weicht der Frachter seitlich und in der Höhe aus. Sein Auftrag bleibt erhalten. Nach Treffer oder Vorbeiflug endet das Manöver.
+
+### TEST-084 – Koloniegründung, Schildkuppel, Kontrollgruppen und Frachtumschlag
+
+1. In der Raumfahrt-Prüfkarte Khepri mit dem ausgerüsteten Kolonieschiff besiedeln. Das Kontrollzentrum, sein Fundament und seine Auswahlkontur gehören zur selben sichtbaren Wabe. Ein älterer Spielstand mit eindeutig zuordenbarer Gründung und freiem Bauplatz erhält denselben Mittelpunkt. Besatzung und Ladung bleiben erhalten.
+2. Einen lokalen Schildgenerator in Betrieb nehmen. Seine durchscheinende Kuppel hat in jeder Richtung denselben Winkelradius um den Generator. An der Kartennaht gelten dieselben Treffer- und Landeregeln. Bei Stromausfall verschwindet die Kuppel.
+3. Zwei Einheiten mit Strg + 1 gruppieren, eine davon mit Strg + 2 neu zuweisen. Die Zahl 1 wählt nur das verbliebene Mitglied. Die Zahl 2 wählt das versetzte Mitglied. In der Nahansicht und am gemeinsamen Fernmarker erscheint die Gruppennummer. Auf Boden und im All prüfen.
+4. Einen Werftauftrag beliefern und Kristalle von einem Frachter zur Oberfläche zurückbringen. Beim Umschlag liegen die beiden Ladeluken aneinander, die Schotten öffnen sich, der Schub endet und die Kisten wechseln die Seite. Die neun zurückgebrachten Kristalle gehen einmal ins Hafenlager ein.
+
+Prüfbefehle im Projektstamm sind `./tools/Test-Core.ps1`, `./tools/Test-Presentation.ps1 -StrategicOnly` und `./tools/Test-Presentation.ps1 -CargoRocketOnly`.

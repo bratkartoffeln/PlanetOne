@@ -39,6 +39,15 @@ namespace PlanetOne.Core
             return new SurfaceSite{OffsetX=at.X-origin.X,OffsetZ=at.Y-origin.Y,AutomaticApproach=true};
         }
 
+        internal static SurfaceSite SnapWithinSample(PlanetState p,int x,int y)
+        {
+            var origin=HexGrid.ToWorld(x,y);
+            var site=Snap(p,PlanetGeography.Direction(p,origin.X,y),0,out var cell);
+            if(cell.X!=x || cell.Y!=y)return ForSample(p,x,y);
+            site.AutomaticApproach=true;
+            return site;
+        }
+
         public bool OnGrid(PlanetState p,int x,int y)
         {
             if(double.IsNaN(Yaw) || Yaw<0 || Yaw>=360 || Yaw%60!=0 ||

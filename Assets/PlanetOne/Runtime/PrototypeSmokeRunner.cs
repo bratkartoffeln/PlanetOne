@@ -80,14 +80,21 @@ namespace PlanetOne.Runtime
                 if(zoom==24)
                 {
                     Require(controller.BeginSurfaceSelection(rect.center) && controller.EndSurfaceSelection(rect.center) && controller.SelectedUnitCount>1,"A ground cluster selects multiple own units");
+                    controller.UseControlGroup(1,true);
                     yield return new WaitForEndOfFrame();
-                    Require(controller.DrawnUnitSelectionFrames==1,"Selected ground cluster has exactly one frame");
+                    Require(controller.DrawnUnitSelectionFrames==1 && controller.DrawnGroupBadges==1,"Ground cluster has one selection frame with its control group");
                     yield return Capture("markers-ground.png");Require(captureFailure==null,"Selected ground markers captured");
                 }
             }
             controller.SetColonyZoom(3);yield return null;yield return new WaitForEndOfFrame();
             Require(!Camera.main.orthographic && Mathf.Abs(Camera.main.fieldOfView-12)<.05f,"Tactical terrain uses a narrow perspective lens");
             Require(controller.DrawnUnitSelectionFrames>1,"Close zoom restores individual unit frames");
+            int previousCount=controller.SelectedUnitCount;
+            controller.SelectUnit(tank.Id);controller.UseControlGroup(2,true);controller.UseControlGroup(1,false);
+            Require(controller.SelectedUnitCount==previousCount-1 && controller.SelectUnit(tank.Id,true) &&
+                controller.SelectedUnitCount==previousCount,"Reassigned tank is absent when recalling its old squad");
+            controller.UseControlGroup(2,false);
+            Require(controller.SelectedUnitCount==1 && controller.SelectUnit(tank.Id,true) && controller.SelectedUnitCount==1,"Tank belongs to its new squad");
             controller.SetColonyZoom(24);
             yield return null;
             var hq=planet.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
@@ -127,8 +134,14 @@ namespace PlanetOne.Runtime
                 Require(Mathf.Abs(controller.StrategicUnitRect(ship.Id).width-expected)<.001f,"Ship marker pixel width at relative camera span "+relativeSize);
             }
             Require(controller.SelectShip(ship.Id),"Partial fleet selection");
+            var other=controller.Simulation.State.Ships.Find(s=>s.Id!=ship.Id && s.OwnerId==ship.OwnerId && !s.Consumed && !s.Destroyed);
+            controller.SelectShip(other.Id,true);controller.UseControlGroup(1,true);
+            controller.SelectShip(ship.Id);controller.UseControlGroup(2,true);controller.UseControlGroup(1,false);
+            Require(controller.SelectedShipCount==1 && controller.SelectShip(other.Id,true) &&
+                controller.SelectedShipCount==1,"Old fleet group selects only its remaining ship");
+            controller.UseControlGroup(2,false);
             yield return new WaitForEndOfFrame();
-            Require(controller.DrawnUnitSelectionFrames==1,"Selected ship has one frame around its fleet marker");
+            Require(controller.DrawnUnitSelectionFrames==1 && controller.DrawnGroupBadges==1,"Selected fleet marker carries its new group number");
             var before=controller.StrategicUnitRect(ship.Id);
             var game=controller.Simulation;
             Require(game.Enqueue(new SimCommand{Kind=CommandKind.MoveShipPosition,Id=game.NextCommandId(),IssuerId=1,
@@ -156,6 +169,38 @@ namespace PlanetOne.Runtime
             Require(controller.OpenListedBuilding(home,port),"Select a listed surface building");
             while(controller.IsViewTransitioning)yield return null;
             Require(controller.OpenPlanetId==home.Id && controller.SelectedBuildingId==port.Id,"System building entry flies to its surface and selects the requested building");
+            var colonyShip=game.State.Ships.Find(s=>s.Kind==ShipKind.ColonyShip);
+            game.State.Paused=false;
+            controller.RequestSpaceOrder(CommandKind.FlyShip,colonyShip.Id,planet:3);
+            for(int i=0;i<4000 && !game.AtPlanetDock(colonyShip,3);i++)game.Step();
+            controller.RequestSpaceOrder(CommandKind.Colonize,colonyShip.Id,planet:3);game.Step();game.State.Paused=true;
+            var founded=game.FindPlanet(3);
+            Require(colonyShip.Consumed && founded.Buildings.Count==1,"Paid colony ship founds the test colony");
+            controller.SetView(3);controller.CloseContextPanel();controller.SetColonyZoom(3);
+            var foundedHq=founded.Buildings[0];var hqModel=controller.ConstructionView(foundedHq.Id);
+            controller.SetSurfaceFocus(hqModel.position);controller.SelectBuilding(foundedHq.Id);controller.CloseContextPanel();
+            yield return null;yield return null;
+            var grid=GeodesicGrid.ForPlacement(founded);
+            var center=hqModel.GetComponent<ColonyModelAnchor>().Frame.MultiplyPoint3x4(hqModel.position).normalized;
+            var field=grid.Nearest(new GlobeDirection(center.x,center.y,center.z));var target=grid.Center(field);
+            Require(Vector3.Distance(center,new Vector3((float)target.X,(float)target.Y,(float)target.Z))*PrototypeController.ColonyRadius(founded)<.005f,
+                "Rendered founding headquarters is centred on the physical placement grid");
+            yield return Capture("founded-headquarters-grid.png");
+            var generator=InvasionFixture.AddBuilding(game,3,BuildingKind.ShieldGenerator,9,6);generator.Operational=true;
+            yield return null;yield return null;
+            var shield=controller.ConstructionView(generator.Id).Find("Schildkuppel");
+            Require(shield!=null && shield.gameObject.activeInHierarchy,"A newly powered surface generator raises its dome");
+            var canopy=shield.GetComponent<MeshFilter>().sharedMesh.vertices;
+            var expectedAngle=(float)GameSimulation.ShieldAngle(founded)*Mathf.Rad2Deg;
+            for(int i=0;i<64;i++)
+                Require(Mathf.Abs(Vector3.Angle(shield.position,shield.TransformPoint(canopy[i*14+1]))-expectedAngle)<.005f,
+                    "Shield ground radius agrees with the geodesic protection area");
+            Require(shield.TransformPoint(canopy[canopy.Length-1]).magnitude>shield.position.magnitude+1 &&
+                shield.GetComponent<MeshRenderer>().sharedMaterial.renderQueue>=3000,"Transparent shield rises above the colony");
+            controller.SetSurfaceFocus(controller.ConstructionView(generator.Id).position);controller.SetColonyZoom(4.8f);
+            yield return null;yield return Capture("colony-local-shield.png");
+            generator.Operational=false;yield return null;yield return null;
+            Require(!shield.gameObject.activeInHierarchy,"Shield drops when its generator goes offline");
             controller.StartFleetBattleFixture();controller.SetSimulationPaused(true);yield return null;
             var battle=controller.Simulation;
             battle.State.Paused=false;battle.Step();battle.State.Paused=true;
@@ -316,12 +361,35 @@ namespace PlanetOne.Runtime
             Require(yard.Rocket==flight && flight.Ticks==beforeViewChange+8*Definitions.SpaceFreightRate &&
                 Vector3.Distance(beforeOrbit,controller.CargoRocketModel(yard.Id).position)>.001f,"The same consignment advances visibly at flight speed after leaving terrain");
             yield return Capture("rocket-03-orbit.png");
+            bool Docked(ShipState owner)
+            {
+                var rocket=controller.CargoRocketModel(owner.Id);
+                var hatch=controller.ShipView(owner.Id).Find("Frachtschleuse");
+                return rocket!=null && Vector3.Distance(rocket.TransformPoint(new Vector3(.32f,.30f,0)),hatch.position)<.00015f &&
+                    !rocket.Find("Triebwerksflammen").gameObject.activeSelf && hatch.Find("Schott rechts").localPosition.z>.10f;
+            }
+            int Containers(long id)
+            {
+                int count=0;foreach(Transform child in controller.CargoRocketModel(id))
+                    for(int r=0;r<Definitions.ResourceCount;r++)if(child.name==Definitions.ResourceName((ResourceKind)r) && child.gameObject.activeSelf)count++;
+                return count;
+            }
+            controller.SetSimulationPaused(false);FlyTo(flight,.85);controller.SetSimulationPaused(true);yield return null;yield return null;
+            Require(Docked(yard),"Rocket brakes at the shipyard airlock and opens its cargo doors");
+            int beforeTransfer=Containers(yard.Id);
+            controller.SetSimulationPaused(false);FlyTo(flight,.93);controller.SetSimulationPaused(true);yield return null;yield return null;
+            Require(Docked(yard) && Containers(yard.Id)<beforeTransfer && yard.Rocket==flight,"Docked containers move into the ship before final receipt");
+            controller.FocusRocket(flight);yield return null;yield return Capture("rocket-03-docked-unloading.png");
             controller.SetSimulationPaused(false);
             for(int i=0;i<4000 && yard.Rocket!=null;i++)game.Step();
             var receiver=InvasionFixture.AddShip(game,1,1,ShipKind.Freighter);
             receiver.Cargo[(int)ResourceKind.Crystals]=9; // isolated inbound cargo fixture
-            for(int i=0;i<1200 && (receiver.Rocket==null || receiver.Rocket.Progress<.35);i++)game.Step();
+            for(int i=0;i<1200 && (receiver.Rocket==null || receiver.Rocket.Waiting || receiver.Rocket.Progress<.09);i++)game.Step();
             var lander=receiver.Rocket;
+            controller.SetSimulationPaused(true);yield return null;yield return null;
+            Require(lander!=null && lander.Descending && Docked(receiver),"Return cargo loads through the freighter airlock before departure");
+            controller.FocusRocket(lander);yield return null;yield return Capture("rocket-04-docked-loading.png");
+            controller.SetSimulationPaused(false);FlyTo(lander,.35);
             Require(lander!=null && lander.Descending && lander.Loaded && receiver.Cargo[(int)ResourceKind.Crystals]==0,"Orbiter handed real cargo to descending lander");
             controller.SetSimulationPaused(true);controller.FocusRocket(lander);
             yield return null;yield return Capture("rocket-04-descent.png");

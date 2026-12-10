@@ -1,5 +1,7 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.74 · Koloniegründung und Frachtumschlag.** Das Kontrollzentrum einer neuen Kolonie rastet mittig auf einem Baufeld ein. Ein aktiver Schildgenerator spannt eine durchsichtige Kuppel über sein Schutzgebiet. Transportraketen koppeln beim Warenumschlag seitlich an Schiffen und Werften an. Mit **Strg + 1, 2 oder 3** weist du die Auswahl einer Gruppe zu. Die Nummer erscheint rechts unten am Auswahlrahmen. Eine neue Zuweisung löst die Einheit aus ihrer bisherigen Gruppe.
+
 **1.0.73 · Musik und Raumflug.** Für Raumflug, Raumgefechte und Bodenkämpfe stehen jeweils zwei passende Stücke zur Auswahl. Die manuelle Playlist umfasst elf Titel. Für größere Ladungen startet ein stärkerer Träger. Der lokale Frachtflug dauert je nach Träger fünf bis sechs Simulationssekunden zuzüglich Be- und Entladung. Unter Raketenbeschuss weichen bewegliche Raumschiffe selbstständig aus und setzen ihren Auftrag anschließend fort. [Musiktitel und Einsatz](docs/AUDIO.md)
 
 **1.0.72 · Flottenabwehr und Serienproduktion.** In der Nähe sichtbarer feindlicher Kampfschiffe fangen eigene und gegnerische Schiffe selbstständig unterschiedliche Ziele ab. Nach dem Gefecht kehren sie zu ihrem Ausgangspunkt zurück und nehmen ihren bisherigen Auftrag wieder auf. Das Auswahlrechteck erfasst bewegliche Einheiten. Stationen lassen sich einzeln anklicken.

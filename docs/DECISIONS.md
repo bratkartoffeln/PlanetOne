@@ -1,5 +1,13 @@
 # Entscheidungen und Plattformstrategie
 
+## Koloniegründung, Schutzbereich und Andocken in 1.0.74
+
+Bei der Kolonisierung bestimmt die bisherige Geländezelle den Landeplatz. Das Kontrollzentrum erhält darin einen Bauplatz auf dem sichtbaren Ikosaederraster. Beim Laden wird ein eindeutig erkennbares früheres Gründungszentrum ebenfalls eingerastet, sofern sein Fundament dort Platz hat.
+
+Der Schutzradius eines Bodengenerators wird als Bogenlänge auf der Kugel berechnet. Der bisherige Radius von drei Geländeschritten bestimmt über die mittlere Zellfläche die Größe des geschützten Gebiets. Die sichtbare Kuppel und die Prüfung von Landung und Orbitalfeuer verwenden denselben Winkel. Die KI schätzt die Lage aus ihren beobachteten Generatoren.
+
+Eine angedockte Rakete folgt der Bewegung und Drehung ihres Empfängers. Der Bestandswechsel erfolgt weiterhin genau einmal an der Grenze der simulierten Ladephase. Jede ausgewählte Einheit kann auf ihrer Ebene genau einer der drei Kontrollgruppen angehören.
+
 ## Reparatur, Sicht und Gefechte in 1.0.69
 
 Für den Vorbeiflug an Sternen, Planeten und Monden steuert der Autopilot tangential am Sicherheitsradius vorbei. Je weiter die direkte Strecke den Körper bereits verfehlt, desto kleiner wird die Korrektur. Vorschau und tatsächlicher Flug verwenden denselben Regler.

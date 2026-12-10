@@ -144,6 +144,7 @@ namespace PlanetOne.Core
             int x = 8, y = 6;
             if (p.Terrain[y * p.Width + x] != 0) return "Gründungsfläche ist blockiert.";
             var headquarters = new BuildingState { Id = State.NextEntityId++, PlanetId = p.Id, Kind = BuildingKind.Headquarters, Built = true, X = x, Y = y, Health = Definitions.BuildingHealth(BuildingKind.Headquarters), Inventory = (int[])ship.Cargo.Clone() };
+            headquarters.Site=SurfaceSite.SnapWithinSample(p,x,y);
             p.OwnerId = ship.OwnerId; p.Population = ship.Crew; p.HousingCapacity = 16; p.WorkersTotal = (int)(p.Population * Definitions.WorkforceFraction);
             p.Buildings.Add(headquarters);
             if(!PlanetEnvironment.Airborne(p)) {

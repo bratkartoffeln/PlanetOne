@@ -11,7 +11,7 @@ namespace PlanetOne.Runtime
         private readonly Dictionary<long, Transform> unitViews = new Dictionary<long, Transform>();
         private readonly HashSet<long> removedUnitViews=new HashSet<long>();
         private readonly List<long> selectedUnits = new List<long>();
-        private readonly Dictionary<int, List<long>> controlGroups = new Dictionary<int, List<long>>();
+        private readonly UnitControlGroups controlGroups=new UnitControlGroups();
         private bool showingMilitary;
         private CommandKind? militaryTargetMode;
         private GameSimulation priorSession;
@@ -72,12 +72,7 @@ namespace PlanetOne.Runtime
             for (int i = 1; i <= 3; i++)
             {
                 if (!Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha0 + i))) continue;
-                if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) controlGroups[i] = new List<long>(selectedUnits);
-                else
-                {
-                    List<long> group;
-                    if (controlGroups.TryGetValue(i, out group)) { selectedUnits.Clear(); foreach (long id in group) SelectUnit(id, true); }
-                }
+                UseControlGroup(i,Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl));
             }
         }
 
