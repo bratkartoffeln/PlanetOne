@@ -73,31 +73,32 @@ namespace PlanetOne.Core
         {
             var at=ship.FlightPosition;
             var leg=target-at;
+            double length=leg.Length;
+            if(length<1e-8)return target;
+            var forward=leg*(1/length);
             double first=double.MaxValue;
             var waypoint=target;
             void Avoid(SimPoint centre,double clearance)
             {
                 var relative=at-centre;
                 double t=ClosestFraction(relative,leg);
-                if(t<=0 || t>=first || (relative+leg*t).LengthSquared>=clearance*clearance)return;
-                double radius=relative.Length;
-                var radial=radius>1e-8?relative*(1/radius):leg*(1/leg.Length);
-                if(radius<clearance)
-                    waypoint=centre+radial*(clearance*1.25);
-                else
-                {
-                    var toward=target-centre;
-                    var tangent=toward-radial*SimPoint.Dot(toward,radial);
-                    if(tangent.LengthSquared<1e-8 || Math.Abs(relative.Z)<.025*clearance && Math.Abs(target.Z)<.025*clearance)
-                    {
-                        int side=ship.PassageSide!=0?ship.PassageSide:ship.Id%2==0?1:-1;
-                        var pole=new SimPoint(0,0,side);
-                        tangent=pole-radial*SimPoint.Dot(pole,radial);
-                        if(tangent.LengthSquared<1e-8)tangent=new SimPoint(1,0,0)-radial*radial.X;
-                    }
-                    double angle=Math.Acos(Math.Min(1,clearance/radius))+.42;
-                    waypoint=centre+(radial*Math.Cos(angle)+tangent*(Math.Sin(angle)/tangent.Length))*(clearance*1.2);
-                }
+                if(t<=0 || t>=first)return;
+                var miss=relative+leg*t;
+                if(miss.LengthSquared>=clearance*clearance)return;
+                // Steer on the tangent cone. The correction goes continuously to zero at a grazing pass.
+                double along=-SimPoint.Dot(relative,forward);
+                var lateral=relative+forward*along;
+                int side=ship.PassageSide!=0?ship.PassageSide:ship.Id%2==0?1:-1;
+                var pole=new SimPoint(0,0,side);
+                var up=pole-forward*SimPoint.Dot(pole,forward);
+                if(up.LengthSquared<1e-8)up=new SimPoint(1,0,0)-forward*forward.X;
+                var bend=lateral+up*Math.Max(0,clearance-lateral.Length);
+                if(bend.LengthSquared<1e-12)bend=up;
+                bend=bend*(1/bend.Length);
+                double offset=SimPoint.Dot(lateral,bend);
+                double across=Math.Sqrt(Math.Max(0,clearance*clearance-lateral.LengthSquared+offset*offset));
+                double angle=Math.Asin(Math.Min(1,across/Math.Max(1e-8,Math.Sqrt(along*along+offset*offset))))-Math.Atan2(offset,along);
+                waypoint=at+(forward*Math.Cos(angle)+bend*Math.Sin(angle))*length;
                 first=t;
             }
             Avoid(new SimPoint(),SafeStarRadius);
@@ -141,7 +142,7 @@ namespace PlanetOne.Core
         private GameSimulation(GameSimulation live,int observer)
         {
             State=new GameState{Tick=live.State.Tick,Factions=live.State.Factions,
-                Relations=live.State.Relations,Treaties=live.State.Treaties,SpaceSightings=live.State.SpaceSightings};
+                Relations=live.State.Relations,Treaties=live.State.Treaties,SpaceSightings=live.State.SpaceSightings,SpaceSurveys=live.State.SpaceSurveys};
             foreach(var body in live.State.Planets)
                 if(live.IsPlanetKnown(observer,body.Id))
                 {

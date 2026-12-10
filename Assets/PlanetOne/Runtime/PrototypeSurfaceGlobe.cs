@@ -24,7 +24,8 @@ namespace PlanetOne.Runtime
 
         private Quaternion cameraSurfaceBasis,grabBasis,grabCameraRotation;
         private Quaternion? carriedBasis;
-        private Vector3 grabOrigin,grabDirection;
+        private Vector3 grabOrigin,grabDirection,grabRaySlope;
+        private float grabSlopePerPixel;
         private float grabRadius,grabPixelSize,grabSide,focusRadius;
 
         private Vector2 globePointer,globeDrawn,globeVelocity,lastDragStep;
@@ -71,6 +72,12 @@ namespace PlanetOne.Runtime
             grabPixelSize=sceneCamera.orthographicSize*2/sceneCamera.pixelHeight;
             var ray=sceneCamera.ScreenPointToRay(pointer);
             grabOrigin=ray.origin;
+            grabSlopePerPixel=sceneCamera.orthographic?0:2*Mathf.Tan(sceneCamera.fieldOfView*Mathf.Deg2Rad*.5f)/sceneCamera.pixelHeight;
+            if(grabSlopePerPixel>0)
+            {
+                grabOrigin=sceneCamera.transform.position;
+                grabRaySlope=ray.direction/Vector3.Dot(ray.direction,sceneCamera.transform.forward);
+            }
             // A gas colony's command plane is above the cloud deck that the player sees.
             bool touched=SurfaceNavigationHit(ray,out var contact);
             grabRadius=touched?contact.point.magnitude:globeRadius;
@@ -80,12 +87,17 @@ namespace PlanetOne.Runtime
             grabDirection=touched?contact.point.normalized:GrabDirection(Vector2.zero);
         }
 
-        // Orthographic trackball at the radius of the actual feature that was grabbed.
+        // Use the projection captured at mouse-down and the radius of the grabbed feature.
         // Past the limb the virtual continuation lets a long stroke keep turning the globe.
         private Vector3 GrabDirection(Vector2 pixelDelta)
         {
             Vector3 direction=grabCameraRotation*Vector3.forward;
             Vector3 origin=grabOrigin+grabCameraRotation*new Vector3(pixelDelta.x*grabPixelSize,pixelDelta.y*grabPixelSize,0);
+            if(grabSlopePerPixel>0)
+            {
+                origin=grabOrigin;
+                direction=(grabRaySlope+grabCameraRotation*new Vector3(pixelDelta.x,pixelDelta.y,0)*grabSlopePerPixel).normalized;
+            }
             Vector3 foot=Vector3.ProjectOnPlane(origin,direction);
             float distance=foot.magnitude;
             if(distance<=grabRadius)return (foot+direction*grabSide*Mathf.Sqrt(Mathf.Max(0,grabRadius*grabRadius-distance*distance)))/grabRadius;
@@ -192,7 +204,8 @@ namespace PlanetOne.Runtime
         private Vector3 SurfacePixel(Vector3 p)
         {
             var pixel=sceneCamera.WorldToScreenPoint(p);
-            if(Vector3.Dot(p,-sceneCamera.transform.forward)<-.02f*globeRadius)pixel.z=-1;
+            Vector3 eye=sceneCamera.orthographic?-sceneCamera.transform.forward:(sceneCamera.transform.position-p).normalized;
+            if(Vector3.Dot(p,eye)<-.02f*globeRadius)pixel.z=-1;
             return pixel;
         }
 
@@ -316,8 +329,18 @@ namespace PlanetOne.Runtime
             float distance=globeRadius+30;
             if(p.Solar!=null)
                 distance=Mathf.Max(distance,(float)(RingBoundsKm(p.SolarCatalogueId).y/p.Solar.RadiusKm)*globeRadius+10);
-            sceneCamera.transform.SetPositionAndRotation(target-rotation*Vector3.forward*distance,rotation);
             sceneCamera.orthographicSize=viewFlightActive?flightSpan*globeRadius:SurfaceOrthoSize(p,surfaceZoom);
+            // Same framing at the focus plane. A narrow perspective fades into the registered whole-globe view.
+            float slope=.1051f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(9,20,surfaceZoom)));
+            sceneCamera.orthographic=slope<.002f;
+            if(!sceneCamera.orthographic)
+            {
+                distance=sceneCamera.orthographicSize/slope;
+                sceneCamera.fieldOfView=2*Mathf.Atan(slope)*Mathf.Rad2Deg;
+            }
+            sceneCamera.nearClipPlane=Mathf.Max(.1f,distance-4*globeRadius-30);
+            sceneCamera.farClipPlane=Mathf.Max(Mathf.Max(1400,spaceExtent*5),distance+5*globeRadius+30);
+            sceneCamera.transform.SetPositionAndRotation(target-rotation*Vector3.forward*distance,rotation);
             // Unity culls model bounds before their vertex shaders place them
             // on the sphere. Include both the authoring chart and the rendered body.
             float extent=p.Width+24;
@@ -368,7 +391,9 @@ namespace PlanetOne.Runtime
                 // At the limb the smaller projected globe can no longer reach the pointer
                 // by rotation alone. Translate the framing by the residual screen distance.
                 Vector2 error=(Vector2)sceneCamera.WorldToScreenPoint(anchor)-wheelPointer;
-                wheelFraming=error*(2*sceneCamera.orthographicSize/sceneCamera.pixelHeight);
+                float span=sceneCamera.orthographic?sceneCamera.orthographicSize:
+                    sceneCamera.WorldToScreenPoint(anchor).z*Mathf.Tan(sceneCamera.fieldOfView*Mathf.Deg2Rad*.5f);
+                wheelFraming=error*(2*span/sceneCamera.pixelHeight);
             }
             UpdateCamera();
         }

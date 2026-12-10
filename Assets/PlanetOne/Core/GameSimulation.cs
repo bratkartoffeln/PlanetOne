@@ -247,6 +247,7 @@ namespace PlanetOne.Core
             TickInvasion();
             TickCargoRockets();
             FinishSpaceFlightTick();
+            AdvanceRounds();
             TickJointOperations();
             if(Metrics!=null)mark=Metrics.Record(SimulationStage.Invasion,mark);
             TickAi();
@@ -460,6 +461,7 @@ namespace PlanetOne.Core
                 State.Ships.Exists(s => s.Id == command.ActorId && s.OwnerId == command.IssuerId && s.Rocket != null))
             { Report(command,false,"RocketInService","Zuerst den Raketenumschlag abschließen oder den Frachtauftrag abbrechen."); return; }
             if (command.Kind == CommandKind.JumpSystem) { ApplyJump(command); return; }
+            if (command.Kind == CommandKind.InstallShipShield) { ApplyInvasion(command); return; }
             if (OtherSystem != null && command.Kind == CommandKind.Surrender)
             { Report(command,false,"NoOpponent","Die Expedition hat keinen Kriegsgegner."); return; }
             if(command.Kind==CommandKind.ConnectSupply){ApplySupplyConnection(command);return;}

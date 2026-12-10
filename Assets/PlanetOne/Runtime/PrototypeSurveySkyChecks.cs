@@ -89,8 +89,8 @@ namespace PlanetOne.Runtime
             float live=SurveyBrightness("survey-live");
             world.Units.Remove(scout);
             controller.SetSimulationPaused(false);game.Step();controller.SetSimulationPaused(true);yield return null;
-            Require(Coverage().r<.02f && Coverage().g>.98f && !controller.ConstructionView(foreign.Id).gameObject.activeInHierarchy,
-                "Surveyed ground stays mapped after departure and the foreign depot leaves view");
+            Require(Coverage().r>.98f && Coverage().g>.98f && controller.ConstructionView(foreign.Id).gameObject.activeInHierarchy,
+                "Surveyed ground and foreign depot remain visible after scout departure");
             float remembered=SurveyBrightness("survey-remembered");
             float knownGrid=GridContrast("explored");
             Require(knownGrid>.0003f && unknownGrid<knownGrid*.06f,"Grid contrast on explored and unknown ground: "+knownGrid+" / "+unknownGrid);
@@ -198,6 +198,7 @@ namespace PlanetOne.Runtime
             // Put a natural body beyond this faction's tactical knowledge in this fixture.
             var distant=game.FindPlanet(7);distant.OwnerId=0;
             game.State.SpaceSightings.RemoveAll(s=>s.FactionId==1 && s.PlanetId==distant.Id);
+            game.State.SpaceSurveys?.RemoveAll(s=>s.Faction==1);
             yield return null;
             Require(!game.IsPlanetKnown(1,distant.Id) && GameObject.Find("Wandelsterne").transform.Find(distant.Name).GetComponent<Renderer>().enabled,
                 "An uncatalogued planet appears in the natural sky without granting strategic intelligence");

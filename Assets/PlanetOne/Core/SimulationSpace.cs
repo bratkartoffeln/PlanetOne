@@ -370,7 +370,8 @@ namespace PlanetOne.Core
             b.ShipQueue=null; b.ShipBuildKind = -1; b.ShipBuildPaid = false; b.ShipBuildProgress = 0;
         }
         public bool IsPlanetVisible(int faction, int planetId)
-        { var p = FindPlanet(planetId); if (SharesSensors(faction,p.OwnerId)) return true; var point = GetOrbitPosition(planetId); return SpacePointVisible(faction, point); }
+        { var p = FindPlanet(planetId); return SharesSensors(faction,p.OwnerId) ||
+            State.SpaceSightings.Exists(s=>s.FactionId==faction && s.PlanetId==planetId) || SpacePointVisible(faction,GetOrbitPosition(planetId)); }
         public bool IsPlanetKnown(int faction, int planetId)
         { return (FindPlanet(planetId)?.SolarCatalogueId??0)!=0 || State.Treaties.Exists(t=>TreatyLive(t)&&t.Terms.Members.Contains(faction)&&t.Terms.PlanetId==planetId) || IsPlanetVisible(faction, planetId) || State.SpaceSightings.Exists(s => s.FactionId == faction && s.PlanetId == planetId); }
         public bool IsShipVisible(int faction, ShipState ship)
@@ -378,6 +379,7 @@ namespace PlanetOne.Core
                 (OtherSystem==null || State.Ships.Contains(ship)) && (ship.OwnerId == faction || SpacePointVisible(faction, ship.FlightPosition)); }
         private bool SpacePointVisible(int faction, SimPoint point)
         {
+            if(State.SpaceSurveys?.Find(map=>map.Faction==faction)?.Contains(point)==true)return true;
             foreach (var p in State.Planets) if (SharesSensors(faction,p.OwnerId) && (point-GetOrbitPosition(p.Id)).Length <= 6) return true;
             foreach (var s in State.Ships) if (SharesSensors(faction,s.OwnerId) && !s.Destroyed && !s.Consumed && (s.FlightPosition-point).Length <= Definitions.Ships[(int)s.Kind].Sight) return true;
             return false;
@@ -387,6 +389,7 @@ namespace PlanetOne.Core
             DetectMineralSignal();
             foreach (var faction in State.Factions)
             {
+                RecordSpaceSurvey(faction.Id);
                 foreach (var p in State.Planets) if (IsPlanetVisible(faction.Id, p.Id))
                 {
                     var sight = State.SpaceSightings.Find(v => v.FactionId == faction.Id && v.PlanetId == p.Id);
@@ -398,6 +401,7 @@ namespace PlanetOne.Core
                     var sight = State.SpaceSightings.Find(v => v.FactionId == faction.Id && v.ShipId == ship.Id);
                     if (sight == null) { sight = new SpaceSighting { FactionId = faction.Id, ShipId = ship.Id }; State.SpaceSightings.Add(sight); }
                     sight.KnownOwnerId = ship.OwnerId; sight.Kind = ship.Kind; sight.X = ship.X; sight.Y = ship.Y; sight.Altitude=ship.Altitude; sight.Tick = State.Tick;
+                    State.SpaceSurveys.Find(m=>m.Faction==faction.Id).Remember(ship.FlightPosition);
                 }
             }
         }

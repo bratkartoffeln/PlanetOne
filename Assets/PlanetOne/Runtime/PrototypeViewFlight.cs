@@ -192,6 +192,7 @@ namespace PlanetOne.Runtime
             try
             {
                 sceneCamera.ResetCullingMatrix();
+                sceneCamera.orthographic=true;sceneCamera.nearClipPlane=.1f;
                 sceneCamera.transform.SetPositionAndRotation(position,rotation);
                 sceneCamera.orthographicSize=size;sceneCamera.cullingMask=1<<FlightLayer;
                 UpdateOrbitLineWidths();

@@ -768,3 +768,13 @@ Die Fahrt prüft `tools/Test-Core.ps1`. Das Transportmenü, die Wahl der Regel u
 4. Im Audioreiter die Situationsmusik ausschalten und einen Titel der Playlist wählen. Ein Gefecht darf die Wahl nicht unterbrechen. Der Folgetitel startet automatisch. Vom letzten Titel springt die Wiedergabe zum ersten. Nach dem Einschalten reagiert die Musik wieder auf die Spielsituation.
 
 Prüfbefehle sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -StrategicOnly` und `tools/Test-Presentation.ps1 -SessionUiOnly -Width 1024 -Height 720`.
+
+### TEST-079 – Reparatur, Treffer und erkundete Gebiete
+
+1. Einen Pionier ohne Bauteile neben einem beschädigten Fahrzeug auswählen und rechts auf das Fahrzeug klicken. Der Status erklärt den Materialbedarf. Über Rechtsklick am betriebsfähigen Militärdepot Bauteile aufnehmen, anschließend per Rechtsklick das Fahrzeug reparieren. Vier Bauteile reichen im beobachteten Fall von 15 auf 75 Strukturpunkte.
+2. Boden- und Raumkanonen abfeuern. Beim Abschuss sinkt die Munition. Erst beim Kontakt mit dem Ziel sinken dessen Strukturpunkte. Während des Fluges speichern, laden und denselben Treffer prüfen. Ein aus der Schussbahn ausgewichenes Ziel bleibt unversehrt.
+3. Nach dem Abzug des Aufklärers bleiben Einheiten im erkundeten Gebiet sichtbar. Ein fremdes Schiff außerhalb des erkundeten Raums verschwindet. Ein bekannter Planet bleibt auf seiner Bahn identifizierbar.
+4. Das Terrain heranzoomen, drehen und verschieben. Die Nahansicht zeigt eine leichte perspektivische Tiefe. Die grünen und roten Zielpfeile enden entlang des projizierten Bogens.
+5. Über und unter dem Stern sowie an einem Planeten vorbeifliegen. Die Flugvorschau folgt dem tatsächlichen räumlichen Ausweichbogen. Auf halber Strecke speichern, laden und bis zum Ziel auf der Systemebene fliegen.
+6. Die Prüfkarte **Raumschlacht gegen den Computer** öffnen. Je Seite starten drei Kampfschiffe, eine Werft und insgesamt 1.000 Einheiten jedes Rohstoffs. Nach Laden eines Spielstands weiterlaufen lassen, bis die KI ein Schiff aus bezahlt gelieferten Ressourcen gebaut und ein Spielerschiff getroffen hat.
+7. Ein eigenes mobiles Schiff an der Werft mit Schild nachrüsten. Fehlende Elektronik hält den Einbau auf. Während des Einbaus speichern und laden. Beim ersten Treffer sinkt der blaue Balken. Erst überschüssiger Schaden trifft die Hülle. Während der Feuerpause lädt der Schild wieder auf.

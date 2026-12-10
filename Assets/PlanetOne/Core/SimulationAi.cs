@@ -85,7 +85,7 @@ namespace PlanetOne.Core
                 view.Ships.RemoveAll(s=>s.OwnerId==ai.FactionId&&ShipPledged(s.Id));
                 foreach(var world in view.Worlds)world.Units.RemoveAll(u=>u.OwnerId==ai.FactionId&&State.Treaties.Exists(t=>TreatyLive(t)&&t.Terms.Kind==TreatyKind.JointOperation&&t.OperationPhase==OperationPhase.Executing&&t.Terms.PlanetId==world.Id&&t.Terms.Members.Contains(ai.FactionId)));
                 var intent=State.DiplomacyScenario&&State.Tick%Definitions.DiplomacyPlanTicks==0?AiPlanner.PlanDiplomacy(ObserveDiplomacy(ai.FactionId,view),ai):null;
-                if(intent==null)intent=AiPlanner.Plan(view,ai);
+                if(intent==null)intent=State.FleetBattleFixture?PlanFleetBattle(view):AiPlanner.Plan(view,ai);
                 long command=0;
                 if(intent.Command!=null)
                 {intent.Command.Id=command=NextCommandId();intent.Command.IssuerId=ai.FactionId;Enqueue(intent.Command);}
@@ -97,9 +97,10 @@ namespace PlanetOne.Core
         public static GameSimulation CreateAiScenario(int seed=12345)
         {
             var sim=CreateDefault(seed);sim.FindPlanet(2).OwnerId=2;
+            sim.FindPlanet(2).Surveys=null;sim.RecordSurfaceSurveys(sim.FindPlanet(2));
             sim.State.ComputerFactions.Add(new AiState {FactionId=2,Profile=AiProfile.Expansion});
             sim.State.AiScenario=true;sim.State.Relations[0].Relation=RelationKind.War;
-            sim.State.SpaceSightings.Clear();sim.UpdateSpaceKnowledge();
+            sim.State.SpaceSightings.Clear();sim.State.SpaceSurveys=null;sim.UpdateSpaceKnowledge();
             sim.State.LastMessage="M6: Nereid wird von einer eigenständigen KI aufgebaut. Gleiche Startbestände, festgelegter Szenariokrieg; keine geschenkten Flotten.";
             return sim;
         }

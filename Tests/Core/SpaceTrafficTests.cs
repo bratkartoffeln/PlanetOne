@@ -8,6 +8,7 @@ internal static class SpaceTrafficTests
     {
         run("Ships retain momentum on retarget and preview their stellar detour",FlightCourse);
         run("Both selected stellar passage sides return to a free target on the system plane",PassageSides);
+        run("Two offset approaches share a stellar destination without repeated steering reversals",GlancingPasses);
         run("A planet crossing clears the moving globe and returns to the clicked plane",PlanetPassage);
         run("All space unit cruise speeds use the smaller scale and existing saves retain heading",FleetScale);
         run("A fleet patrol repeats both legs, preserves its return on load and accepts a replacement order",Patrol);
@@ -136,6 +137,29 @@ internal static class SpaceTrafficTests
             }
             Check(restored && altitude>2.65 && (ship.FlightPosition-new SimPoint(14,0)).Length<.05,"Ship failed to use the chosen passage and return to the plane");
         }
+    }
+
+    private static void GlancingPasses()
+    {
+        var game=World();var ships=new[]{Add(game,-14,1,ShipKind.Scout),Add(game,-14,2,ShipKind.Scout)};
+        var lastDirection=new int[2];var reversals=new int[2];var lastSpeed=new double[2];
+        foreach(var ship in ships)Move(game,ship,14,0);
+        for(int tick=0;tick<650;tick++)
+        {
+            game.Step();
+            for(int i=0;i<ships.Length;i++)
+            {
+                var ship=ships[i];if(ship.X>4)continue;
+                double acceleration=(ship.VerticalVelocity-lastSpeed[i])/Definitions.TickSeconds;
+                lastSpeed[i]=ship.VerticalVelocity;
+                if(Math.Abs(acceleration)<.08)continue;
+                int direction=Math.Sign(acceleration);
+                if(lastDirection[i]!=0 && direction!=lastDirection[i])reversals[i]++;
+                lastDirection[i]=direction;
+            }
+        }
+        for(int i=0;i<ships.Length;i++)Check(reversals[i]<=2 && (ships[i].FlightPosition-new SimPoint(14,0)).Length<.3,
+            "Stellar flyby repeatedly reversed steering or missed the destination: "+reversals[i]);
     }
 
     private static void PlanetPassage()

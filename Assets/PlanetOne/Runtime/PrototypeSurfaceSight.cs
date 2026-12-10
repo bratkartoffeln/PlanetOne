@@ -8,7 +8,7 @@ namespace PlanetOne.Runtime
         private const int FogSamples=4;
         private struct FogTap { public int A,B,C; public byte WeightA,WeightB; }
         private Texture2D surfaceSight;
-        // Unknown = 0, surveyed = 1, live = 2.
+        // Surveyed cells remain fully visible.
         private byte[] surveyCells;
         private int[] sightSources;
         private bool[] liveCells;
@@ -78,7 +78,7 @@ namespace PlanetOne.Runtime
                 if(depositViews[i]!=null)depositViews[i].SetActive(liveCells[i] || survey!=null && survey.Contains(i));
             for(int id=0;id<surveyCells.Length;id++)
             {
-                byte state=liveCells[sightSources[id]]?(byte)2:survey!=null && survey.Surveyed(id)?(byte)1:(byte)0;
+                byte state=liveCells[sightSources[id]] || survey!=null && survey.Surveyed(id)?(byte)2:(byte)0;
                 changed|=state!=surveyCells[id];surveyCells[id]=state;
             }
             if(!changed)return;

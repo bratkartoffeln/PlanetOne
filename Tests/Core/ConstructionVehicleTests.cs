@@ -239,7 +239,7 @@ internal static class ConstructionVehicleTests
         p.Units.Add(attacker); site.Health = 1;
         Check(sim.Enqueue(new SimCommand { Id = sim.NextCommandId(), IssuerId = 2, PlanetId = 1,
             Kind = CommandKind.AttackTarget, ActorId = attacker.Id, TargetId = site.Id }), "Fixture attack was not queued.");
-        sim.Step();
+        sim.Step(8);
         Check(site.Destroyed && builder.Phase == ShipmentPhase.BuilderReturning &&
             p.RecoveredTotals[2] == 0 && p.RecoveredTotals[3] == 0, "Destruction refunded a building or removed its builder.");
         var terrain=LogisticsBarrier.Column(p,13);sim.Step();

@@ -91,7 +91,9 @@ internal static class AsteroidTests
         Check(lab.Inventory[(int)ResourceKind.Electronics]==0,"Laboratory kept the samples");
         Wait(game,()=>game.HasTechnology(1,tech));
         at=game.GetAsteroidPosition(signal);survey.X=at.X+20;survey.Y=at.Y;
-        Check(!game.IsAsteroidVisible(1,signal) && game.ObservedAsteroidOre(1,signal)==signal.RemainingOre,"Remote survey did not measure actual ore");
+        Check(game.IsAsteroidVisible(1,signal),"Explored asteroid disappeared after scout departure");
+        game.State.SpaceSurveys.Clear();
+        Check(game.ObservedAsteroidOre(1,signal)==signal.RemainingOre,"Remote survey did not measure actual ore");
         survey.X=at.X+31;
         Check(!game.ObservedAsteroidOre(1,signal).HasValue,"Survey range ignored");
         Check(SaveCodec.FromJson(SaveCodec.ToJson(game.State)).Factions[0].Research.Completed.Contains(tech),"Lost discovery project");

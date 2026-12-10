@@ -10,9 +10,12 @@ internal static class InvasionTests
         run("Shipbuilding queues preserve order, limit, ownership and paid cancellation", ShipQueues);
         run("M5 space weapons obey peace visibility ammunition and actual cargo loss", Combat);
         run("Space missiles track a moving ship across save/load and damage it once on arrival", GuidedFlight);
+        run("A space cannon round survives reload and misses a ship that leaves its trajectory", CannonFlight);
         run("A laser engagement maneuvers in three dimensions and breaks on escape", CombatPass);
         run("M5 escort protects transport and retreat does not erase damage", Escort);
         run("M5 ship repair consumes yard parts and time", Repair);
+        run("Ship shield refit spends real yard stock after docking and the shield recharges after combat", ShieldRefit);
+        run("Fleet battle fixture builds paid AI reinforcements and fights after reload", FleetBattle);
         run("M5 troops retain identity through partial unloading and carrier loss", Troops);
         run("M5 landing rejects peace occupied areas and active shields", Landing);
         run("M5 flak attacks transitions but not distant space", Flak);
@@ -92,6 +95,20 @@ internal static class InvasionTests
         Check(restored.State.Ships.Find(x=>x.Id==target.Id).Health==target.Health && restored.State.Missiles==null,"Missile lost or duplicated on load");
     }
 
+    private static void CannonFlight()
+    {
+        var s=World();var escort=InvasionFixture.AddShip(s,1,1,ShipKind.EscortFrigate);
+        var target=InvasionFixture.AddShip(s,1,2,ShipKind.Freighter);
+        escort.X=30;target.X=31;escort.Y=target.Y=30;escort.Order=target.Order=ShipOrder.Hold;
+        escort.Ammunition=1;s.Step();
+        Check(escort.Ammunition==0 && s.State.Rounds?.Count==1 && target.Health==100,"Cannon applied damage at launch");
+        var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        target.Altitude+=1;s.Step(40);restored.Step(40);
+        Check(target.Health==100 && s.State.Rounds==null,"Escaping ship took cannon damage");
+        Check(restored.State.Ships.Find(ship=>ship.Id==target.Id).Health==100-Definitions.SpaceWeapons[(int)escort.Kind].Damage &&
+            restored.State.Rounds==null,"Reload lost or duplicated a cannon hit");
+    }
+
     private static void CombatPass()
     {
         var s=World();var a=InvasionFixture.AddShip(s,1,1,ShipKind.Corvette);
@@ -116,6 +133,49 @@ internal static class InvasionTests
         var s=World();var yard=InvasionFixture.AddShip(s,1,1,ShipKind.OrbitalYard);var ship=InvasionFixture.AddShip(s,1,1,ShipKind.Corvette);ship.Health=50;
         Cmd(s,CommandKind.RepairShip,ship.Id,yard.Id);s.Step(40);Check(ship.Health==50,"Free repair");yard.Cargo[3]=2;s.Step(50);Check(ship.Health==82 && yard.Cargo[3]==0,"Parts/time not consumed");
     }
+    private static void ShieldRefit()
+    {
+        var s=World();var yard=InvasionFixture.AddShip(s,1,1,ShipKind.OrbitalYard);
+        var ship=InvasionFixture.AddShip(s,1,1,ShipKind.Corvette);
+        Check(Cmd(s,CommandKind.InstallShipShield,ship.Id,yard.Id),"Refit order rejected");
+        s.Step(220);Check(!ship.ShieldInstalled,"Unpaid refit completed");
+        yard.Cargo[3]=Definitions.ShieldParts;yard.Cargo[5]=Definitions.ShieldElectronics;
+        for(int i=0;i<200 && ship.ShieldWork==0;i++)s.Step();
+        Check(ship.ShieldWork>0 && !ship.ShieldInstalled,"Refit skipped dock time");
+        s=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        ship=s.State.Ships.Find(x=>x.Id==ship.Id);yard=s.State.Ships.Find(x=>x.Id==yard.Id);s.Step(190);
+        Check(ship.ShieldInstalled && ship.ShieldCharge==ship.ShieldCapacity && yard.Cargo[3]==0 && yard.Cargo[5]==0,"Refit failed across save/load");
+        Check(!Cmd(s,CommandKind.InstallShipShield,ship.Id,yard.Id),"Duplicate refit accepted");
+        var attacker=InvasionFixture.AddShip(s,1,2,ShipKind.Corvette);
+        ship.Order=attacker.Order=ShipOrder.Hold;ship.Ammunition=0;attacker.Ammunition=1;
+        ship.X=30;ship.Y=30;attacker.X=31;attacker.Y=30;attacker.Altitude=ship.Altitude;
+        double hp=ship.Health;s.Step(10);
+        Check(ship.Health==hp && ship.ShieldCharge<ship.ShieldCapacity && ship.ShieldDelay>0,"Hit bypassed shield");
+        s.Step(650);Check(ship.ShieldCharge==ship.ShieldCapacity,"Shield did not recharge");
+    }
+
+    private static void FleetBattle()
+    {
+        var s=GameSimulation.CreateFleetBattleFixture();
+        foreach(var f in s.State.Factions)
+        {
+            var home=s.FindPlanet(f.Id);var hq=home.Buildings.Find(b=>b.Kind==BuildingKind.Headquarters);
+            var port=home.Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+            for(int r=0;r<Definitions.ResourceCount;r++)Check(hq.Inventory[r]+port.Inventory[r]==1000,"Missing battle supply");
+            Check(s.State.Ships.FindAll(v=>v.OwnerId==f.Id).Count==4,"Missing starting fleet");
+        }
+        s=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
+        bool built=false,hit=false;
+        for(int i=0;i<5000 && !(built&&hit);i++)
+        {
+            s.Step();
+            built=s.State.Ships.FindAll(v=>v.OwnerId==2).Count>4 && s.FindPlanet(2).ConsumedTotals[2]>=20;
+            hit=s.State.Ships.Exists(v=>v.OwnerId==1 && v.Health<Definitions.SpaceWeapons[(int)v.Kind].Health);
+        }
+        Check(built && hit,"Computer fleet failed paid build or combat: build="+built+" hit="+hit);
+        SaveCodec.Validate(s.State);
+    }
+
     private static void Troops()
     {
         var s=World();var port=InvasionFixture.AddBuilding(s,1,BuildingKind.Spaceport,9,5);var carrier=InvasionFixture.AddShip(s,1,1,ShipKind.LandingTransport);
@@ -153,7 +213,7 @@ internal static class InvasionTests
     private static void Bombard()
     {
         var s=World();var p=s.FindPlanet(2);var hq=p.Buildings[0];var ship=InvasionFixture.AddShip(s,2,1,ShipKind.TorpedoShip);var u=InvasionFixture.AddUnit(s,2,1,UnitKind.Infantry,hq.X-1,hq.Y);u.Ammunition=0;
-        Check(Cmd(s,CommandKind.OrbitalBombard,ship.Id,planet:2,x:hq.X,y:hq.Y),"Bombard rejected");Check(hq.Health==160,"No warning window");s.Step(125);Check(hq.Health==90 && ship.Ammunition==14 && p.OwnerId==2,"Bombard wrong");
+        Check(Cmd(s,CommandKind.OrbitalBombard,ship.Id,planet:2,x:hq.X,y:hq.Y),"Bombard rejected");Check(hq.Health==160,"No warning window");s.Step(132);Check(hq.Health==90 && ship.Ammunition==14 && p.OwnerId==2,"Bombard wrong");
     }
     private static void Persistence()
     {

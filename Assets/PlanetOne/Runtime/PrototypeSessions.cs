@@ -552,6 +552,7 @@ namespace PlanetOne.Runtime
             EndSessionCard();
             BeginSessionCard();GUILayout.Label("KONFLIKT & ZUSAMMENARBEIT",smallStyle);
             if(SessionButton("Bodengefecht",HudIcon.Units))LaunchFixture(StartMilitaryFixture);
+            if(SessionButton("Raumschlacht gegen den Computer",HudIcon.Fleet))LaunchFixture(StartFleetBattleFixture);
             if(SessionButton("Invasion",HudIcon.Fleet))LaunchFixture(StartInvasionFixture);
             if(SessionButton("Verträge und Sprungtor",HudIcon.Diplomacy))LaunchFixture(StartDiplomacyFixture);
             EndSessionCard();

@@ -101,11 +101,11 @@ internal static class MilitaryTests
                 Check(expected[i]==map.Contains(i),"Exploration differs from sensor history at "+x+","+y);
             }
         }
-        Check(!s.IsCellVisible(p,1,1,0) && GameSimulation.SurveyFor(p,1).Contains(1),"Departure lost a surveyed cell");
+        Check(s.IsCellVisible(p,1,1,0) && GameSimulation.SurveyFor(p,1).Contains(1),"Departure lost a surveyed cell");
         Check(GameSimulation.SurveyFor(p,2)==null,"Other faction received the scout's survey");
         var copy=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
-        Check(GameSimulation.SurveyFor(copy.FindPlanet(1),1).Contains(1) && !copy.IsCellVisible(copy.FindPlanet(1),1,1,0),
-            "Load lost the distinction between current and historical terrain");
+        Check(GameSimulation.SurveyFor(copy.FindPlanet(1),1).Contains(1) && copy.IsCellVisible(copy.FindPlanet(1),1,1,0),
+            "Load lost permanent visibility");
         p.Surveys=null;
         var legacy=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(s.State)));
         Check(!GameSimulation.SurveyFor(legacy.FindPlanet(1),1).Contains(1) &&
@@ -209,7 +209,7 @@ internal static class MilitaryTests
     private static void MovingFire()
     {
         var s=Empty();var tank=Unit(s,UnitKind.Tank,1,5,5);var enemy=Unit(s,UnitKind.Tank,2,6,7);enemy.Ammunition=0;
-        Command(s,tank,CommandKind.MoveUnit,12,5);s.Step(3);
+        Command(s,tank,CommandKind.MoveUnit,12,5);s.Step(8);
         Check(tank.X>5 && tank.Order==UnitOrder.Move && tank.GoalX==12 && tank.Ammunition<16 && enemy.Health<180,"Tank did not fire while advancing");
     }
     private static void GateAperture()
@@ -330,7 +330,7 @@ internal static class MilitaryTests
     {
         var s = Empty(); var p = s.FindPlanet(1); var a = Unit(s, UnitKind.Infantry, 1, 3, 4); var b = Unit(s, UnitKind.Infantry, 2, 6, 4); b.Ammunition = 0;
         if (cover) p.Terrain[5 * p.Width + 6] = 1;
-        s.Step(); return Definitions.Get(b.Kind).Health - b.Health;
+        s.Step(5); return Definitions.Get(b.Kind).Health - b.Health;
     }
     private static void Combat()
     {
@@ -416,6 +416,7 @@ internal static class MilitaryTests
         s.Enqueue(new SimCommand { Id = s.NextCommandId(), PlanetId = 1, Kind = CommandKind.PlaceBuilding, Building = BuildingKind.Warehouse, X = 12, Y = 5 }); s.Step(15);
         var target = p.Buildings.Find(b => b.Kind == BuildingKind.Warehouse); target.Health = 1;
         var enemy = Unit(s, UnitKind.Tank, 2, 14, 4); Command(s, enemy, CommandKind.AttackTarget, target: target.Id);
+        s.Step(8);
         Check(target.Destroyed, "Construction not damageable"); SaveCodec.Validate(s.State); s.Step(300); SaveCodec.Validate(s.State);
         Check(p.RecoveredTotals[2] == 0 && p.RecoveredTotals[3] == 0, "Destruction refunded construction");
     }

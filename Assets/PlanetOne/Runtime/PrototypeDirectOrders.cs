@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace PlanetOne.Runtime
 {
-    public enum WorldPointerAction { Default, Move, Attack, Blocked, Context, Repair, WorkshopService }
+    public enum WorldPointerAction { Default, Move, Attack, Blocked, Context, Repair, WorkshopService, Resupply }
 
     public sealed partial class PrototypeController
     {
@@ -109,8 +109,12 @@ namespace PlanetOne.Runtime
                 bool damaged=building!=null ? building.Built && !building.Deconstructing && building.Health<Definitions.BuildingHealth(building.Kind)
                     : vehicle!=null && vehicle.Layer==TargetLayer.Ground && Definitions.Producer(vehicle.Kind)==BuildingKind.VehicleFactory &&
                       vehicle.Health<Definitions.Get(vehicle.Kind).Health;
+                bool repairTeam=actors.TrueForAll(id=>planet.Units.Exists(u=>u.Id==id && !u.Destroyed && Definitions.CanRepair(u.Kind)));
+                if(repairTeam && building!=null && building.Kind==BuildingKind.MilitaryDepot && building.Built && !building.Deconstructing &&
+                    (target.Owner==PlayerFactionId || simulation.HasAccess(PlayerFactionId,target.Owner,planet.Id,AccessRight.Supply)))
+                    return WorldPointerAction.Resupply;
                 if(damaged && (target.Owner==PlayerFactionId || simulation.HasAccess(PlayerFactionId,target.Owner,planet.Id,AccessRight.Repair)) &&
-                    actors.TrueForAll(id=>planet.Units.Exists(u=>u.Id==id && !u.Destroyed && u.Kind==UnitKind.MobileWorkshop)) &&
+                    repairTeam &&
                     actors.Exists(id=>id!=target.Id))return WorldPointerAction.Repair;
                 if(building!=null && building.Kind==BuildingKind.Workshop &&
                     planet.Units.Exists(u=>actors.Contains(u.Id) && simulation.CanUseWorkshop(planet,u,building)))return WorldPointerAction.WorkshopService;
@@ -141,7 +145,7 @@ namespace PlanetOne.Runtime
                 return RequestGroupMove(selectedUnits,GroundFieldAtScreen(point));
             }
             var target=PointerTargetAtScreen(point);bool accepted=false;
-            if(action==WorldPointerAction.Repair || action==WorldPointerAction.WorkshopService)
+            if(action==WorldPointerAction.Repair || action==WorldPointerAction.WorkshopService || action==WorldPointerAction.Resupply)
             {
                 var planet=simulation.FindPlanet(openPlanetId);
                 var station=planet.Buildings.Find(b=>b.Id==target.Id);
@@ -149,7 +153,8 @@ namespace PlanetOne.Runtime
                 {
                     if(!selectedUnits.Contains(unit.Id) || unit.Id==target.Id)continue;
                     if(action==WorldPointerAction.WorkshopService && !simulation.CanUseWorkshop(planet,unit,station))continue;
-                    var order=action==WorldPointerAction.Repair?CommandKind.RepairTarget:CommandKind.WorkshopService;
+                    var order=action==WorldPointerAction.Repair?CommandKind.RepairTarget:
+                        action==WorldPointerAction.Resupply?CommandKind.ResupplyUnit:CommandKind.WorkshopService;
                     accepted=RequestUnitOrder(unit.Id,order,0,0,target.Id)||accepted;
                 }
                 return accepted;

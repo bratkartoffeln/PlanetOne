@@ -24,6 +24,8 @@ namespace PlanetOne.Core
         public bool TargetKnown { get; internal set; }
         public bool ImpactVisible { get; internal set; }
         public bool HitObserved { get; internal set; }
+        public bool IsImpact { get; internal set; }
+        public int FlightTicks { get; internal set; }
         public long ShotSequence { get; internal set; }
         public int AmmunitionSpent { get; internal set; }
     }
@@ -105,7 +107,5 @@ namespace PlanetOne.Core
                 kind == UnitKind.AntiTank ? CombatVisualKind.Missile : kind == UnitKind.Infantry ? CombatVisualKind.SmallArms : CombatVisualKind.Cannon;
         }
 
-        private CombatPresentationEvent RecordShotAtTransport(PlanetState planet, long source, double x, double y, CombatVisualKind kind, ShipState ship)
-        { return RecordCombatShot(kind, planet.Id, source, x, y, planet.Id, ship.Id, ship.LandingX, ship.LandingY); }
     }
 }

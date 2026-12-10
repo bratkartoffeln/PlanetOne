@@ -695,6 +695,8 @@ namespace PlanetOne.Runtime
             if (openPlanetId == 0)
             {
                 var rotation=viewFlightActive && !crossingBetweenWorlds?FlightBearing():SystemCameraRotation;
+                sceneCamera.orthographic=true;sceneCamera.nearClipPlane=.1f;
+                sceneCamera.farClipPlane=Mathf.Max(1400,spaceExtent*5);
                 sceneCamera.transform.SetPositionAndRotation(spaceFocus-rotation*Vector3.forward*Mathf.Max(300,spaceZoom*3),rotation);
                 sceneCamera.orthographicSize = spaceZoom;
             }
