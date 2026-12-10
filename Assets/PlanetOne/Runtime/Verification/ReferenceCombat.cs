@@ -58,6 +58,9 @@ internal static partial class ReferenceCombat
         var carrier=s.State.Ships.Find(v=>v.Id==transport);
         ReferenceTests.Check(carrier.Troops.Count>0||s.FindPlanet(target).Units.Exists(u=>u.OwnerId==3),"Invasion had no real troops");
         ReferenceTests.ContinueExactly(s,"reference-invasion",400);
+        // Docking and missile evasion can carry the convoy through the landing itself.
+        // Keep the conflict live until the loss this recovery scenario is meant to exercise.
+        ReferenceTests.Wait(s,()=>convoy.Destroyed,"Convoy loss under active blockade",12000);
         ReferenceTests.Command(s,new SimCommand {Kind=CommandKind.ProposeTreaty,Terms=new TreatyTerms {Kind=TreatyKind.Ceasefire,Members=new System.Collections.Generic.List<int>{1,3},DurationTicks=1200000}});
         var peace=s.State.Treaties[s.State.Treaties.Count-1];ReferenceTests.Wait(s,()=>peace.Phase==TreatyPhase.Active,"Negotiated end to the defended invasion",4000);
         ReferenceTests.Command(s,new SimCommand {Kind=CommandKind.ProposeTreaty,Terms=new TreatyTerms {Kind=TreatyKind.Access,Members=new System.Collections.Generic.List<int>{1,3},Rights=AccessRight.CivilTransit,DurationTicks=1200000}});

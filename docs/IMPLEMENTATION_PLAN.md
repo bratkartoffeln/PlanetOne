@@ -564,3 +564,5 @@ Slot 3, fünf Panzer und gleicher Gruppenbefehl, drei Läufe je Variante im opti
 **P08/P11 · Flottenangriff und Raketenladungen (1.0.71).** COMBAT-001 und LOG-020 gelten für die gesamte Schiffsauswahl und für Warenflüge mit bis zu 100 Einheiten. TEST-081 prüft gemeinsame Zielwahl, unabhängiges Feuern sowie Teilflüge und Reservierungen über einen Spielstand hinweg.
 
 **P08/P11 · Automatische Flottenabwehr und Serienversorgung (1.0.72).** TEST-082 deckt die selbstständige Zielverteilung, Rückflug, Materialnachschub für Folgeaufträge, Werftladungen, Fundamentkonturen, Raketenlage und die Auswahl beweglicher Einheiten ab.
+
+**P08/P11/P20 · Musik, Warenflug und Raketenabwehr (1.0.73).** [TEST-083](ACCEPTANCE_TESTS.md#test-083--musikwechsel-warenflug-und-ausweichen) umfasst die Elf-Titel-Playlist, thematische Überblendungen, die Flugzeit beim Ansichtswechsel und das selbstständige Ausweichen beweglicher Schiffe.

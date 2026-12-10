@@ -6,12 +6,20 @@ namespace PlanetOne.Runtime
     public sealed partial class PrototypeController
     {
         private enum MusicScene { Title, Space, Survey, Colony, GroundBattle, SpaceBattle, Victory, Defeat }
-        private static readonly string[] TrackNames={"Aufbruch zu PlanetOne","Zwischen den Welten","Stille Kartografie",
-            "Lichter der Kolonie","Feuerlinie","Alarm im Orbit","Jenseits des Sprungtors","MyVeryOwnDeadShip"};
-        private readonly AudioClip[] scoreClips=new AudioClip[TrackNames.Length];
-        private readonly float[] musicResume=new float[TrackNames.Length];
+        // The catalogue order is also the manual playlist order.
+        private static readonly (string Title,MusicScene Scene)[] Tracks={
+            ("Aufbruch zu PlanetOne",MusicScene.Title),("Zwischen den Welten",MusicScene.Space),
+            ("Stille Kartografie",MusicScene.Survey),("Lichter der Kolonie",MusicScene.Colony),
+            ("Feuerlinie",MusicScene.GroundBattle),("Alarm im Orbit",MusicScene.SpaceBattle),
+            ("Jenseits des Sprungtors",MusicScene.Victory),("MyVeryOwnDeadShip",MusicScene.Defeat),
+            ("Transit im Sternenlicht",MusicScene.Space),("Abfangkurs",MusicScene.SpaceBattle),
+            ("Unter Sperrfeuer",MusicScene.GroundBattle)};
+        private readonly AudioClip[] scoreClips=new AudioClip[Tracks.Length];
+        private readonly float[] musicResume=new float[Tracks.Length];
+        private readonly System.Random musicRandom=new System.Random();
         private AudioSource outgoingScore;
-        private MusicScene playingScene,combatScene;
+        private int playingTrack;
+        private MusicScene combatScene;
         private float scoreFade=1,fadeFrom=1,combatHold;
         private long heardShot;
         private bool playlistOpen;
@@ -21,21 +29,29 @@ namespace PlanetOne.Runtime
         {
             presentation.Audio.PlaylistMode=enabled;
             playlistOpen=false;
-            if(score!=null)score.loop=!enabled;
+            if(score!=null)score.loop=LoopTrack(playingTrack);
             saveAudioAt=Time.unscaledTime+.35f;
         }
 
         internal void SelectPlaylistTrack(int index)
         {
-            if(presentation.Audio.PlaylistMode && index>=0 && index<TrackNames.Length)
-                StartMusic((MusicScene)index,0);
+            if(presentation.Audio.PlaylistMode && index>=0 && index<Tracks.Length)
+                StartMusic(index,0);
         }
 
-        private void StartMusic(MusicScene scene,float offset)
+        private bool LoopTrack(int index)
         {
-            var clip=SoundtrackClip(scene);
+            if(presentation.Audio.PlaylistMode)return false;
+            for(int i=0;i<Tracks.Length;i++)
+                if(i!=index && Tracks[i].Scene==Tracks[index].Scene)return false;
+            return true;
+        }
+
+        private void StartMusic(int index,float offset)
+        {
+            var clip=SoundtrackClip(index);
             if(clip==null)return;
-            musicResume[(int)playingScene]=score.time;
+            musicResume[playingTrack]=score.isPlaying && score.time<score.clip.length-2f?score.time:0;
             float incoming=Mathf.Sin(scoreFade*Mathf.PI*.5f);
             float outgoing=fadeFrom*Mathf.Cos(scoreFade*Mathf.PI*.5f);
             // A second selection can arrive before the first crossfade has finished.
@@ -46,17 +62,24 @@ namespace PlanetOne.Runtime
             }
             else fadeFrom=outgoing;
             score.Stop();
-            score.clip=clip;score.volume=0;score.loop=!presentation.Audio.PlaylistMode;
-            score.time=offset;score.Play();playingScene=scene;
+            score.clip=clip;score.volume=0;score.loop=LoopTrack(index);
+            score.time=offset;score.Play();playingTrack=index;
             scoreFade=outgoingScore.isPlaying?0:1;
             ApplyAudioMix();
         }
 
-        private AudioClip SoundtrackClip(MusicScene scene)
+        private AudioClip SoundtrackClip(int i)
         {
-            int i=(int)scene;
-            if(scoreClips[i]==null)scoreClips[i]=Resources.Load<AudioClip>("Audio/"+TrackNames[i]);
+            if(scoreClips[i]==null)scoreClips[i]=Resources.Load<AudioClip>("Audio/"+Tracks[i].Title);
             return scoreClips[i];
+        }
+
+        private int ChooseMusic(MusicScene scene)
+        {
+            int choice=playingTrack,count=0;
+            for(int i=0;i<Tracks.Length;i++)
+                if(i!=playingTrack && Tracks[i].Scene==scene && musicRandom.Next(++count)==0)choice=i;
+            return choice;
         }
 
         private void HearBattle(int world)
@@ -79,7 +102,6 @@ namespace PlanetOne.Runtime
         private void UpdateSoundtrack()
         {
             if(score==null)return;
-            if(score.loop==presentation.Audio.PlaylistMode)score.loop=!presentation.Audio.PlaylistMode;
             SyncAudioSession();
             if(!menuOpen && !settingsOpen && !simulation.State.Paused)
                 combatHold=Mathf.Max(0,combatHold-Time.unscaledDeltaTime);
@@ -96,17 +118,21 @@ namespace PlanetOne.Runtime
                 if(hasSession && battleWorld>=0)HearBattle(battleWorld);
             }
 
+            bool ending=!score.loop && score.clip!=null && (!score.isPlaying || score.time>=score.clip.length-2f);
             if(presentation.Audio.PlaylistMode)
             {
-                if(score.clip!=null && (!score.isPlaying || score.time>=score.clip.length-2f))
-                    SelectPlaylistTrack(((int)playingScene+1)%TrackNames.Length);
+                if(ending && scoreFade>=1)SelectPlaylistTrack((playingTrack+1)%Tracks.Length);
             }
-            else if(scoreFade>=1 && CurrentMusicScene()!=playingScene)
+            else if(scoreFade>=1)
             {
                 var wanted=CurrentMusicScene();
-                bool peaceful=wanted==MusicScene.Space || wanted==MusicScene.Survey || wanted==MusicScene.Colony;
-                bool battle=wanted==MusicScene.GroundBattle || wanted==MusicScene.SpaceBattle;
-                StartMusic(wanted,peaceful?musicResume[(int)wanted]:battle?8:0);
+                if(wanted!=Tracks[playingTrack].Scene || ending)
+                {
+                    int next=ChooseMusic(wanted);
+                    bool battle=wanted==MusicScene.GroundBattle || wanted==MusicScene.SpaceBattle;
+                    bool peaceful=wanted==MusicScene.Space || wanted==MusicScene.Survey || wanted==MusicScene.Colony;
+                    StartMusic(next,battle && wanted!=Tracks[playingTrack].Scene?8:peaceful?musicResume[next]:0);
+                }
             }
             if(scoreFade>=1)return;
             scoreFade=Mathf.MoveTowards(scoreFade,1,Time.unscaledDeltaTime/2);

@@ -304,8 +304,8 @@ namespace PlanetOne.Runtime
             var effects=Array.Find(channels,source=>!source.loop && source.clip==null);
             Require(music!=null && effects!=null,"Streaming music plays throughout menu navigation");
             var clips=Resources.LoadAll<AudioClip>("Audio");
-            Require(clips.Length==26 && Array.FindAll(clips,c=>c.loadType==AudioClipLoadType.Streaming && c.length>120).Length==8,
-                "Eight streaming tracks and eighteen effect clips shipped");
+            Require(clips.Length==29 && Array.FindAll(clips,c=>c.loadType==AudioClipLoadType.Streaming && c.length>120).Length==11,
+                "Eleven streaming tracks and eighteen effect clips shipped");
             foreach(var clip in clips)
             {
                 if(clip.loadType==AudioClipLoadType.Streaming)continue;
@@ -327,10 +327,13 @@ namespace PlanetOne.Runtime
             yield return null;yield return new WaitForEndOfFrame();
             Require(controller.MenuContentFits,"Playlist fits at maximum text size");
             yield return Capture("sessions-playlist.png");Require(captureFailure==null,"Playlist captured");
-            var last=Array.Find(channels,source=>source.isPlaying && source.clip?.name=="MyVeryOwnDeadShip");
-            Require(last!=null && !last.loop,"Playlist selection overrides the current scene");
-            last.time=last.clip.length-1;
-            yield return new WaitForSecondsRealtime(2.4f);
+            foreach(string title in new[]{"MyVeryOwnDeadShip","Transit im Sternenlicht","Abfangkurs","Unter Sperrfeuer"})
+            {
+                var current=Array.Find(channels,source=>source.isPlaying && source.clip?.name==title);
+                Require(current!=null && !current.loop,"Manual playlist plays "+title+" in order");
+                current.time=current.clip.length-1;
+                yield return new WaitForSecondsRealtime(2.4f);
+            }
             Require(Array.Exists(channels,source=>source.isPlaying && source.clip?.name=="Aufbruch zu PlanetOne"),"Playlist wraps to its first title");
             controller.SelectPlaylistTrack(2);yield return new WaitForSecondsRealtime(2.4f);
             var survey=Array.Find(channels,source=>source.isPlaying && source.clip?.name=="Stille Kartografie");

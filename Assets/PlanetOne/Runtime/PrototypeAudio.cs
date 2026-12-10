@@ -44,8 +44,8 @@ namespace PlanetOne.Runtime
             for(int i=0;i<voices.Length;i++){voices[i]=NewAudioSource();voiceGain[i]=1;}
             score=NewAudioSource();
             outgoingScore=NewAudioSource();
-            score.loop=!presentation.Audio.PlaylistMode;
-            score.clip=SoundtrackClip(MusicScene.Title);
+            score.loop=LoopTrack(playingTrack);
+            score.clip=SoundtrackClip(playingTrack);
             flightWind=NewAudioSource();
             flightWind.clip=Resources.Load<AudioClip>("Audio/FlightAir");
             flightWind.loop=true;
@@ -175,11 +175,11 @@ namespace PlanetOne.Runtime
             if(mix.PlaylistMode && playlistOpen)
             {
                 GUILayout.Label("Titel zum Abspielen wählen",bodyStyle);
-                for(int i=0;i<TrackNames.Length;i+=2)
+                for(int i=0;i<Tracks.Length;i+=2)
                 {
                     GUILayout.BeginHorizontal();
-                    for(int j=i;j<Math.Min(i+2,TrackNames.Length);j++)
-                        if(WorkspaceButton(TrackNames[j],(int)playingScene==j))SelectPlaylistTrack(j);
+                    for(int j=i;j<Math.Min(i+2,Tracks.Length);j++)
+                        if(WorkspaceButton(Tracks[j].Title,playingTrack==j))SelectPlaylistTrack(j);
                     GUILayout.EndHorizontal();
                 }
                 if(WorkspaceButton("Zurück zu Audio"))playlistOpen=false;

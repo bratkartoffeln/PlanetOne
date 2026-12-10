@@ -71,6 +71,7 @@ namespace PlanetOne.Runtime
                 Shader.SetGlobalFloat("_PlanetOneGrid",presentation.Grid?1:0);
             }
             catch (Exception e) { presentation = new PresentationSettings(); settingsError="Einstellungen konnten nicht geladen werden: "+e.Message; }
+            if(score!=null)score.loop=LoopTrack(playingTrack);
             ApplyAudioMix();
         }
         public bool SetInterfaceLayout(InterfaceLayout layout, bool persist = true)
