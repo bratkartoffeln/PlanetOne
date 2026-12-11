@@ -64,11 +64,11 @@ namespace PlanetOne.Runtime
 
         private void DrawCampaignCatalogue()
         {
-            foreach (MissionId id in new[]{MissionId.FirstHarvest,MissionId.VesperConvoy,MissionId.LostFreighter})
+            foreach (MissionId id in new[]{MissionId.FirstHarvest,MissionId.VesperConvoy,MissionId.LostFreighter,MissionId.ReliefConvoy})
             {
                 var def=MissionDefinition.Get(id);
-                string prefix=id==MissionId.LostFreighter?"Sonderszenario":id==MissionId.FirstHarvest?"Kapitel 1":"Kapitel 2";
-                string status=!campaign.CanStart(id)?" · Gesperrt":id!=MissionId.LostFreighter && campaign.Completed>=(int)id?" · Abgeschlossen":"";
+                string prefix=MissionDefinition.Standalone(id)?"Sonderszenario":id==MissionId.FirstHarvest?"Kapitel 1":"Kapitel 2";
+                string status=!campaign.CanStart(id)?" · Gesperrt":!MissionDefinition.Standalone(id) && campaign.Completed>=(int)id?" · Abgeschlossen":"";
                 if (SessionButton(prefix+" · "+def.Name+status,id==MissionId.FirstHarvest?HudIcon.Build:HudIcon.Fleet,chosenMission==id))
                     chosenMission=id;
             }
@@ -96,7 +96,8 @@ namespace PlanetOne.Runtime
                 "Baue eine Hydroponik in der Startkolonie und erzeuge zwölf Nahrung.":definition.Briefing,bodyStyle);
             GUILayout.Space(10); GUILayout.Label(MissionStatus(),headingStyle);
             if (progressError!=null) GUILayout.Label(progressError,bodyStyle);
-            if (active && SessionButton(state.Mission==MissionId.FirstHarvest?"Zum Baukatalog · "+simulation.FindPlanet(1).Name:
+            if(state.Mission==MissionId.ReliefConvoy && active)DrawReliefBriefing(state);
+            else if (active && SessionButton(state.Mission==MissionId.FirstHarvest?"Zum Baukatalog · "+simulation.FindPlanet(1).Name:
                 state.Mission==MissionId.VesperConvoy?"Zur Sprungverbindung":"Zur Wrackbergung",HudIcon.Play,true))
             {
                 CloseSessionMenu();
@@ -111,6 +112,47 @@ namespace PlanetOne.Runtime
             if (SessionButton("Mission neu starten",HudIcon.Back)) RequestMission(state.Mission);
             if (SessionButton("Zur Missionsauswahl",HudIcon.Menu)) ShowCampaignCatalogue();
             EndSessionCard();
+        }
+
+        private void DrawReliefBriefing(GameState state)
+        {
+            int parts=(int)ResourceKind.Parts;
+            var home=simulation.FindPlanet(1);
+            var outpost=simulation.FindPlanet(GameSimulation.ReliefOutpostId);
+            var source=home.Buildings.Find(b=>b.Kind==BuildingKind.Spaceport && b.Built && !b.Destroyed && !b.Deconstructing);
+            var receiver=outpost.Buildings.Find(b=>b.Kind==BuildingKind.Spaceport && b.Id!=state.ReliefPortSiteId && b.Built && !b.Destroyed && !b.Deconstructing);
+            var site=simulation.FindBuilding(state.ReliefPortSiteId);
+            GUILayout.Label("Bauteile · Aster frei: "+(source==null?0:Math.Max(0,source.Inventory[parts]-source.ReservedOutgoing[parts]-source.Supply.ExportReserve[parts]))+
+                " · Nereid am Hafen: "+(receiver?.Inventory[parts]??0)+" · Verlust im All: "+state.SpaceLostTotals[parts],smallStyle);
+            if(site!=null)
+                GUILayout.Label(site.ConstructionStarted?site.Status:
+                    "Baustelle · "+site.Inventory[parts]+" / "+GameSimulation.ReliefParts+" Bauteile · "+site.ReservedIncoming[parts]+" unterwegs am Boden",smallStyle);
+            else GUILayout.Label("Die Zielbaustelle wurde entfernt. Starte die Mission neu.",smallStyle);
+            var carrier=simulation.State.Ships.Find(s=>s.OwnerId==PlayerFactionId && s.Kind==ShipKind.Freighter && !s.Destroyed && !s.Consumed);
+            var escort=simulation.State.Ships.Find(s=>s.OwnerId==PlayerFactionId && s.Kind==ShipKind.EscortFrigate && !s.Destroyed && s.Ammunition>0);
+            GUILayout.BeginHorizontal();
+            if(SessionButton(carrier==null?"Ersatzfrachter bauen":"Zum Frachttransport",HudIcon.Fleet,true))
+                OpenReliefTransport();
+            if(carrier!=null && escort!=null && SessionButton("Fregatte als Eskorte zuweisen",HudIcon.Fleet))
+            {
+                RequestSpaceOrder(CommandKind.EscortShip,escort.Id,carrier.Id);
+                RequestSpaceOrder(CommandKind.SetFreightSafety,carrier.Id,value:(int)FreightSafety.WaitForEscort);
+                OpenReliefTransport();
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        internal void OpenReliefTransport()
+        {
+            CloseSessionMenu();SetView(0);
+            var source=simulation.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport && b.Built && !b.Destroyed && !b.Deconstructing);
+            chosenPort=source?.Id??0;
+            var carrier=simulation.State.Ships.Find(s=>s.OwnerId==PlayerFactionId && s.Kind==ShipKind.Freighter && !s.Destroyed && !s.Consumed);
+            if(carrier==null){SetSpaceWorkspace(0,2);return;}
+            SelectShip(carrier.Id);
+            spaceTarget=GameSimulation.ReliefOutpostId;freightResource=(int)ResourceKind.Parts;
+            freightAmount=GameSimulation.ReliefParts.ToString(CultureInfo.InvariantCulture);
+            SetSpaceWorkspace(2,1);
         }
     }
 }

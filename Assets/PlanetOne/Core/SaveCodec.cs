@@ -206,6 +206,11 @@ namespace PlanetOne.Core
             else
             {
                 Require((state.Mission==MissionId.VesperConvoy)==(other!=null) && state.Planets.Exists(p=>p.Id==1), "Missionswelt fehlt.");
+                if(state.Mission==MissionId.ReliefConvoy)
+                    Require(state.ReliefPortSiteId>0 && state.ReliefPortSiteId<state.NextEntityId &&
+                        state.Planets.Exists(p=>p.Id==GameSimulation.ReliefOutpostId) &&
+                        !state.Planets.Exists(p=>p.Buildings.Exists(b=>b.Id==state.ReliefPortSiteId &&
+                            (p.Id!=GameSimulation.ReliefOutpostId || b.Kind!=BuildingKind.Spaceport))),"Ungültiges Hafenziel.");
                 bool won=GameSimulation.ObjectiveCount(state)>=MissionDefinition.Get(state.Mission).Target;
                 long deadline=GameSimulation.Deadline(state.Mission);
                 Require(state.Tick<=deadline && state.MissionResult==(won?MissionResult.Won:state.Tick==deadline?MissionResult.Lost:MissionResult.Active),

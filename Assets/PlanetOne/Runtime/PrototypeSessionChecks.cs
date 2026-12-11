@@ -181,6 +181,34 @@ namespace PlanetOne.Runtime
             Require(controller.RequestMission(MissionId.LostFreighter) && controller.Simulation.State.Tick==0,"Restart restores the lost freighter");
             controller.ConfigureSessionTestPath(Path.Combine(outputDirectory,"campaign"),true);
             Require(controller.RequestMission(MissionId.VesperConvoy),"Reopening the profile keeps earned access");
+            Require(controller.RequestMission(MissionId.ReliefConvoy),"Standalone relief mission can be selected");
+            controller.ResolveSessionConfirmation(true);
+            game=controller.Simulation;
+            Require(game.State.Mission==MissionId.ReliefConvoy && controller.CurrentSessionPage==SessionPage.Guide,
+                "Relief mission opens with a briefing");
+            yield return null;yield return Capture("relief-01-briefing.png");
+            controller.OpenReliefTransport();
+            Require(controller.SpaceWorkspace==2 && controller.SupplyWorkspace==1 && controller.SelectedShipCount==1,
+                "Briefing opens the existing freight workflow with the carrier selected");
+            controller.SetSimulationPaused(false);
+            var source=game.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+            int parts=(int)ResourceKind.Parts;
+            for(int i=0;i<6000 && source.Inventory[parts]<GameSimulation.ReliefParts;i++)game.Step();
+            var carrier=game.State.Ships.Find(s=>s.Kind==ShipKind.Freighter);
+            Require(source.Inventory[parts]>=GameSimulation.ReliefParts &&
+                controller.RequestSpaceOrder(CommandKind.AssignFreight,carrier.Id,source.Id,GameSimulation.ReliefOutpostId,parts,GameSimulation.ReliefParts),
+                "The relief fleet collects locally produced parts");
+            for(int i=0;i<6000 && !(carrier.Rocket!=null && carrier.Rocket.Descending && carrier.Rocket.Progress<.2);i++)game.Step();
+            Require(carrier.Rocket!=null && carrier.Rocket.Descending && game.MissionProgress==0,
+                "Frachtlander docks before completing the port objective");
+            controller.SetSimulationPaused(true);yield return null;yield return null;
+            controller.FocusRocket(carrier.Rocket);yield return null;yield return Capture("relief-02-docking.png");
+            Require(controller.SaveSessionSlot("slot-2") && controller.LoadSessionSlot("slot-2"),"Reload relief cargo while docked");
+            game=controller.Simulation;controller.SetSimulationPaused(false);
+            for(int i=0;i<4500 && game.State.MissionResult==MissionResult.Active;i++)game.Step();
+            var site=game.FindBuilding(game.State.ReliefPortSiteId);
+            Require(game.State.MissionResult==MissionResult.Won && site.Built,"Surface delivery and construction win the restored mission");
+            yield return null;yield return Capture("relief-03-victory.png");
         }
 
         private IEnumerator RunSessionChecks()
