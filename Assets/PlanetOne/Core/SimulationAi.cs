@@ -85,7 +85,8 @@ namespace PlanetOne.Core
                 view.Ships.RemoveAll(s=>s.OwnerId==ai.FactionId&&ShipPledged(s.Id));
                 foreach(var world in view.Worlds)world.Units.RemoveAll(u=>u.OwnerId==ai.FactionId&&State.Treaties.Exists(t=>TreatyLive(t)&&t.Terms.Kind==TreatyKind.JointOperation&&t.OperationPhase==OperationPhase.Executing&&t.Terms.PlanetId==world.Id&&t.Terms.Members.Contains(ai.FactionId)));
                 var intent=State.DiplomacyScenario&&State.Tick%Definitions.DiplomacyPlanTicks==0?AiPlanner.PlanDiplomacy(ObserveDiplomacy(ai.FactionId,view),ai):null;
-                if(intent==null)intent=State.FleetBattleFixture?PlanFleetBattle(view):AiPlanner.Plan(view,ai);
+                if(intent==null)intent=State.Mission==MissionId.ReliefConvoy?PlanReliefBlockade(view):
+                    State.FleetBattleFixture?PlanFleetBattle(view):AiPlanner.Plan(view,ai);
                 long command=0;
                 if(intent.Command!=null)
                 {intent.Command.Id=command=NextCommandId();intent.Command.IssuerId=ai.FactionId;Enqueue(intent.Command);}

@@ -1,5 +1,11 @@
 # Entscheidungen und Plattformstrategie
 
+## M22 · Versorgung unter Feuer
+
+Nereids vorhandene Landestelle empfängt die erste Orbitalfracht. Eine getrennte Baustelle verwendet die normalen Baukosten und den regulären Baufortschritt eines Raumhafens. Für deren Fertigstellung fehlen beim Missionsstart genau die fünf Bauteile im Bauplan. Das Missionsziel speichert die Identität dieser Baustelle.
+
+Asters Wirtschaft füllt die Rampe aus laufender Werkstattproduktion. Beide Kolonien und die eingesetzten Schiffe haben festgelegte Startbedingungen. Die Sperrflottille darf aufgeklärte Frachter in Waffenreichweite mit dem regulären Angriffsbefehl abfangen. Der Verlust eines beladenen Frachters vor der Übergabe gibt reservierten Hafenplatz frei und kann durch eine Ersatzlieferung aufgeholt werden. Die Mission hat 15 Minuten Simulationszeit und ist unabhängig vom Kampagnenfortschritt startbar.
+
 ## Koloniegründung, Schutzbereich und Andocken in 1.0.74
 
 Bei der Kolonisierung bestimmt die bisherige Geländezelle den Landeplatz. Das Kontrollzentrum erhält darin einen Bauplatz auf dem sichtbaren Ikosaederraster. Beim Laden wird ein eindeutig erkennbares früheres Gründungszentrum ebenfalls eingerastet, sofern sein Fundament dort Platz hat.

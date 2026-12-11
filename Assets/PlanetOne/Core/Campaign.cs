@@ -3,13 +3,14 @@ using System.Runtime.Serialization;
 
 namespace PlanetOne.Core
 {
-    public enum MissionId { None, FirstHarvest, VesperConvoy, LostFreighter }
+    public enum MissionId { None, FirstHarvest, VesperConvoy, LostFreighter, ReliefConvoy }
     public enum MissionResult { Active, Won, Lost }
 
     public sealed class MissionDefinition
     {
         public readonly string Name, Briefing, Objective;
         public readonly int Target, Minutes;
+        public static bool Standalone(MissionId id) => id==MissionId.LostFreighter || id==MissionId.ReliefConvoy;
 
         private MissionDefinition(string name, string briefing, string objective, int target, int minutes)
         { Name=name; Briefing=briefing; Objective=objective; Target=target; Minutes=minutes; }
@@ -21,6 +22,7 @@ namespace PlanetOne.Core
                 case MissionId.FirstHarvest: return harvest;
                 case MissionId.VesperConvoy: return convoy;
                 case MissionId.LostFreighter: return rescue;
+                case MissionId.ReliefConvoy: return relief;
                 default: throw new ArgumentOutOfRangeException(nameof(id));
             }
         }
@@ -34,12 +36,17 @@ namespace PlanetOne.Core
         private static readonly MissionDefinition rescue=new MissionDefinition("Havarie über Aster",
             "Ein Frachter ist nahe Aster verunglückt. Wähle das Bergungsschiff, das Wrack und den Raumhafen von Aster. Bringe seine acht Kristalle vor Ablauf des Bergungsfensters zur Oberfläche.",
             "Kristalle im Hafen von Aster",8,4);
+        private static readonly MissionDefinition relief=new MissionDefinition("Versorgung unter Feuer",
+            "Asters Werkstatt produziert Bauteile für Nereids neuen Raumhafen. Warte, bis "+GameSimulation.ReliefParts+
+            " Bauteile an der Startrampe auf Aster liegen. Schicke sie per Frachter zur bestehenden Landestelle auf Nereid. Umfliege den Sperrposten oder teile die Fregatte als Eskorte zu. Auf Nereid bringen Kuriere die Fracht zur Baustelle.",
+            "Neuen Raumhafen auf Nereid fertigstellen",1,15);
     }
 
     public sealed partial class GameState
     {
         [DataMember(EmitDefaultValue=false)] public MissionId Mission;
         [DataMember(EmitDefaultValue=false)] public MissionResult MissionResult;
+        [DataMember(EmitDefaultValue=false)] public long ReliefPortSiteId;
     }
 
     public sealed partial class GameSimulation
@@ -72,7 +79,8 @@ namespace PlanetOne.Core
         {
             var definition=MissionDefinition.Get(id);
             GameSimulation game;
-            if (id==MissionId.VesperConvoy)
+            if(id==MissionId.ReliefConvoy)game=CreateReliefConvoy(seed);
+            else if (id==MissionId.VesperConvoy)
             {
                 game=CreateJumpScenario(seed);
                 var port=game.FindPlanet(JumpPortPlanet).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
@@ -122,6 +130,12 @@ namespace PlanetOne.Core
 
         internal static int ObjectiveCount(GameState root)
         {
+            if(root.Mission==MissionId.ReliefConvoy)
+            {
+                var outpost=root.Planets.Find(p=>p.Id==ReliefOutpostId && p.OwnerId==root.PlayerFactionId);
+                return outpost!=null && outpost.Buildings.Exists(b=>b.Id==root.ReliefPortSiteId && b.Kind==BuildingKind.Spaceport &&
+                    b.Built && !b.Destroyed && !b.Deconstructing && BuildingOwner(outpost,b)==root.PlayerFactionId)?1:0;
+            }
             var system=root.Mission==MissionId.VesperConvoy?root.LinkedSystem:root;
             var colony=system.Planets.Find(p=>p.Id==1);
             if (colony==null || colony.OwnerId!=root.PlayerFactionId) return 0;

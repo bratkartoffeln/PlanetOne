@@ -57,7 +57,7 @@ namespace PlanetOne.Platform
         }
         public static string GameTitle(GameState state)
         {
-            if(state.Mission!=MissionId.None)return (state.Mission==MissionId.LostFreighter?"Sonderszenario · ":"Kampagne · ")+MissionDefinition.Get(state.Mission).Name;
+            if(state.Mission!=MissionId.None)return (MissionDefinition.Standalone(state.Mission)?"Sonderszenario · ":"Kampagne · ")+MissionDefinition.Get(state.Mission).Name;
             if(!string.IsNullOrWhiteSpace(state.ScenarioTitle))return state.ScenarioTitle;
             if(state.LinkedSystem!=null)return "Sprungverbindung Helia–Vesper";
             if(state.InvasionTestFixture)return "Invasion";

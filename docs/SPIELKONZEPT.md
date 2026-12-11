@@ -254,6 +254,8 @@ Kosten, Produktionsraten, Reichweiten, Schaden, Schildstärke, Vorräte, Sicheru
 
 ## 17 Entwicklungsstand und Reihenfolge
 
+M22 ergänzt das Sonderszenario **Versorgung unter Feuer**. Koloniewirtschaft, orbitaler Warenverkehr und Raumkampf laufen in derselben Mission zusammen. Aster produziert die Bauteile für Nereids Hafenbau. Der Spieler entscheidet, ob die Fracht den Sperrposten umfliegt, mit einer Eskorte passiert oder den direkten Durchbruch versucht. [Abnahme TEST-085](ACCEPTANCE_TESTS.md#test-085--versorgung-unter-feuer)
+
 ### Konzeptabgleich mit Version 1.0.58
 
 | Bereich | Spielbarer Stand und Abnahmegrenze |

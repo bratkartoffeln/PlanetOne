@@ -815,3 +815,13 @@ Prüfbefehle sind `tools/Test-Core.ps1`, `tools/Test-Presentation.ps1 -Strategic
 4. Einen Werftauftrag beliefern und Kristalle von einem Frachter zur Oberfläche zurückbringen. Beim Umschlag liegen die beiden Ladeluken aneinander, die Schotten öffnen sich, der Schub endet und die Kisten wechseln die Seite. Die neun zurückgebrachten Kristalle gehen einmal ins Hafenlager ein.
 
 Prüfbefehle im Projektstamm sind `./tools/Test-Core.ps1`, `./tools/Test-Presentation.ps1 -StrategicOnly` und `./tools/Test-Presentation.ps1 -CargoRocketOnly`.
+
+### TEST-085 – Versorgung unter Feuer
+
+- **Grundlage** M22/P35, LOG-007, LOG-020 und die regulären Bau- und Missionsregeln.
+- In der Missionsauswahl **Sonderszenario · Versorgung unter Feuer** öffnen. Das Briefing benennt das Bauziel und zeigt die frei verfügbaren Bauteile in Aster, den Lagerbestand in Nereid und etwaige Verluste. Einen Transport im vorhandenen Versorgungsmenü auslösen, sobald die Werkstatt fünf Bauteile bereitgestellt hat.
+- Einen Durchgang mit Umweg und einen mit Eskortauftrag gewinnen. Der Umweg zeigt die Umfahrung des aufgeklärten Sperrpostens. Bei der anderen Fahrt wartet der Frachter zunächst auf seine Eskorte. Erst nach erfolgter Entladung, Bodentransport und Bauabschluss gewinnt die Mission.
+- Während des beladenen Flugs und während des Andockens am Frachter speichern und laden. Der Fortschritt im Umladen bleibt erhalten. Der Neubau verbraucht die fünf gelieferten Bauteile.
+- Einen vorgeschädigten Frachter beim direkten Durchbruch durch tatsächliche KI-Treffer verlieren. Seine Ladung fehlt auf der Baustelle und der reservierte Lagerplatz wird frei. Einen Ersatzfrachter regulär bauen und den Hafen mit der Ersatzlieferung fertigstellen.
+
+Prüfbefehle sind `./tools/Test-Core.ps1`, `./tools/Unity.ps1 -Action Build` und `./tools/Test-Presentation.ps1 -CampaignOnly`.

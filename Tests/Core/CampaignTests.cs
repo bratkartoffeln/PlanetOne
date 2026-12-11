@@ -12,6 +12,9 @@ internal static class CampaignTests
         run("M14 harvest pays for construction, survives load and unlocks the convoy",Harvest);
         run("M14 convoy wins only on the physical receipt in Vesper",Convoy);
         run("M14 standalone recovery, deadline, restart and permanent chapter access",Recovery);
+        run("M22 manufactured freight completes the new spaceport via detour and survives two reloads",()=>Relief(FreightSafety.Detour));
+        run("M22 assigned escort clears the blockade and the outpost builds with delivered parts",()=>Relief(FreightSafety.WaitForEscort));
+        run("M22 lost convoy releases the reserved landing space and leaves the construction shortage",ReliefLoss);
     }
 
     private static void SolarTestMap()
@@ -148,5 +151,96 @@ internal static class CampaignTests
             Check(profile.Completed==1 && profile.CanStart(MissionId.VesperConvoy),"Older slot revoked earned access");
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory,true); }
+    }
+
+    private static ShipState StartRelief(GameSimulation g)
+    {
+        int parts=(int)ResourceKind.Parts;
+        var source=g.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+        var site=g.FindBuilding(g.State.ReliefPortSiteId);
+        var carrier=g.State.Ships.Find(s=>s.Kind==ShipKind.Freighter);
+        Check(g.MissionProgress==0 && !site.Built && source.Inventory[parts]==0,"Mission received starting parts or counted the landing port");
+        for(int i=0;i<6000 && source.Inventory[parts]<GameSimulation.ReliefParts;i++)g.Step();
+        Check(source.Inventory[parts]>=GameSimulation.ReliefParts && g.FindPlanet(1).ProducedTotals[parts]>=GameSimulation.ReliefParts,
+            "Workshop and couriers did not fill the export pad: "+source.Status+" tick "+g.State.Tick);
+        ReliefOrder(g,CommandKind.AssignFreight,carrier.Id,source.Id,parts,GameSimulation.ReliefParts);
+        return carrier;
+    }
+
+    private static void ReliefOrder(GameSimulation game,CommandKind kind,long actor,long target=0,int value=0,int amount=0)
+    {
+        var cmd=new SimCommand{Id=game.NextCommandId(),Kind=kind,PlanetId=GameSimulation.ReliefOutpostId,
+            ActorId=actor,TargetId=target,IntValue=value,Amount=amount};
+        Check(game.Enqueue(cmd),"Could not queue "+kind);game.Step();
+        var result=game.State.CommandResults.Find(r=>r.CommandId==cmd.Id);
+        Check(result!=null && result.Success,"Rejected "+kind+": "+result?.Message);
+    }
+
+    private static void Relief(FreightSafety policy)
+    {
+        var g=GameSimulation.CreateMission(MissionId.ReliefConvoy,14004);
+        var carrier=StartRelief(g);long id=carrier.Id;
+        bool waited=false,detoured=false;
+        if(policy==FreightSafety.WaitForEscort)
+        {
+            ReliefOrder(g,CommandKind.SetFreightSafety,id,value:(int)policy);
+            for(int i=0;i<3000 && !carrier.Status.Contains("wartet auf bewaffnete Eskorte");i++)g.Step();
+            waited=carrier.Status.Contains("wartet auf bewaffnete Eskorte");
+            Check(waited,"Escort policy did not stop the loaded ship");
+            var escort=g.State.Ships.Find(s=>s.Kind==ShipKind.EscortFrigate);
+            ReliefOrder(g,CommandKind.EscortShip,escort.Id,carrier.Id);
+        }
+        bool restoredFlight=false,restoredDock=false;
+        for(int i=0;i<9000 && g.State.MissionResult==MissionResult.Active && !carrier.Destroyed;i++)
+        {
+            g.Step();
+            detoured|=carrier.Status.Contains("Umfliegt");
+            if(!restoredFlight && carrier.Freight?.Phase==FreightPhase.Deliver && carrier.Rocket==null)
+            {
+                g=Resume(g);carrier=g.State.Ships.Find(s=>s.Id==id);restoredFlight=true;
+            }
+            if(!restoredDock && carrier.Rocket!=null && carrier.Rocket.Descending && carrier.Rocket.Progress<.2)
+            {
+                Check(g.MissionProgress==0,"Docking counted the mission as won");
+                var rocketTicks=carrier.Rocket.Ticks;
+                g=Resume(g);carrier=g.State.Ships.Find(s=>s.Id==id);restoredDock=true;
+                Check(carrier.Rocket.Ticks==rocketTicks && carrier.Freight.Phase==FreightPhase.Unloading,"Dock reload skipped cargo handling");
+            }
+        }
+        Check(g.State.MissionResult==MissionResult.Won && restoredFlight && restoredDock &&
+            (policy==FreightSafety.Detour?detoured:waited),
+            policy+" did not finish: "+carrier.Status+" at "+g.State.Tick+" / "+g.FindBuilding(g.State.ReliefPortSiteId).Status+
+            " cargo "+carrier.Cargo[(int)ResourceKind.Parts]+" detour "+detoured+" flight "+restoredFlight+" dock "+restoredDock);
+        Check(Resume(g).MissionProgress==1 && g.FindPlanet(GameSimulation.ReliefOutpostId).ConsumedTotals[(int)ResourceKind.Parts]==GameSimulation.ReliefParts,
+            "Finished construction did not consume the actual shipment exactly once");
+    }
+
+    private static void ReliefLoss()
+    {
+        var g=GameSimulation.CreateMission(MissionId.ReliefConvoy,14004);
+        var carrier=StartRelief(g);
+        // A freighter with damage from an earlier sortie risks the direct passage.
+        carrier.Health=25;
+        ReliefOrder(g,CommandKind.SetFreightSafety,carrier.Id,value:(int)FreightSafety.Proceed);
+        for(int i=0;i<6000 && !carrier.Destroyed && carrier.Freight!=null;i++)g.Step();
+        int parts=(int)ResourceKind.Parts;
+        var outpost=g.FindPlanet(GameSimulation.ReliefOutpostId);
+        Check(carrier.Destroyed && g.State.SpaceLostTotals[parts]==GameSimulation.ReliefParts &&
+            g.State.ComputerFactions[0].Decisions.Exists(d=>d.Action==CommandKind.AttackShip.ToString()),
+            "Unescorted breakthrough did not exercise actual freight loss: "+carrier.Status+" health "+carrier.Health+
+            " lost "+g.State.SpaceLostTotals[parts]+" rocket "+carrier.Rocket?.Progress+" tick "+g.State.Tick);
+        Check(g.MissionProgress==0 && outpost.Buildings.Find(b=>b.Kind==BuildingKind.Spaceport && b.Built).ReservedIncoming[parts]==0 &&
+            g.FindBuilding(g.State.ReliefPortSiteId).Inventory[parts]==0,"Lost cargo was credited or left the landing pad reserved");
+        Check(Resume(g).State.MissionResult==MissionResult.Active,"Freighter loss ended the mission prematurely");
+        var source=g.FindPlanet(1).Buildings.Find(b=>b.Kind==BuildingKind.Spaceport);
+        var build=new SimCommand{Id=g.NextCommandId(),Kind=CommandKind.BuildShip,PlanetId=1,TargetId=source.Id,IntValue=(int)ShipKind.Freighter};
+        Check(g.Enqueue(build),"Could not order a replacement freighter");
+        for(int i=0;i<6000 && !g.State.Ships.Exists(s=>s.Kind==ShipKind.Freighter && !s.Destroyed);i++)g.Step();
+        var replacement=g.State.Ships.Find(s=>s.Kind==ShipKind.Freighter && !s.Destroyed);
+        Check(replacement!=null && replacement.Id!=carrier.Id,"Replacement could not be paid from the colony economy");
+        for(int i=0;i<2500 && source.Inventory[parts]<GameSimulation.ReliefParts;i++)g.Step();
+        ReliefOrder(g,CommandKind.AssignFreight,replacement.Id,source.Id,parts,GameSimulation.ReliefParts);
+        for(int i=0;i<6000 && g.State.MissionResult==MissionResult.Active;i++)g.Step();
+        Check(g.State.MissionResult==MissionResult.Won,"Replacement could not finish the supply mission");
     }
 }
