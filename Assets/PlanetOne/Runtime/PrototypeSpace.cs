@@ -319,7 +319,14 @@ namespace PlanetOne.Runtime
             WorkspaceHeading("AKTION",targetWorld==null?"Zielwelt auswählen":selectedShips.Count+" Schiffe → "+targetWorld.Name);
             if(WorkspaceButton("Zum Ziel fliegen",true)) foreach(long id in selectedShips) RequestSpaceOrder(CommandKind.FlyShip,id,planet:spaceTarget);
             if(WorkspaceButton("Zielwelt bewachen")) foreach(long id in selectedShips) RequestSpaceOrder(CommandKind.GuardPlanet,id,planet:spaceTarget);
-            if(selectedShips.Exists(id=>simulation.State.Ships.Exists(s=>s.Id==id && s.Kind==ShipKind.ColonyShip)) && WorkspaceButton("Hier Kolonie gründen")) foreach(long id in selectedShips) if(simulation.State.Ships.Exists(s=>s.Id==id && s.Kind==ShipKind.ColonyShip))RequestSpaceOrder(CommandKind.Colonize,id,planet:spaceTarget);
+            if(selectedShips.Exists(id=>simulation.State.Ships.Exists(s=>s.Id==id && s.Kind==ShipKind.ColonyShip)))
+            {
+                var founding=ColonizationAction(targetWorld,selectedShips.ToArray(),true);
+                bool targetEnabled=GUI.enabled;GUI.enabled=targetEnabled && founding.Disabled==null;
+                if(WorkspaceButton("Hier Kolonie gründen"))founding.Run();
+                GUI.enabled=targetEnabled;
+                if(founding.Disabled!=null)GUILayout.Label(founding.Disabled,smallStyle);
+            }
             if(WorkspaceButton("Zieloberfläche öffnen")) SetView(spaceTarget);
             GUI.enabled=enabled;
             if(selectedShips.Count>1 && WorkspaceButton("Erstes ausgewähltes Schiff eskortieren")) for(int i=1;i<selectedShips.Count;i++) RequestSpaceOrder(CommandKind.EscortShip,selectedShips[i],selectedShips[0]);

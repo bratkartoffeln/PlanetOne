@@ -1,5 +1,9 @@
 # Entscheidungen und Plattformstrategie
 
+## 1.0.78 · Direkte Koloniegründung
+
+Der primäre Gründungsbefehl einer unbesiedelten Zielwelt prüft alle eigenen Kolonieschiffe im Zielorbit. Der sichtbare Weltbefehl bevorzugt ein bereits ausgewähltes gründungsbereites Schiff, kann aber auch ohne Schiffsauswahl auf ein geeignetes Schiff im Orbit zugreifen. In der Schiffsauswahl bestimmt der Zielorbit die Gründungswelt. Die Oberfläche verwendet dieselbe Prüfung für Besitz, Erkundung, Orbit, Besatzung, Gründungsausrüstung und Gründungsfläche wie der Simulationsbefehl. Fehlende Voraussetzungen sperren die Aktion und erscheinen als Hinweis.
+
 ## 1.0.77 · Schatten auf der Planetenoberfläche
 
 Die gerichtete Sonne erzeugt weiche Unity-Echtzeitschatten mit stabilisierten Kaskaden. Die Begrenzungsboxen der shaderprojizierten Rigid-Modelle und Mauersegmente befinden sich an ihrer tatsächlich sichtbaren Position auf dem Globus. Die Schattenreichweite und der Kameranahbereich berücksichtigen den fokussierten Ausschnitt. Linien für Auswahl, Befehle und Platzierung sind schattenfrei. Ein geringer, zoomabhängiger Offset im Terrain-Schattenpass begrenzt Selbstschattenartefakte in der Detailansicht. Bei großen Übersichtsflächen empfängt das Relief weiterhin die Schatten der Szenenobjekte. Seine eigenen Schattendetails werden dort durch die lokale Beleuchtung dargestellt, um Streifen durch die geringe globale Schattenkartenauflösung zu vermeiden.

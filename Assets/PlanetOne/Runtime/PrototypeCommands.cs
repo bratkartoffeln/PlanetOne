@@ -153,6 +153,60 @@ namespace PlanetOne.Runtime
         }
         private void AddAction(List<ContextAction> list,string id,string label,HudIcon icon,Action run,string hint="",string disabled=null,bool danger=false)
         { list.Add(new ContextAction {Id=id,Label=label,Icon=icon,Run=run,Hint=hint,Disabled=disabled,Danger=danger}); }
+        private ContextAction ColonizationAction(PlanetState world,long[] actors,bool selectedOnly=false)
+        {
+            ShipState candidate=null;
+            string reason=world==null?"Unbesiedelte Zielwelt anfliegen.":"Kolonieschiff im Zielorbit benötigt.";
+            int best=int.MaxValue;
+            bool knownEmpty=world!=null && KnownPlanetOwner(world)==0;
+            bool visible=knownEmpty && simulation.IsPlanetVisible(PlayerFactionId,world.Id);
+            foreach(var ship in simulation.State.Ships)
+            {
+                if(ship.OwnerId!=PlayerFactionId || ship.Kind!=ShipKind.ColonyShip || ship.Destroyed || ship.Consumed)continue;
+                bool selected=Array.IndexOf(actors,ship.Id)>=0;
+                if(selectedOnly && !selected)continue;
+                bool docked=world!=null && simulation.AtPlanetDock(ship,world.Id);
+                string issue=visible?simulation.ValidateColonization(ship,world):
+                    world==null?"Unbesiedelte Zielwelt anfliegen.":"Zielwelt zuerst erkunden.";
+                int rank=(issue==null?0:docked?2:4)+(selected?0:1);
+                if(rank>=best)continue;
+                best=rank;candidate=ship;reason=issue;
+            }
+            if(world!=null && KnownPlanetOwner(world)>0)reason="Welt bereits besiedelt.";
+            else if(world!=null && !visible)reason="Zielwelt zuerst erkunden.";
+            return new ContextAction{Id="colonize",Label="Kolonie gründen",Icon=HudIcon.Build,
+                Hint=world==null?"Unbesiedelte Zielwelt anfliegen":"Kolonie auf "+world.Name+" mit Besatzung und Startausrüstung gründen",
+                Disabled=reason,Run=()=>{if(candidate!=null && world!=null)RequestSpaceOrder(CommandKind.Colonize,candidate.Id,planet:world.Id);}};
+        }
+
+        private PlanetState SelectedColonyWorld(long[] actors)
+        {
+            PlanetState planned=null,nearby=null;
+            foreach(long id in actors)
+            {
+                var ship=simulation.State.Ships.Find(s=>s.Id==id && s.Kind==ShipKind.ColonyShip);
+                if(ship==null)continue;
+                var target=simulation.FindPlanet(ship.TargetPlanetId);
+                if(target!=null && simulation.IsPlanetKnown(PlayerFactionId,target.Id) && KnownPlanetOwner(target)<=0)
+                {
+                    if(planned==null)planned=target;
+                    if(simulation.AtPlanetDock(ship,target.Id))
+                    {
+                        if(simulation.ValidateColonization(ship,target)==null)return target;
+                        if(nearby==null)nearby=target;
+                    }
+                }
+                foreach(var world in simulation.State.Planets)
+                {
+                    if(world==target || !simulation.IsPlanetKnown(PlayerFactionId,world.Id) || KnownPlanetOwner(world)!=0 ||
+                        !simulation.AtPlanetDock(ship,world.Id))continue;
+                    if(simulation.ValidateColonization(ship,world)==null)return world;
+                    if(nearby==null)nearby=world;
+                }
+            }
+            return nearby??planned;
+        }
+
         private List<ContextAction> MenuActions() { return BuildContextActions(commandContext,commandPage); }
         private void CommandSubpage(string page){commandPage=page;commandMenuScroll=Vector2.zero;commandKeyboardIndex=0;keepCommandMenu=true;}
         private void OpenObjectDetails(CommandContext c)
@@ -227,6 +281,8 @@ namespace PlanetOne.Runtime
             }
             if(c.Subject==CommandSubject.Ships)
             {
+                if(Array.Exists(actors,id=>simulation.State.Ships.Exists(s=>s.Id==id && s.Kind==ShipKind.ColonyShip)))
+                    list.Add(ColonizationAction(SelectedColonyWorld(actors),actors,true));
                 AddAction(list,"move","Flugziel wählen",HudIcon.Back,()=>{selectedShips.Clear();selectedShips.AddRange(actors);BeginShipMove();},"Ziel danach direkt anklicken",noActors);
                 var patrols=Array.FindAll(actors,id=>simulation.State.Ships.Exists(s=>s.Id==id && s.Order==ShipOrder.Patrol));
                 if(patrols.Length>0)AddAction(list,"stop-patrol","Patrouille beenden",HudIcon.Stop,()=>{foreach(long id in patrols)RequestSpaceOrder(CommandKind.StopShipPatrol,id);},"Schiffe bremsen und halten Position");
@@ -239,12 +295,11 @@ namespace PlanetOne.Runtime
             if(c.Subject==CommandSubject.Planet)
             {
                 int planet=(int)c.Id;var p=simulation.FindPlanet(planet);
+                if(KnownPlanetOwner(p)<=0)list.Add(ColonizationAction(p,actors));
                 if(actors.Length>0)
                 {
                     AddAction(list,"fly","Nach "+p.Name+" fliegen",HudIcon.Back,()=>{foreach(long id in actors)RequestSpaceOrder(CommandKind.FlyShip,id,planet:planet);},actors.Length+" ausgewählte Schiffe");
                     AddAction(list,"guard","Orbit bewachen",HudIcon.Fleet,()=>{foreach(long id in actors)RequestSpaceOrder(CommandKind.GuardPlanet,id,planet:planet);},"Mit ausgewählter Flotte");
-                    var colony=Array.FindAll(actors,id=>simulation.State.Ships.Exists(s=>s.Id==id && s.Kind==ShipKind.ColonyShip));
-                    if(colony.Length>0)AddAction(list,"colonize","Kolonie gründen",HudIcon.Build,()=>RequestSpaceOrder(CommandKind.Colonize,colony[0],planet:planet),"Kolonieschiff im Zielorbit benötigt",KnownPlanetOwner(p)!=0?"Welt ist nicht als unbesiedelt bekannt":null);
                 }
                 AddAction(list,"open",PlanetEnvironment.Airborne(p)?"Atmosphäre öffnen":"Oberfläche öffnen",HudIcon.Planet,()=>SetView(planet));
                 AddAction(list,"focus","Planet zentrieren",HudIcon.Planet,()=>FocusPlanet(planet));

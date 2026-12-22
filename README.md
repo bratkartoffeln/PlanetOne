@@ -1,5 +1,7 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.78 · Koloniegründung direkt im Sonnensystem.** Ein unbesiedelter Himmelskörper zeigt den Gründungsbefehl direkt in seiner Auswahlansicht an. Ein geeignetes Kolonieschiff im Zielorbit wird automatisch verwendet. Auch das ausgewählte Kolonieschiff zeigt seinen Gründungsbefehl an.
+
 **1.0.77 · Stabile Oberflächenschatten.** Gebäude, Fahrzeuge und Mauern werfen ihre Sonnenschatten unabhängig von der Auswahl. Die Schattenreichweite und der Nahbereich der Kamera passen sich beim Zoomen an die sichtbare Oberfläche an.
 
 **1.0.76 · Physik auf der Oberfläche.** Landfahrzeuge federn auf unebenem Gelände mit Unity-PhysX. Steine werden beim Kontakt verschoben, Panzer und mobile Artillerie können Bäume niederfahren und über die Stämme weiterfahren. Ihre Federung reagiert dabei auf die liegenden Stämme. Wähle im Befehlsmenü eines Kampfpanzers oder einer Artillerie **Gelände beschießen**, um natürliche Felsen zu räumen oder Bäume zu zerstören. Wald und Steine behalten ihre Änderungen beim Speichern. Transportfahrzeuge lösen enge Ausweichsituationen mit einer lokalen Routenreparatur. Produktionsgebäude wählen freie, erreichbare Stellfelder auf dem sichtbaren Grid.

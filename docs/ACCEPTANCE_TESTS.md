@@ -826,6 +826,13 @@ Prüfbefehle im Projektstamm sind `./tools/Test-Core.ps1`, `./tools/Test-Present
 
 Prüfbefehle sind `./tools/Test-Core.ps1`, `./tools/Unity.ps1 -Action Build` und `./tools/Test-Presentation.ps1 -CampaignOnly`.
 
+### TEST-088 – Koloniegründung auf dem Erdmond
+
+- In der Sonnensystem-Prüfkarte ein vollständig ausgerüstetes Kolonieschiff im Orbit des Erdmonds auswählen. Kolonie gründen erscheint als primärer Befehl.
+- Anschließend direkt den Mond auswählen. Das Schiff wird automatisch für den Gründungsbefehl verwendet. Bei unvollständiger Besatzung bleibt die Aktion gesperrt.
+- Die Aktion ausführen und einen tatsächlichen Simulationsschritt verarbeiten. Der Mond verfügt über ein Kommandozentrum mit zwölf Bewohnern, das Kolonieschiff wird verbraucht.
+- Der isolierte Windows-Spielertest `./tools/Test-Presentation.ps1 -ColonizationOnly` kann optional mit `-ReferenceSave` eine Kopie einer realen Sonnensystempartie prüfen.
+
 ### TEST-087 – Stabile Oberflächenschatten
 
 - In der Terrainansicht erzeugt ein unselektiertes Einzelgebäude bei drei unterschiedlichen Zoomstufen sichtbare Sonnenschatten. Deren tatsächlicher Beitrag zum gerenderten Bild wird durch den Vergleich mit deaktivierten Gebäudeschatten gemessen.

@@ -135,14 +135,24 @@ namespace PlanetOne.Core
             while (target != null) { if (!seen.Add(target.Id)) return true; target = target.Order == ShipOrder.Escort ? State.Ships.Find(s => s.Id == target.EscortId) : null; }
             return false;
         }
+        public string ValidateColonization(ShipState ship,PlanetState p)
+        {
+            if(ship==null || ship.Destroyed || ship.Consumed || ship.Kind!=ShipKind.ColonyShip)return "Kolonieschiff benötigt.";
+            if(p==null || p.OwnerId!=0 || p.Buildings.Count!=0)return "Unbesiedelte Welt benötigt.";
+            if(ship.Crew!=Definitions.Ships[(int)ShipKind.ColonyShip].Crew)return "Vollständige Gründungsbesatzung benötigt.";
+            for(int resource=0;resource<Definitions.ResourceCount;resource++)
+                if(ship.Cargo[resource]<Definitions.Ships[(int)ShipKind.ColonyShip].ColonyCargo[resource])return "Vollständige reale Gründungsausrüstung benötigt.";
+            if(!IsPlanetVisible(ship.OwnerId,p.Id))return "Zielwelt zuerst erkunden.";
+            if(!AtPlanetDock(ship,p.Id))return "Kolonieschiff muss den Zielorbit erreichen.";
+            if(p.Terrain[6*p.Width+8]!=0)return "Gründungsfläche ist blockiert.";
+            return null;
+        }
+
         private string Colonize(ShipState ship, PlanetState p)
         {
-            if (ship.Kind != ShipKind.ColonyShip || p.OwnerId != 0 || p.Buildings.Count != 0) return "Unbesiedelte Welt und Kolonieschiff benötigt.";
-            if(ship.Crew!=Definitions.Ships[(int)ShipKind.ColonyShip].Crew)return "Vollständige Gründungsbesatzung benötigt.";
-            for(int resource=0;resource<Definitions.ResourceCount;resource++)if(ship.Cargo[resource]<Definitions.Ships[(int)ShipKind.ColonyShip].ColonyCargo[resource])return "Vollständige reale Gründungsausrüstung benötigt.";
-            if (!IsPlanetVisible(ship.OwnerId, p.Id) || !AtPlanetDock(ship,p.Id)) return "Kolonieschiff muss die aufgeklärte Zielwelt erreichen.";
+            var issue=ValidateColonization(ship,p);
+            if(issue!=null)return issue;
             int x = 8, y = 6;
-            if (p.Terrain[y * p.Width + x] != 0) return "Gründungsfläche ist blockiert.";
             var headquarters = new BuildingState { Id = State.NextEntityId++, PlanetId = p.Id, Kind = BuildingKind.Headquarters, Built = true, X = x, Y = y, Health = Definitions.BuildingHealth(BuildingKind.Headquarters), Inventory = (int[])ship.Cargo.Clone() };
             headquarters.Site=SurfaceSite.SnapWithinSample(p,x,y);
             p.OwnerId = ship.OwnerId; p.Population = ship.Crew; p.HousingCapacity = 16; p.WorkersTotal = (int)(p.Population * Definitions.WorkforceFraction);
