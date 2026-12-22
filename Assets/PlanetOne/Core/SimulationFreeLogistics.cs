@@ -186,6 +186,7 @@ namespace PlanetOne.Core
                 }
             }
             var cache=cargoRoutes.GetValue(p,_=>new CargoRoutes());
+            if(p.SceneryTopology!=0)hash=unchecked(hash*31+p.SceneryTopology);
             cache.TerrainHash=hash;
             hash=CourierBuildingHash(p,hash);
             if(cache.Topology==hash)return cache;

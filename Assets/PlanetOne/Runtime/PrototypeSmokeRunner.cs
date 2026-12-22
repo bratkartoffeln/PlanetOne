@@ -42,7 +42,8 @@ namespace PlanetOne.Runtime
             catch (Exception exception) { setupFailure = exception; }
             if (setupFailure != null) { Complete(false, setupFailure); yield break; }
 
-            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-waterOnly")>=0 ? RunWaterChecks() :
+            IEnumerator run = Array.IndexOf(Environment.GetCommandLineArgs(),"-groundPhysicsOnly")>=0 ? RunGroundPhysicsChecks() :
+                Array.IndexOf(Environment.GetCommandLineArgs(),"-waterOnly")>=0 ? RunWaterChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-strategicOnly")>=0 ? RunStrategicChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-researchOnly")>=0 ? RunResearchChecks() :
                 Array.IndexOf(Environment.GetCommandLineArgs(),"-colonyTrafficOnly")>=0 ? RunColonyTrafficChecks() :

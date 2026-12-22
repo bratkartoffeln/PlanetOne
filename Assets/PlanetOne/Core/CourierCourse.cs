@@ -105,7 +105,7 @@ namespace PlanetOne.Core
 
         private static bool CourierLegClear(PlanetState p,CargoRoutes map,GlobeDirection a,GlobeDirection b,
             BuildingState origin,BuildingState destination,double clearance=CourierHullRadius,Predicate<BuildingState> gateAccess=null,
-            Predicate<GridCell> cellAccess=null)
+            Predicate<GridCell> cellAccess=null,bool crushTrees=false)
         {
             foreach(var gate in map.Gates)
                 if(!(gateAccess?.Invoke(gate.building)??(BuildingOwner(p,gate.building)==p.OwnerId)) && gate.shape.Blocks(a,b,clearance))return false;
@@ -127,8 +127,8 @@ namespace PlanetOne.Core
                 }
                 var cell=SurfaceSite.Cell(p,point);
                 bool entered=previous.X!=cell.X || previous.Y!=cell.Y;
-                if(!PlanetEnvironment.TreesClear(p,cell,previousPoint,point,clearance) ||
-                    entered && !PlanetEnvironment.TreesClear(p,previous,previousPoint,point,clearance))return false;
+                if(!crushTrees && (!PlanetEnvironment.TreesClear(p,cell,previousPoint,point,clearance) ||
+                    entered && !PlanetEnvironment.TreesClear(p,previous,previousPoint,point,clearance)))return false;
                 previousPoint=point;
                 if(i>1 && !entered)continue;
                 int index=cell.Y*p.Width+cell.X;

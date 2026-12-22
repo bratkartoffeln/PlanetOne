@@ -282,6 +282,7 @@ namespace PlanetOne.Runtime
         private void ClearSurfaceGlobe()
         {
             FinishTerrainColliderBake();
+            ResetBiomeScenery();
             wheelFraming=Vector2.zero;
             globeMoving=false;carriedBasis=null;surfaceWheelTarget=null;geography=null;surfaceHeights=null;riverTriangles=null;riverVertexStart=null;seaTriangleSource=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
             weatherMaterial=null;

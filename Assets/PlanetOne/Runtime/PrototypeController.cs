@@ -585,7 +585,7 @@ namespace PlanetOne.Runtime
                 buildingViews.Remove(id);
                 if (selectedBuildingId == id) selectedBuildingId = 0;
             }
-            UpdateGroundTrails(planet);
+            UpdateGroundTrails(planet);UpdateBiomeScenery(planet);
             visibleCouriers.Clear();
             obsoleteShipments.Clear();
             foreach (long id in shipmentViews.Keys) obsoleteShipments.Add(id);
@@ -596,6 +596,7 @@ namespace PlanetOne.Runtime
                 {
                     view=new GameObject("Gütertransporter").transform;view.SetParent(surfaceRoot,false);
                     BuildGroundLogisticsModel(view,shipment);
+                    if(!AtmosphereSurface)view.gameObject.AddComponent<GroundVehicleSuspension>().Initialize(this);
                     BindColonyModel(view,true,true);
                     FitHeadlight(view,false);
                     var size=view.GetComponent<VehicleModelSize>();size.VehicleId=shipment.CourierId;

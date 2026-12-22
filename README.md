@@ -1,5 +1,7 @@
 # <img src="Assets/PlanetOne/Runtime/Resources/PlanetOneIcon.png" alt="" width="44" align="absmiddle"> PlanetOne
 
+**1.0.76 · Physik auf der Oberfläche.** Landfahrzeuge federn auf unebenem Gelände mit Unity-PhysX. Steine werden beim Kontakt verschoben, Panzer und mobile Artillerie können Bäume niederfahren. Wähle im Befehlsmenü eines Kampfpanzers oder einer Artillerie **Gelände beschießen**, um natürliche Felsen zu räumen oder Bäume zu zerstören. Wald und Steine behalten ihre Änderungen beim Speichern.
+
 **1.0.75 · Versorgung unter Feuer.** Starte das eigenständige Sonderszenario in der Missionsauswahl. Liefere fünf in Aster produzierte Bauteile an Nereids Landestelle. Umfliege den Sperrposten oder teile die Fregatte als Eskorte zu. Sobald Nereids Baufahrzeug den neuen Raumhafen fertiggestellt hat, ist die Mission gewonnen.
 
 **1.0.74 · Koloniegründung und Frachtumschlag.** Das Kontrollzentrum einer neuen Kolonie rastet mittig auf einem Baufeld ein. Ein aktiver Schildgenerator spannt eine durchsichtige Kuppel über sein Schutzgebiet. Transportraketen koppeln beim Warenumschlag seitlich an Schiffen und Werften an. Mit **Strg + 1, 2 oder 3** weist du die Auswahl einer Gruppe zu. Die Nummer erscheint rechts unten am Auswahlrahmen. Eine neue Zuweisung löst die Einheit aus ihrer bisherigen Gruppe.

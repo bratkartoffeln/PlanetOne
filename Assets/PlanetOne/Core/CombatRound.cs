@@ -145,6 +145,7 @@ namespace PlanetOne.Core
             if(orbital && Shielded(p,round.Owner,x,y))
             {if(impact!=null)impact.HitObserved=true;return;}
             ChangeTrailField(p,HexGrid.ToWorld(x,y),State.Tick,true);
+            GroundScenery.Impact(p,x,y,round.Damage,orbital);
             foreach(var b in p.Buildings)
                 if(!b.Destroyed && AtWar(round.Owner,BuildingOwner(p,b)) &&
                     (orbital?PlanetGrid.Distance(p,b.X,b.Y,x,y)<=1.2:b.X==x && b.Y==y))

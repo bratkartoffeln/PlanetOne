@@ -14,7 +14,7 @@ namespace PlanetOne.Core
         {
             return CourierLegClear(p,map,a,b,null,null,GroundUnitRadius(u.Kind),gate=>MayUseGroundGate(p,gate,u.OwnerId,u.Id),
                 cell=>!LandingBlocksGround(p,cell.X,cell.Y) && (!Waterways.IsWater(p.Terrain[cell.Y*p.Width+cell.X]) ||
-                    p.Buildings.Exists(building=>building.X==cell.X && building.Y==cell.Y && Waterways.OpenBridge(building))));
+                    p.Buildings.Exists(building=>building.X==cell.X && building.Y==cell.Y && Waterways.OpenBridge(building))),GroundScenery.CanCrushTrees(u.Kind));
         }
 
         // Shared geodesic nodes and gate approaches. Only visited fields are materialized.
@@ -24,9 +24,9 @@ namespace PlanetOne.Core
             private readonly PlanetState planet;
             private readonly GeodesicGrid grid;
             private readonly Dictionary<int,CourseNode> nodes=new Dictionary<int,CourseNode>();
-            internal readonly HashSet<(SimPoint start,int goal,int slot,double radius)> Sealed=new HashSet<(SimPoint,int,int,double)>();
+            internal readonly HashSet<(SimPoint start,int goal,int slot,double radius,bool crush)> Sealed=new HashSet<(SimPoint,int,int,double,bool)>();
             internal readonly Dictionary<int,List<int>> GateLinks=new Dictionary<int,List<int>>();
-            internal readonly Dictionary<(int from,int to,double radius),bool> Clearance=new Dictionary<(int,int,double),bool>();
+            internal readonly Dictionary<(int from,int to,double radius,bool crush),bool> Clearance=new Dictionary<(int,int,double,bool),bool>();
             internal FieldNetwork(PlanetState p,CargoRoutes map,GeodesicGrid grid)
             {
                 planet=p;this.grid=grid;
@@ -135,7 +135,7 @@ namespace PlanetOne.Core
                     if(job.OnlyStaticObstacles)
                     {
                         if(map.Fields.Sealed.Count>=1024)map.Fields.Sealed.Clear();
-                        map.Fields.Sealed.Add((job.Start,job.Goal,u.InfantrySlot,GroundUnitRadius(u.Kind)));
+                        map.Fields.Sealed.Add((job.Start,job.Goal,u.InfantrySlot,GroundUnitRadius(u.Kind),GroundScenery.CanCrushTrees(u.Kind)));
                     }
                     else if(job.SawParkedAlly && !job.AllowYield)
                     {
@@ -157,7 +157,7 @@ namespace PlanetOne.Core
             var from=GroundUnitPosition(u);var map=CargoTopology(p);
             if(u.FieldCourse==null && State.Tick<u.FieldRetryTick)return;
             int destination=u.GroundField.Value;
-            if(map.Fields!=null && map.Fields.Sealed.Contains((from,destination,u.InfantrySlot,GroundUnitRadius(u.Kind))))
+            if(map.Fields!=null && map.Fields.Sealed.Contains((from,destination,u.InfantrySlot,GroundUnitRadius(u.Kind),GroundScenery.CanCrushTrees(u.Kind))))
             {u.Status="Weg zum Zielfeld versperrt";return;}
             var grid=GeodesicGrid.ForPlacement(p);
             var network=map.Fields??(map.Fields=new FieldNetwork(p,map,grid));
@@ -317,7 +317,7 @@ namespace PlanetOne.Core
             private bool Clear(int a,int b)
             {
                 var from=Node(a);var to=Node(b);
-                var key=(a,b,radius);
+                var key=(a,b,radius,GroundScenery.CanCrushTrees(Unit.Kind));
                 bool reusable=a!=Origin && b!=Origin && !liveRestrictions && (Unit.InfantrySlot==0 || a!=Goal && b!=Goal);
                 if(!reusable || !network.Clearance.TryGetValue(key,out bool clear))
                 {

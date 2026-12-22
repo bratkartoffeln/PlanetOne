@@ -220,7 +220,7 @@ namespace PlanetOne.Runtime
                 AddAction(list,"retreat","Zurückziehen",HudIcon.Back,()=>TargetUnits(CommandKind.RetreatUnit,actors),"Sicheren Zielort wählen",noActors);
                 AddAction(list,"patrol","Patrouillenziel wählen",HudIcon.Units,()=>TargetUnits(CommandKind.PatrolUnit,actors),"Zwischen Standort und Wendepunkt patrouillieren",noActors);
                 var p=simulation.FindPlanet(c.World);
-                if(Array.Exists(actors,id=>p.Units.Exists(u=>u.Id==id && u.Kind==UnitKind.Artillery)))AddAction(list,"bombard","Artilleriefeuer",HudIcon.Units,()=>TargetUnits(CommandKind.AttackPosition,Array.FindAll(actors,id=>p.Units.Exists(u=>u.Id==id && u.Kind==UnitKind.Artillery))),"Position wählen");
+                if(Array.Exists(actors,id=>p.Units.Exists(u=>u.Id==id && (u.Kind==UnitKind.Artillery || u.Kind==UnitKind.Tank))))AddAction(list,"bombard","Gelände beschießen",HudIcon.Units,()=>TargetUnits(CommandKind.AttackPosition,Array.FindAll(actors,id=>p.Units.Exists(u=>u.Id==id && (u.Kind==UnitKind.Artillery || u.Kind==UnitKind.Tank)))),"Felsen, Bäume oder Artillerieziel wählen");
                 if(Array.Exists(actors,id=>p.Units.Exists(u=>u.Id==id && Definitions.CanRepair(u.Kind))))AddAction(list,"repair","Reparieren",HudIcon.Build,()=>TargetUnits(CommandKind.RepairTarget,Array.FindAll(actors,id=>p.Units.Exists(u=>u.Id==id && Definitions.CanRepair(u.Kind)))),"Eigenes beschädigtes Ziel wählen");
                 AddAction(list,"resupply","Nachschub holen",HudIcon.Supply,()=>TargetUnits(CommandKind.ResupplyUnit,actors),"Depot oder Versorger wählen",noActors);
                 AddAction(list,"details","Truppendetails",HudIcon.Info,()=>OpenObjectDetails(c));return list;

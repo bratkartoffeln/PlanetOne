@@ -612,7 +612,12 @@ namespace PlanetOne.Core
             return true;
         }
         private void RecordGroundMove(PlanetState planet,GroundAgent mover,SimPoint destination)
-        {PrepareGroundSweeps();groundSweeps.Add(new GroundSweep{UsesFields=mover.Unit?.GroundField!=null,Cargo=mover.Cargo,Afloat=mover.Afloat,Planet=planet.Id,Id=mover.Id,Radius=mover.Radius,From=mover.Position,To=destination});if(mover.Traffic!=null)mover.Traffic.WaitTicks=0;}
+        {
+            PrepareGroundSweeps();groundSweeps.Add(new GroundSweep{UsesFields=mover.Unit?.GroundField!=null,Cargo=mover.Cargo,Afloat=mover.Afloat,Planet=planet.Id,Id=mover.Id,Radius=mover.Radius,From=mover.Position,To=destination});
+            if(mover.Traffic!=null)mover.Traffic.WaitTicks=0;
+            if(!mover.Afloat && (mover.Cargo || mover.Unit!=null && FieldVehicle(mover.Unit)))
+                GroundScenery.RollThrough(planet,mover.Position,destination,mover.Radius,mover.Unit!=null && GroundScenery.CanCrushTrees(mover.Unit.Kind));
+        }
         public bool GroundCellAvailable(PlanetState planet,int faction,UnitKind kind,int x,int y,long except=0)
         {
             if(!CanTraverse(planet,faction,kind,x,y,except))return false;

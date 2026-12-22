@@ -10,7 +10,9 @@ internal static class PlanetGridTests
         run("Geodesic foundations snap to one field and retain their 60-degree rotation and dock",FreeSites);
         run("Tank and survey boat cross an open spherical seam on a single continuous leg",OpenSurfaceMovement);
         run("Vehicle bends follow safe surface arcs and a reversing tracked hull turns before travelling",DrivingTurns);
-        run("Tanks and infantry navigate a wooded corridor without crossing trunks",WoodlandPassage);
+        run("Tanks and infantry navigate a wooded corridor without crossing intact trunks",WoodlandPassage);
+        run("Heavy tank contacts fell trees and transport impulses move stones across a save",LandscapeContact);
+        run("Actual tank cannon impacts destroy a rocky obstacle and reopen the route",LandscapeBombardment);
         run("Freight follows door geometry and only detours for intersecting footprints",FreightFootprints);
         run("A tower or gate replaces one finished friendly wall and pays its regular costs",TowerConversion);
         run("Five hex expansion matches actual neighbours at the equator and both poles",Topology);
@@ -50,6 +52,66 @@ internal static class PlanetGridTests
             }
             Check(entered && u.Order==UnitOrder.Hold && grid.Nearest(CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(u)))==goal,"Forest route failed "+kind);
         }
+    }
+
+    private static void LandscapeContact()
+    {
+        var game=GameSimulation.CreateDefault();
+        var p=game.FindPlanet(1);
+        int x=p.Width/3,y=p.Height/2,index=y*p.Width+x;
+        p.Terrain[index]=PlanetEnvironment.Woodland;
+        var tree=PlanetEnvironment.TreePosition(p,x,y,0);
+        var normal=CourierCourse.Normal(p,tree);
+        var tangent=GeodesicGrid.Unit(-normal.Z,0,normal.X);
+        SimPoint Offset(GlobeDirection center,GlobeDirection along,double distance)
+        {
+            double ratio=distance/PlanetGrid.SurfaceRadius(p);
+            return PlanetGeography.SurfacePoint(p,GeodesicGrid.Unit(center.X+along.X*ratio,center.Y+along.Y*ratio,center.Z+along.Z*ratio));
+        }
+        var from=Offset(normal,tangent,-.5);
+        var to=Offset(normal,tangent,.5);
+        GroundScenery.RollThrough(p,from,to,.25,false);
+        Check(!GroundScenery.Fallen(p,index,0),"Light vehicle crushed an intact tree");
+        GroundScenery.RollThrough(p,from,to,.25,true);
+        Check(GroundScenery.Fallen(p,index,0),"Heavy vehicle did not fell the contacted tree");
+        Check(PlanetEnvironment.TreesClear(p,new GridCell(x,y),CourierCourse.Normal(p,from),CourierCourse.Normal(p,to),.25),"Fallen trunk stayed in the navigation mesh");
+
+        int stone=-1;
+        for(int i=0;i<p.Terrain.Length;i++)if(GroundScenery.HasLooseStone(p,i)){stone=i;break;}
+        Check(stone>=0,"No generated loose stones");
+        var before=GroundScenery.LooseStone(p,stone);
+        normal=CourierCourse.Normal(p,before);
+        tangent=GeodesicGrid.Unit(-normal.Z,0,normal.X);
+        GroundScenery.RollThrough(p,Offset(normal,tangent,-.25),Offset(normal,tangent,.12),.24,false);
+        var after=GroundScenery.LooseStone(p,stone);
+        Check(GroundScenery.Changed(p,stone)?.RockMoved==true && CourierCourse.Distance(p,before,after)>.12,
+            "Transport contact did not shift the stored stone");
+        var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State))).FindPlanet(p.Id);
+        Check(GroundScenery.Fallen(restored,index,0) && GroundScenery.LooseStone(restored,stone).Equals(after),
+            "Landscape changed after reload");
+    }
+
+    private static void LandscapeBombardment()
+    {
+        var game=GameSimulation.CreateDefault();
+        var p=game.FindPlanet(1);
+        Array.Clear(p.Terrain,0,p.Terrain.Length);Array.Clear(p.OreRemaining,0,p.OreRemaining.Length);
+        int x=10,y=6,index=y*p.Width+x;
+        p.Terrain[index]=1;
+        var tank=InvasionFixture.AddUnit(game,1,1,UnitKind.Tank,9,6);
+        game.Step();
+        Check(!game.CanTraverse(p,1,UnitKind.Tank,x,y),"Rock was initially passable");
+        int ammo=tank.Ammunition;
+        var command=new SimCommand{Id=game.NextCommandId(),Kind=CommandKind.AttackPosition,ActorId=tank.Id,PlanetId=1,X=x,Y=y};
+        Check(game.Enqueue(command),"Cannot queue rock attack");
+        game.Step();
+        Check(p.Terrain[index]==1,"Rock disappeared before impact");
+        for(int i=0;i<1000 && p.Terrain[index]==1;i++)game.Step();
+        Check(tank.Ammunition<ammo && p.Terrain[index]==0 && game.CanTraverse(p,1,UnitKind.Tank,x,y),
+            "Cannon did not clear the rock: "+tank.Status);
+        Check(GroundScenery.Changed(p,index).RockDestroyed,"Replacement rock would respawn");
+        var saved=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State)));
+        Check(saved.FindPlanet(1).Terrain[index]==0 && GroundScenery.Changed(saved.FindPlanet(1),index).RockDestroyed,"Rock respawned on load");
     }
 
     private static void DrivingTurns()
