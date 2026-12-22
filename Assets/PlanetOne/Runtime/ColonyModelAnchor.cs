@@ -11,12 +11,15 @@ namespace PlanetOne.Runtime
         private Quaternion previousRotation;
         private Vector3 previousPosition;
         private Matrix4x4 frame;
+        private GroundVehicleSuspension suspension;
+        private int computedFrame=-1;
         private readonly MaterialPropertyBlock block=new MaterialPropertyBlock();
         private static readonly int Rigid=Shader.PropertyToID("_ColonyRigid");
         private static readonly int ModelFrame=Shader.PropertyToID("_ColonyModelFrame");
         internal void Initialize(PrototypeController owner,bool groundMotion,bool radial,bool moves)
         {
             controller=owner;mobileGround=groundMotion;airborne=radial;enabled=moves;
+            suspension=GetComponent<GroundVehicleSuspension>();
             RefreshParts();
         }
         internal void RefreshParts()
@@ -29,8 +32,11 @@ namespace PlanetOne.Runtime
         private void Apply()
         {
             var position=transform.position;var rotation=transform.rotation;
-            if(!dirty && position.Equals(previousPosition) && rotation.Equals(previousRotation))return;
+            if(!dirty && position.Equals(previousPosition) && rotation.Equals(previousRotation) &&
+                (suspension==null || !suspension.WantsUpdates || computedFrame==Time.frameCount))return;
+            computedFrame=Time.frameCount;
             frame=controller.ColonyModelFrame(position,rotation,mobileGround,airborne);
+            if(suspension!=null)frame=suspension.SurfaceFrame(frame);
             foreach(var part in parts)
             {
                 if(part==null)continue;

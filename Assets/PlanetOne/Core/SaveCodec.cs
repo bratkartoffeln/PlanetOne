@@ -307,6 +307,14 @@ namespace PlanetOne.Core
                     Require(p.Terrain[i] >= 0 && p.Terrain[i] <= PlanetEnvironment.Woodland && p.OreRemaining[i] >= 0 &&
                         (!PlanetEnvironment.Airborne(p) || (!p.Roads[i] && p.Terrain[i]==0 && p.OreRemaining[i]==0)), "Ungültiger Geländezustand.");
                 Require(p.Buildings != null && p.Deliveries != null && p.Shipments != null, "Koloniezustand fehlt.");
+                Require(p.SceneryRevision>=0 && p.SceneryTopology>=0 && p.SceneryTopology<=p.SceneryRevision,"Ungültiger Landschaftszustand.");
+                if(p.Scenery!=null)foreach(var entry in p.Scenery)
+                {
+                    var change=entry.Value;
+                    Require(entry.Key>=0 && entry.Key<p.Terrain.Length && change!=null && change.Revision>0 && change.Revision<=p.SceneryRevision &&
+                        change.FallenTrees>=0 && change.FallenTrees<(1<<PlanetEnvironment.TreesPerCell) && change.RockDamage>=0 && change.RockDamage<=GroundScenery.BoulderHealth &&
+                        Finite(change.RockX) && Finite(change.RockZ) && (!change.RockMoved || SurfaceSite.Cell(p,CourierCourse.Normal(p,new SimPoint(change.RockX,change.RockZ))).Equals(new GridCell(entry.Key%p.Width,entry.Key/p.Width))),"Ungültiges Landschaftsobjekt.");
+                }
                 Require(p.Trails!=null&&p.Trails.Count<=p.Terrain.Length*3,"Ungültige Fahrspuren.");
                 var trailKeys=new HashSet<long>();
                 foreach(var trail in p.Trails)

@@ -163,8 +163,10 @@ namespace PlanetOne.Core
     public sealed class PlanetState
     {
         [IgnoreDataMember] internal bool InsideTick;
-        [IgnoreDataMember] internal long? RouteTerrainHash;
+        [IgnoreDataMember] internal long? RouteTerrainHash,RouteStructuralTerrainHash;
         [IgnoreDataMember] internal int TerrainSeed;
+        [DataMember(EmitDefaultValue=false)] public Dictionary<int,GroundSceneryState> Scenery;
+        [DataMember(EmitDefaultValue=false)] public int SceneryRevision,SceneryTopology;
         [IgnoreDataMember] internal Dictionary<int,GlobeDirection[]> TreeNormals;
         [DataMember] public int Id;
         [DataMember] public string Name;

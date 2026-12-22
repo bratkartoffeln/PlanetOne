@@ -45,8 +45,8 @@ namespace PlanetOne.Core
             {
                 var point=localSurface?PlanetGrid.SurfaceLerp(p,from,to,i/(double)steps):GroundLerp(from,to,i/(double)steps);var cell=HexGrid.FromWorld(point.X,point.Y);
                 if(!GateEdgeOpen(p,previous,cell,unit.Kind==UnitKind.SurveyBoat) || !CanTraverse(p,unit.OwnerId,unit.Kind,cell.X,cell.Y,unit.Id))return false;
-                if(p.Terrain[cell.Y*p.Width+cell.X]==PlanetEnvironment.Woodland ||
-                    Inside(p,previous.X,previous.Y) && p.Terrain[previous.Y*p.Width+previous.X]==PlanetEnvironment.Woodland)
+                if(!GroundScenery.CanCrushTrees(unit.Kind) && (p.Terrain[cell.Y*p.Width+cell.X]==PlanetEnvironment.Woodland ||
+                    Inside(p,previous.X,previous.Y) && p.Terrain[previous.Y*p.Width+previous.X]==PlanetEnvironment.Woodland))
                 {
                     var last=localSurface?PlanetGrid.SurfaceLerp(p,from,to,(i-1)/(double)steps):GroundLerp(from,to,(i-1)/(double)steps);
                     var a=CourierCourse.Normal(p,last);var b=CourierCourse.Normal(p,point);

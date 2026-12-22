@@ -119,8 +119,10 @@ namespace PlanetOne.Core
             double gap=(hull+.065)/radius;
             var delta=new GlobeDirection(to.X-from.X,to.Y-from.Y,to.Z-from.Z);
             double length=GeodesicGrid.Dot(delta,delta);
-            foreach(var tree in trees)
+            for(int i=0;i<trees.Length;i++)
             {
+                if(GroundScenery.Fallen(p,index,i))continue;
+                var tree=trees[i];
                 var offset=new GlobeDirection(tree.X-from.X,tree.Y-from.Y,tree.Z-from.Z);
                 double dot=GeodesicGrid.Dot(offset,delta);
                 // A vehicle loaded beside a trunk may always leave its clearance.

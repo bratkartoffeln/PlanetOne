@@ -156,7 +156,7 @@ namespace PlanetOne.Core
                             if(mask!=0)continue;
                             double cost=origin[u.Id].SquaredDistance(nrm);
                             if(cost>=nearest)continue;
-                            if(!PlanetEnvironment.TreesClear(p,cell,nrm,nrm,GroundUnitRadius(u.Kind)))continue;
+                            if(!GroundScenery.CanCrushTrees(u.Kind) && !PlanetEnvironment.TreesClear(p,cell,nrm,nrm,GroundUnitRadius(u.Kind)))continue;
                             if(fortifications!=null && FieldVehicle(u))
                             {
                                 if(!VehicleLegClear(p,fortifications,u,nrm,nrm))continue;
@@ -385,9 +385,10 @@ namespace PlanetOne.Core
             }
             if (order == UnitOrder.Bombard)
             {
-                if (!Inside(p, x, y) || !Definitions.Get(u.Kind).Indirect ||
+                bool terrainShot=u.Kind==UnitKind.Tank && GroundScenery.Target(p,x,y,out _);
+                if (!Inside(p, x, y) || !Definitions.Get(u.Kind).Indirect && !terrainShot ||
                     (!IsCellVisible(p, u.OwnerId, x, y) && !p.Sightings.Exists(s => s.FactionId == u.OwnerId && s.X == x && s.Y == y)))
-                { Report(c, false, "TargetNotKnown", "Artillerie benötigt eine aufgeklärte oder zuletzt bekannte Zielposition."); return; }
+                { Report(c, false, "TargetNotKnown", "Aufgeklärtes Artillerieziel oder zerstörbares Gelände für Kampfpanzer benötigt."); return; }
             }
             if (order == UnitOrder.Resupply || order == UnitOrder.Repair)
             {
@@ -548,8 +549,8 @@ namespace PlanetOne.Core
 
             // The east-facing gate serves the three cells in front of the apron.
             bool boat=kind==UnitKind.SurveyBoat;
-            bool fieldExit=b.Kind==BuildingKind.Barracks && (b.Site!=null && !b.Site.AutomaticApproach ||
-                p.Buildings.Exists(other=>!other.Destroyed && (other.Kind==BuildingKind.Wall || other.Kind==BuildingKind.Gate)));
+            bool fieldExit=!boat && (b.Site!=null && !b.Site.AutomaticApproach ||
+                b.Kind==BuildingKind.Barracks && p.Buildings.Exists(other=>!other.Destroyed && (other.Kind==BuildingKind.Wall || other.Kind==BuildingKind.Gate)));
             foreach (int direction in boat?LaunchDirections:DepartureDirections)
             {
                 if(boat && b.Site!=null && !b.Site.AutomaticApproach && direction!=Waterways.ShoreDirection(p,b.X,b.Y,b.Site))continue;
@@ -558,7 +559,7 @@ namespace PlanetOne.Core
                     DepartureBuilding=b.Id,DepartureTick=State.Tick,Ammunition=d.Ammo,Food=d.Food,GoalX=x,GoalY=y};
                 if(fieldExit)
                 {
-                    if(!TryBarracksExit(p,b,recruit))break;
+                    if(!TryProductionExit(p,b,recruit))break;
                 }
                 else if (!GroundCellAvailable(p,p.OwnerId,kind,x,y)) continue;
                 int spareParts = kind == UnitKind.MobileWorkshop ? Definitions.WorkshopStarterParts : 0;
@@ -686,10 +687,17 @@ namespace PlanetOne.Core
             }
             if (u.Order == UnitOrder.Bombard)
             {
-                if (PlanetGrid.Distance(p,u.X, u.Y, u.GoalX, u.GoalY) > d.Range) { MoveGround(p, u, true); return; }
+                double aimX=u.GoalX,aimY=u.GoalY;
+                if(u.Kind==UnitKind.Tank)
+                {
+                    if(!GroundScenery.Target(p,u.GoalX,u.GoalY,out var aim))
+                    {u.Order=UnitOrder.Hold;u.Status="Geländehindernis beseitigt";return;}
+                    aimY=aim.Y/HexGrid.RowHeight;aimX=aim.X-HexGrid.ToWorld(0,aimY).X;
+                }
+                if (PlanetGrid.Distance(p,u.X, u.Y, aimX, aimY) > d.Range || !d.Indirect && !HasLineOfSight(p,u.X,u.Y,aimX,aimY)) { MoveGround(p, u, true); return; }
                 if (u.Cooldown > 0 || u.Ammunition <= 0) { u.Status = u.Ammunition <= 0 ? "Munition fehlt" : "Lädt nach"; return; }
-                u.Ammunition--; u.Cooldown = d.Interval; u.Status = "Beschießt bekannte Position";
-                FireRound(UnitShotKind(u.Kind),u.OwnerId,p.Id,u.Id,u.X,u.Y,p.Id,0,u.GoalX,u.GoalY,d.Damage,u.Kind);
+                u.Ammunition--; u.Cooldown = d.Interval; u.Status = u.Kind==UnitKind.Tank?"Beschießt Geländehindernis":"Beschießt bekannte Position";
+                FireRound(UnitShotKind(u.Kind),u.OwnerId,p.Id,u.Id,u.X,u.Y,p.Id,0,aimX,aimY,d.Damage,u.Kind);
                 return;
             }
             if (u.Order == UnitOrder.Resupply || u.Order == UnitOrder.Repair)
@@ -772,7 +780,7 @@ namespace PlanetOne.Core
             if(!adjacent && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) && u.GroundField.HasValue)
             {
                 var location=HexGrid.CellAt(u.X,u.Y);
-                bool woodland=u.Kind!=UnitKind.SurveyBoat && (p.Terrain[location.Y*p.Width+location.X]==PlanetEnvironment.Woodland ||
+                bool woodland=u.Kind!=UnitKind.SurveyBoat && !GroundScenery.CanCrushTrees(u.Kind) && (p.Terrain[location.Y*p.Width+location.X]==PlanetEnvironment.Woodland ||
                     p.Terrain[u.GoalY*p.Width+u.GoalX]==PlanetEnvironment.Woodland);
                 if(woodland || u.FieldCourse!=null || FootSoldier(u) || FieldVehicle(u) && HasPlacedDefenses(p)){MoveThroughDefenses(p,u);return;}
                 if(ApproachGroupField(p,u))return;

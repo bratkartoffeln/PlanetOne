@@ -25,6 +25,7 @@ Die Paketfolge konkretisiert die Erweiterungen aus Abschnitt 16 des [Spielkonzep
 | M20 · P33 Entdeckungsforschung | M19 | Ortung, Nahscan, bezahlte Laborforschung und Erz-Fernmessung. [TEST-075](ACCEPTANCE_TESTS.md#test-075--mineralsignal-fernmarker-und-gefechtseffekte) |
 | M21 · P34 Frachtsicherheit | M4, M5, M7 | Sichtabhängige Umwege, Eskorten und riskante Durchbrüche für Hafenlieferungen nach LOG-007. [TEST-077](ACCEPTANCE_TESTS.md#test-077--frachtsicherheit) |
 | M22 · P35 Versorgung unter Feuer | M14, M16, M21 | Eigenständig startbare Mission. Asters Wirtschaft produziert die Bauteile. Frachter, Raketen und Kuriere liefern sie an Nereids Hafenbaustelle. Der fertige Neubau zählt als Sieg. [TEST-085](ACCEPTANCE_TESTS.md#test-085--versorgung-unter-feuer) |
+| M23 · P36 Bodenphysik und veränderliche Landschaft | M16, M22 | Federnde Landfahrzeuge mit Unity-PhysX, verschiebbare Steine, umfahrbare oder fällbare Bäume, räumbare Felsen und bewegte Vegetation. Dauerhafte Änderungen gelten auf jeder Welt und im Spielstand. |
 
 **P29/P31 in 1.0.62.** Die Torwegfindung berücksichtigt Fußtrupps, ihre Standplätze und die freigehaltene Kasernentür. Der Windows-Spielertest prüft auch den Wechsel durch alle sieben Prüfkarten, die Gebäudeauswahl und den Raketenstart auf der Kugel. [TEST-076](ACCEPTANCE_TESTS.md#test-076--kontrollzentrum-waldwege-und-speicheranzeige)
 

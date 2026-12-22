@@ -76,7 +76,7 @@ namespace PlanetOne.Core
                 second.Point(Math.Min(1,(travelled-first.Length)/Math.Max(.000001,second.Length)));
         }
 
-        private bool TryBarracksExit(PlanetState p,BuildingState hall,UnitState recruit)
+        private bool TryProductionExit(PlanetState p,BuildingState hall,UnitState recruit)
         {
             var grid=GeodesicGrid.ForPlacement(p);var map=CargoTopology(p);
             var origin=CourierCourse.Normal(p,SurfaceSite.Position(hall.X,hall.Y,hall.Site));
@@ -88,20 +88,35 @@ namespace PlanetOne.Core
             if(!Clear(origin,mouth))return false;
             var probe=UnitAgent(recruit);probe.Position=door;
             double best=double.MaxValue;
-            for(int i=0;i<grid.Degree(field);i++)
+            var fields=new List<int>{field};var visited=new HashSet<int>{field};
+            int start=0,end=1;
+            bool infantry=FootSoldier(recruit);
+            // Reserve an actual geodesic stand, extending the search by two
+            // rings if earlier recruits are parked on the first apron.
+            for(int ring=0;ring<3 && best==double.MaxValue;ring++)
             {
-                int next=grid.Neighbor(field,i);
-                for(int slot=1;slot<=3;slot++)
+                for(int i=start;i<end;i++)
+                    for(int j=0;j<grid.Degree(fields[i]);j++)
+                    {
+                        int next=grid.Neighbor(fields[i],j);
+                        if(visited.Add(next))fields.Add(next);
+                    }
+                start=end;end=fields.Count;
+                for(int i=start;i<end;i++)
                 {
-                    var stand=FieldStand(p,grid,next,slot);
-                    double distance=mouth.SquaredDistance(stand);
-                    if(distance>=best || distance+origin.SquaredDistance(mouth)>=origin.SquaredDistance(stand) ||
-                        !Clear(mouth,stand) || !VehicleLegClear(p,map,recruit,stand,stand))continue;
-                    var point=PlanetGeography.SurfacePoint(p,stand);
-                    recruit.GroundField=next;
-                    if(!GroundMoveFree(p,probe,point,out _))continue;
-                    best=distance;recruit.InfantrySlot=slot;SetGroundUnitPosition(recruit,point);
-                    var cell=SurfaceSite.Cell(p,grid.Center(next));recruit.GoalX=cell.X;recruit.GoalY=cell.Y;
+                    int next=fields[i];
+                    for(int slot=infantry?1:0;slot<=(infantry?3:0);slot++)
+                    {
+                        var stand=FieldStand(p,grid,next,slot);
+                        double distance=mouth.SquaredDistance(stand);
+                        if(distance>=best || distance+origin.SquaredDistance(mouth)>=origin.SquaredDistance(stand) ||
+                            !Clear(mouth,stand) || !VehicleLegClear(p,map,recruit,stand,stand))continue;
+                        var point=PlanetGeography.SurfacePoint(p,stand);
+                        recruit.GroundField=next;
+                        if(!GroundMoveFree(p,probe,point,out _) || !infantry && !YieldDestinationFree(p,probe,point))continue;
+                        best=distance;recruit.InfantrySlot=slot;SetGroundUnitPosition(recruit,point);
+                        var cell=SurfaceSite.Cell(p,grid.Center(next));recruit.GoalX=cell.X;recruit.GoalY=cell.Y;
+                    }
                 }
             }
             if(best==double.MaxValue)return false;

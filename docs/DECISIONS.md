@@ -1,5 +1,9 @@
 # Entscheidungen und Plattformstrategie
 
+## M23 · Bodenphysik
+
+Die Bodenwegfindung bestimmt die horizontalen Fahrwege und die Einheitengröße. PhysX integriert die Federung und Nick-/Rollbewegung am tatsächlichen Geländerelief in der sichtbaren Nahansicht mit vier Kontaktpunkten. Bewegte Steine und Bäume besitzen vorübergehend PhysX-Körper. Der Simulationskern speichert die Änderungen an Landschaftsobjekten auf allen Welten. Kettenfahrzeuge der Typen Kampfpanzer und mobile Artillerie können Bäume fällen. Leichtere Fahrzeuge verschieben lose Steine und suchen einen Weg um stehende Baumstämme. Kampfpanzer und Artillerie können Felsobjekte beschießen. Erzvorkommen, Wasser und Wüstenschluchten behalten ihre Geländeregeln. Gefällte Bäume geben leichte Fahrwege frei. Die Routen und Knotencaches schwerer Kettenfahrzeuge bleiben bei Baumkontakt gültig, solange keine festen Hindernisse verändert werden. Die gefällten Stämme heben die vier Federungskontakte abhängig von ihrer Lage und ihrem gerundeten Querschnitt an. Geräumte Felsflächen werden zugänglich. Die Kronen bewegen sich sanft im Wind. Transporter prüfen bei einer engen Ausweichkurve auch die tatsächlich gekürzte Bewegung auf Freiraum. Nach wiederholt erfolglosen Schritten startet die lokale Routenreparatur an der tatsächlichen Fahrzeugposition und bezieht den Gegenverkehr ein. Die Ausfahrt neu produzierter Bodeneinheiten aus frei platzierten Fabriken und Kasernen reserviert konkrete freie geodätische Stellfelder in bis zu drei Ringen vor der Tür.
+
 ## M22 · Versorgung unter Feuer
 
 Nereids vorhandene Landestelle empfängt die erste Orbitalfracht. Eine getrennte Baustelle verwendet die normalen Baukosten und den regulären Baufortschritt eines Raumhafens. Für deren Fertigstellung fehlen beim Missionsstart genau die fünf Bauteile im Bauplan. Das Missionsziel speichert die Identität dieser Baustelle.

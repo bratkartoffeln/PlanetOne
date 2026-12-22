@@ -14,7 +14,7 @@ namespace PlanetOne.Core
         {
             return CourierLegClear(p,map,a,b,null,null,GroundUnitRadius(u.Kind),gate=>MayUseGroundGate(p,gate,u.OwnerId,u.Id),
                 cell=>!LandingBlocksGround(p,cell.X,cell.Y) && (!Waterways.IsWater(p.Terrain[cell.Y*p.Width+cell.X]) ||
-                    p.Buildings.Exists(building=>building.X==cell.X && building.Y==cell.Y && Waterways.OpenBridge(building))));
+                    p.Buildings.Exists(building=>building.X==cell.X && building.Y==cell.Y && Waterways.OpenBridge(building))),GroundScenery.CanCrushTrees(u.Kind));
         }
 
         // Shared geodesic nodes and gate approaches. Only visited fields are materialized.
@@ -24,9 +24,16 @@ namespace PlanetOne.Core
             private readonly PlanetState planet;
             private readonly GeodesicGrid grid;
             private readonly Dictionary<int,CourseNode> nodes=new Dictionary<int,CourseNode>();
-            internal readonly HashSet<(SimPoint start,int goal,int slot,double radius)> Sealed=new HashSet<(SimPoint,int,int,double)>();
+            internal readonly HashSet<(SimPoint start,int goal,int slot,double radius,bool crush)> Sealed=new HashSet<(SimPoint,int,int,double,bool)>();
             internal readonly Dictionary<int,List<int>> GateLinks=new Dictionary<int,List<int>>();
-            internal readonly Dictionary<(int from,int to,double radius),bool> Clearance=new Dictionary<(int,int,double),bool>();
+            internal readonly Dictionary<(int from,int to,double radius,bool crush),bool> Clearance=new Dictionary<(int,int,double,bool),bool>();
+            internal void InvalidateWoodland()
+            {
+                Sealed.RemoveWhere(key=>!key.crush);
+                var stale=new List<(int from,int to,double radius,bool crush)>();
+                foreach(var key in Clearance.Keys)if(!key.crush)stale.Add(key);
+                foreach(var key in stale)Clearance.Remove(key);
+            }
             internal FieldNetwork(PlanetState p,CargoRoutes map,GeodesicGrid grid)
             {
                 planet=p;this.grid=grid;
@@ -120,28 +127,28 @@ namespace PlanetOne.Core
                 var job=queue.Dequeue();var u=job.Unit;
                 if(!fieldRequests.TryGetValue(u.Id,out var active) || active!=job)continue;
                 if(u.Destroyed || u.Layer!=TargetLayer.Ground || u.Order==UnitOrder.Hold || u.GroundField!=job.Goal ||
-                    !p.Units.Contains(u) || job.Topology!=map.Topology || !job.Start.Equals(GroundUnitPosition(u)))
+                    !p.Units.Contains(u) || job.Topology!=map.VehicleTopology(u) || !job.Start.Equals(GroundUnitPosition(u)))
                 {fieldRequests.Remove(u.Id);continue;}
                 if(!job.Expand()){queue.Enqueue(job);continue;}
                 fieldRequests.Remove(u.Id);
                 if(job.Route!=null)
                 {
                     u.FieldCourse=job.DrivingRoute();
-                    u.FieldCourseTopology=map.Topology;
-                    RememberGroupFieldCourse(u);
+                    u.FieldCourseTopology=map.VehicleTopology(u);
+                    RememberGroupFieldCourse(u,map);
                 }
                 else
                 {
                     if(job.OnlyStaticObstacles)
                     {
                         if(map.Fields.Sealed.Count>=1024)map.Fields.Sealed.Clear();
-                        map.Fields.Sealed.Add((job.Start,job.Goal,u.InfantrySlot,GroundUnitRadius(u.Kind)));
+                        map.Fields.Sealed.Add((job.Start,job.Goal,u.InfantrySlot,GroundUnitRadius(u.Kind),GroundScenery.CanCrushTrees(u.Kind)));
                     }
                     else if(job.SawParkedAlly && !job.AllowYield)
                     {
                         var grid=GeodesicGrid.ForPlacement(p);
                         var retry=new FieldSearch(this,p,map,u,grid,map.Fields,job.Start,true);
-                        if(retry.TryCorridor()){u.FieldCourse=retry.DrivingRoute();u.FieldCourseTopology=map.Topology;}
+                        if(retry.TryCorridor()){u.FieldCourse=retry.DrivingRoute();u.FieldCourseTopology=map.VehicleTopology(u);}
                         else {fieldRequests[u.Id]=retry;queue.Enqueue(retry);}
                         continue;
                     }
@@ -157,7 +164,7 @@ namespace PlanetOne.Core
             var from=GroundUnitPosition(u);var map=CargoTopology(p);
             if(u.FieldCourse==null && State.Tick<u.FieldRetryTick)return;
             int destination=u.GroundField.Value;
-            if(map.Fields!=null && map.Fields.Sealed.Contains((from,destination,u.InfantrySlot,GroundUnitRadius(u.Kind))))
+            if(map.Fields!=null && map.Fields.Sealed.Contains((from,destination,u.InfantrySlot,GroundUnitRadius(u.Kind),GroundScenery.CanCrushTrees(u.Kind))))
             {u.Status="Weg zum Zielfeld versperrt";return;}
             var grid=GeodesicGrid.ForPlacement(p);
             var network=map.Fields??(map.Fields=new FieldNetwork(p,map,grid));
@@ -168,7 +175,7 @@ namespace PlanetOne.Core
             }
             // A route from an older save may contain only an exploratory prefix.
             // Start from the actual position whenever its topology is unknown or stale.
-            if(u.FieldCourse!=null && u.FieldCourseTopology!=map.Topology)u.FieldCourse=null;
+            if(u.FieldCourse!=null && u.FieldCourseTopology!=map.VehicleTopology(u))u.FieldCourse=null;
             bool congested=u.Traffic!=null && u.Traffic.WaitTicks>=8;
             if(u.FieldCourse==null && (congested || !TryGroupFieldCourse(p,map,u,network,from)))
             {
@@ -176,8 +183,8 @@ namespace PlanetOne.Core
                 var job=new FieldSearch(this,p,map,u,grid,network,from);
                 if(job.TryCorridor())
                 {
-                    u.FieldCourse=job.DrivingRoute();u.FieldCourseTopology=map.Topology;
-                    RememberGroupFieldCourse(u);
+                    u.FieldCourse=job.DrivingRoute();u.FieldCourseTopology=map.VehicleTopology(u);
+                    RememberGroupFieldCourse(u,map);
                 }
                 else
                 {
@@ -273,7 +280,7 @@ namespace PlanetOne.Core
             {
                 AllowYield=allowYield;
                 this.game=game;planet=p;this.map=map;this.grid=grid;Unit=u;Goal=u.GroundField.Value;
-                Topology=map.Topology;
+                Topology=map.VehicleTopology(u);
                 radius=GroundUnitRadius(u.Kind);
                 this.network=network;
                 origin=new CourseNode(p,start);
@@ -317,7 +324,7 @@ namespace PlanetOne.Core
             private bool Clear(int a,int b)
             {
                 var from=Node(a);var to=Node(b);
-                var key=(a,b,radius);
+                var key=(a,b,radius,GroundScenery.CanCrushTrees(Unit.Kind));
                 bool reusable=a!=Origin && b!=Origin && !liveRestrictions && (Unit.InfantrySlot==0 || a!=Goal && b!=Goal);
                 if(!reusable || !network.Clearance.TryGetValue(key,out bool clear))
                 {

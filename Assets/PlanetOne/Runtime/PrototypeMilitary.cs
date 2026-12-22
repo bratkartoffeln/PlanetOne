@@ -147,6 +147,8 @@ namespace PlanetOne.Runtime
                     t = new GameObject(Definitions.Get(u.Kind).Name).transform; t.SetParent(surfaceRoot, false);
                     Color color = DiplomaticColor(u.OwnerId);
                     BuildGroundUnitModel(t,u.Kind,color);
+                    if(!AtmosphereSurface && Definitions.Producer(u.Kind)==BuildingKind.VehicleFactory)
+                        t.gameObject.AddComponent<GroundVehicleSuspension>().Initialize(this);
                     BindColonyModel(t,true,true);
                     FitHeadlight(t,!AtmosphereSurface && (u.Kind==UnitKind.Infantry || u.Kind==UnitKind.AntiTank));
                     unitViews[u.Id] = t;
@@ -273,7 +275,7 @@ namespace PlanetOne.Runtime
             if(WorkspaceButton("Stellung halten"))foreach(long id in selectedUnits)RequestUnitOrder(id,CommandKind.HoldPosition);
             TargetButton("Rückzugsziel wählen",CommandKind.RetreatUnit);
             TargetButton("Angriffsziel wählen",CommandKind.AttackTarget);
-            if(p.Units.Exists(v=>selectedUnits.Contains(v.Id) && v.Kind==UnitKind.Artillery))TargetButton("Artillerieziel wählen",CommandKind.AttackPosition);
+            if(p.Units.Exists(v=>selectedUnits.Contains(v.Id) && (v.Kind==UnitKind.Artillery || v.Kind==UnitKind.Tank)))TargetButton("Gelände beschießen",CommandKind.AttackPosition);
             TargetButton("Nachschubquelle wählen",CommandKind.ResupplyUnit);
             if(p.Units.Exists(v=>selectedUnits.Contains(v.Id) && Definitions.CanRepair(v.Kind)))TargetButton("Reparaturziel wählen",CommandKind.RepairTarget);
             if(militaryTargetMode.HasValue)GUILayout.Label("Jetzt das Ziel auf der Karte anklicken. Escape bricht ab.",bodyStyle);

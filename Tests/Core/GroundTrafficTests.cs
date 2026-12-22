@@ -20,6 +20,7 @@ internal static class GroundTrafficTests
         run("A free visible field remains drivable between two parked tanks along all three axes",FieldPassages);
         run("A delivery bypasses a parked tank and reaches a real building berth",()=>FreeCourseMeeting(0,true));
         run("Free-course freight passes with clear shoulders, a building and a one-lane wall opening",()=>{for(int sides=0;sides<=2;sides++)FreeCourseMeeting(sides);});
+        run("Offset couriers recover a tight curved meeting without overlapping and release a waiting factory recruit",CurvedMeetingAndFactoryExit);
         run("Nine units settle on separate destination hexes",LargeGroup);
         run("Diagonal passage follows the shared edge between parked tanks",DiagonalPassage);
         run("Adjacent hexes accommodate two tanks without moving the parked tank",AdjacentTanks);
@@ -420,6 +421,75 @@ internal static class GroundTrafficTests
         }
         Check(a.DistanceTravelled>=.99999 && b.DistanceTravelled>=.99999 && a.PassingOffset<.00001 && b.PassingOffset<.00001 &&
             min>=.478 && (shoulders>0 || maxA>.20 && maxB>.20),"Passing scenario "+shoulders+" gap="+min+" arrivals="+a.DistanceTravelled+"/"+b.DistanceTravelled+" shoulders="+maxA+"/"+maxB);
+    }
+
+    private static void CurvedMeetingAndFactoryExit()
+    {
+        var sim=GameSimulation.CreateSolarTestMap(251126);var p=sim.FindPlanet(1);
+        p.Buildings.Clear();p.Shipments.Clear();p.Units.Clear();
+        Array.Clear(p.Terrain,0,p.Terrain.Length);
+        BuildingState Place(BuildingKind kind,int x,int y,double dx,double dz,bool automatic=false)
+        {
+            var b=new BuildingState{Id=sim.State.NextEntityId++,PlanetId=p.Id,OwnerId=1,Kind=kind,X=x,Y=y,Built=true,
+                Health=Definitions.BuildingHealth(kind),Site=new SurfaceSite{OffsetX=dx,OffsetZ=dz,AutomaticApproach=automatic}};
+            p.Buildings.Add(b);return b;
+        }
+        // A short, curved corridor between closely spaced foundations.
+        var hq=Place(BuildingKind.Headquarters,19,13,-.017031758029407484,.45380229419977525,true);
+        Place(BuildingKind.SolarPlant,19,14,-.27468052770127827,.32448579521235921);
+        Place(BuildingKind.Farm,18,14,-.015265984766095642,-.24888625161068312);
+        Place(BuildingKind.Housing,17,13,.31720161028854577,.15869805407288951);
+        Place(BuildingKind.Workshop,19,15,.34054260988821383,-.33803645038917729);
+        var lab=Place(BuildingKind.Laboratory,17,13,-.0733581387461868,.516546782288037);
+        var points=new[]{
+            new SimPoint(19.100843822110168,11.644501354865078),new SimPoint(18.506212214611274,11.72368929078177),
+            new SimPoint(18.426752015930163,11.730562439144114),new SimPoint(18.342826012905302,11.730587464086703),
+            new SimPoint(18.254410355926446,11.723758315067771),new SimPoint(18.161488434620352,11.710074844203007),
+            new SimPoint(18.064050950646777,11.689542863980918),new SimPoint(17.962095953736988,11.662174173386392),
+            new SimPoint(17.618920967751603,11.560923240599067),new SimPoint(17.592257110233451,11.554151581124103),
+            new SimPoint(17.571486352994217,11.551288243910408),new SimPoint(17.556610664483088,11.552332933935013),
+            new SimPoint(17.547633266885871,11.557286967893718),new SimPoint(17.544558643926266,11.566153281029587),
+            new SimPoint(17.547392551437248,11.578936436331286),new SimPoint(17.571492174808682,11.64009857883422)};
+        var outbound=new CourierCourse{Points=points,EdgeBerths=true};
+        ShipmentState Trip(bool returning,CourierCourse course,double distance,double lane)
+        {
+            var t=new ShipmentState(p){Id=sim.State.NextEntityId++,SourceId=hq.Id,TargetId=lab.Id,HomeId=hq.Id,
+                Phase=returning?ShipmentPhase.Returning:ShipmentPhase.InTransit,DistanceTravelled=distance,PassingOffset=lane,
+                Traffic=new GroundTrafficState(),Path=new List<GridCell>{new GridCell(19,13),new GridCell(18,13),new GridCell(17,13)}};
+            if(returning)t.Path.Reverse();
+            t.Course=course;t.SampledPath=t.Path;t.SampledStart=t.Path[0];p.Shipments.Add(t);return t;
+        }
+        var inbound=Trip(true,outbound.Reversed(),.1802625392457668,.39);
+        var delivering=Trip(false,outbound,1.0815752354745987,.23505990827297638);
+        delivering.YieldingToCourier=inbound.Id;
+        var factory=Place(BuildingKind.VehicleFactory,21,16,-.18123559552545387,-.10391446509200897);
+        var parkedA=Add(sim,22,16,1,UnitKind.Artillery);var parkedB=Add(sim,21,17,1,UnitKind.AntiAir);
+        factory.RecruitKind=(int)UnitKind.AntiAir;factory.RecruitPaid=true;
+        factory.RecruitProgress=Definitions.Get(UnitKind.AntiAir).Seconds;factory.Operational=true;
+        var recruit=typeof(GameSimulation).GetMethod("TickRecruitment",BindingFlags.NonPublic|BindingFlags.Instance);
+        recruit.Invoke(sim,new object[]{p,factory});
+        Check(p.Units.Count==3 && p.Units[2].GroundField.HasValue && p.Units[2].DepartureBuilding==factory.Id &&
+            factory.RecruitKind==-1 && parkedA.X==22 && parkedB.Y==17,"Two nearby units blocked the free geodesic exit");
+        var move=typeof(GameSimulation).GetMethod("MoveShipment",BindingFlags.NonPublic|BindingFlags.Instance);
+        for(int tick=0;tick<200 && p.Shipments.Count>0;tick++)
+        {
+            sim.State.Tick++;
+            foreach(var trip in p.Shipments.ToArray())
+            {
+                var previous=GameSimulation.CourierDisplayPosition(trip);
+                move.Invoke(sim,new object[]{p,trip});
+                var current=GameSimulation.CourierDisplayPosition(trip);
+                Check(CourierCourse.Distance(p,previous,current)<=Definitions.CourierSpeed*Definitions.TickSeconds+.001,
+                    "Recovery moved a courier beyond its physical speed");
+                if(trip.DistanceTravelled>=GameSimulation.ShipmentArrivalDistance(trip)-1e-8 && trip.PassingOffset<.00001)
+                    p.Shipments.Remove(trip);
+                else foreach(var other in p.Shipments)
+                    if(other!=trip)
+                        Check(CourierCourse.Distance(p,current,GameSimulation.CourierDisplayPosition(other))>=.479,
+                            "Passing couriers overlapped after recovery");
+            }
+        }
+        Check(p.Shipments.Count==0,"Curved meeting left a vehicle waiting indefinitely");
     }
 
     private static void LargeGroup()

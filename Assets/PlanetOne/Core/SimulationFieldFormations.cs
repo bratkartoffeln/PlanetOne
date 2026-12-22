@@ -16,13 +16,13 @@ namespace PlanetOne.Core
 
     public sealed partial class GameSimulation
     {
-        private static void RememberGroupFieldCourse(UnitState u)
+        private static void RememberGroupFieldCourse(UnitState u,CargoRoutes map)
         {
             var group=u.Formation;
             if(group==null || group.Guide!=u)return;
             group.Start=GroundUnitPosition(u);
             group.Course=new List<SimPoint>(u.FieldCourse);
-            group.Topology=u.FieldCourseTopology.Value;
+            group.Topology=map.StructuralTopology;
         }
 
         private bool TryGroupFieldCourse(PlanetState p,CargoRoutes map,UnitState u,FieldNetwork network,SimPoint from)
@@ -34,9 +34,9 @@ namespace PlanetOne.Core
                 u.Formation=peer?.Formation??new FieldFormation();
             }
             var group=u.Formation;
-            if(group.Topology!=map.Topology)
+            if(group.Topology!=map.StructuralTopology)
             {
-                group.Guide=null;group.Course=null;group.Topology=map.Topology;
+                group.Guide=null;group.Course=null;group.Topology=map.StructuralTopology;
             }
             if(group.Course==null)
             {
@@ -95,7 +95,7 @@ namespace PlanetOne.Core
                 }
                 if(viaStart)course.Add(group.Start);
             }
-            u.FieldCourse=course;u.FieldCourseTopology=map.Topology;
+            u.FieldCourse=course;u.FieldCourseTopology=map.VehicleTopology(u);
             return true;
         }
     }

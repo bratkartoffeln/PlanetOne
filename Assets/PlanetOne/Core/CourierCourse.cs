@@ -105,7 +105,7 @@ namespace PlanetOne.Core
 
         private static bool CourierLegClear(PlanetState p,CargoRoutes map,GlobeDirection a,GlobeDirection b,
             BuildingState origin,BuildingState destination,double clearance=CourierHullRadius,Predicate<BuildingState> gateAccess=null,
-            Predicate<GridCell> cellAccess=null)
+            Predicate<GridCell> cellAccess=null,bool crushTrees=false)
         {
             foreach(var gate in map.Gates)
                 if(!(gateAccess?.Invoke(gate.building)??(BuildingOwner(p,gate.building)==p.OwnerId)) && gate.shape.Blocks(a,b,clearance))return false;
@@ -127,8 +127,8 @@ namespace PlanetOne.Core
                 }
                 var cell=SurfaceSite.Cell(p,point);
                 bool entered=previous.X!=cell.X || previous.Y!=cell.Y;
-                if(!PlanetEnvironment.TreesClear(p,cell,previousPoint,point,clearance) ||
-                    entered && !PlanetEnvironment.TreesClear(p,previous,previousPoint,point,clearance))return false;
+                if(!crushTrees && (!PlanetEnvironment.TreesClear(p,cell,previousPoint,point,clearance) ||
+                    entered && !PlanetEnvironment.TreesClear(p,previous,previousPoint,point,clearance)))return false;
                 previousPoint=point;
                 if(i>1 && !entered)continue;
                 int index=cell.Y*p.Width+cell.X;
@@ -262,8 +262,18 @@ namespace PlanetOne.Core
                 if(!Visible(p,map,a,b))return false;
                 if(traffic!=null)
                     foreach(var agent in traffic)
-                        if(EntersOccupiedField(p,a.Point,b.Point,agent.Position) ||
-                            PhysicalSweepGap(p,a.Point,b.Point,agent.Position,agent.Position)<CourierHullRadius+agent.Radius-GroundTrafficTolerance)return false;
+                    {
+                        if(agent.Unit!=null && EntersOccupiedField(p,a.Point,b.Point,agent.Position))return false;
+                        double limit=CourierHullRadius+agent.Radius-GroundTrafficTolerance;
+                        double gap=PhysicalSweepGap(p,a.Point,b.Point,agent.Position,agent.Position);
+                        if(gap>=limit)continue;
+                        // Two vehicles can inherit overlapping berths from an older
+                        // route. The first segment may only gain separation.
+                        double initial=CourierCourse.Distance(p,a.Point,agent.Position);
+                        double final=CourierCourse.Distance(p,b.Point,agent.Position);
+                        if(initial<limit && final>initial+GroundTrafficTolerance && gap+.001>=initial)continue;
+                        return false;
+                    }
                 return true;
             }
             bool direct=Open(nodes[first],nodes[endOffset+last]);

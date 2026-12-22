@@ -8,6 +8,7 @@ namespace PlanetOne.Core
     public sealed class GroundTrafficState
     {
         [DataMember] public bool Docked,Yielding;
+        [DataMember(EmitDefaultValue=false)] public bool CourseRecovery;
         [DataMember] public long YieldForId,YieldSinceTick;
         [DataMember] public int WaitTicks;
         [DataMember] public double StartX,StartY,Progress;
@@ -202,7 +203,7 @@ namespace PlanetOne.Core
                 double theirs=ShoulderRoom(obstacles,otherMid,opposite,radius,PassingWidth);
                 double need=Math.Max(0,GroundCourierRadius(trip)+GroundCourierRadius(other)+.065+side);
                 double share=Math.Min(room,Math.Max(need*.5,need-theirs));
-                if(holdingFor==other.Id && !GroundCourierDocked(other))
+                if(holdingFor==other.Id && !GroundCourierDocked(other) && (other.YieldingToCourier!=trip.Id || trip.Id>other.Id))
                 {
                     wait=true;share=Math.Max(trip.PassingOffset,need);trip.YieldingToCourier=other.Id;
                 }
@@ -236,10 +237,11 @@ namespace PlanetOne.Core
         }
 
         private bool AdvanceCourseTraffic(PlanetState p,ShipmentState trip,double budget,ref double next,ref double lane,
-            out SimPoint from,out SimPoint to)
+            out SimPoint from,out SimPoint to,out bool plannedWait)
         {
             var obstacles=CargoTopology(p).Footprints;
             PlanMeeting(p,trip,obstacles,out double desired,out bool wait,out double followingRoom);
+            plannedWait=wait || followingRoom<1e-6;
             double distance=trip.DistanceTravelled,end=ShipmentArrivalDistance(trip);
             if(wait)next=distance;
             // The final approach always straightens into its actual service berth.
@@ -259,7 +261,7 @@ namespace PlanetOne.Core
                 if(obstacles.Clear(origin,dest,hull,berth:berth))return true;
                 // While passing another hull the vehicle can still touch its own
                 // loading margin after its centreline has cleared the departure.
-                if(trip.PassingOffset<=0 || distance*metersPerUnit>.65+PassingWidth)return false;
+                if(distance*metersPerUnit>.65+PassingWidth)return false;
                 var departure=CourierEndpoint(p,trip,true);
                 return departure!=null && obstacles.ClearsDepartureMargin(origin,dest,hull,departure.Id,berth);
             }
@@ -308,8 +310,60 @@ namespace PlanetOne.Core
                     next=distance+(next-distance)*low;lane=trip.PassingOffset+(lane-trip.PassingOffset)*low;
                     to=OnShoulder(p,trip,next,lane);
                 }
-                if(!Clear(CourierCourse.Normal(p,to)))return false;
             }
+            if(!Clear(CourierCourse.Normal(p,to)))trip.Traffic.CourseRecovery=true;
+            var startPoint=from;
+            var nearby=new List<(ShipmentState trip,SimPoint position)>();
+            foreach(var other in p.Shipments)
+            {
+                if(other==trip || other.Airborne || !UsesEdgeBerths(other) || GroundCourierDocked(other) ||
+                    !trip.Traffic.CourseRecovery && other.Traffic?.CourseRecovery!=true)continue;
+                var position=CourierDisplayPosition(other);
+                if(CourierCourse.Distance(p,from,position)<2*budget+1)nearby.Add((other,position));
+            }
+            bool SafeStep(SimPoint candidate)
+            {
+                if(!Clear(CourierCourse.Normal(p,candidate)))return false;
+                foreach(var other in nearby)
+                {
+                    double minimum=GroundCourierRadius(trip)+GroundCourierRadius(other.trip)-GroundTrafficTolerance;
+                    double initial=CourierCourse.Distance(p,startPoint,other.position);
+                    double final=CourierCourse.Distance(p,candidate,other.position);
+                    double gap=PhysicalSweepGap(p,startPoint,candidate,other.position,other.position);
+                    if(gap>=minimum)continue;
+                    if(initial<minimum && final>initial+GroundTrafficTolerance && gap+.001>=initial)continue;
+                    return false;
+                }
+                return true;
+            }
+            if(!SafeStep(to))
+            {
+                // A shortened turn can touch a footprint or the other courier
+                // even though the original endpoint cleared the obstacle.
+                double requestedDistance=next,requestedLane=lane;
+                double best=0;
+                SimPoint bestPoint=from;
+                double bestDistance=distance,bestLane=trip.PassingOffset;
+                for(int i=0;i<=8;i++)
+                {
+                    double candidateDistance=distance+(requestedDistance-distance)*i/8;
+                    for(int j=0;j<=8;j++)
+                    {
+                        double candidateLane=j<=4?trip.PassingOffset+(requestedLane-trip.PassingOffset)*j/4:
+                            trip.PassingOffset+Math.Max(0,Math.Min(PassingWidth-trip.PassingOffset,budget*.65))*(j-4)/4;
+                        var candidate=OnShoulder(p,trip,candidateDistance,candidateLane);
+                        double candidateLength=CourierCourse.Distance(p,from,candidate);
+                        if(candidateLength<=1e-6 || candidateLength>budget+.00001 || !SafeStep(candidate))continue;
+                        double score=(candidateDistance-distance)*metersPerUnit+
+                            .1*Math.Abs(candidateLane-trip.PassingOffset);
+                        if(score<=best)continue;
+                        best=score;bestPoint=candidate;bestDistance=candidateDistance;bestLane=candidateLane;
+                    }
+                }
+                if(best<=0)return false;
+                next=bestDistance;lane=bestLane;to=bestPoint;
+            }
+            if(nearby.Count==0 && CourierCourse.Distance(p,from,to)>1e-6)trip.Traffic.CourseRecovery=false;
             return true;
         }
         public const double RoadHalfWidth=.13;
@@ -612,7 +666,12 @@ namespace PlanetOne.Core
             return true;
         }
         private void RecordGroundMove(PlanetState planet,GroundAgent mover,SimPoint destination)
-        {PrepareGroundSweeps();groundSweeps.Add(new GroundSweep{UsesFields=mover.Unit?.GroundField!=null,Cargo=mover.Cargo,Afloat=mover.Afloat,Planet=planet.Id,Id=mover.Id,Radius=mover.Radius,From=mover.Position,To=destination});if(mover.Traffic!=null)mover.Traffic.WaitTicks=0;}
+        {
+            PrepareGroundSweeps();groundSweeps.Add(new GroundSweep{UsesFields=mover.Unit?.GroundField!=null,Cargo=mover.Cargo,Afloat=mover.Afloat,Planet=planet.Id,Id=mover.Id,Radius=mover.Radius,From=mover.Position,To=destination});
+            if(mover.Traffic!=null)mover.Traffic.WaitTicks=0;
+            if(!mover.Afloat && (mover.Cargo || mover.Unit!=null && FieldVehicle(mover.Unit)))
+                GroundScenery.RollThrough(planet,mover.Position,destination,mover.Radius,mover.Unit!=null && GroundScenery.CanCrushTrees(mover.Unit.Kind));
+        }
         public bool GroundCellAvailable(PlanetState planet,int faction,UnitKind kind,int x,int y,long except=0)
         {
             if(!CanTraverse(planet,faction,kind,x,y,except))return false;
