@@ -8,6 +8,7 @@ namespace PlanetOne.Runtime
         private float globeRadius;
         private Material globeAir,weatherMaterial;
         private MeshCollider cloudCollider;
+        private MeshRenderer terrainShadowRenderer;
         private Transform atmosphereShell;
         private PlanetState surfacePlanet;
         private GameObject[] depositViews;
@@ -234,6 +235,7 @@ namespace PlanetOne.Runtime
             if(weatherMaterial!=null)
                 weatherMaterial.SetFloat("_CloudOpacity",Mathf.Lerp(.12f,.78f,Mathf.InverseLerp(6,19,surfaceZoom))*(1-orbitalBlend));
             Shader.SetGlobalFloat("_SurveyDetail",1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(8,21,surfaceZoom)));
+            Shader.SetGlobalFloat("_TerrainShadowOffset",Mathf.Clamp(sceneCamera.orthographicSize*.004f,.015f,.22f));
             Shader.SetGlobalVector("_PlanetChart",new Vector4(surfacePlanet.Width,surfacePlanet.Height,globeRadius,ReliefScale));
         }
 
@@ -284,7 +286,7 @@ namespace PlanetOne.Runtime
             FinishTerrainColliderBake();
             ResetBiomeScenery();
             wheelFraming=Vector2.zero;
-            globeMoving=false;carriedBasis=null;surfaceWheelTarget=null;geography=null;surfaceHeights=null;riverTriangles=null;riverVertexStart=null;seaTriangleSource=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
+            globeMoving=false;carriedBasis=null;surfaceWheelTarget=null;geography=null;surfaceHeights=null;riverTriangles=null;riverVertexStart=null;seaTriangleSource=null;terrainVertices=null;seaVertices=null;seaCollider=null;cloudCollider=null;terrainShadowRenderer=null;depositViews=null;surfacePlanet=null;atmosphereShell=null;
             weatherMaterial=null;
             if(globeAir!=null)Destroy(globeAir);globeAir=null;
             ClearSurfaceSight();
@@ -348,8 +350,25 @@ namespace PlanetOne.Runtime
                 distance=sceneCamera.orthographicSize/slope;
                 sceneCamera.fieldOfView=2*Mathf.Atan(slope)*Mathf.Rad2Deg;
             }
-            sceneCamera.nearClipPlane=Mathf.Max(.1f,distance-4*globeRadius-30);
+            float near=Mathf.Max(.1f,distance-4*globeRadius-30);
+            float reliefMargin=Mathf.Max(0,maximumSurfaceRadius-focusRadius)+4;
+            float visibleDepth=Mathf.Max(12,sceneCamera.orthographicSize*3.2f+reliefMargin);
+            // Keep the near cascades around the actual play area. A large empty
+            // interval in front of the globe wastes shadow-map precision.
+            float closeDetail=viewFlightActive?0:1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(9,13,surfaceZoom));
+            sceneCamera.nearClipPlane=Mathf.Lerp(near,Mathf.Max(near,distance-visibleDepth),closeDetail);
             sceneCamera.farClipPlane=Mathf.Max(Mathf.Max(1400,spaceExtent*5),distance+5*globeRadius+30);
+            QualitySettings.shadowDistance=Mathf.Min(sceneCamera.farClipPlane,Mathf.Max(70,distance+visibleDepth));
+            // Globe-wide terrain self-shadow maps lose precision when viewed
+            // from far above. Keep the terrain receiving model shadows at all
+            // zoom levels, but limit its own caster to the detailed ground view.
+            if(terrainShadowRenderer!=null)
+            {
+                var mode=terrainShadowRenderer.shadowCastingMode;
+                if(sceneCamera.orthographicSize>24 || viewFlightActive)mode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                else if(sceneCamera.orthographicSize<20)mode=UnityEngine.Rendering.ShadowCastingMode.On;
+                if(terrainShadowRenderer.shadowCastingMode!=mode)terrainShadowRenderer.shadowCastingMode=mode;
+            }
             sceneCamera.transform.SetPositionAndRotation(target-rotation*Vector3.forward*distance,rotation);
             // Unity culls model bounds before their vertex shaders place them
             // on the sphere. Include both the authoring chart and the rendered body.

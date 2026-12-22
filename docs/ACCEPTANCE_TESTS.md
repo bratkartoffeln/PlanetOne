@@ -826,6 +826,13 @@ Prüfbefehle im Projektstamm sind `./tools/Test-Core.ps1`, `./tools/Test-Present
 
 Prüfbefehle sind `./tools/Test-Core.ps1`, `./tools/Unity.ps1 -Action Build` und `./tools/Test-Presentation.ps1 -CampaignOnly`.
 
+### TEST-087 – Stabile Oberflächenschatten
+
+- In der Terrainansicht erzeugt ein unselektiertes Einzelgebäude bei drei unterschiedlichen Zoomstufen sichtbare Sonnenschatten. Deren tatsächlicher Beitrag zum gerenderten Bild wird durch den Vergleich mit deaktivierten Gebäudeschatten gemessen.
+- Nach einer Kameradrehung bleiben die Gebäudeschatten sichtbar. Der Auswahlrahmen wirft keinen Schatten, die sichtbare Modellbegrenzung bleibt bei der Auswahl erhalten.
+- In der weiten Übersicht empfängt das Relief weiterhin Objektschatten. Die großflächigen Streifen durch die Eigenabschattung des Globus entfallen.
+- Windows-Abnahme `./tools/Test-Presentation.ps1 -ShadowsOnly`.
+
 ### TEST-086 – Bodenphysik und Geländeobjekte
 
 - Schwere Kettenfahrzeuge fahren auf der Kugel über einen Baumstamm. Der gefällte Baum ist dauerhaft durchfahrbar. Mehrere Baumkontakte auf einem durchgehenden Kettenfahrzeugpfad dürfen weder die aktive Route ersetzen noch die Fahrt anhalten. Rad- und Kettenkontakte heben sich beim Überfahren liegender Stämme einzeln an. Leichtere Fahrzeuge umgehen stehende Baumstämme.

@@ -113,6 +113,7 @@ namespace PlanetOne.Runtime
             sceneCamera.cullingMask = ~((1 << 30) | (1 << 29));
             var sun=new GameObject("Sonnenlicht").AddComponent<Light>();sun.transform.SetParent(transform,false);
             systemSun=sun;sun.type=LightType.Directional;sun.intensity=1.35f;sun.color=new Color(1,0.91f,0.79f);sun.transform.rotation=Quaternion.Euler(48,-35,0);sun.shadows=LightShadows.Soft;
+            sun.shadowBias=.05f;sun.shadowNormalBias=.35f;sun.shadowNearPlane=.1f;
             // Soft sky fill keeps surveyed geology readable on the hemisphere facing away from the sun.
             surfaceFill=new GameObject("Streulicht über der Kolonie").AddComponent<Light>();
             surfaceFill.transform.SetParent(sceneCamera.transform,false);
@@ -121,6 +122,8 @@ namespace PlanetOne.Runtime
             surfaceFill.color=new Color(.86f,.92f,1);surfaceFill.intensity=.12f;surfaceFill.shadows=LightShadows.None;
             RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Trilight;RenderSettings.ambientSkyColor=new Color(0.32f,0.39f,0.47f);RenderSettings.ambientEquatorColor=new Color(0.18f,0.20f,0.23f);RenderSettings.ambientGroundColor=new Color(0.11f,0.09f,0.06f);
             QualitySettings.shadows=ShadowQuality.All;QualitySettings.shadowDistance=70;QualitySettings.shadowResolution=ShadowResolution.High;
+            QualitySettings.shadowProjection=ShadowProjection.StableFit;QualitySettings.shadowCascades=2;
+            QualitySettings.shadowCascade2Split=.42f;
             var backdrop = new GameObject("Vollbild-Hintergrund").AddComponent<Camera>();
             backdrop.transform.SetParent(transform,false);backdrop.depth=-100;backdrop.cullingMask=0;
             backdrop.clearFlags=CameraClearFlags.SolidColor;backdrop.backgroundColor=Background;
@@ -521,6 +524,14 @@ namespace PlanetOne.Runtime
                 {
                     for(int i=0;i<4;i++)Rock(deposit,SurfacePosition(x+(i-1.5f)*0.13f,0.03f,y+(i%2)*0.17f),new Vector3(0.28f,0.22f,0.3f),x+y+i);
                 }
+                if(deposit!=null)
+                {
+                    foreach(var part in deposit.GetComponentsInChildren<Renderer>(true))
+                    {
+                        float extent=part.bounds.extents.magnitude*2.5f+.14f;
+                        part.bounds=new Bounds(ProjectSurface(part.bounds.center),Vector3.one*(2*extent));
+                    }
+                }
                 if((y*planet.Width+x)%16==15)yield return null;
             }
             ghost = MakeHexOutline("Bauvorschau", surfaceRoot, Cyan, 0.055f);
@@ -699,6 +710,7 @@ namespace PlanetOne.Runtime
             {
                 var rotation=viewFlightActive && !crossingBetweenWorlds?FlightBearing():SystemCameraRotation;
                 sceneCamera.orthographic=true;sceneCamera.nearClipPlane=.1f;
+                QualitySettings.shadowDistance=70;
                 sceneCamera.farClipPlane=Mathf.Max(1400,spaceExtent*5);
                 sceneCamera.transform.SetPositionAndRotation(spaceFocus-rotation*Vector3.forward*Mathf.Max(300,spaceZoom*3),rotation);
                 sceneCamera.orthographicSize = spaceZoom;
@@ -1294,6 +1306,7 @@ namespace PlanetOne.Runtime
             item.transform.SetParent(parent, false);
             var line = item.AddComponent<LineRenderer>();
             line.useWorldSpace = false;
+            line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;line.receiveShadows=false;
             line.loop = loop;
             line.widthMultiplier = width;
             line.sharedMaterial = MaterialFor(color);

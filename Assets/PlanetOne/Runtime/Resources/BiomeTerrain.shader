@@ -4,9 +4,17 @@ Shader "PlanetOne/BiomeTerrain" {
  CGPROGRAM
  #pragma surface surf Standard fullforwardshadows addshadow vertex:TerrainInput
  #pragma target 3.0
- sampler2D _MainTex,_RockTex,_WorldMap;float _Solar,_Biome,_PlanetOneSeconds;
+ sampler2D _MainTex,_RockTex,_WorldMap;float _Solar,_Biome,_PlanetOneSeconds,_TerrainShadowOffset;
  struct Input {float3 worldPos;float3 worldNormal;float4 terrain;float2 habitat;};
- void TerrainInput(inout appdata_full v,out Input o){UNITY_INITIALIZE_OUTPUT(Input,o);o.terrain=v.texcoord;o.habitat=v.texcoord1.xy;}
+ void TerrainInput(inout appdata_full v,out Input o){
+   UNITY_INITIALIZE_OUTPUT(Input,o);o.terrain=v.texcoord;o.habitat=v.texcoord1.xy;
+   // Bias the large, curved terrain only in the shadow caster. At wide
+   // zoom levels this suppresses surface self-shadow striping without
+   // increasing the offset on small buildings and vehicles.
+   #if defined(UNITY_PASS_SHADOWCASTER)
+   v.vertex.xyz-=normalize(v.vertex.xyz)*_TerrainShadowOffset;
+   #endif
+ }
  float2 tile(float2 uv){return .012+(1-abs(frac(uv*.5)*2-1))*.976;}
  float3 sampleBiome(float2 uv,float2 cell){return tex2D(_MainTex,(cell+tile(uv))*.5).rgb;}
  float3 sphereBiome(float3 p,float3 weights,float2 cell){
