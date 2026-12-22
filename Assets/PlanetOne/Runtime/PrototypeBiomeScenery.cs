@@ -102,7 +102,7 @@ namespace PlanetOne.Runtime
                         float size=(dense?.64f:.16f)*(1+(float)random.NextDouble()*.65f);
                         bool fallen=woods && GroundScenery.Fallen(p,i,k);
                         if(fallen && movingScenery.ContainsKey(i*4+k))continue;
-                        var rotation=Quaternion.Euler(0,angle*Mathf.Rad2Deg,fallen?78:0);
+                        var rotation=Quaternion.Euler(0,fallen?(float)GroundScenery.TreeFallAngle(p,i,k):angle*Mathf.Rad2Deg,fallen?78:0);
                         if(fallen)at.y+=size*.08f;
                         batch.Place(frame*Matrix4x4.TRS(at,rotation,Vector3.one*size),new Vector2(wx,wz),roll);
                         if(plants)batch.Plant(dense,p.Kind==PlanetKind.Ocean,conifer,roll,!fallen);
@@ -175,7 +175,7 @@ namespace PlanetOne.Runtime
                 if(animate && (change.FallenTrees&bit)!=0 && (previousMask&bit)==0)
                 {
                     var point=PlanetEnvironment.TreePosition(p,x,y,tree);
-                    movingScenery[index*4+tree]=CreateSceneryMotion(p,point,true,false,index+tree);
+                    movingScenery[index*4+tree]=CreateSceneryMotion(p,point,true,false,index+tree,(float)GroundScenery.TreeFallAngle(p,index,tree));
                 }
             }
             lastTreeMasks[index]=change.FallenTrees;
@@ -201,12 +201,17 @@ namespace PlanetOne.Runtime
             if(change.RockMoved)lastRockPositions[index]=GroundScenery.LooseStone(p,index);
         }
 
-        private GroundSceneryMotion CreateSceneryMotion(PlanetState p,SimPoint chart,bool tree,bool fragment,int salt)
+        private GroundSceneryMotion CreateSceneryMotion(PlanetState p,SimPoint chart,bool tree,bool fragment,int salt,float treeAngle=0)
         {
             var physical=MarkerAnchor(chart);
             var radial=physical.normalized;
             var forward=Vector3.Cross(radial,Mathf.Abs(radial.y)>.9f?Vector3.right:Vector3.up).normalized;
             var pose=Quaternion.LookRotation(forward,radial)*Quaternion.Euler(0,(salt%360)*1f,0);
+            if(tree)
+            {
+                var at=new Vector3((float)chart.X,ReliefHeight((float)chart.X,(float)chart.Y),(float)chart.Y);
+                pose=ColonyModelFrame(at,Quaternion.identity,false,false).rotation*Quaternion.Euler(0,treeAngle,0);
+            }
             float height=tree?.35f:fragment?.06f:.10f;
             var root=new GameObject(tree?"Fallender Baum":fragment?"Felstrümmer":"Rollender Stein").transform;
             root.SetParent(biomeSceneryRoot,false);

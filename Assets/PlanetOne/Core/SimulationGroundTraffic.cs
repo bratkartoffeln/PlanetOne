@@ -202,7 +202,7 @@ namespace PlanetOne.Core
                 double theirs=ShoulderRoom(obstacles,otherMid,opposite,radius,PassingWidth);
                 double need=Math.Max(0,GroundCourierRadius(trip)+GroundCourierRadius(other)+.065+side);
                 double share=Math.Min(room,Math.Max(need*.5,need-theirs));
-                if(holdingFor==other.Id && !GroundCourierDocked(other))
+                if(holdingFor==other.Id && !GroundCourierDocked(other) && (other.YieldingToCourier!=trip.Id || trip.Id>other.Id))
                 {
                     wait=true;share=Math.Max(trip.PassingOffset,need);trip.YieldingToCourier=other.Id;
                 }
@@ -308,7 +308,53 @@ namespace PlanetOne.Core
                     next=distance+(next-distance)*low;lane=trip.PassingOffset+(lane-trip.PassingOffset)*low;
                     to=OnShoulder(p,trip,next,lane);
                 }
-                if(!Clear(CourierCourse.Normal(p,to)))return false;
+            }
+            var startPoint=from;
+            var nearby=new List<(ShipmentState trip,SimPoint position)>();
+            foreach(var other in p.Shipments)
+            {
+                if(other==trip || other.Airborne || !UsesEdgeBerths(other) || GroundCourierDocked(other))continue;
+                var position=CourierDisplayPosition(other);
+                if(CourierCourse.Distance(p,from,position)<2*budget+1)nearby.Add((other,position));
+            }
+            bool SafeStep(SimPoint candidate)
+            {
+                if(!Clear(CourierCourse.Normal(p,candidate)))return false;
+                foreach(var other in nearby)
+                {
+                    double minimum=GroundCourierRadius(trip)+GroundCourierRadius(other.trip)-GroundTrafficTolerance;
+                    double initial=CourierCourse.Distance(p,startPoint,other.position);
+                    double final=CourierCourse.Distance(p,candidate,other.position);
+                    if(initial<minimum && final>initial+GroundTrafficTolerance)continue;
+                    if(PhysicalSweepGap(p,startPoint,candidate,other.position,other.position)<minimum)return false;
+                }
+                return true;
+            }
+            if(!SafeStep(to))
+            {
+                // A shortened turn can touch a footprint or the other courier
+                // even though the original endpoint cleared the obstacle.
+                double requestedDistance=next,requestedLane=lane;
+                double best=0;
+                SimPoint bestPoint=from;
+                double bestDistance=distance,bestLane=trip.PassingOffset;
+                for(int i=0;i<=8;i++)
+                {
+                    double candidateDistance=distance+(requestedDistance-distance)*i/8;
+                    for(int j=0;j<=4;j++)
+                    {
+                        double candidateLane=trip.PassingOffset+(requestedLane-trip.PassingOffset)*j/4;
+                        var candidate=OnShoulder(p,trip,candidateDistance,candidateLane);
+                        double candidateLength=CourierCourse.Distance(p,from,candidate);
+                        if(candidateLength<=1e-6 || candidateLength>budget+.00001 || !SafeStep(candidate))continue;
+                        double score=(candidateDistance-distance)*metersPerUnit+
+                            .1*Math.Abs(candidateLane-trip.PassingOffset);
+                        if(score<=best)continue;
+                        best=score;bestPoint=candidate;bestDistance=candidateDistance;bestLane=candidateLane;
+                    }
+                }
+                if(best<=0)return false;
+                next=bestDistance;lane=bestLane;to=bestPoint;
             }
             return true;
         }

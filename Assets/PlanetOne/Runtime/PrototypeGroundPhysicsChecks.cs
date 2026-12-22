@@ -72,6 +72,9 @@ namespace PlanetOne.Runtime
             for(int i=0;i<2200 && !GroundScenery.Fallen(p,treeCell,treeIndex);i++)
             {game.Step();if((i&3)==0)yield return null;}
             Require(GroundScenery.Fallen(p,treeCell,treeIndex),"Tank contact fells the selected physical tree");
+            var fallenNormal=PlanetGeography.Direction(p,treeAt.X,treeAt.Y/HexGrid.RowHeight);
+            Require(controller.FallenTrunkSupport(new Vector3((float)fallenNormal.X,(float)fallenNormal.Y,(float)fallenNormal.Z))>.08f,
+                "A fallen trunk supplies a rounded physical suspension contact");
             yield return null;yield return Capture("ground-physics-03-tree-fall.png");
             yield return new WaitForSecondsRealtime(1.0f);
             int stoneCell=-1,stoneField=-1;

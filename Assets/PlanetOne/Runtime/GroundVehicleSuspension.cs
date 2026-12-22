@@ -1,4 +1,5 @@
 using UnityEngine;
+using PlanetOne.Core;
 
 namespace PlanetOne.Runtime
 {
@@ -62,9 +63,9 @@ namespace PlanetOne.Runtime
                 ready=true;
             }
             var up=target.normalized;
-            float heave=Mathf.Clamp(Vector3.Dot(chassis.position-physicalTarget,up),-.025f*scale,.09f*scale);
+            float heave=Mathf.Clamp(Vector3.Dot(chassis.position-physicalTarget,up),-.025f*scale,.16f*scale);
             var tilt=chassis.rotation*Quaternion.Inverse(physicalHeading);
-            tilt=Quaternion.RotateTowards(Quaternion.identity,tilt,8);
+            tilt=Quaternion.RotateTowards(Quaternion.identity,tilt,12);
             return Matrix4x4.TRS(target+up*heave,tilt,Vector3.one)*Matrix4x4.Translate(-target)*rigid;
         }
 
@@ -72,10 +73,10 @@ namespace PlanetOne.Runtime
         {
             if(!ready || chassis==null || chassis.isKinematic || !controller.SuspensionNear(target))return;
             var radial=target.normalized;
-            float heave=Mathf.Clamp(Vector3.Dot(chassis.position-physicalTarget,physicalTarget.normalized),-.025f*scale,.09f*scale);
+            float heave=Mathf.Clamp(Vector3.Dot(chassis.position-physicalTarget,physicalTarget.normalized),-.025f*scale,.16f*scale);
             var relative=chassis.rotation*Quaternion.Inverse(physicalHeading);
             chassis.position=target+radial*heave;
-            chassis.rotation=Quaternion.RotateTowards(Quaternion.identity,relative,8)*heading;
+            chassis.rotation=Quaternion.RotateTowards(Quaternion.identity,relative,12)*heading;
             chassis.linearVelocity=radial*Vector3.Dot(chassis.linearVelocity,radial);
             chassis.angularVelocity=Vector3.ProjectOnPlane(chassis.angularVelocity,radial);
             physicalTarget=target;physicalHeading=heading;
@@ -97,6 +98,9 @@ namespace PlanetOne.Runtime
                     // Ignore the sea bed below a bridge while keeping modest relief.
                     if(height>-.10f*scale)correction=Mathf.Clamp(height,-.025f*scale,.06f*scale);
                 }
+                // Fallen stems remain traversable. Their rounded local cross-section
+                // raises each contact independently, so the hull rocks as the tracks pass.
+                correction+=controller.FallenTrunkSupport(desired);
                 float error=correction-Vector3.Dot(point-desired,radial);
                 float speed=Vector3.Dot(chassis.GetPointVelocity(point),radial);
                 float force=Mathf.Clamp(gravity+stiffness*error-damping*speed,0,25)*.25f;
@@ -121,6 +125,13 @@ namespace PlanetOne.Runtime
         internal bool GroundPhysicsPaused=>simulation.State.Paused;
         internal bool LocalSuspensionActive => surfacePlanet!=null && openPlanetId!=0 &&
             !AtmosphereSurface && !StrategicZoom && !GroundPhysicsPaused;
+
+        internal float FallenTrunkSupport(Vector3 worldPoint)
+        {
+            if(surfacePlanet==null)return 0;
+            var normal=worldPoint.normalized;
+            return (float)GroundScenery.FallenTrunkHeight(surfacePlanet,new GlobeDirection(normal.x,normal.y,normal.z));
+        }
 
         internal bool SuspensionNear(Vector3 worldPoint)
         {

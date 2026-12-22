@@ -390,7 +390,25 @@ namespace PlanetOne.Core
             SimPoint driveFrom=default,driveTo=default;
             if(drive)
             {
-                if(!AdvanceCourseTraffic(planet,shipment,budget,ref next,ref lane,out driveFrom,out driveTo))return;
+                if(!AdvanceCourseTraffic(planet,shipment,budget,ref next,ref lane,out driveFrom,out driveTo))
+                {
+                    // Keep the actual shoulder position when a tight turn cannot
+                    // advance. After a short stall, rebuild the physical course
+                    // from that point instead of retrying the same impossible step.
+                    shipment.Traffic.WaitTicks=Math.Min(int.MaxValue-1,shipment.Traffic.WaitTicks)+1;
+                    if(shipment.Traffic.WaitTicks%6==0)
+                    {
+                        var destination=planet.Buildings.Find(b=>b.Id==CourierDestination(shipment));
+                        bool work=IsConstructionVehicle(shipment) && destination?.Id==shipment.TargetId;
+                        var nearby=new List<GroundAgent>();
+                        foreach(var other in GroundAgents(planet))
+                            if(other.Id!=mover.Id && other.Cargo && CourierCourse.Distance(planet,mover.Position,other.Position)<2.5)
+                                nearby.Add(other);
+                        if(nearby.Count==0 || !ResumeGroundTrip(planet,shipment,destination,mover.Position,work,nearby))
+                            ResumeGroundTrip(planet,shipment,destination,mover.Position,work);
+                    }
+                    return;
+                }
                 mover.Position=driveFrom;target=driveTo;
             }
             if(!GroundMoveFree(planet,mover,target,out blocker))

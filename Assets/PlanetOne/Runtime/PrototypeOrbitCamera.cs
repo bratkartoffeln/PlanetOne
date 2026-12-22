@@ -232,7 +232,7 @@ namespace PlanetOne.Runtime
                 if(service && entrance!=null)inside-=entrance.right*.07f;
                 var apron=inside+forward*.66f;
                 float t=Mathf.SmoothStep(0,1,travel);
-                if(!service && (unit.Kind==UnitKind.Infantry || unit.Kind==UnitKind.AntiTank) && unit.GroundField.HasValue)
+                if(!service && unit.GroundField.HasValue)
                 {
                     var source=surfacePlanet.Buildings.Find(b=>b.Id==hall);
                     if(source!=null)

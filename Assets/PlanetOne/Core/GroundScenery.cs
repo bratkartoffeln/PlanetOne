@@ -65,13 +65,44 @@ namespace PlanetOne.Core
             return change;
         }
 
-        private static bool Touches(GlobeDirection from,GlobeDirection to,GlobeDirection target,double radius)
+        private static double SegmentDistanceSquared(GlobeDirection from,GlobeDirection to,GlobeDirection target)
         {
             var delta=new GlobeDirection(to.X-from.X,to.Y-from.Y,to.Z-from.Z);
             var offset=new GlobeDirection(target.X-from.X,target.Y-from.Y,target.Z-from.Z);
             double t=Math.Max(0,Math.Min(1,GeodesicGrid.Dot(offset,delta)/Math.Max(1e-14,GeodesicGrid.Dot(delta,delta))));
             var closest=new GlobeDirection(from.X+t*delta.X,from.Y+t*delta.Y,from.Z+t*delta.Z);
-            return closest.SquaredDistance(target)<=radius*radius;
+            return closest.SquaredDistance(target);
+        }
+
+        private static bool Touches(GlobeDirection from,GlobeDirection to,GlobeDirection target,double radius)
+            =>SegmentDistanceSquared(from,to,target)<=radius*radius;
+
+        public static double TreeFallAngle(PlanetState p,int index,int tree)
+            =>(Seed(p,index)^(uint)(tree*19349663))%360;
+
+        public static double FallenTrunkHeight(PlanetState p,GlobeDirection point)
+        {
+            if(p.Scenery==null || p.Scenery.Count==0)return 0;
+            var center=SurfaceSite.Cell(p,point);
+            double radius=PlanetGrid.SurfaceRadius(p),height=0;
+            for(int i=-1;i<6;i++)
+            {
+                var cell=i<0?center:PlanetGrid.Neighbor(p,center.X,center.Y,i);
+                int index=cell.Y*p.Width+cell.X;
+                int mask=Changed(p,index)?.FallenTrees??0;
+                if(mask==0)continue;
+                for(int tree=0;tree<PlanetEnvironment.TreesPerCell;tree++)
+                {
+                    if((mask&(1<<tree))==0)continue;
+                    var root=PlanetEnvironment.TreePosition(p,cell.X,cell.Y,tree);
+                    double angle=TreeFallAngle(p,index,tree)*Math.PI/180;
+                    var tip=root+new SimPoint(-Math.Cos(angle),Math.Sin(angle))*.65;
+                    double distance=SegmentDistanceSquared(CourierCourse.Normal(p,root),CourierCourse.Normal(p,tip),point)*radius*radius;
+                    const double width=.14;
+                    if(distance<width*width)height=Math.Max(height,.105*Math.Sqrt(1-distance/(width*width)));
+                }
+            }
+            return height;
         }
 
         internal static void RollThrough(PlanetState p,SimPoint from,SimPoint to,double hull,bool heavy)
@@ -174,7 +205,7 @@ namespace PlanetOne.Core
             change.RockDamage=Math.Min(BoulderHealth,change.RockDamage+(int)damage);
             if(change.RockDamage<BoulderHealth)return;
             change.RockDestroyed=true;
-            p.Terrain[index]=0;p.SceneryTopology++;p.RouteTerrainHash=null;
+            p.Terrain[index]=0;p.SceneryTopology++;p.RouteTerrainHash=null;p.RouteStructuralTerrainHash=null;
         }
     }
 }

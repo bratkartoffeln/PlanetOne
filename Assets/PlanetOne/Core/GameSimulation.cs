@@ -213,7 +213,7 @@ namespace PlanetOne.Core
             try { AdvanceLocalTick(); }
             finally
             {
-                foreach(var planet in State.Planets){planet.InsideTick=false;planet.RouteTerrainHash=null;}
+                foreach(var planet in State.Planets){planet.InsideTick=false;planet.RouteTerrainHash=null;planet.RouteStructuralTerrainHash=null;}
             }
         }
 

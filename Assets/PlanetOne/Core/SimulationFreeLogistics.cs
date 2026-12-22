@@ -146,7 +146,8 @@ namespace PlanetOne.Core
             public int[] Passage;
             public List<CourseNode> Waypoints;
             public CourierObstacles Footprints;
-            public long TerrainHash;
+            public long TerrainHash,StructuralTopology=long.MinValue;
+            public long VehicleTopology(UnitState unit)=>GroundScenery.CanCrushTrees(unit.Kind)?StructuralTopology:Topology;
             public readonly Dictionary<(long,bool),List<CourseBerth>> Berths=new Dictionary<(long,bool),List<CourseBerth>>();
             public FieldNetwork Fields;
             public int NextNode;
@@ -175,23 +176,38 @@ namespace PlanetOne.Core
         private static CargoRoutes CargoTopology(PlanetState p)
         {
             long hash=p.RouteTerrainHash??17;
+            long structural=p.RouteStructuralTerrainHash??17;
             unchecked
             {
-                // Topography is immutable during one tick. Buildings, gates and owners
-                // can change within it and remain part of every path validation.
-                if(!p.RouteTerrainHash.HasValue)
+                if(!p.RouteTerrainHash.HasValue || !p.RouteStructuralTerrainHash.HasValue)
                 {
-                    foreach(int terrain in p.Terrain)hash=hash*31+terrain;
-                    if(p.InsideTick)p.RouteTerrainHash=hash;
+                    hash=structural=17;
+                    foreach(int terrain in p.Terrain)
+                    {
+                        hash=hash*31+terrain;
+                        structural=structural*31+(terrain==PlanetEnvironment.Woodland?0:terrain);
+                    }
+                    if(p.InsideTick){p.RouteTerrainHash=hash;p.RouteStructuralTerrainHash=structural;}
                 }
             }
             var cache=cargoRoutes.GetValue(p,_=>new CargoRoutes());
             if(p.SceneryTopology!=0)hash=unchecked(hash*31+p.SceneryTopology);
-            cache.TerrainHash=hash;
+            cache.TerrainHash=structural;
             hash=CourierBuildingHash(p,hash);
-            if(cache.Topology==hash)return cache;
-            cache.Fields=null;cache.Waypoints=null;cache.Visibility.Clear();cache.Berths.Clear();cache.Approaches.Clear();cache.NextNode=0;
-            cache.Topology=hash;cache.Paths.Clear();cache.Courses.Clear();cache.Obstacles.Clear();cache.Gates.Clear();cache.GateWaypoints.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
+            structural=CourierBuildingHash(p,structural);
+            if(cache.Topology==hash && cache.StructuralTopology==structural)return cache;
+            cache.Topology=hash;
+            cache.Waypoints=null;cache.Visibility.Clear();cache.Berths.Clear();cache.Approaches.Clear();cache.Paths.Clear();cache.Courses.Clear();
+            if(cache.StructuralTopology==structural)
+            {
+                // A fallen tree opens clearance for light traffic. It cannot change
+                // the geometry of a tracked vehicle's already validated course.
+                cache.Fields?.InvalidateWoodland();
+                return cache;
+            }
+            cache.StructuralTopology=structural;
+            cache.Fields=null;cache.Waypoints=null;cache.NextNode=0;
+            cache.Obstacles.Clear();cache.Gates.Clear();cache.GateWaypoints.Clear();cache.Blocked=new bool[p.Terrain.Length];cache.Passage=new int[p.Terrain.Length];
             foreach(var g in p.Buildings)if(g.Kind==BuildingKind.Gate && g.Built && !g.Destroyed && !g.Deconstructing && (g.Site==null || g.Site.AutomaticApproach))
                 cache.Passage[g.Y*p.Width+g.X]=1+GateAxis(p,g.X,g.Y,BuildingOwner(p,g),g.Site);
             for(int i=0;i<p.Terrain.Length;i++)cache.Blocked[i]=PlanetEnvironment.BlocksGround(p.Terrain[i]);
@@ -272,7 +288,7 @@ namespace PlanetOne.Core
         public static CourierObstacles CourierFootprints(PlanetState planet)
         {
             if(cargoRoutes.TryGetValue(planet,out var routes) && routes.Footprints!=null &&
-                routes.Topology==CourierBuildingHash(planet,routes.TerrainHash))return routes.Footprints;
+                routes.StructuralTopology==CourierBuildingHash(planet,routes.TerrainHash))return routes.Footprints;
             return CargoTopology(planet).Footprints;
         }
 

@@ -828,7 +828,8 @@ Prüfbefehle sind `./tools/Test-Core.ps1`, `./tools/Unity.ps1 -Action Build` und
 
 ### TEST-086 – Bodenphysik und Geländeobjekte
 
-- Schwere Kettenfahrzeuge fahren auf der Kugel über einen Baumstamm. Der gefällte Baum ist dauerhaft durchfahrbar. Leichtere Fahrzeuge umgehen stehende Baumstämme.
+- Schwere Kettenfahrzeuge fahren auf der Kugel über einen Baumstamm. Der gefällte Baum ist dauerhaft durchfahrbar. Mehrere Baumkontakte auf einem durchgehenden Kettenfahrzeugpfad dürfen weder die aktive Route ersetzen noch die Fahrt anhalten. Rad- und Kettenkontakte heben sich beim Überfahren liegender Stämme einzeln an. Leichtere Fahrzeuge umgehen stehende Baumstämme.
 - Ein bewegliches Fahrzeug berührt einen losen Stein. Der Stein wird in Fahrtrichtung verschoben. Bei Beschuss wird das Hindernis geräumt. Die Bewegung muss auch in der unsichtbaren Simulation gelten und die Position bleibt nach dem Laden erhalten.
 - Ein Kampfpanzer beschießt einen sichtbaren natürlichen Felsen. Erst tatsächliche Treffer räumen den Felsen. Der Panzer darf die Fläche anschließend regulär anfahren.
 - Der Windows-Spieler zeigt einen dynamischen PhysX-Fahrzeugkörper in der Nahansicht, die Position auf der Oberfläche bleibt an den simulierten Fahrweg gebunden. Beim Pausieren endet die Physik. Die Prüfläufe verwenden `./tools/Test-Core.ps1` und `./tools/Test-Presentation.ps1 -GroundPhysicsOnly`.
+- Zwei entgegenkommende Transporter mit gespeichertem seitlichem Versatz an einer engen Kurve nehmen ihre Fahrt wieder auf, halten den Fahrzeugabstand ein und erreichen beide ihre Ziele. Zwei bereits produzierte Fahrzeuge vor einer frei platzierten Fabrik verhindern keine weitere Ausfahrt, wenn ein tatsächlich erreichbares Gridfeld frei ist.

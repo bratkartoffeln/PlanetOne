@@ -12,6 +12,7 @@ internal static class PlanetGridTests
         run("Vehicle bends follow safe surface arcs and a reversing tracked hull turns before travelling",DrivingTurns);
         run("Tanks and infantry navigate a wooded corridor without crossing intact trunks",WoodlandPassage);
         run("Heavy tank contacts fell trees and transport impulses move stones across a save",LandscapeContact);
+        run("Tracked vehicle keeps its continuous route through felled trees and feels trunk relief",ContinuousTreeCrossing);
         run("Actual tank cannon impacts destroy a rocky obstacle and reopen the route",LandscapeBombardment);
         run("Freight follows door geometry and only detours for intersecting footprints",FreightFootprints);
         run("A tower or gate replaces one finished friendly wall and pays its regular costs",TowerConversion);
@@ -89,6 +90,56 @@ internal static class PlanetGridTests
         var restored=new GameSimulation(SaveCodec.FromJson(SaveCodec.ToJson(game.State))).FindPlanet(p.Id);
         Check(GroundScenery.Fallen(restored,index,0) && GroundScenery.LooseStone(restored,stone).Equals(after),
             "Landscape changed after reload");
+    }
+
+    private static void ContinuousTreeCrossing()
+    {
+        var game=GameSimulation.CreateDefault();
+        var p=game.FindPlanet(1);
+        Array.Clear(p.Terrain,0,p.Terrain.Length);
+        p.Units.Clear();
+        int y=p.Height/2,x=p.Width/3;
+        for(int i=x;i<x+7;i++)p.Terrain[y*p.Width+i]=PlanetEnvironment.Woodland;
+        // A placed fortification exercises the shared geodesic routing network.
+        p.Buildings.Add(new BuildingState{Id=game.State.NextEntityId++,X=x,Y=y+4,Kind=BuildingKind.Wall,
+            Built=true,Site=new SurfaceSite()});
+        var tank=InvasionFixture.AddUnit(game,1,1,UnitKind.Tank,x-1,y);
+        var grid=GeodesicGrid.ForPlacement(p);
+        var goal=grid.Nearest(CourierCourse.Normal(p,HexGrid.ToWorld(x+8,y)));
+        var orders=game.PlanGroupMove(p,1,new[]{tank.Id},goal);
+        Check(orders.Count==1 && orders[0].GroundField==goal,"Tank could not plan through the woodland");
+        orders[0].Id=game.NextCommandId();
+        Check(game.Enqueue(orders[0]),"Tank move rejected");
+        int contacts=0;
+        bool started=false;
+        for(int tick=0;tick<1600 && (!started || tank.Order!=UnitOrder.Hold);tick++)
+        {
+            var before=GameSimulation.GroundUnitPosition(tank);
+            int revision=p.SceneryTopology;
+            var route=tank.FieldCourse;
+            game.Step();
+            var after=GameSimulation.GroundUnitPosition(tank);
+            if(!before.Equals(after))started=true;
+            if(p.SceneryTopology>revision)
+            {
+                contacts+=p.SceneryTopology-revision;
+                Check(tank.FieldCourse==route && tank.FieldCourse!=null,"Felling a tree replaced the active route");
+                var felled=p.Scenery;
+                foreach(var entry in felled)if(entry.Value.FallenTrees!=0)
+                {
+                    for(int k=0;k<PlanetEnvironment.TreesPerCell;k++)if(GroundScenery.Fallen(p,entry.Key,k))
+                    {
+                        var root=PlanetEnvironment.TreePosition(p,entry.Key%p.Width,entry.Key/p.Width,k);
+                        Check(GroundScenery.FallenTrunkHeight(p,CourierCourse.Normal(p,root))>.08,"Fallen trunk has no suspension contact");
+                    }
+                }
+                var position=after;
+                game.Step();
+                Check(!position.Equals(GameSimulation.GroundUnitPosition(tank)),"Tank stopped after felling a tree");
+            }
+        }
+        Check(contacts>=3 && tank.Order==UnitOrder.Hold && grid.Nearest(CourierCourse.Normal(p,GameSimulation.GroundUnitPosition(tank)))==goal,
+            "Tank failed to complete the forest route, contacts="+contacts+" "+tank.Status);
     }
 
     private static void LandscapeBombardment()

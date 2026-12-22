@@ -27,6 +27,13 @@ namespace PlanetOne.Core
             internal readonly HashSet<(SimPoint start,int goal,int slot,double radius,bool crush)> Sealed=new HashSet<(SimPoint,int,int,double,bool)>();
             internal readonly Dictionary<int,List<int>> GateLinks=new Dictionary<int,List<int>>();
             internal readonly Dictionary<(int from,int to,double radius,bool crush),bool> Clearance=new Dictionary<(int,int,double,bool),bool>();
+            internal void InvalidateWoodland()
+            {
+                Sealed.RemoveWhere(key=>!key.crush);
+                var stale=new List<(int from,int to,double radius,bool crush)>();
+                foreach(var key in Clearance.Keys)if(!key.crush)stale.Add(key);
+                foreach(var key in stale)Clearance.Remove(key);
+            }
             internal FieldNetwork(PlanetState p,CargoRoutes map,GeodesicGrid grid)
             {
                 planet=p;this.grid=grid;
@@ -120,15 +127,15 @@ namespace PlanetOne.Core
                 var job=queue.Dequeue();var u=job.Unit;
                 if(!fieldRequests.TryGetValue(u.Id,out var active) || active!=job)continue;
                 if(u.Destroyed || u.Layer!=TargetLayer.Ground || u.Order==UnitOrder.Hold || u.GroundField!=job.Goal ||
-                    !p.Units.Contains(u) || job.Topology!=map.Topology || !job.Start.Equals(GroundUnitPosition(u)))
+                    !p.Units.Contains(u) || job.Topology!=map.VehicleTopology(u) || !job.Start.Equals(GroundUnitPosition(u)))
                 {fieldRequests.Remove(u.Id);continue;}
                 if(!job.Expand()){queue.Enqueue(job);continue;}
                 fieldRequests.Remove(u.Id);
                 if(job.Route!=null)
                 {
                     u.FieldCourse=job.DrivingRoute();
-                    u.FieldCourseTopology=map.Topology;
-                    RememberGroupFieldCourse(u);
+                    u.FieldCourseTopology=map.VehicleTopology(u);
+                    RememberGroupFieldCourse(u,map);
                 }
                 else
                 {
@@ -141,7 +148,7 @@ namespace PlanetOne.Core
                     {
                         var grid=GeodesicGrid.ForPlacement(p);
                         var retry=new FieldSearch(this,p,map,u,grid,map.Fields,job.Start,true);
-                        if(retry.TryCorridor()){u.FieldCourse=retry.DrivingRoute();u.FieldCourseTopology=map.Topology;}
+                        if(retry.TryCorridor()){u.FieldCourse=retry.DrivingRoute();u.FieldCourseTopology=map.VehicleTopology(u);}
                         else {fieldRequests[u.Id]=retry;queue.Enqueue(retry);}
                         continue;
                     }
@@ -168,7 +175,7 @@ namespace PlanetOne.Core
             }
             // A route from an older save may contain only an exploratory prefix.
             // Start from the actual position whenever its topology is unknown or stale.
-            if(u.FieldCourse!=null && u.FieldCourseTopology!=map.Topology)u.FieldCourse=null;
+            if(u.FieldCourse!=null && u.FieldCourseTopology!=map.VehicleTopology(u))u.FieldCourse=null;
             bool congested=u.Traffic!=null && u.Traffic.WaitTicks>=8;
             if(u.FieldCourse==null && (congested || !TryGroupFieldCourse(p,map,u,network,from)))
             {
@@ -176,8 +183,8 @@ namespace PlanetOne.Core
                 var job=new FieldSearch(this,p,map,u,grid,network,from);
                 if(job.TryCorridor())
                 {
-                    u.FieldCourse=job.DrivingRoute();u.FieldCourseTopology=map.Topology;
-                    RememberGroupFieldCourse(u);
+                    u.FieldCourse=job.DrivingRoute();u.FieldCourseTopology=map.VehicleTopology(u);
+                    RememberGroupFieldCourse(u,map);
                 }
                 else
                 {
@@ -273,7 +280,7 @@ namespace PlanetOne.Core
             {
                 AllowYield=allowYield;
                 this.game=game;planet=p;this.map=map;this.grid=grid;Unit=u;Goal=u.GroundField.Value;
-                Topology=map.Topology;
+                Topology=map.VehicleTopology(u);
                 radius=GroundUnitRadius(u.Kind);
                 this.network=network;
                 origin=new CourseNode(p,start);

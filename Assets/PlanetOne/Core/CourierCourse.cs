@@ -262,7 +262,7 @@ namespace PlanetOne.Core
                 if(!Visible(p,map,a,b))return false;
                 if(traffic!=null)
                     foreach(var agent in traffic)
-                        if(EntersOccupiedField(p,a.Point,b.Point,agent.Position) ||
+                        if(agent.Unit!=null && EntersOccupiedField(p,a.Point,b.Point,agent.Position) ||
                             PhysicalSweepGap(p,a.Point,b.Point,agent.Position,agent.Position)<CourierHullRadius+agent.Radius-GroundTrafficTolerance)return false;
                 return true;
             }

@@ -549,8 +549,8 @@ namespace PlanetOne.Core
 
             // The east-facing gate serves the three cells in front of the apron.
             bool boat=kind==UnitKind.SurveyBoat;
-            bool fieldExit=b.Kind==BuildingKind.Barracks && (b.Site!=null && !b.Site.AutomaticApproach ||
-                p.Buildings.Exists(other=>!other.Destroyed && (other.Kind==BuildingKind.Wall || other.Kind==BuildingKind.Gate)));
+            bool fieldExit=!boat && (b.Site!=null && !b.Site.AutomaticApproach ||
+                b.Kind==BuildingKind.Barracks && p.Buildings.Exists(other=>!other.Destroyed && (other.Kind==BuildingKind.Wall || other.Kind==BuildingKind.Gate)));
             foreach (int direction in boat?LaunchDirections:DepartureDirections)
             {
                 if(boat && b.Site!=null && !b.Site.AutomaticApproach && direction!=Waterways.ShoreDirection(p,b.X,b.Y,b.Site))continue;
@@ -559,7 +559,7 @@ namespace PlanetOne.Core
                     DepartureBuilding=b.Id,DepartureTick=State.Tick,Ammunition=d.Ammo,Food=d.Food,GoalX=x,GoalY=y};
                 if(fieldExit)
                 {
-                    if(!TryBarracksExit(p,b,recruit))break;
+                    if(!TryProductionExit(p,b,recruit))break;
                 }
                 else if (!GroundCellAvailable(p,p.OwnerId,kind,x,y)) continue;
                 int spareParts = kind == UnitKind.MobileWorkshop ? Definitions.WorkshopStarterParts : 0;
@@ -780,7 +780,7 @@ namespace PlanetOne.Core
             if(!adjacent && (u.Order==UnitOrder.Move || u.Order==UnitOrder.Retreat) && u.GroundField.HasValue)
             {
                 var location=HexGrid.CellAt(u.X,u.Y);
-                bool woodland=u.Kind!=UnitKind.SurveyBoat && (p.Terrain[location.Y*p.Width+location.X]==PlanetEnvironment.Woodland ||
+                bool woodland=u.Kind!=UnitKind.SurveyBoat && !GroundScenery.CanCrushTrees(u.Kind) && (p.Terrain[location.Y*p.Width+location.X]==PlanetEnvironment.Woodland ||
                     p.Terrain[u.GoalY*p.Width+u.GoalX]==PlanetEnvironment.Woodland);
                 if(woodland || u.FieldCourse!=null || FootSoldier(u) || FieldVehicle(u) && HasPlacedDefenses(p)){MoveThroughDefenses(p,u);return;}
                 if(ApproachGroupField(p,u))return;
