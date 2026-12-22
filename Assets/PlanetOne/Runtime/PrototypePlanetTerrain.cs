@@ -185,6 +185,7 @@ namespace PlanetOne.Runtime
             while(reliefBake.MoveNext())yield return null;
             terrain.AddComponent<MeshFilter>().sharedMesh=reliefMesh;
             var renderer=terrain.AddComponent<MeshRenderer>();renderer.sharedMaterial=BiomeMaterial(p);
+            terrainShadowRenderer=renderer;
             renderer.enabled=!gas;
             yield return null;
             if(layer!=null)
@@ -205,7 +206,8 @@ namespace PlanetOne.Runtime
                     seaCollider=surfaceCollider;
                 }
                 else cloudCollider=surfaceCollider;
-                shell.AddComponent<MeshRenderer>().sharedMaterial=mat;
+                var layerRenderer=shell.AddComponent<MeshRenderer>();layerRenderer.sharedMaterial=mat;
+                layerRenderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }
 

@@ -104,6 +104,8 @@ namespace PlanetOne.Runtime
                     properties.SetFloat("_ColonyRigid",1);
                     properties.SetMatrix("_ColonyModelFrame",pose*part.worldToLocalMatrix);
                     renderer.SetPropertyBlock(properties);
+                    var bounds=ColonyModelAnchor.TransformBounds(renderer.localBounds,pose);
+                    bounds.Expand(.03f);renderer.bounds=bounds;
                 }
                 Panel("Mauerfeld",.11f,.52f,.18f,Hull);
                 Panel("Mauerabschluss",.14f,.04f,.43f,Trim);
