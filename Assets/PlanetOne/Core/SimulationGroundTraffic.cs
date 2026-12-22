@@ -8,6 +8,7 @@ namespace PlanetOne.Core
     public sealed class GroundTrafficState
     {
         [DataMember] public bool Docked,Yielding;
+        [DataMember(EmitDefaultValue=false)] public bool CourseRecovery;
         [DataMember] public long YieldForId,YieldSinceTick;
         [DataMember] public int WaitTicks;
         [DataMember] public double StartX,StartY,Progress;
@@ -236,10 +237,11 @@ namespace PlanetOne.Core
         }
 
         private bool AdvanceCourseTraffic(PlanetState p,ShipmentState trip,double budget,ref double next,ref double lane,
-            out SimPoint from,out SimPoint to)
+            out SimPoint from,out SimPoint to,out bool plannedWait)
         {
             var obstacles=CargoTopology(p).Footprints;
             PlanMeeting(p,trip,obstacles,out double desired,out bool wait,out double followingRoom);
+            plannedWait=wait || followingRoom<1e-6;
             double distance=trip.DistanceTravelled,end=ShipmentArrivalDistance(trip);
             if(wait)next=distance;
             // The final approach always straightens into its actual service berth.
@@ -259,7 +261,7 @@ namespace PlanetOne.Core
                 if(obstacles.Clear(origin,dest,hull,berth:berth))return true;
                 // While passing another hull the vehicle can still touch its own
                 // loading margin after its centreline has cleared the departure.
-                if(trip.PassingOffset<=0 || distance*metersPerUnit>.65+PassingWidth)return false;
+                if(distance*metersPerUnit>.65+PassingWidth)return false;
                 var departure=CourierEndpoint(p,trip,true);
                 return departure!=null && obstacles.ClearsDepartureMargin(origin,dest,hull,departure.Id,berth);
             }
@@ -309,11 +311,13 @@ namespace PlanetOne.Core
                     to=OnShoulder(p,trip,next,lane);
                 }
             }
+            if(!Clear(CourierCourse.Normal(p,to)))trip.Traffic.CourseRecovery=true;
             var startPoint=from;
             var nearby=new List<(ShipmentState trip,SimPoint position)>();
             foreach(var other in p.Shipments)
             {
-                if(other==trip || other.Airborne || !UsesEdgeBerths(other) || GroundCourierDocked(other))continue;
+                if(other==trip || other.Airborne || !UsesEdgeBerths(other) || GroundCourierDocked(other) ||
+                    !trip.Traffic.CourseRecovery && other.Traffic?.CourseRecovery!=true)continue;
                 var position=CourierDisplayPosition(other);
                 if(CourierCourse.Distance(p,from,position)<2*budget+1)nearby.Add((other,position));
             }
@@ -325,8 +329,10 @@ namespace PlanetOne.Core
                     double minimum=GroundCourierRadius(trip)+GroundCourierRadius(other.trip)-GroundTrafficTolerance;
                     double initial=CourierCourse.Distance(p,startPoint,other.position);
                     double final=CourierCourse.Distance(p,candidate,other.position);
-                    if(initial<minimum && final>initial+GroundTrafficTolerance)continue;
-                    if(PhysicalSweepGap(p,startPoint,candidate,other.position,other.position)<minimum)return false;
+                    double gap=PhysicalSweepGap(p,startPoint,candidate,other.position,other.position);
+                    if(gap>=minimum)continue;
+                    if(initial<minimum && final>initial+GroundTrafficTolerance && gap+.001>=initial)continue;
+                    return false;
                 }
                 return true;
             }
@@ -341,9 +347,10 @@ namespace PlanetOne.Core
                 for(int i=0;i<=8;i++)
                 {
                     double candidateDistance=distance+(requestedDistance-distance)*i/8;
-                    for(int j=0;j<=4;j++)
+                    for(int j=0;j<=8;j++)
                     {
-                        double candidateLane=trip.PassingOffset+(requestedLane-trip.PassingOffset)*j/4;
+                        double candidateLane=j<=4?trip.PassingOffset+(requestedLane-trip.PassingOffset)*j/4:
+                            trip.PassingOffset+Math.Max(0,Math.Min(PassingWidth-trip.PassingOffset,budget*.65))*(j-4)/4;
                         var candidate=OnShoulder(p,trip,candidateDistance,candidateLane);
                         double candidateLength=CourierCourse.Distance(p,from,candidate);
                         if(candidateLength<=1e-6 || candidateLength>budget+.00001 || !SafeStep(candidate))continue;
@@ -356,6 +363,7 @@ namespace PlanetOne.Core
                 if(best<=0)return false;
                 next=bestDistance;lane=bestLane;to=bestPoint;
             }
+            if(nearby.Count==0 && CourierCourse.Distance(p,from,to)>1e-6)trip.Traffic.CourseRecovery=false;
             return true;
         }
         public const double RoadHalfWidth=.13;

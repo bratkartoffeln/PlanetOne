@@ -390,26 +390,16 @@ namespace PlanetOne.Core
             SimPoint driveFrom=default,driveTo=default;
             if(drive)
             {
-                if(!AdvanceCourseTraffic(planet,shipment,budget,ref next,ref lane,out driveFrom,out driveTo))
+                if(!AdvanceCourseTraffic(planet,shipment,budget,ref next,ref lane,out driveFrom,out driveTo,out bool plannedWait))
+                {RecoverStalledCourier(planet,mover);return;}
+                mover.Position=driveFrom;target=driveTo;
+                if((next<end-1e-8 || lane>=.00001) && CourierCourse.Distance(planet,driveFrom,driveTo)<1e-6)
                 {
-                    // Keep the actual shoulder position when a tight turn cannot
-                    // advance. After a short stall, rebuild the physical course
-                    // from that point instead of retrying the same impossible step.
-                    shipment.Traffic.WaitTicks=Math.Min(int.MaxValue-1,shipment.Traffic.WaitTicks)+1;
-                    if(shipment.Traffic.WaitTicks%6==0)
-                    {
-                        var destination=planet.Buildings.Find(b=>b.Id==CourierDestination(shipment));
-                        bool work=IsConstructionVehicle(shipment) && destination?.Id==shipment.TargetId;
-                        var nearby=new List<GroundAgent>();
-                        foreach(var other in GroundAgents(planet))
-                            if(other.Id!=mover.Id && other.Cargo && CourierCourse.Distance(planet,mover.Position,other.Position)<2.5)
-                                nearby.Add(other);
-                        if(nearby.Count==0 || !ResumeGroundTrip(planet,shipment,destination,mover.Position,work,nearby))
-                            ResumeGroundTrip(planet,shipment,destination,mover.Position,work);
-                    }
+                    // A zero-length step is a wait, not successful movement.
+                    // Preserve the wait counter until a real displacement occurs.
+                    if(!plannedWait)RecoverStalledCourier(planet,mover);
                     return;
                 }
-                mover.Position=driveFrom;target=driveTo;
             }
             if(!GroundMoveFree(planet,mover,target,out blocker))
             {
@@ -450,6 +440,27 @@ namespace PlanetOne.Core
                 shipment.DrivingSampleTick=State.Tick+1;
             }
             else shipment.DrivingSampleTick=-1;
+        }
+
+        private void RecoverStalledCourier(PlanetState planet,GroundAgent mover)
+        {
+            var shipment=mover.Shipment;
+            shipment.Traffic.CourseRecovery=true;
+            shipment.Traffic.WaitTicks=Math.Min(int.MaxValue-1,shipment.Traffic.WaitTicks)+1;
+            if(shipment.Traffic.WaitTicks%6!=0)return;
+            var yieldingTo=planet.Shipments.Find(s=>s.Id==shipment.YieldingToCourier);
+            if(yieldingTo!=null && (yieldingTo.Traffic?.WaitTicks??0)<6)return;
+            // Keep the actual shoulder position and try a detour around nearby
+            // vehicles. A clear route may otherwise be restored directly.
+            var destination=planet.Buildings.Find(b=>b.Id==CourierDestination(shipment));
+            bool work=IsConstructionVehicle(shipment) && destination?.Id==shipment.TargetId;
+            var nearby=new List<GroundAgent>();
+            foreach(var other in GroundAgents(planet))
+                if(other.Id!=mover.Id && other.Cargo && CourierCourse.Distance(planet,mover.Position,other.Position)<2.5)
+                    nearby.Add(other);
+            if(nearby.Count==0 || !ResumeGroundTrip(planet,shipment,destination,mover.Position,work,nearby))
+                ResumeGroundTrip(planet,shipment,destination,mover.Position,work);
+            shipment.Traffic.CourseRecovery=true;
         }
 
         private static bool AtRouteEnd(ShipmentState shipment)

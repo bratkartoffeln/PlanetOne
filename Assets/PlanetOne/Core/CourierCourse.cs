@@ -262,8 +262,18 @@ namespace PlanetOne.Core
                 if(!Visible(p,map,a,b))return false;
                 if(traffic!=null)
                     foreach(var agent in traffic)
-                        if(agent.Unit!=null && EntersOccupiedField(p,a.Point,b.Point,agent.Position) ||
-                            PhysicalSweepGap(p,a.Point,b.Point,agent.Position,agent.Position)<CourierHullRadius+agent.Radius-GroundTrafficTolerance)return false;
+                    {
+                        if(agent.Unit!=null && EntersOccupiedField(p,a.Point,b.Point,agent.Position))return false;
+                        double limit=CourierHullRadius+agent.Radius-GroundTrafficTolerance;
+                        double gap=PhysicalSweepGap(p,a.Point,b.Point,agent.Position,agent.Position);
+                        if(gap>=limit)continue;
+                        // Two vehicles can inherit overlapping berths from an older
+                        // route. The first segment may only gain separation.
+                        double initial=CourierCourse.Distance(p,a.Point,agent.Position);
+                        double final=CourierCourse.Distance(p,b.Point,agent.Position);
+                        if(initial<limit && final>initial+GroundTrafficTolerance && gap+.001>=initial)continue;
+                        return false;
+                    }
                 return true;
             }
             bool direct=Open(nodes[first],nodes[endOffset+last]);
